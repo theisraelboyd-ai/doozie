@@ -30,6 +30,7 @@ export function watchErrors(page, label, ignore = []) {
   const errors = [];
   const keep = t => !ignore.some(r => r.test(t));
   page.on('console', m => { if (m.type() === 'error' && keep(m.text())) errors.push(`${label}: ${m.text()}`); });
+  page.on('response', r => { if (r.status() >= 400 && r.url().startsWith('http://127.0.0.1') && keep(r.url())) errors.push(`${label}: missing file ${r.status()} ${new URL(r.url()).pathname}`); });
   page.on('pageerror', e => { if (keep(String(e))) errors.push(`${label}: ${e.message}`); });
   return errors;
 }

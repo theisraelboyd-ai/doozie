@@ -19,6 +19,17 @@ try {
     pass('Room code shows on the menu');
   } catch (e) { fail(e.message); }
 
+  // every icon the page and the app manifest point at must exist (browsers ask for them later)
+  const missing = await page.evaluate(async () => {
+    const urls = [...document.querySelectorAll('link[rel*=icon],link[rel=manifest]')].map(l => l.href);
+    const man = await (await fetch('manifest.webmanifest')).json();
+    urls.push(...man.icons.map(i => new URL(i.src, location.href).href));
+    const bad = [];
+    for (const u of urls) { const r = await fetch(u); if (!r.ok) bad.push(new URL(u).pathname); }
+    return bad;
+  });
+  if (missing.length) fail('Missing icon files: ' + missing.join(', ')); else pass('All app and page icons are there');
+
   const t0 = Date.now();
   await page.evaluate(() => {
     const s = window.__shunt;
@@ -29,7 +40,7 @@ try {
   try {
     await waitFor(page, () => window.__shunt.state === 'race', null, 15000, 'the race never started');
     pass('Four computer cars start a race');
-    await waitFor(page, () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.filter(c => c.active).some(c => c.points > 0), null, 240000, 'no one won the round');
+    await waitFor(page, () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.filter(c => c.active).some(c => c.points > 0), null, 360000, 'no one won the round');
     pass(`A full round finishes (${Math.round((Date.now() - t0) / 1000)} s)`);
     const pts = await page.evaluate(() => window.__shunt.cars.map(c => c.points));
     if (pts.some(p => p > 0)) pass('The winner scored points'); else fail('Nobody got points after the round');

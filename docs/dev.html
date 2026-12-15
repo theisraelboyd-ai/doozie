@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doozie! dev build</title>
+<style>html,body{margin:0;height:100%;background:#0d1b2a;color:#fff;font:700 22px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}</style>
+</head>
+<body>
+<div id="msg">Finding the latest dev build…</div>
+<script>
+// Dev launcher: always opens the newest build on the dev branch.
+// It asks GitHub for the dev branch's latest commit, then opens that exact commit's game,
+// which no mirror can serve stale. Anything after ? in this address is passed on to the game.
+(async () => {
+  const repo = 'theisraelboyd-ai/doozie';
+  const msg = t => { document.getElementById('msg').textContent = t; };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/commits/dev`, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error('GitHub said ' + r.status);
+    const sha = (await r.json()).sha;
+    location.replace(`https://rawcdn.githack.com/${repo}/${sha}/docs/index.html${location.search}`);
+  } catch (e) {
+    msg("Couldn't ask GitHub for the newest build, opening the dev branch instead…");
+    setTimeout(() => location.replace(`https://raw.githack.com/${repo}/dev/docs/index.html${location.search}`), 1500);
+  }
+})();
+</script>
+</body>
+</html>

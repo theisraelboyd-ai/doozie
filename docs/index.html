@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":1,"date":"2026-12-15","name":"Dev builds: build number in the corner, hidden dev menu, live reload, automatic tests"};
+const BUILD = {"n":5,"date":"2026-12-15","name":"Automatic driving test track and report (?autotest to watch it)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4580,6 +4580,16 @@ const CAR_TYPES = {
 const SOUND_ORDER = ['all', 'sfx', 'off'], SOUND_NAMES = { all: 'Music + effects', sfx: 'Effects only', off: 'Off' };
 try { const s = localStorage.getItem('doozie-sound'); if (SOUND_ORDER.includes(s)) settings.sound = s; } catch (e) {}
 let netClient = null; // set when this screen has joined someone else's game (see 21-net.js)
+
+// ===== src/01b-tuning.js =====
+// ---------- Shared tuning table ----------
+// One place for the numbers that set how the game feels, so the Feel Lab / dev menu can
+// change them live. Each lane adds its own section (TUNING.camera, TUNING.car, ...),
+// usually from its own file. Declare TUNING and TUNING_RANGES here only: the game is one scope.
+//   TUNING.<section>.<key>        = number, read live by the game every frame
+//   TUNING_RANGES.<section>.<key> = [min, max, step, 'plain-English label'] for sliders
+const TUNING = {};
+const TUNING_RANGES = {};
 
 // ===== src/02-renderer-scene.js =====
 // ---------- Renderer / scene ----------
@@ -5674,9 +5684,49 @@ function nearestIdx(car, full) {
 }
 
 // ===== src/09-physics.js =====
-// ---------- Physics ----------
-const MAXV = 34, ACC = 26, BRAKE = 45, TURN = 2.7, GRIP = 7.5;
+// ---------- Physics (Feel lane) ----------
+// Every driving number lives in TUNING.feel (see src/01b-tuning.js); the Feel Lab panel edits it live.
+TUNING.feel = {
+  tickHz: 120,          // fixed physics ticks per second, the same on every device
+  topSpeed: 34, accel: 26, brake: 45, reverseAccel: 0.6, reverseMax: 12,
+  overSpeedPull: 2.5,   // how hard the car is pulled back down when over its top speed
+  coastDrag: 0.9, throttleDrag: 0.15,
+  vergeTop: 22, mudTop: 17,
+  turnRate: 2.7, steerFullSpeed: 7, // steering needs this much speed to reach full rate
+  grip: 7.5, oilGrip: 0.12,
+  boostKick: 20, boostCooldown: 3,
+  spinRate: 9, bumpBounce: 0.85,
+};
+TUNING_RANGES.feel = {
+  tickHz: [60, 240, 60, 'Physics ticks per second'],
+  topSpeed: [15, 60, 1, 'Top speed'], accel: [8, 60, 1, 'Acceleration'], brake: [10, 100, 1, 'Brakes'],
+  reverseAccel: [0.2, 1.5, 0.05, 'Reverse pick-up'], reverseMax: [4, 25, 1, 'Reverse top speed'],
+  overSpeedPull: [0.5, 8, 0.1, 'Pull back to top speed'],
+  coastDrag: [0, 3, 0.05, 'Coasting drag'], throttleDrag: [0, 1, 0.01, 'Drag on the gas'],
+  vergeTop: [5, 40, 1, 'Top speed on the grass'], mudTop: [5, 40, 1, 'Top speed in mud'],
+  turnRate: [1, 6, 0.05, 'Steering rate'], steerFullSpeed: [1, 20, 0.5, 'Speed for full steering'],
+  grip: [1, 20, 0.1, 'Grip'], oilGrip: [0, 1, 0.01, 'Grip on oil'],
+  boostKick: [0, 40, 1, 'Boost kick'], boostCooldown: [0.5, 8, 0.1, 'Boost recharge (s)'],
+  spinRate: [2, 20, 0.5, 'Spin-out rate'], bumpBounce: [0.2, 2, 0.05, 'Bump bounce'],
+};
+let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
+
+// The main loop calls this once a frame with the frame's dt. The car keeps its own time bank and
+// spends it in fixed ticks, so the same inputs drive the same way at 30, 60 or 144 fps.
+// A frame within a quarter tick of a whole number of ticks rounds to it, so the normal wobble of a
+// 60 Hz screen (16.4 to 16.9 ms) never turns 2 ticks into 1 then 3.
 function driveCar(car, inp, dt) {
+  const F = TUNING.feel, h = 1 / F.tickHz;
+  MAXV = F.topSpeed;
+  car.tBank = (car.tBank || 0) + dt;
+  let n = Math.floor(car.tBank / h + 0.25);
+  car.tBank -= n * h;
+  if (n > 12) { n = 12; car.tBank = 0; } // a long stall (tab hidden) never fast-forwards
+  for (let i = 0; i < n; i++) driveTick(car, inp, h);
+}
+
+function driveTick(car, inp, dt) {
+  const F = TUNING.feel;
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
   let vf = car.vel.x * fx + car.vel.y * fz;
@@ -5685,19 +5735,19 @@ function driveCar(car, inp, dt) {
   const onVerge = Math.abs(lat) > ROAD_W;
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
-  const maxv = (onVerge ? 22 : inMud ? 17 : MAXV * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
-  if (inp.thr > 0) vf += ACC * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
-  else if (inp.thr < 0) vf += (vf > 0 ? -BRAKE : -ACC * 0.6) * -inp.thr * dt;
-  if (vf < -12) vf = -12;
-  if (vf > maxv) vf -= (vf - maxv) * 2.5 * dt;
-  vf -= vf * (inp.thr === 0 ? 0.9 : 0.15) * dt;
-  vl *= Math.exp(-(car.slip > 0 ? GRIP * 0.12 : GRIP * st8.grip) * dt); // oil = almost no grip
-  const steerScale = Math.max(-1, Math.min(1, vf / 7));
-  car.h -= inp.st * TURN * st8.turn * steerScale * dt;
-  if (car.spin > 0) { car.spin -= dt; car.h += 9 * dt; }
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  if (vf < -F.reverseMax) vf = -F.reverseMax;
+  if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
+  vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
+  vl *= Math.exp(-(car.slip > 0 ? F.grip * F.oilGrip : F.grip * st8.grip) * dt); // oil = almost no grip
+  const steerScale = Math.max(-1, Math.min(1, vf / F.steerFullSpeed));
+  car.h -= inp.st * F.turnRate * st8.turn * steerScale * dt;
+  if (car.spin > 0) { car.spin -= dt; car.h += F.spinRate * dt; }
   if (car.boostCd > 0) car.boostCd -= dt;
   if (inp.boost && car.boostCd <= 0) {
-    vf += 20; car.boostCd = 3;
+    vf += F.boostKick; car.boostCd = F.boostCooldown;
     burst(car.pos.x - fx * 2, 0.8, car.pos.z - fz * 2, 0xff9800, 12, 6, 3, 0.5);
     boostSound(car);
     rumble(car, 0.2, 0.5, 150);
@@ -5718,7 +5768,7 @@ function collide() {
     A.pos.x -= nx * over / 2; A.pos.z -= nz * over / 2; B.pos.x += nx * over / 2; B.pos.z += nz * over / 2;
     const rv = (B.vel.x - A.vel.x) * nx + (B.vel.y - A.vel.y) * nz;
     if (rv < 0) {
-      const j = -rv * 0.85;
+      const j = -rv * TUNING.feel.bumpBounce;
       // a ramming car hits much harder and barely slows
       // heavier bodies shove harder and get shoved less
       const mA = (A.stats || CAR_TYPES.classic).mass, mB = (B.stats || CAR_TYPES.classic).mass, ka = 2 * mB / (mA + mB), kb = 2 * mA / (mA + mB);
@@ -6262,6 +6312,51 @@ function fpsTick(dt) {
 //              rises on bends and widens the lens at speed (the Mashed feel)
 //  calm      – same idea, but turns slowly and keeps a steady height
 //  classic   – fixed direction, like the first preview
+// Every number that sets how the camera moves lives in TUNING.camera (read live each frame,
+// so the Feel Lab / dev menu can change them mid-race). Springs: higher = snappier.
+TUNING.camera = {
+  followSpring: 3.2,     // how quickly the camera slides after the pack
+  focusSpring: 2.2,      // same, when it locks on one car (winner, knockouts)
+  zoomSpring: 2.4,       // how quickly it zooms in and out as the pack spreads
+  fovSpring: 2,          // how quickly the lens widens / narrows
+  turnSpring: 1.8,       // cinematic: how eagerly it swings round to face the road
+  turnMax: 1.1,          // cinematic: fastest swing, radians per second
+  calmTurnSpring: 1.0,   // calm style: same two, gentler
+  calmTurnMax: 0.45,
+  tiltSpring: 1.2,       // how quickly it rises / dips for bends and straights
+  lookAhead: 45,         // metres of road ahead it turns to face
+  lookAheadNear: 10,     // ...starting this far ahead of the leader
+  leaderPull: 0.35,      // 0 = centre of the pack, 1 = right on the leader
+  lean: 0.35,            // shifts the view ahead of the leader, per m/s of speed
+  leanMax: 12,           // ...up to this many metres
+  zoomMin: 40,           // closest it gets
+  zoomMargin: 14,        // extra room around the pack
+  tiltStraight: 0.8,     // cinematic tilt on straights (radians; lower = more dramatic)
+  tiltBend: 0.24,        // extra tilt when a bend is coming
+  speedFov: 7,           // cinematic lens widening at full speed, degrees
+};
+TUNING_RANGES.camera = {
+  followSpring: [0.5, 10, 0.1, 'Follow speed'],
+  focusSpring: [0.5, 10, 0.1, 'Follow speed on one car'],
+  zoomSpring: [0.3, 8, 0.1, 'Zoom speed'],
+  fovSpring: [0.3, 8, 0.1, 'Lens change speed'],
+  turnSpring: [0.2, 6, 0.1, 'Swing eagerness'],
+  turnMax: [0.1, 3, 0.05, 'Fastest swing'],
+  calmTurnSpring: [0.2, 6, 0.1, 'Calm: swing eagerness'],
+  calmTurnMax: [0.1, 3, 0.05, 'Calm: fastest swing'],
+  tiltSpring: [0.2, 5, 0.1, 'Tilt speed'],
+  lookAhead: [10, 120, 1, 'Look-ahead distance'],
+  lookAheadNear: [0, 40, 1, 'Look-ahead starts at'],
+  leaderPull: [0, 1, 0.05, 'Pull towards leader'],
+  lean: [0, 1, 0.01, 'Lean ahead with speed'],
+  leanMax: [0, 30, 1, 'Most lean ahead'],
+  zoomMin: [20, 70, 1, 'Closest zoom'],
+  zoomMargin: [0, 40, 1, 'Room around the pack'],
+  tiltStraight: [0.5, 1.3, 0.01, 'Tilt on straights'],
+  tiltBend: [0, 0.6, 0.01, 'Extra tilt for bends'],
+  speedFov: [0, 20, 0.5, 'Lens widening at speed'],
+};
+const CT = TUNING.camera;
 const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50;
 
@@ -6275,18 +6370,18 @@ function roadYaw(from, to) {
 function steerCamera(dt, leadIdx, leadSpeed) {
   const style = settings.cam;
   if (style === 'classic') { camYaw = Math.PI; camPitch = CAM_PITCH; camSwing = 0; return 0; }
-  const ahead = Math.round(45 / SPACING);
-  const want = roadYaw(leadIdx + Math.round(10 / SPACING), leadIdx + ahead);
+  const ahead = Math.max(1, Math.round(CT.lookAhead / SPACING));
+  const want = roadYaw(leadIdx + Math.min(ahead, Math.round(CT.lookAheadNear / SPACING)), leadIdx + ahead);
   const delta = wrapAng(want - camYaw);
-  const maxRate = style === 'calm' ? 0.45 : 1.1;
-  let step = delta * (1 - Math.exp(-(style === 'calm' ? 1.0 : 1.8) * dt));
+  const maxRate = style === 'calm' ? CT.calmTurnMax : CT.turnMax;
+  let step = delta * (1 - Math.exp(-(style === 'calm' ? CT.calmTurnSpring : CT.turnSpring) * dt));
   step = Math.max(-maxRate * dt, Math.min(maxRate * dt, step));
   camYaw = wrapAng(camYaw + step);
   camSwing = Math.abs(step) / Math.max(dt, 1e-4);
   // bends ahead -> rise up and look down more; straights -> lower, more dramatic
   const bend = Math.abs(wrapAng(trackYaw(leadIdx + ahead) - trackYaw(leadIdx)));
-  const wantPitch = style === 'calm' ? 0.95 : 0.8 + Math.min(1, bend / 1.2) * 0.24;
-  camPitch += (wantPitch - camPitch) * (1 - Math.exp(-1.2 * dt));
+  const wantPitch = style === 'calm' ? 0.95 : CT.tiltStraight + Math.min(1, bend / 1.2) * CT.tiltBend;
+  camPitch += (wantPitch - camPitch) * (1 - Math.exp(-CT.tiltSpring * dt));
   return Math.min(1, leadSpeed / 34);
 }
 function placeCamera(dist) {
@@ -6296,7 +6391,7 @@ function placeCamera(dist) {
   camera.lookAt(camTarget);
 }
 function setFov(f, dt) {
-  camFov += (f - camFov) * (1 - Math.exp(-2 * dt));
+  camFov += (f - camFov) * (1 - Math.exp(-CT.fovSpring * dt));
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
 }
 
@@ -6314,11 +6409,11 @@ function updateCamera(dt) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     // centre of the pack, pulled towards the leader, leaning into the direction of travel
     let cx = 0, cz = 0; for (const c of alive) { cx += c.pos.x; cz += c.pos.z; } cx /= alive.length; cz /= alive.length;
-    let tx = cx * 0.65 + lead.pos.x * 0.35, tz = cz * 0.65 + lead.pos.z * 0.35;
+    let tx = cx * (1 - CT.leaderPull) + lead.pos.x * CT.leaderPull, tz = cz * (1 - CT.leaderPull) + lead.pos.z * CT.leaderPull;
     if (settings.cam === 'classic') {
       tx += Math.max(-12, Math.min(12, lead.vel.x * 0.4)); tz += Math.max(-12, Math.min(12, lead.vel.y * 0.4));
     } else {
-      const lean = Math.min(12, leadSpeed * 0.35); tx += fx * lean; tz += fz * lean;
+      const lean = Math.min(CT.leanMax, leadSpeed * CT.lean); tx += fx * lean; tz += fz * lean;
     }
     want.set(tx, 0, tz);
     // how far the pack spreads across and along the screen
@@ -6328,12 +6423,12 @@ function updateCamera(dt) {
       side = Math.max(side, Math.abs(dx * rx + dz * rz)); along = Math.max(along, Math.abs(dx * fx + dz * fz));
     }
     const need = Math.max((side * 2) / (0.93 * camera.aspect), (along * 2) / 1.05);
-    dist = Math.max(40, Math.min(MAX_CAM, need * 1.08 + 14));
+    dist = Math.max(CT.zoomMin, Math.min(MAX_CAM, need * 1.08 + CT.zoomMargin));
   } else { want.copy(camTarget); dist = camDist; }
-  const k = 1 - Math.exp(-(camFocus ? 2.2 : 3.2) * dt);
+  const k = 1 - Math.exp(-(camFocus ? CT.focusSpring : CT.followSpring) * dt);
   camTarget.lerp(want, k);
-  camDist += (dist - camDist) * (1 - Math.exp(-2.4 * dt));
-  setFov(settings.cam === 'cinematic' ? 50 + speedK * 7 : 50, dt);
+  camDist += (dist - camDist) * (1 - Math.exp(-CT.zoomSpring * dt));
+  setFov(settings.cam === 'cinematic' ? 50 + speedK * CT.speedFov : 50, dt);
   placeCamera(camDist);
 }
 
@@ -8119,6 +8214,282 @@ function devResume() {
 setTimeout(devResume, 0);
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
+
+// ===== src/30-feel-test.js =====
+// ---------- Feel lane: solo driving scaffold + the automated straight-line test track ----------
+// feelSolo runs one car on its own track outside a match (the Feel Lab and the ?autotest replay use it).
+// It hooks draw() so it runs every frame after the main loop, in a game state of its own ('lab'):
+// the main loop leaves 'lab' alone, Start/Esc still pauses, and B/M on the pause screen goes to the menu.
+
+const feelSolo = { on: false, car: null, frame: null, onExit: null, last: 0 };
+
+function feelEnterSolo(def, frameFn, onExit) {
+  if (feelSolo.on) feelExitSolo(true);
+  if (typeof clearCreature === 'function') clearCreature();
+  feelBuildTrack(def);
+  for (const c of cars) { c.active = false; c.alive = false; c.mesh.group.visible = c.mesh.shadow.visible = c.mesh.ring.visible = false; }
+  const car = cars[0];
+  car.human = true; car.points = 0;
+  resetWeapons();
+  for (const cr of crates) cr.m.visible = false;
+  feelSolo.on = true; feelSolo.car = car; feelSolo.frame = frameFn; feelSolo.onExit = onExit; feelSolo.last = performance.now();
+  state = 'lab'; bigMsg('', '');
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('pause').style.display = 'none';
+  document.body.classList.add('playing');
+  return car;
+}
+function feelExitSolo(quiet) {
+  if (!feelSolo.on) return;
+  feelSolo.on = false;
+  const car = feelSolo.car; car.active = car.alive = false;
+  car.mesh.group.visible = car.mesh.shadow.visible = car.mesh.ring.visible = false;
+  if (feelSolo.onExit) feelSolo.onExit();
+  if (quiet) return;
+  const back = settings.track === 'random' ? TRACKS[0].id : settings.track;
+  buildTrack(back);
+  if (state !== 'menu') toMenu();
+}
+// build a track that may not be in TRACKS (so it never shows in the track picker), dressed
+// with whichever theme kit exists: the feel tools don't depend on any particular game track
+function feelBuildTrack(def) {
+  if (TRACKS.includes(def)) { buildTrack(def.id); return; }
+  if (!KITS[def.theme]) def.theme = KITS.harbour ? 'harbour' : Object.keys(KITS)[0];
+  TRACKS.push(def);
+  try { buildTrack(def.id); } finally { TRACKS.splice(TRACKS.indexOf(def), 1); }
+}
+// put a car on the centre line at track sample k, still
+function feelPlace(car, k, lat = 0) {
+  k = ((k % N) + N) % N;
+  car.idx = k; car.prog = 0; car.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat);
+  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.y = 0; car.vy = 0;
+  car.spin = 0; car.slip = 0; car.boostCd = 0; car.burn = 0; car.ram = 0; car.tBank = 0; car.steer = 0;
+}
+function feelFwdSpeed(car) { return car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h); }
+// slide angle: how far the car points away from where it is actually going (degrees)
+function feelSlideDeg(car) {
+  const vf = feelFwdSpeed(car), vl = -car.vel.x * Math.cos(car.h) + car.vel.y * Math.sin(car.h);
+  if (Math.hypot(vf, vl) < 2) return 0;
+  return Math.atan2(Math.abs(vl), Math.abs(vf)) * 180 / Math.PI;
+}
+function feelFollowTrack(car) {
+  const ni = nearestIdx(car, false);
+  let d = ni - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
+  car.prog += d; car.idx = ni;
+}
+function feelIdxNear(x, z) { let bi = 0, bd = 1e18; for (let k = 0; k < N; k++) { const d = (P[k].x - x) ** 2 + (P[k].z - z) ** 2; if (d < bd) { bd = d; bi = k; } } return bi; }
+function feelLateral(car) { const k = car.idx; return (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z; }
+// the solo car shown on screen: mesh in place, and the real game camera following it
+function feelShowCar(car, dt) {
+  const m = car.mesh;
+  m.group.visible = true; m.ring.visible = false;
+  m.group.position.set(car.pos.x, car.y || 0, car.pos.z); m.group.rotation.set(0, car.h, 0);
+  m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, 0.09, car.pos.z); m.shadow.rotation.z = car.h;
+  car.active = car.alive = true; // only while the camera looks at it, so the main loop never drives it
+  try { updateCamera(dt); } finally { car.active = car.alive = false; }
+}
+const feelDraw0 = draw;
+draw = function () {
+  if (feelSolo.on) {
+    const now = performance.now(), dt = Math.max(0, Math.min(0.05, (now - feelSolo.last) / 1000)); feelSolo.last = now;
+    if (state === 'menu' || state === 'countdown' || state === 'race') feelExitSolo(state !== 'menu'); // left from the pause screen, or a match started
+    else if (state === 'lab' || state === 'paused') { try { feelSolo.frame(dt, state === 'paused'); } catch (e) { console.error(e); feelExitSolo(); } }
+  }
+  feelDraw0();
+};
+
+// ----- the straight-line test track -----
+// 800 m straight, a loop back, and nothing else: no mud, no narrow zones.
+const FEEL_STRAIGHT = {
+  id: 'feel-straight', name: 'Test straight', theme: 'harbour',
+  points: [[0, 0], [200, 0], [400, 0], [600, 0], [800, 0], [900, 70], [800, 140], [600, 140], [400, 140], [200, 140], [0, 140], [-100, 70]],
+  zones: [],
+};
+
+// The scripted drives. Each is a program: (t, car, s) -> input, run until it returns null.
+// They drive a stand-in car (no mesh, no sound) at one frame per physics tick.
+function feelSimCar() {
+  return { i: 9, pos: new T.Vector3(), vel: new T.Vector2(), h: 0, y: 0, idx: 0, prog: 0, human: true, stats: CAR_TYPES.classic,
+    slip: 0, spin: 0, boostCd: 0, burn: 0, ram: 0, tBank: 0, steer: 0 };
+}
+const holdSpeed = (car, v) => (feelFwdSpeed(car) < v ? 1 : 0);
+const FEEL_DRIVES = {
+  throttle: { label: 'Full throttle from a standstill', prog: t => (t < 8 ? { thr: 1, st: 0 } : null) },
+  brake: { label: 'Brake hard at the marker', prog: (t, car, s) => {
+    if (!s.braking) { if (t < 6) return { thr: 1, st: 0 }; s.braking = true; s.from = car.pos.clone(); s.t0 = t; }
+    return feelFwdSpeed(car) > 0.5 && t - s.t0 < 6 ? { thr: -1, st: 0 } : null;
+  } },
+  step: { label: 'One steering step at 20 m/s', lat: 6, prog: (t, car) => (t < 3 ? { thr: holdSpeed(car, 20), st: 0 } : t < 4.5 ? { thr: holdSpeed(car, 20), st: 1 } : null) },
+  slalom: { label: 'Slalom at 25 m/s', prog: (t, car) => (t < 3 ? { thr: holdSpeed(car, 25), st: 0 } : t < 9 ? { thr: holdSpeed(car, 25), st: Math.floor((t - 3 + 0.25) / 0.5) % 2 ? -0.5 : 0.5 } : null) },
+  // mixed inputs for the determinism check
+  mixed: { label: 'Mixed drive', prog: t => (t < 2 ? { thr: 1, st: 0 } : t < 3 ? { thr: 1, st: 0.7 } : t < 4 ? { thr: 0.5, st: -0.7 } : t < 5 ? { thr: -1, st: 0.3 } : null) },
+};
+
+// run one drive. frames: a function n -> frame dt, or null for one frame per tick.
+// legacy: call the per-frame step directly (how physics ran before the fixed tick).
+function feelRun(name, opts = {}) {
+  const drv = FEEL_DRIVES[name], car = feelSimCar(), s = {};
+  feelPlace(car, feelIdxNear(200, 0), opts.lat != null ? opts.lat : drv.lat || 0);
+  const tick = 1 / TUNING.feel.tickHz, frameDt = opts.frames || (() => tick);
+  const samples = [], keepEvery = opts.record ? 1 / 30 : Infinity;
+  let t = 0, n = 0, nextKeep = 0, lastH = car.h;
+  const log = [];
+  for (;;) {
+    const inp = drv.prog(t + 1e-7, car, s); // + a hair, so a change due at 2.000 s never waits a frame for rounding
+    if (!inp || n > 100000) break;
+    const dt = frameDt(n++);
+    inp.boost = false;
+    if (opts.legacy) driveTick(car, inp, dt); else driveCar(car, inp, dt);
+    feelFollowTrack(car);
+    t += dt;
+    const yaw = (lastH - car.h) / dt; lastH = car.h;
+    log.push({ t, v: feelFwdSpeed(car), sp: car.vel.length(), yaw, slide: feelSlideDeg(car), x: car.pos.x, z: car.pos.z, inp });
+    if (t >= nextKeep) { samples.push([+t.toFixed(3), +car.pos.x.toFixed(2), +car.pos.z.toFixed(2), +car.h.toFixed(4)]); nextKeep += keepEvery; }
+  }
+  return { car, s, log, samples, t };
+}
+
+// the numbers the build report shows
+function feelMeasure() {
+  const r = {};
+  const a = feelRun('throttle'), vTop = a.log[a.log.length - 1].v;
+  r.topSpeed = vTop;
+  r.timeToTop = (a.log.find(e => e.v >= 0.95 * vTop) || { t: NaN }).t;
+  r.time0to20 = (a.log.find(e => e.v >= 20) || { t: NaN }).t;
+  const b = feelRun('brake');
+  r.brakeDist = b.s.from ? Math.hypot(b.car.pos.x - b.s.from.x, b.car.pos.z - b.s.from.z) : NaN;
+  r.brakeTime = b.s.t0 != null ? b.t - b.s.t0 : NaN;
+  const st = feelRun('step'), after = st.log.filter(e => e.t > 3), endYaw = after[after.length - 1].yaw;
+  r.steerResponse = (after.find(e => Math.abs(e.yaw) >= 0.9 * Math.abs(endYaw)) || { t: NaN }).t - 3;
+  r.turnRadius = Math.abs(after[after.length - 1].sp / endYaw);
+  r.stepSlide = Math.max(...after.map(e => e.slide));
+  const sl = feelRun('slalom'), sla = sl.log.filter(e => e.t > 3);
+  r.slalomSlide = Math.max(...sla.map(e => e.slide));
+  r.slalomMinSpeed = Math.min(...sla.map(e => e.sp));
+  // determinism: the same inputs twice must land in exactly the same place
+  const m1 = feelRun('mixed').car, m2 = feelRun('mixed').car;
+  r.repeatGap = Math.hypot(m1.pos.x - m2.pos.x, m1.pos.z - m2.pos.z);
+  // ... and nearly the same place at any frame rate (30, 60, 144 fps and a wobbly 50-70 fps)
+  let seed = 1; const wobble = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const steady = [n => 1 / 30, n => 1 / 60, n => 1 / 144], wobbly = [n => 1 / 60, n => 1 / 70 + wobble() * (1 / 50 - 1 / 70)];
+  const spread = (legacy, rates = steady) => {
+    const ends = rates.map(f => { seed = 1; return feelRun('mixed', { frames: f, legacy }).car.pos; });
+    let worst = 0; for (const p of ends) for (const q of ends) worst = Math.max(worst, Math.hypot(p.x - q.x, p.z - q.z));
+    return worst;
+  };
+  r.fpsGap = spread(false);
+  r.fpsGapOld = spread(true);
+  r.wobbleGap = spread(false, wobbly);
+  // physics cost: one car, one second of ticks
+  const pc = feelSimCar(); feelPlace(pc, feelIdxNear(200, 0));
+  const t0 = performance.now(), ticks = TUNING.feel.tickHz * 20;
+  for (let i = 0; i < ticks; i++) { driveTick(pc, { thr: 1, st: i % 240 < 120 ? 0.4 : -0.4 }, 1 / TUNING.feel.tickHz); if (i % 8 === 0) feelFollowTrack(pc); }
+  r.physicsMsPerFrame = (performance.now() - t0) / 20 / 60 * 4; // four cars at 60 fps
+  return r;
+}
+
+// What each number means, how it is shown, and how far it may move from the approved build before
+// the report flags it. Hard checks fail the build; the rest are flagged so Quentin can judge.
+const FEEL_METRICS = [
+  { k: 'topSpeed', name: 'Top speed', unit: 'm/s', d: 1, tol: 0.03 },
+  { k: 'timeToTop', name: 'Time to top speed', unit: 's', d: 2, tol: 0.05 },
+  { k: 'time0to20', name: 'Time from 0 to 20 m/s', unit: 's', d: 2, tol: 0.05 },
+  { k: 'brakeDist', name: 'Braking distance from top speed', unit: 'm', d: 1, tol: 0.05 },
+  { k: 'brakeTime', name: 'Braking time', unit: 's', d: 2, tol: 0.05 },
+  { k: 'steerResponse', name: 'Steering response (to 90% turn rate)', unit: 's', d: 3, tol: 0.1, abs: 0.02 },
+  { k: 'turnRadius', name: 'Turning circle at 20 m/s (radius)', unit: 'm', d: 1, tol: 0.05 },
+  { k: 'stepSlide', name: 'Slide angle in the steering step', unit: '°', d: 1, tol: 0.1, abs: 1 },
+  { k: 'slalomSlide', name: 'Biggest slide angle in the slalom', unit: '°', d: 1, tol: 0.1, abs: 1 },
+  { k: 'slalomMinSpeed', name: 'Slowest speed in the slalom', unit: 'm/s', d: 1, tol: 0.05 },
+  { k: 'repeatGap', name: 'Same inputs twice: gap between the two runs', unit: 'm', d: 4, hard: v => v === 0, hardText: 'must be exactly 0' },
+  { k: 'fpsGap', name: 'Same inputs at 30, 60 and 144 fps: biggest gap', unit: 'm', d: 3, hard: v => v < 0.05, hardText: 'must stay under 5 cm' },
+  { k: 'fpsGapOld', name: '…the same with the old per-frame physics', unit: 'm', d: 2, info: true },
+  { k: 'wobbleGap', name: 'Steady 60 fps against a wobbly 50-70 fps: gap', unit: 'm', d: 2, info: true },
+  { k: 'physicsMsPerFrame', name: 'Physics cost per frame (4 cars)', unit: 'ms', d: 3, hard: v => v < 2, hardText: 'budget is 2 ms', info: true },
+  { k: 'frameMs', name: 'Frame time while the test replays', unit: 'ms', d: 1, info: true },
+];
+// The last build Quentin approved. `node tests/feel.mjs --approve` rewrites this line.
+const FEEL_BASELINE = {"build":2,"date":"2026-12-15","values":{"topSpeed":34.15717,"timeToTop":1.38333,"time0to20":0.825,"brakeDist":11.87123,"brakeTime":0.70833,"steerResponse":0.00833,"turnRadius":7.43875,"stepSlide":0,"slalomSlide":0,"slalomMinSpeed":24.81279,"repeatGap":0,"fpsGap":0,"fpsGapOld":0.24522,"wobbleGap":0,"physicsMsPerFrame":0.00533}};
+
+// compare with the approved build: returns { lines: [{ok, flag, hard, text}], failed, flagged }
+function feelCompare(r, base = FEEL_BASELINE) {
+  const lines = []; let failed = 0, flagged = 0;
+  const fmt = (m, v) => (v == null || !isFinite(v) ? 'n/a' : v.toFixed(m.d) + ' ' + m.unit);
+  for (const m of FEEL_METRICS) {
+    const v = r[m.k]; if (v === undefined) continue;
+    const b = base.values[m.k];
+    let text = `${m.name}: ${fmt(m, v)}`, ok = true, flag = false, hard = false;
+    if (m.hard) { hard = true; ok = isFinite(v) && m.hard(v); if (!ok) { failed++; text += ` (${m.hardText})`; } }
+    else if (!isFinite(v)) { ok = false; failed++; text += ' (could not measure)'; }
+    if (!m.info && !m.hard && b != null && isFinite(v)) {
+      const lim = Math.max(Math.abs(b) * (m.tol || 0.05), m.abs || 0);
+      if (Math.abs(v - b) > lim) { flag = true; flagged++; text += ` · CHANGED from ${fmt(m, b)} in approved build B${base.build} (${v > b ? 'up' : 'down'} ${Math.abs((v - b) / (b || 1) * 100).toFixed(0)}%)`; }
+      else text += ` · same as approved B${base.build}`;
+    }
+    lines.push({ ok, flag, hard, text });
+  }
+  return { lines, failed, flagged };
+}
+function feelReportText(r, cmp) {
+  const head = `Driving test track · build B${BUILD.n} (${BUILD.name || 'no name'}) · physics model: ${TUNING.feel.model ? 'new tyre model' : 'old model'}`;
+  const verdict = cmp.failed ? `FAILED: ${cmp.failed} check(s) broke` : cmp.flagged ? `PASSED, with ${cmp.flagged} change(s) from the approved build to judge on the pad` : (FEEL_BASELINE.build ? 'PASSED: drives the same as the approved build' : 'PASSED (no approved build to compare with yet)');
+  return [head, verdict, '', ...cmp.lines.map(l => `${!l.ok ? 'FAIL ' : l.flag ? 'FLAG ' : 'ok   '} ${l.text}`)].join('\n');
+}
+
+// ----- ?autotest: the same drives replayed on the TV, then the report -----
+function feelAutotestShow() {
+  let r = null, shows = null;
+  const box = document.createElement('div');
+  box.id = 'feelTest';
+  box.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:45;background:rgba(5,12,24,.85);color:#fff;border:3px solid #ffca28;border-radius:12px;padding:10px 18px;font:700 22px system-ui,sans-serif;text-align:center;max-width:94vw;white-space:pre-wrap';
+  document.body.appendChild(box);
+  let si = 0, t = 0, frames = 0, ftSum = 0;
+  feelEnterSolo(FEEL_STRAIGHT, (dt, paused) => {
+    const car = feelSolo.car;
+    if (!r) { r = feelMeasure(); shows = ['throttle', 'brake', 'step', 'slalom'].map(n => ({ n, label: FEEL_DRIVES[n].label, run: feelRun(n, { record: true }) })); }
+    if (paused) { feelShowCar(car, dt); return; }
+    if (si < shows.length) {
+      const sh = shows[si], S = sh.run.samples;
+      if (t === 0) { feelPlace(car, feelIdxNear(200, 0)); box.textContent = `Test drive ${si + 1} of ${shows.length}: ${sh.label}`; }
+      t += dt; frames++; ftSum += dt * 1000;
+      let j = 0; while (j < S.length - 1 && S[j + 1][0] < t) j++;
+      const p = S[j], q = S[Math.min(j + 1, S.length - 1)], f = q[0] > p[0] ? Math.max(0, Math.min(1, (t - p[0]) / (q[0] - p[0]))) : 0;
+      car.pos.set(p[1] + (q[1] - p[1]) * f, 0, p[2] + (q[2] - p[2]) * f); car.h = p[3] + (q[3] - p[3]) * f;
+      const ni = nearestIdx(car, false); car.idx = ni;
+      if (t > S[S.length - 1][0] + 0.8) { si++; t = 0; }
+      if (si === shows.length) {
+        r.frameMs = ftSum / frames;
+        const cmp = feelCompare(r);
+        box.style.textAlign = 'left'; box.style.font = '600 17px/1.35 system-ui,sans-serif';
+        box.innerHTML = feelReportText(r, cmp).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+          .replace(/^(FAIL .*)$/gm, '<span style="color:#ff8a80">$1</span>').replace(/^(FLAG .*)$/gm, '<span style="color:#ffd54f">$1</span>')
+          + '\n\n<span style="opacity:.7">Press A, Enter or Esc for the menu</span>';
+        window.__feel.lastReport = { r, cmp };
+      }
+    } else {
+      const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const p of ps || []) if (p && p.connected && (pressed(p, 0) || pressed(p, 1))) feelExitSolo();
+    }
+    feelShowCar(car, dt);
+  }, () => { box.remove(); window.removeEventListener('keydown', key, true); });
+  const key = e => { if (feelSolo.on && shows && si >= shows.length && ['Enter', 'Escape', 'Space'].includes(e.code)) { e.stopImmediatePropagation(); feelExitSolo(); } };
+  window.addEventListener('keydown', key, true);
+}
+
+// for the headless test (tests/feel.mjs)
+window.__feel = {
+  measure() {
+    const keep = curTrack ? curTrack.id : null;
+    feelBuildTrack(FEEL_STRAIGHT);
+    const r = feelMeasure(), cmp = feelCompare(r);
+    if (keep) buildTrack(keep);
+    return { r, cmp, text: feelReportText(r, cmp), build: BUILD, baseline: FEEL_BASELINE, model: TUNING.feel.model || 0 };
+  },
+  metrics: FEEL_METRICS,
+  autotest: feelAutotestShow,
+};
+if (URLQ.has('autotest')) setTimeout(feelAutotestShow, 300);
 
 })();
 </script>

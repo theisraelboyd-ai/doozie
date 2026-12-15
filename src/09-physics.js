@@ -1,6 +1,46 @@
-// ---------- Physics ----------
-const MAXV = 34, ACC = 26, BRAKE = 45, TURN = 2.7, GRIP = 7.5;
+// ---------- Physics (Feel lane) ----------
+// Every driving number lives in TUNING.feel (see src/01b-tuning.js); the Feel Lab panel edits it live.
+TUNING.feel = {
+  tickHz: 120,          // fixed physics ticks per second, the same on every device
+  topSpeed: 34, accel: 26, brake: 45, reverseAccel: 0.6, reverseMax: 12,
+  overSpeedPull: 2.5,   // how hard the car is pulled back down when over its top speed
+  coastDrag: 0.9, throttleDrag: 0.15,
+  vergeTop: 22, mudTop: 17,
+  turnRate: 2.7, steerFullSpeed: 7, // steering needs this much speed to reach full rate
+  grip: 7.5, oilGrip: 0.12,
+  boostKick: 20, boostCooldown: 3,
+  spinRate: 9, bumpBounce: 0.85,
+};
+TUNING_RANGES.feel = {
+  tickHz: [60, 240, 60, 'Physics ticks per second'],
+  topSpeed: [15, 60, 1, 'Top speed'], accel: [8, 60, 1, 'Acceleration'], brake: [10, 100, 1, 'Brakes'],
+  reverseAccel: [0.2, 1.5, 0.05, 'Reverse pick-up'], reverseMax: [4, 25, 1, 'Reverse top speed'],
+  overSpeedPull: [0.5, 8, 0.1, 'Pull back to top speed'],
+  coastDrag: [0, 3, 0.05, 'Coasting drag'], throttleDrag: [0, 1, 0.01, 'Drag on the gas'],
+  vergeTop: [5, 40, 1, 'Top speed on the grass'], mudTop: [5, 40, 1, 'Top speed in mud'],
+  turnRate: [1, 6, 0.05, 'Steering rate'], steerFullSpeed: [1, 20, 0.5, 'Speed for full steering'],
+  grip: [1, 20, 0.1, 'Grip'], oilGrip: [0, 1, 0.01, 'Grip on oil'],
+  boostKick: [0, 40, 1, 'Boost kick'], boostCooldown: [0.5, 8, 0.1, 'Boost recharge (s)'],
+  spinRate: [2, 20, 0.5, 'Spin-out rate'], bumpBounce: [0.2, 2, 0.05, 'Bump bounce'],
+};
+let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
+
+// The main loop calls this once a frame with the frame's dt. The car keeps its own time bank and
+// spends it in fixed ticks, so the same inputs drive the same way at 30, 60 or 144 fps.
+// A frame within a quarter tick of a whole number of ticks rounds to it, so the normal wobble of a
+// 60 Hz screen (16.4 to 16.9 ms) never turns 2 ticks into 1 then 3.
 function driveCar(car, inp, dt) {
+  const F = TUNING.feel, h = 1 / F.tickHz;
+  MAXV = F.topSpeed;
+  car.tBank = (car.tBank || 0) + dt;
+  let n = Math.floor(car.tBank / h + 0.25);
+  car.tBank -= n * h;
+  if (n > 12) { n = 12; car.tBank = 0; } // a long stall (tab hidden) never fast-forwards
+  for (let i = 0; i < n; i++) driveTick(car, inp, h);
+}
+
+function driveTick(car, inp, dt) {
+  const F = TUNING.feel;
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
   let vf = car.vel.x * fx + car.vel.y * fz;
@@ -9,19 +49,19 @@ function driveCar(car, inp, dt) {
   const onVerge = Math.abs(lat) > ROAD_W;
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
-  const maxv = (onVerge ? 22 : inMud ? 17 : MAXV * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
-  if (inp.thr > 0) vf += ACC * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
-  else if (inp.thr < 0) vf += (vf > 0 ? -BRAKE : -ACC * 0.6) * -inp.thr * dt;
-  if (vf < -12) vf = -12;
-  if (vf > maxv) vf -= (vf - maxv) * 2.5 * dt;
-  vf -= vf * (inp.thr === 0 ? 0.9 : 0.15) * dt;
-  vl *= Math.exp(-(car.slip > 0 ? GRIP * 0.12 : GRIP * st8.grip) * dt); // oil = almost no grip
-  const steerScale = Math.max(-1, Math.min(1, vf / 7));
-  car.h -= inp.st * TURN * st8.turn * steerScale * dt;
-  if (car.spin > 0) { car.spin -= dt; car.h += 9 * dt; }
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  if (vf < -F.reverseMax) vf = -F.reverseMax;
+  if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
+  vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
+  vl *= Math.exp(-(car.slip > 0 ? F.grip * F.oilGrip : F.grip * st8.grip) * dt); // oil = almost no grip
+  const steerScale = Math.max(-1, Math.min(1, vf / F.steerFullSpeed));
+  car.h -= inp.st * F.turnRate * st8.turn * steerScale * dt;
+  if (car.spin > 0) { car.spin -= dt; car.h += F.spinRate * dt; }
   if (car.boostCd > 0) car.boostCd -= dt;
   if (inp.boost && car.boostCd <= 0) {
-    vf += 20; car.boostCd = 3;
+    vf += F.boostKick; car.boostCd = F.boostCooldown;
     burst(car.pos.x - fx * 2, 0.8, car.pos.z - fz * 2, 0xff9800, 12, 6, 3, 0.5);
     boostSound(car);
     rumble(car, 0.2, 0.5, 150);
@@ -42,7 +82,7 @@ function collide() {
     A.pos.x -= nx * over / 2; A.pos.z -= nz * over / 2; B.pos.x += nx * over / 2; B.pos.z += nz * over / 2;
     const rv = (B.vel.x - A.vel.x) * nx + (B.vel.y - A.vel.y) * nz;
     if (rv < 0) {
-      const j = -rv * 0.85;
+      const j = -rv * TUNING.feel.bumpBounce;
       // a ramming car hits much harder and barely slows
       // heavier bodies shove harder and get shoved less
       const mA = (A.stats || CAR_TYPES.classic).mass, mB = (B.stats || CAR_TYPES.classic).mass, ka = 2 * mB / (mA + mB), kb = 2 * mA / (mA + mB);
