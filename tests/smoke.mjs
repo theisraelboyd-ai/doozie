@@ -19,6 +19,17 @@ try {
     pass('Room code shows on the menu');
   } catch (e) { fail(e.message); }
 
+  // every icon the page and the app manifest point at must exist (browsers ask for them later)
+  const missing = await page.evaluate(async () => {
+    const urls = [...document.querySelectorAll('link[rel*=icon],link[rel=manifest]')].map(l => l.href);
+    const man = await (await fetch('manifest.webmanifest')).json();
+    urls.push(...man.icons.map(i => new URL(i.src, location.href).href));
+    const bad = [];
+    for (const u of urls) { const r = await fetch(u); if (!r.ok) bad.push(new URL(u).pathname); }
+    return bad;
+  });
+  if (missing.length) fail('Missing icon files: ' + missing.join(', ')); else pass('All app and page icons are there');
+
   const t0 = Date.now();
   await page.evaluate(() => {
     const s = window.__shunt;
