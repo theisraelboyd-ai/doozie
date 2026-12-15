@@ -1,0 +1,7 @@
+# Doozie! changelog
+
+One line per dev build, newest at the top. Each build carries one change worth judging.
+`node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
+Format: `- B<number> · <date> · <the one change, in plain English>`
+
+- B1 · 2026-12-15 · Dev builds: build number in the corner, hidden dev menu, live reload, automatic tests

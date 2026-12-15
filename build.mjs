@@ -3,7 +3,12 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 
 const src = readdirSync('src').filter(f => f.endsWith('.js')).sort();
-const game = "(() => {\n'use strict';\nconst T = THREE;\n" +
+// Build number and name come from the top line of CHANGELOG.md ("- B12 · 2026-12-16 · Grip curve").
+// The game shows them in the corner on dev builds only (see src/23-dev.js).
+const top = (readFileSync('CHANGELOG.md', 'utf8').match(/^- B(\d+) · ([^·\n]+?) · (.+)$/m) || []);
+const BUILD = { n: Number(top[1] || 0), date: (top[2] || '').trim(), name: (top[3] || '').trim() };
+if (!BUILD.n) console.warn('CHANGELOG.md has no "- B<n> · date · change" line at the top: build number is 0');
+const game = "(() => {\n'use strict';\nconst T = THREE;\nconst BUILD = " + JSON.stringify(BUILD) + ";\n" +
   src.map(f => `// ===== src/${f} =====\n` + readFileSync(`src/${f}`, 'utf8')).join('\n') +
   '\n})();\n';
 const three = readFileSync('vendor/three-bundle.min.js', 'utf8');
@@ -18,4 +23,4 @@ const html = readFileSync('index.template.html', 'utf8')
   .replace('<script>/*GAME*/</script>', () => `<script>${game}</script>`);
 mkdirSync('docs', { recursive: true });
 writeFileSync('docs/index.html', html);
-console.log(`Built docs/index.html (${(html.length / 1024).toFixed(0)} KB) from ${src.length} source files`);
+console.log(`Built docs/index.html (${(html.length / 1024).toFixed(0)} KB) from ${src.length} source files · build B${BUILD.n}: ${BUILD.name}`);

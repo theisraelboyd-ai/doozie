@@ -1,0 +1,58 @@
+// Smoke test (house rule 4): the menu loads, a four-computer match plays a full round, no console errors.
+//   node tests/smoke.mjs        (run node build.mjs first)
+import { launch, startPeerServer, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
+
+const site = await startSite(), peers = await startPeerServer();
+const browser = await launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = watchErrors(page, 'game');
+  await page.goto(`${site.url}?peerhost=127.0.0.1&peerport=${peers.port}`);
+
+  try {
+    await waitFor(page, () => window.__shunt && document.getElementById('menu').style.display !== 'none' && document.querySelectorAll('#slots > *').length >= 4, null, 30000, 'menu did not appear');
+    pass('Menu loads with four car slots');
+  } catch (e) { fail(e.message); throw e; }
+
+  try {
+    await waitFor(page, () => window.__net && /^[A-Z]{4}$/.test(window.__net.room || '') && !!document.querySelector('.pj-code'), null, 20000, 'room code never showed');
+    pass('Room code shows on the menu');
+  } catch (e) { fail(e.message); }
+
+  const t0 = Date.now();
+  await page.evaluate(() => {
+    const s = window.__shunt;
+    s.settings.slots = ['cpu', 'cpu', 'cpu', 'cpu'];
+    s.settings.gfx = 'low'; s.settings.mode = 'knockout'; s.settings.skill = 2;
+    s.startMatch();
+  });
+  try {
+    await waitFor(page, () => window.__shunt.state === 'race', null, 15000, 'the race never started');
+    pass('Four computer cars start a race');
+    await waitFor(page, () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.filter(c => c.active).some(c => c.points > 0), null, 240000, 'no one won the round');
+    pass(`A full round finishes (${Math.round((Date.now() - t0) / 1000)} s)`);
+    const pts = await page.evaluate(() => window.__shunt.cars.map(c => c.points));
+    if (pts.some(p => p > 0)) pass('The winner scored points'); else fail('Nobody got points after the round');
+  } catch (e) { fail(e.message); }
+
+  const build = await page.evaluate(() => window.__dev && window.__dev.BUILD);
+  const tag = await page.evaluate(() => { const t = document.getElementById('devTag'); return t ? t.textContent : ''; });
+  if (build && build.n > 0 && tag.includes('B' + build.n)) pass(`Dev tag shows in the corner: "${tag}"`); else fail('Dev build tag missing');
+
+  // hidden dev menu: opens from the pause screen, picks a question for Jo, closes
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+KeyD');
+  await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+  const qs = await page.evaluate(() => window.__dev.questionsToday().map(q => q.text));
+  if (qs.length === 1) pass(`Dev menu picks Jo's question: ${qs[0]}`); else fail('Dev menu did not save a question');
+
+  // the live game's address never shows the dev tag (?live acts as the live address)
+  const live = await browser.newPage();
+  await live.goto(`${site.url}?live&peerhost=127.0.0.1&peerport=${peers.port}`);
+  await waitFor(live, () => !!window.__dev, null, 30000, 'live page did not load');
+  if (await live.evaluate(() => !document.getElementById('devTag'))) pass('No dev tag on the live game'); else fail('Dev tag showed on the live game');
+
+  if (errors.length) fail('Console errors:\n      ' + errors.join('\n      ')); else pass('No console errors');
+} catch (e) { console.log('      stopped: ' + e.message); }
+await browser.close(); site.close(); peers.close();
+done('Smoke test');

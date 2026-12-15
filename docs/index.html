@@ -4322,6 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
+const BUILD = {"n":1,"date":"2026-12-15","name":"Dev builds: build number in the corner, hidden dev menu, live reload, automatic tests"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6352,7 +6353,7 @@ let last = performance.now(), wt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   let rdt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; wt += rdt;
-  pollPads(); fpsTick(rdt); soundTick(rdt);
+  devTick(); if (!devMenuOpen) pollPads(); fpsTick(rdt); soundTick(rdt);
   phonesTick(rdt); netHostTick();
   if (netClient && netClient.live) { if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; } netClientFrame(rdt); return; }
   if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; }
@@ -7913,6 +7914,211 @@ startBadgeEngine();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
+
+// ===== src/23-dev.js =====
+// ---------- Dev tools (PM lane): build tag, hidden dev menu, Jo's vote questions, live-reload resume ----------
+// BUILD ({ n, date, name }) is written in by build.mjs from the top line of CHANGELOG.md.
+
+// Dev builds are anything that isn't the live game's address (the dev mirror, the K16's local
+// server, a file on disk). ?dev forces dev on, ?live forces it off.
+const IS_DEV = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io');
+
+// ----- build number in the corner (dev only) -----
+if (IS_DEV) {
+  const tag = document.createElement('div');
+  tag.id = 'devTag';
+  tag.style.cssText = 'position:fixed;left:8px;top:6px;z-index:40;pointer-events:none;font:800 12px/1.2 system-ui,sans-serif;' +
+    'letter-spacing:.5px;color:#fff;background:rgba(198,40,40,.85);border-radius:6px;padding:3px 8px;max-width:46vw;' +
+    'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000';
+  tag.textContent = `DEV B${BUILD.n}${BUILD.name ? ' · ' + BUILD.name : ''}`;
+  tag.title = `Build B${BUILD.n} (${BUILD.date})`;
+  document.body.appendChild(tag);
+}
+
+// ----- Jo's question bank and vote store -----
+// Quentin picks two or three questions for the day in the dev menu. The vote screen (Guest
+// experience lane) asks devQuestionsToday() and saves each tap with devSaveVote().
+const DEV_QUESTIONS = [
+  { id: 'weaponFav', text: 'Favourite weapon?', shows: 'a picture of each weapon' },
+  { id: 'weaponLeast', text: 'Least favourite weapon?', shows: 'a picture of each weapon' },
+  { id: 'car', text: 'Best car?', shows: 'a picture of each car' },
+  { id: 'track', text: 'Best track?', shows: 'a thumbnail of each track' },
+  { id: 'feel', text: 'How did that feel?', shows: 'five faces, bored to buzzing' },
+  { id: 'ab', text: 'This or that?', shows: 'A or B, for a blind comparison' },
+  { id: 'confusing', text: 'Was anything confusing?', shows: 'menu, camera, weapons, controls, or a tick for nothing' },
+];
+const DEV_Q_KEY = 'doozie-vote-questions', DEV_VOTES_KEY = 'doozie-votes';
+function devToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function devLoad(k, fallback) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
+function devStore(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+// today's picks; a new day starts with none picked
+function devQuestionsToday() {
+  const s = devLoad(DEV_Q_KEY, null);
+  const ids = s && s.date === devToday() ? s.ids : [];
+  return DEV_QUESTIONS.filter(q => ids.includes(q.id));
+}
+function devSetQuestions(ids) { devStore(DEV_Q_KEY, { date: devToday(), ids }); }
+// one tap = one vote: saved with the date, build number, track, question and answer
+function devSaveVote(qid, answer, extra) {
+  const votes = devLoad(DEV_VOTES_KEY, []);
+  const d = new Date();
+  votes.push(Object.assign({ date: devToday(), time: d.toTimeString().slice(0, 5), build: BUILD.n, track: curTrack ? curTrack.id : '', q: qid, a: String(answer) }, extra || {}));
+  devStore(DEV_VOTES_KEY, votes.slice(-2000));
+}
+function devVotesText(day) {
+  day = day || devToday();
+  const votes = devLoad(DEV_VOTES_KEY, []).filter(v => v.date === day);
+  const qName = id => (DEV_QUESTIONS.find(q => q.id === id) || { text: id }).text;
+  const lines = [`Doozie! votes · ${day} · ${votes.length} tap${votes.length === 1 ? '' : 's'}`];
+  const picked = devQuestionsToday();
+  if (day === devToday() && picked.length) lines.push('Questions today: ' + picked.map(q => q.text).join(' | '));
+  for (const v of votes) lines.push(`${v.time} B${v.build} ${v.track} · ${qName(v.q)} → ${v.a}`);
+  if (!votes.length) lines.push('(no votes yet today)');
+  return lines.join('\n');
+}
+
+// ----- the hidden dev menu -----
+// Open it on the lobby or the pause screen: hold LB + RB and press Y on a pad, or Ctrl+Shift+D.
+// D-pad up/down moves, A picks, B closes.
+let devMenuOpen = false, devSel = 0, devPadOwner = -1;
+const devPadPrev = {};
+const devEl = document.createElement('div');
+devEl.id = 'devMenu';
+devEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,10,20,.82);font-family:system-ui,sans-serif';
+document.body.appendChild(devEl);
+function devItems() {
+  const picked = devQuestionsToday().map(q => q.id);
+  return [
+    ...DEV_QUESTIONS.map(q => ({ kind: 'q', q, on: picked.includes(q.id) })),
+    { kind: 'copy' },
+    { kind: 'close' },
+  ];
+}
+function devRender(copied) {
+  const items = devItems();
+  devSel = Math.max(0, Math.min(items.length - 1, devSel));
+  const n = items.filter(i => i.on).length;
+  const row = (it, k) => {
+    const sel = k === devSel ? 'background:#ffca28;color:#111;' : 'background:rgba(255,255,255,.08);';
+    let body;
+    if (it.kind === 'q') body = `<span style="display:inline-block;width:28px">${it.on ? '☑' : '☐'}</span><b>${it.q.text}</b> <small style="opacity:.7">· ${it.q.shows}</small>`;
+    else if (it.kind === 'copy') body = `📋 <b>Copy today's votes</b>`;
+    else body = `✕ <b>Close</b>`;
+    return `<div data-k="${k}" style="${sel}border-radius:8px;padding:9px 14px;margin:5px 0;font-size:18px;cursor:pointer">${body}</div>`;
+  };
+  devEl.innerHTML = `<div style="width:min(720px,94vw);max-height:94vh;overflow:auto;background:#0d1b2a;border:3px solid #ffca28;border-radius:14px;padding:16px 20px;color:#fff">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:24px;color:#ffca28">Dev menu</b><span style="opacity:.7">Build B${BUILD.n} · ${BUILD.date}</span></div>
+    <div style="margin:8px 0 4px;opacity:.85">Jo's questions for today (pick 2 or 3) · <b>${n} picked</b>${n > 3 ? ' · that\'s more than 3' : ''}</div>
+    ${items.map(row).join('')}
+    <textarea id="devVotesBox" readonly style="width:100%;height:${copied ? 150 : 0}px;${copied ? '' : 'display:none;'}margin-top:8px;background:#000;color:#cfe;border:1px solid #456;border-radius:6px;font:13px monospace">${copied ? devVotesText().replace(/</g, '&lt;') : ''}</textarea>
+    ${copied ? `<div style="margin-top:4px;color:#8f8">${copied}</div>` : ''}
+    <div style="margin-top:8px;font-size:13px;opacity:.65">D-pad ▲▼ move · A pick · B close · keyboard: arrows, Enter, Esc</div>
+  </div>`;
+  devEl.querySelectorAll('[data-k]').forEach(d => { d.onclick = () => { devSel = Number(d.dataset.k); devActivate(); }; });
+}
+function devOpen(padIndex) {
+  if (devMenuOpen || netClient) return;
+  if (state !== 'menu' && state !== 'paused') return;
+  devMenuOpen = true; devSel = 0; devPadOwner = padIndex == null ? -1 : padIndex;
+  devEl.style.display = 'flex'; devRender();
+}
+function devClose() {
+  devMenuOpen = false; devEl.style.display = 'none';
+  // the main pad handler should not see the closing B as a fresh press
+  const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < (ps ? ps.length : 0); i++) { const p = ps[i]; if (p && p.connected) padPrev[i] = p.buttons.map((b, k) => pressed(p, k)); }
+}
+function devActivate() {
+  const it = devItems()[devSel];
+  if (!it) return;
+  if (it.kind === 'q') {
+    const ids = devQuestionsToday().map(q => q.id);
+    devSetQuestions(it.on ? ids.filter(x => x !== it.q.id) : ids.concat(it.q.id));
+    devRender();
+  } else if (it.kind === 'copy') {
+    const text = devVotesText();
+    const done = msg => devRender(msg);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done('Copied: paste it into the chat with Claude'), () => done('Select the text above and copy it (Ctrl+C)'));
+    else done('Select the text above and copy it (Ctrl+C)');
+    setTimeout(() => { const b = document.getElementById('devVotesBox'); if (b) { b.focus(); b.select(); } }, 30);
+  } else devClose();
+}
+function devMove(d) { devSel += d; devRender(); }
+// called every frame by the main loop, before the normal pad handling
+function devTick() {
+  const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < (ps ? ps.length : 0); i++) {
+    const p = ps[i]; if (!p || !p.connected) continue;
+    const prev = devPadPrev[i] || [];
+    const now = p.buttons.map((b, k) => pressed(p, k));
+    const hit = k => now[k] && !prev[k];
+    devPadPrev[i] = now;
+    if (!devMenuOpen) { if (now[4] && now[5] && hit(3)) devOpen(i); continue; }
+    if (hit(12)) devMove(-1);
+    if (hit(13)) devMove(1);
+    if (hit(0)) devActivate();
+    if (hit(1)) devClose();
+  }
+}
+window.addEventListener('keydown', e => {
+  if (!devMenuOpen) {
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyD') { e.preventDefault(); e.stopImmediatePropagation(); devOpen(); }
+    return;
+  }
+  e.stopImmediatePropagation();
+  if (e.target && e.target.id === 'devVotesBox' && (e.ctrlKey || e.metaKey)) return; // let Ctrl+C copy
+  e.preventDefault();
+  if (e.code === 'ArrowUp') devMove(-1);
+  else if (e.code === 'ArrowDown') devMove(1);
+  else if (e.code === 'Enter' || e.code === 'Space') devActivate();
+  else if (e.code === 'Escape' || e.code === 'Backspace') devClose();
+}, true);
+
+// ----- live reload that puts the cars back where they were -----
+// The local dev server (tools/dev-server.mjs) calls __dev.saveForReload() just before it reloads
+// the page; on load, a fresh snapshot (under a minute old) starts the same race again.
+const DEV_RESUME_KEY = 'doozie-dev-resume';
+function devSnapshot() {
+  const racing = state === 'race' || state === 'countdown' || state === 'paused' || state === 'roundEnd';
+  const keep = ['mode', 'target', 'skill', 'water', 'gunner', 'weapons', 'creatures', 'gfx', 'cam', 'autoGas', 'sound', 'liveQr'];
+  const s = {};
+  for (const k of keep) s[k] = settings[k];
+  // phones and laptops lose their link on reload, so the computer takes their cars
+  s.slots = settings.slots.map(x => (x === 'phone' || x === 'net' || x === 'touch') ? 'cpu' : x);
+  s.padOf = settings.padOf.slice();
+  s.carOf = cars.map((c, i) => settings.carOf[i] === 'random' && c.type ? c.type : settings.carOf[i]);
+  s.track = racing && curTrack ? curTrack.id : settings.track;
+  return {
+    at: Date.now(), racing, settings: s, roundNo,
+    cars: cars.map(c => ({ x: c.pos.x, z: c.pos.z, h: c.h, vx: c.vel.x, vy: c.vel.y, idx: c.idx, prog: c.prog, points: c.points, alive: c.alive && !c.falling, active: c.active })),
+  };
+}
+function devSaveForReload() { try { sessionStorage.setItem(DEV_RESUME_KEY, JSON.stringify(devSnapshot())); } catch (e) {} }
+function devResume() {
+  let snap = null;
+  try { snap = JSON.parse(sessionStorage.getItem(DEV_RESUME_KEY)); sessionStorage.removeItem(DEV_RESUME_KEY); } catch (e) {}
+  if (!snap || Date.now() - snap.at > 60000 || URLQ.has('join') || URLQ.has('room')) return;
+  Object.assign(settings, snap.settings);
+  buildMenu();
+  if (!snap.racing) { toast(`Reloaded · build B${BUILD.n}`); return; }
+  startMatch();
+  if (state !== 'countdown') return;
+  roundNo = snap.roundNo || 1;
+  cars.forEach((c, i) => {
+    const s = snap.cars[i]; if (!s || !c.active) return;
+    c.pos.set(s.x, 0, s.z); c.h = s.h; c.vel.set(s.vx, s.vy); c.idx = s.idx; c.prog = s.prog; c.points = s.points;
+    c.mesh.group.rotation.set(0, c.h, 0);
+    if (!s.alive) { c.alive = false; outOrder.push(c); c.mesh.group.visible = c.mesh.shadow.visible = c.mesh.ring.visible = false; }
+  });
+  const lead = activeCars().find(c => c.alive) || activeCars()[0];
+  camTarget.copy(lead.pos); camLook.copy(lead.pos);
+  state = 'race'; stateT = 0; raceT = 0; // raceT 0 gives two seconds before anyone can be left behind
+  bigMsg('', ''); updateHud(true);
+  toast(`Reloaded · build B${BUILD.n} · back where you were`);
+}
+setTimeout(devResume, 0);
+
+window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
 
 })();
 </script>

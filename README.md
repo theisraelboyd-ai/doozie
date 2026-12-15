@@ -59,8 +59,10 @@ Pick a track (or Random) on the start screen. Tracks are plain data in `src/03-a
 src/                  game source, split by system (loaded in filename order)
 index.template.html   page shell, styles and menus
 vendor/               three.js bundle (r159 + post-processing add-ons), PeerJS + QR code bundle
-build.mjs             joins everything into one self-contained file
+build.mjs             joins everything into one self-contained file (build number from CHANGELOG.md)
 docs/index.html       the built game (served by GitHub Pages)
+tools/dev-server.mjs  local dev server with live reload
+tests/                automatic smoke and network join tests
 ```
 
 ## Building
@@ -70,6 +72,36 @@ node build.mjs
 ```
 
 This writes `docs/index.html`, a single file with no outside dependencies. It can be opened straight from disk or served by GitHub Pages (Settings → Pages → Deploy from branch → `main` / `docs`).
+
+## Dev builds and live
+
+- **Live** (what guests get): https://theisraelboyd-ai.github.io/doozie/ , served from `main` `/docs`. Only Quentin promotes a build to live, by merging `dev` into `main`.
+- **Dev** (for testing on the TV): the `dev` branch, at https://raw.githack.com/theisraelboyd-ai/doozie/dev/docs/index.html . Agents push here. A new push shows up within a few minutes.
+- Every dev build has a number and one change, from the top line of `CHANGELOG.md` (`- B12 · 2026-12-16 · Grip curve`). The red tag in the top-left corner shows it on every address except the live one (`?live` hides it, `?dev` shows it).
+
+### Local dev server (the K16)
+
+```bash
+npm install          # once: Playwright and the local PeerServer for the tests
+npm run dev          # http://localhost:8080 (phones on the same Wi-Fi: the address it prints)
+```
+
+Saving any file in `src/`, `assets/`, `index.template.html` or `CHANGELOG.md` rebuilds the game and reloads the page. Mid-race, the same cars come back on the same track exactly where they were. A pad may need one button press after a reload before the browser hands it back.
+
+### Hidden dev menu
+
+On the lobby or the pause screen: hold **LB + RB** and press **Y** on a pad (or **Ctrl+Shift+D** on a keyboard). Pick two or three of Jo's questions for the day, and **Copy today's votes** for a block of text to paste into the chat with Claude. D-pad moves, A picks, B closes. Code: `src/23-dev.js` (`devQuestionsToday()` and `devSaveVote()` are for the vote screen).
+
+### Tests (run before every push)
+
+```bash
+npm test             # build, smoke test, network join test
+```
+
+- `tests/smoke.mjs`: the menu loads, four computer cars play a full round, the dev menu works, no dev tag on live, no console errors.
+- `tests/net-join.mjs`: a host and two laptops join by room code through a local PeerServer, play a round and leave.
+
+Both run headless and need no internet. If Playwright can't find its browser, set `PW_CHROMIUM` to a Chromium path.
 
 ## Install as an app
 

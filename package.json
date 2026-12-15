@@ -1,0 +1,16 @@
+{
+  "name": "doozie",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node tools/dev-server.mjs",
+    "test": "node build.mjs && node tests/smoke.mjs && node tests/net-join.mjs"
+  },
+  "dependencies": {
+    "peer": "^1.0.2"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
