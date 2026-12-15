@@ -195,7 +195,7 @@ function feelOpenLab(resume) {
   feelLab.timerEl = document.createElement('div'); feelLab.timerEl.id = 'feelLabTimer'; document.body.appendChild(feelLab.timerEl);
   feelLab.ghost = null; feelLab.lastLap = feelLab.bestLap = null;
   feelLabRestart(car);
-  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); car.y = car.gy = carGround(car); feelLab.valid = false; }
+  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); car.y = 0; car.gy = car.gyTick = carGround(car); feelLab.valid = false; }
   camTarget.copy(car.pos); camLook.copy(car.pos); camDist = 40; camYaw = car.h;
   feelPanel(true);
   feelLabNote('Feel Lab: drive, tune, compare');
@@ -263,11 +263,11 @@ function feelLabFrame(dt, paused) {
     const k = car.idx, lat = feelLateral(car);
     if (Math.abs(lat) > ROAD_W + SH[k] + 0.6) {
       car.pos.set(P[k].x, 0, P[k].z); car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.tBank = 0; car.steer = 0;
-      car.vy = 0; car.y = car.gy = carGround(car); car.air = false; car.load = 1;
+      car.vy = 0; car.y = 0; car.gy = car.gyTick = carGround(car); car.air = false; car.load = 1;
       feelLab.valid = false; feelLabNote('Off! Back on the road (lap not counted)');
     }
     feelLab.lapT += dt;
-    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h, car.y || 0, car.pitch || 0]);
+    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h, carGround(car) + (car.y || 0), car.pitch || 0]);
     if (car.prog >= N) { // over the line
       car.prog -= N;
       if (feelLab.valid) {

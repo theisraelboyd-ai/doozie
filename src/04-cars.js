@@ -1,6 +1,6 @@
 // ---------- Cars ----------
 function makeCarMesh(color, type = 'classic') {
-  const g = new T.Group();
+  const g = new T.Group(); g.rotation.order = 'YXZ'; // turn, then pitch nose up/down for hills
   const paint = new T.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1c2a3a, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const chrome = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 });

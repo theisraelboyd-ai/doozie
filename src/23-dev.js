@@ -68,11 +68,17 @@ const devEl = document.createElement('div');
 devEl.id = 'devMenu';
 devEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,10,20,.82);font-family:system-ui,sans-serif';
 document.body.appendChild(devEl);
+// other lanes' tools, opened from the dev menu (each closes the menu first)
+const DEV_ACTIONS = [
+  { kind: 'act', icon: '🗳️', label: 'Ask Jo now', sub: "today's questions on her phone", ok: () => typeof voteStart === 'function', run: () => voteStart() },
+  { kind: 'act', icon: '🧪', label: 'Feel Lab', sub: 'practice track and live tuning', ok: () => typeof feelOpenLab === 'function', run: () => feelOpenLab() },
+];
 function devItems() {
   const picked = devQuestionsToday().map(q => q.id);
   return [
     ...DEV_QUESTIONS.map(q => ({ kind: 'q', q, on: picked.includes(q.id) })),
     { kind: 'copy' },
+    ...DEV_ACTIONS.filter(a => a.ok()),
     { kind: 'close' },
   ];
 }
@@ -85,6 +91,7 @@ function devRender(copied) {
     let body;
     if (it.kind === 'q') body = `<span style="display:inline-block;width:28px">${it.on ? '☑' : '☐'}</span><b>${it.q.text}</b> <small style="opacity:.7">· ${it.q.shows}</small>`;
     else if (it.kind === 'copy') body = `📋 <b>Copy today's votes</b>`;
+    else if (it.kind === 'act') body = `${it.icon} <b>${it.label}</b>${it.sub ? ` <small style="opacity:.7">· ${it.sub}</small>` : ''}`;
     else body = `✕ <b>Close</b>`;
     return `<div data-k="${k}" style="${sel}border-radius:8px;padding:9px 14px;margin:5px 0;font-size:18px;cursor:pointer">${body}</div>`;
   };
@@ -123,7 +130,8 @@ function devActivate() {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done('Copied: paste it into the chat with Claude'), () => done('Select the text above and copy it (Ctrl+C)'));
     else done('Select the text above and copy it (Ctrl+C)');
     setTimeout(() => { const b = document.getElementById('devVotesBox'); if (b) { b.focus(); b.select(); } }, 30);
-  } else devClose();
+  } else if (it.kind === 'act') { devClose(); it.run(); }
+  else devClose();
 }
 function devMove(d) { devSel += d; devRender(); }
 // called every frame by the main loop, before the normal pad handling

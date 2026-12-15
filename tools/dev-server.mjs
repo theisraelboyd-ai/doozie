@@ -8,6 +8,7 @@ import { watch } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import { serveDocs } from './serve.mjs';
+import { handleInbox } from './feedback-inbox.mjs'; // flags from the game land in feedback/inbox/
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const port = Number(arg('--port', 8080));
@@ -41,6 +42,7 @@ await serveDocs({
   port, host: '0.0.0.0',
   transformHtml: html => html.replace('</body>', CLIENT + '</body>'),
   extra: (req, res, url) => {
+    if (handleInbox(req, res, url)) return true;
     if (url.pathname === '/sw.js') { res.writeHead(404); res.end(); return true; } // no offline cache while developing
     if (url.pathname !== '/__reload') return false;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -51,4 +53,4 @@ await serveDocs({
 });
 const lan = Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
 console.log(`\nDoozie! dev server: http://localhost:${port}` + lan.map(a => `  ·  http://${a}:${port}`).join(''));
-console.log('Save a file and the game reloads. Ctrl+C to stop.');
+console.log('Save a file and the game reloads. Flags from the pad land in feedback/inbox/. Ctrl+C to stop.');

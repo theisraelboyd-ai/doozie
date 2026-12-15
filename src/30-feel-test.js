@@ -45,7 +45,7 @@ function feelBuildTrack(def) {
 function feelPlace(car, k, lat = 0) {
   k = ((k % N) + N) % N;
   car.idx = k; car.prog = 0; car.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat);
-  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.vy = 0; car.y = car.gy = carGround(car); car.pitch = 0; car.load = 1; car.air = false;
+  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.vy = 0; car.y = 0; car.gy = car.gyTick = carGround(car); car.pitch = 0; car.load = 1; car.air = false;
   car.spin = 0; car.slip = 0; car.boostCd = 0; car.burn = 0; car.ram = 0; car.tBank = 0; car.steer = 0;
 }
 function feelFwdSpeed(car) { return car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h); }
@@ -66,7 +66,7 @@ function feelLateral(car) { const k = car.idx; return (car.pos.x - P[k].x) * NRM
 function feelShowCar(car, dt) {
   const m = car.mesh;
   m.group.visible = true; m.ring.visible = false;
-  m.group.position.set(car.pos.x, car.y || 0, car.pos.z); m.group.rotation.order = 'YXZ'; m.group.rotation.set(car.pitch || 0, car.h, 0);
+  car.gy = carGround(car); m.group.position.set(car.pos.x, car.gy + (car.y || 0), car.pos.z); m.group.rotation.order = 'YXZ'; m.group.rotation.set(car.pitch || 0, car.h, 0);
   m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, (car.gy || 0) + 0.09, car.pos.z); m.shadow.rotation.z = car.h;
   car.active = car.alive = true; // only while the camera looks at it, so the main loop never drives it
   try { updateCamera(dt); } finally { car.active = car.alive = false; }
@@ -277,7 +277,7 @@ function feelAutoLap(maxT = 240) {
     feelFollowTrack(car); t += tick;
     if (!isFinite(car.h + car.pos.x + car.pos.z + car.y)) { out.broke = `numbers blew up at ${t.toFixed(2)} s`; break; }
     if (Math.abs(feelLateral(car)) > ROAD_W + SH[car.idx] + 0.6) { out.falls++; const p = car.prog; feelPlace(car, car.idx); car.prog = p; }
-    out.maxAir = Math.max(out.maxAir, car.y - car.gy); if (car.air) out.airTime += tick;
+    out.maxAir = Math.max(out.maxAir, car.y); if (car.air) out.airTime += tick;
     out.maxSlide = Math.max(out.maxSlide, feelSlideDeg(car)); out.topSpeed = Math.max(out.topSpeed, sp);
     if (carGrade(car) > 0.15) out.minClimbSpeed = Math.min(out.minClimbSpeed, sp);
     if (car.prog >= N) { out.lapTime = t; break; }

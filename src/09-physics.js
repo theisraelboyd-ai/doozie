@@ -56,33 +56,35 @@ function carGrade(car) {
   const k = car.idx, t = TAN[k];
   return (GRADE[k] || 0) * (Math.sin(car.h) * t.x + Math.cos(car.h) * t.z);
 }
-// Height, falls and jumps, once per tick. On the road the car rides the surface; where the road
-// drops away faster than gravity can pull the car down (a crest taken fast) it flies, and lands
-// later. car.load is how hard the tyres are pressed down: 1 on the flat, less over a crest, 0 in the air.
-// car.gy is the road height under the car, car.pitch the nose angle (for the body and its shadow).
+// Jumps and crests, once per tick. car.y is the height above the road (0 = wheels on it), the same
+// meaning the main loop and weapons use; car.vy is real up/down speed. On the road the car rides the
+// surface; where the road drops away faster than gravity can pull the car down (a crest taken fast)
+// it flies, and lands later. car.load is how hard the tyres are pressed down: 1 on the flat, less
+// over a crest, 0 in the air. car.pitch is the nose angle along the slope.
 function carVerticalTick(car, dt) {
   const F = TUNING.feel, g = carGround(car);
   if (car.load == null) car.load = 1;
-  let prevG = car.gy == null ? g : car.gy;
+  let prevG = car.gyTick == null ? g : car.gyTick;
   if (Math.abs(g - prevG) > 2) prevG = g; // teleported (restart, respawn): no launch
-  car.gy = g;
-  const gv = (g - prevG) / dt;
-  let vy = car.vy || 0;
+  car.gyTick = g;
+  const gv = (g - prevG) / dt; // how fast the road under the car rises or falls
+  let vy = car.vy || 0, y = car.y || 0;
   const wantPitch = -Math.atan(carGrade(car));
   // (a 1 m/s allowance, so the small kinks between road samples never count as a crest)
-  if ((car.y || 0) <= g + 0.05 && vy <= gv + 0.5 && gv >= vy - F.gravity * dt - 1) {
+  if (y <= 0.05 && vy <= gv + 0.5 && gv >= vy - F.gravity * dt - 1) {
     const acc = (gv - vy) / dt; // the road pushing the car up (dip) or letting it go (crest)
     car.load += (Math.max(0, Math.min(2, 1 + acc / F.gravity)) - car.load) * Math.min(1, dt * 20);
-    car.y = g; car.vy = gv; car.air = false;
+    car.y = 0; car.vy = gv; car.air = false;
     car.pitch = (car.pitch || 0) + (wantPitch - (car.pitch || 0)) * Math.min(1, dt * 15);
     return;
   }
-  // in the air
+  // in the air: real height is the old road height plus the old jump height
   car.air = true; car.load = 0;
-  car.vy = vy - F.gravity * dt; car.y = (car.y || 0) + car.vy * dt;
-  if (car.y <= g) {
+  car.vy = vy - F.gravity * dt;
+  car.y = prevG + y + car.vy * dt - g;
+  if (car.y <= 0) {
     const hit = gv - car.vy;
-    car.y = g; car.vy = gv; car.air = false; car.load = 1;
+    car.y = 0; car.vy = gv; car.air = false; car.load = 1;
     if (car.alive && hit > 4) { noise(0.08, Math.min(0.3, 0.06 + hit / 60), 400); rumble(car, Math.min(1, hit / 25), 0.4, 120); }
   }
 }
@@ -162,7 +164,7 @@ function driveTickTyres(car, inp, dt) {
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
   const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
-  const flying = car.air && car.y - (car.gy || 0) > 0.15; // a hop of a few centimetres doesn't count
+  const flying = car.air && car.y > 0.15; // a hop of a few centimetres doesn't count
   const load = flying ? 0 : Math.min(1.3, car.air || car.load == null ? 1 : car.load); // light over crests
   const drive = flying ? 0 : Math.min(1, 0.35 + load * 0.65);
   if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0) * drive;

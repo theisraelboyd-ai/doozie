@@ -6,35 +6,9 @@
 //     mud    – sticky patch on the road that slows cars
 //   points: [x, z] or [x, z, height]; or instead of points, a path (see expandPath below)
 //   test: true – a testing track (driving feel / camera), not meant for real matches
-const TRACKS = [
-  {
-    id: 'harbour', name: 'Harbour Dash', theme: 'harbour',
-    points: [[0, 0], [120, -30], [210, 10], [240, 100], [190, 170], [115, 150], [60, 210],
-      [-40, 235], [-125, 190], [-145, 110], [-90, 62], [-155, 0], [-100, -55]],
-    zones: [{ type: 'narrow', from: 0.30, to: 0.38 }, { type: 'narrow', from: 0.68, to: 0.74 }],
-  },
-  {
-    id: 'forest', name: 'Bigfoot Woods', theme: 'forest',
-    points: [[0, 0], [90, -40], [170, -20], [200, 50], [160, 110], [200, 170], [150, 240], [60, 220],
-      [20, 150], [-50, 190], [-130, 160], [-150, 80], [-90, 40], [-140, -20], [-80, -60]],
-    zones: [
-      { type: 'narrow', from: 0.17, to: 0.23 }, // rope-and-log bridge over the ravine
-      { type: 'mud', from: 0.44, to: 0.51 },
-      { type: 'narrow', from: 0.77, to: 0.82 },
-      { type: 'mud', from: 0.90, to: 0.95 },
-    ],
-  },
-];
-TRACKS.push({
-  id: 'haunted', name: 'Haunted Hollow', theme: 'haunted',
-  points: [[0, 0], [80, -50], [170, -40], [230, 20], [210, 100], [140, 120], [110, 190], [30, 230],
-    [-60, 200], [-90, 130], [-160, 110], [-190, 30], [-130, -30], [-60, -60]],
-  zones: [
-    { type: 'narrow', from: 0.30, to: 0.35 }, // squeeze between the crypts
-    { type: 'mud', from: 0.52, to: 0.58 },    // graveyard bog
-    { type: 'narrow', from: 0.80, to: 0.85 },
-  ],
-});
+// Quentin (2026-12-15): every track except Test Hill is dropped for now. The old layouts are in git
+// history (and their theme kits are still in 03-track.js / 03-u-kit-haunted.js) if they come back.
+const TRACKS = [];
 
 // ---------- Paths: tracks drawn like a turtle, with hills ----------
 // A path is a list of pieces driven in order from the start line (heading +x):
@@ -108,3 +82,6 @@ TRACKS.push({
     ['S', 143],
   ],
 });
+
+// path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen
+for (const t of TRACKS) if (t.path && !t.points) t.points = expandPath(t.path).pts.filter((p, i) => i % 10 === 0).map(p => [p[0], p[1], p[2]]);

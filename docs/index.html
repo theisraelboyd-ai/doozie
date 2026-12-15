@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":6,"date":"2026-12-15","name":"Camera sits a touch lower at full speed on straights (and is ready to follow hills)"};
+const BUILD = {"n":11,"date":"2026-12-15","name":"Test Hill is now the only track: hairpins, switchbacks and steep hills for testing driving and the camera (cars ride the hills, camera follows them)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4397,7 +4397,12 @@ function runController() {
   document.body.className = 'controller';
   document.body.innerHTML = `
     <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-item"></span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span>
+      <button id="pc-flag" class="pc-small pc-devonly" title="Flag this moment">🚩</button><button id="pc-note" class="pc-small pc-devonly" title="Add a note">📝</button>
       <button id="pc-start" class="pc-small">START</button><button id="pc-pause" class="pc-small">II</button></div>
+    <div id="pc-notebox" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(5,10,20,.92);flex-direction:column;gap:10px;padding:70px 16px 16px;box-sizing:border-box">
+      <textarea id="pc-notetext" maxlength="500" placeholder="What did you feel? (the mic on your keyboard works too)" style="flex:1;max-height:40vh;font:18px system-ui;padding:10px;border-radius:12px;border:0"></textarea>
+      <div style="display:flex;gap:10px"><button id="pc-notesend" class="pc-small" style="flex:1">Send note</button><button id="pc-noteno" class="pc-small" style="background:#556;color:#fff">Cancel</button></div>
+    </div>
     <div id="pc-choose" class="pc-panel">
       <div class="pc-q">Room <b>${JOIN_CODE}</b> – how do you want to join?</div>
       <div class="pc-choices">
@@ -4451,6 +4456,13 @@ function runController() {
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
   $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
   $('pc-pause').onclick = () => send({ t: 'pause' });
+  // live feedback (dev builds only): flag the moment on the TV, or send a note to the inbox
+  const devPage = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io');
+  document.querySelectorAll('.pc-devonly').forEach(b => { b.style.display = devPage ? '' : 'none'; b.style.padding = '10px 10px'; });
+  $('pc-flag').onclick = () => send({ t: 'flag' });
+  $('pc-note').onclick = () => { $('pc-notebox').style.display = 'flex'; $('pc-notetext').focus(); };
+  $('pc-noteno').onclick = () => { $('pc-notebox').style.display = 'none'; };
+  $('pc-notesend').onclick = () => { const t = $('pc-notetext').value.trim(); if (t) send({ t: 'note', text: t }); $('pc-notetext').value = ''; $('pc-notebox').style.display = 'none'; };
 
   function onData(m) {
     lastHeard = Date.now();
@@ -4474,6 +4486,7 @@ function runController() {
       cool[m.k] = Date.now() + m.s * 1000;
     } else if (m.t === 'msg') status(m.text);
     else if (m.t === 'item') $('pc-item').textContent = m.icon ? m.icon + (m.ammo > 1 ? '×' + m.ammo : '') : '';
+    else if (m.t === 'vote' || m.t === 'voteImg' || m.t === 'voteEnd') phoneVote(m, send); // Jo's tap-vote screen (src/25-vote.js)
     else if (m.t === 'kicked') { role = null; hello = false; show('choose'); status('You were taken out of the car – choose again'); }
   }
   // power buttons count down while cooling
@@ -4548,7 +4561,7 @@ const settings = {
   cam: 'cinematic', // cinematic | classic | calm
   weapons: true, // item crates and weapons
   creatures: 'own', // off | own (each creature roams its home track) | anywhere
-  track: 'harbour', // a TRACKS id, or 'random'
+  track: 'test', // a TRACKS id, or 'random'
 };
 const SKILL_NAMES = ['Easy', 'Normal', 'Hard'];
 const SKILL_SPEED = [0.84, 0.93, 1.0];
@@ -4654,35 +4667,87 @@ const envTex = (() => {
 //   zones: { type, from, to } with from/to as a fraction of a lap (0 = start line)
 //     narrow – verge shrinks to almost nothing (piers, log bridges): easy to fall off
 //     mud    – sticky patch on the road that slows cars
-const TRACKS = [
-  {
-    id: 'harbour', name: 'Harbour Dash', theme: 'harbour',
-    points: [[0, 0], [120, -30], [210, 10], [240, 100], [190, 170], [115, 150], [60, 210],
-      [-40, 235], [-125, 190], [-145, 110], [-90, 62], [-155, 0], [-100, -55]],
-    zones: [{ type: 'narrow', from: 0.30, to: 0.38 }, { type: 'narrow', from: 0.68, to: 0.74 }],
-  },
-  {
-    id: 'forest', name: 'Bigfoot Woods', theme: 'forest',
-    points: [[0, 0], [90, -40], [170, -20], [200, 50], [160, 110], [200, 170], [150, 240], [60, 220],
-      [20, 150], [-50, 190], [-130, 160], [-150, 80], [-90, 40], [-140, -20], [-80, -60]],
-    zones: [
-      { type: 'narrow', from: 0.17, to: 0.23 }, // rope-and-log bridge over the ravine
-      { type: 'mud', from: 0.44, to: 0.51 },
-      { type: 'narrow', from: 0.77, to: 0.82 },
-      { type: 'mud', from: 0.90, to: 0.95 },
-    ],
-  },
-];
+//   points: [x, z] or [x, z, height]; or instead of points, a path (see expandPath below)
+//   test: true – a testing track (driving feel / camera), not meant for real matches
+// Quentin (2026-12-15): every track except Test Hill is dropped for now. The old layouts are in git
+// history (and their theme kits are still in 03-track.js / 03-u-kit-haunted.js) if they come back.
+const TRACKS = [];
+
+// ---------- Paths: tracks drawn like a turtle, with hills ----------
+// A path is a list of pieces driven in order from the start line (heading +x):
+//   ['S', length, opts]               straight, metres
+//   ['L' | 'R', degrees, radius, opts]  arc turning left / right
+//   opts: { y: road height at the end of the piece (eased in and out, so the steepest
+//           grade is 1.5x the average, mid-piece), name: 'Section name', narrow: true, mud: true }
+// The pieces must close the loop (back to 0,0 heading +x at height 0); small gaps are spread out.
+function expandPath(path, step = 2) {
+  let x = 0, z = 0, h = 0, y = 0, d = 0;
+  const pts = [[0, 0, 0, 0]], segs = [];
+  for (const s of path) {
+    const o = (s[0] === 'S' ? s[2] : s[3]) || {};
+    const len = s[0] === 'S' ? s[1] : Math.abs(s[1]) * Math.PI / 180 * s[2];
+    const turn = s[0] === 'S' ? 0 : (s[0] === 'L' ? 1 : -1) * s[1] * Math.PI / 180 / len;
+    const y0 = y, y1 = o.y === undefined ? y : o.y, n = Math.max(1, Math.ceil(len / step));
+    for (let k = 1; k <= n; k++) {
+      const ds = len / n, hm = h + turn * ds / 2;
+      x += Math.cos(hm) * ds; z += Math.sin(hm) * ds; h += turn * ds; d += ds;
+      const u = k / n, e = u * u * (3 - 2 * u);
+      pts.push([x, z, y0 + (y1 - y0) * e, d]);
+    }
+    y = y1;
+    segs.push({ from: d - len, to: d, o });
+  }
+  // spread any closing gap along the lap so the loop meets itself
+  const gx = x, gz = z;
+  for (const p of pts) { p[0] -= gx * p[3] / d; p[1] -= gz * p[3] / d; }
+  pts.pop(); // the last point is the start line again
+  const zones = [], sections = [];
+  for (const s of segs) {
+    const from = s.from / d, to = s.to / d;
+    if (s.o.narrow) zones.push({ type: 'narrow', from, to });
+    if (s.o.mud) zones.push({ type: 'mud', from, to });
+  }
+  // a named piece starts a section that runs until the next named piece
+  const named = segs.filter(s => s.o.name);
+  named.forEach((s, k) => sections.push({ name: s.o.name, from: s.from / d, to: (k + 1 < named.length ? named[k + 1].from : d) / d }));
+  return { pts, length: d, zones, sections };
+}
+
+// Test Hill: built for testing driving and the camera, not for racing.
+// Long flat straight, fast sweeper, S-bend, a steep climb to a hilltop hairpin and a steep descent
+// side by side, a flat hairpin, switchback hairpins up the slope, a narrow ridge, a descent with
+// a crest and a dip, then a long back straight. Steepest grade is about 30%; the top is 32 m up.
 TRACKS.push({
-  id: 'haunted', name: 'Haunted Hollow', theme: 'haunted',
-  points: [[0, 0], [80, -50], [170, -40], [230, 20], [210, 100], [140, 120], [110, 190], [30, 230],
-    [-60, 200], [-90, 130], [-160, 110], [-190, 30], [-130, -30], [-60, -60]],
-  zones: [
-    { type: 'narrow', from: 0.30, to: 0.35 }, // squeeze between the crypts
-    { type: 'mud', from: 0.52, to: 0.58 },    // graveyard bog
-    { type: 'narrow', from: 0.80, to: 0.85 },
+  id: 'test', name: 'Test Hill', theme: 'test', test: true,
+  path: [
+    ['S', 240, { name: 'Long straight' }],
+    ['R', 90, 110, { name: 'Fast sweeper' }],
+    ['S', 50],
+    ['L', 70, 45, { name: 'S-bend' }], ['R', 70, 45],
+    ['S', 40],
+    ['S', 170, { y: 32, name: 'Steep climb' }],
+    ['R', 180, 24, { name: 'Hilltop hairpin' }],
+    ['S', 170, { y: 0, name: 'Steep descent' }],
+    ['L', 180, 24, { name: 'Flat hairpin' }],
+    ['S', 120, { y: 14, name: 'Switchback climb' }],
+    ['R', 180, 24, { name: 'Switchback 1' }],
+    ['S', 120, { y: 28, name: 'Switchback climb 2' }],
+    ['L', 180, 24, { name: 'Switchback 2' }],
+    ['S', 140, { name: 'Narrow ridge', narrow: true }],
+    ['R', 90, 40, { name: 'Ridge corner' }],
+    ['S', 140, { y: 6, name: 'Long descent' }],
+    ['S', 60, { y: 14, name: 'Crest' }],
+    ['S', 70, { y: 0, name: 'Dip' }],
+    ['S', 50],
+    ['R', 90, 40, { name: 'Last corner' }],
+    ['S', 385, { name: 'Back straight' }],
+    ['R', 90, 40, { name: 'Final corner' }],
+    ['S', 143],
   ],
 });
+
+// path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen
+for (const t of TRACKS) if (t.path && !t.points) t.points = expandPath(t.path).pts.filter((p, i) => i % 10 === 0).map(p => [p[0], p[1], p[2]]);
 
 // ===== src/03-track.js =====
 // ---------- Track ----------
@@ -4692,6 +4757,11 @@ const ROAD_W = 8;           // half width of tarmac
 const SHOULDER = 6;         // normal verge width
 const N = 900;              // samples along the centre line
 const P = [], TAN = [], NRM = [], SH = [], MUD = [], NARROW = [];
+// Hills: P[k].y is the road height at sample k (0 everywhere on a flat track).
+//   HGT[k]   same height, as a plain number
+//   GRADE[k] rise per metre along the lap (+ = uphill when driving forwards, 0.3 = 30%)
+//   groundY(k) / groundYAt(x, z, k): road height at a sample / at any point near sample k
+const HGT = [], GRADE = [];
 let SPACING = 1, curTrack = null, trackGroup = null;
 let waterNormal = null, bobbers = [], themeTick = null;
 const boxGeo = new T.BoxGeometry(1, 1, 1);
@@ -4720,7 +4790,7 @@ function ribbon(inner, outer, y, colorFn) {
   for (let i = 0; i <= N; i++) {
     const k = i % N, p = P[k], n = NRM[k];
     const a = inner(k), b = outer(k);
-    pos.push(p.x + n.x * a, y, p.z + n.z * a, p.x + n.x * b, y, p.z + n.z * b);
+    pos.push(p.x + n.x * a, p.y + y, p.z + n.z * a, p.x + n.x * b, p.y + y, p.z + n.z * b);
     const c = colorFn(k, i);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
@@ -4740,7 +4810,7 @@ function skirts(depth, color) {
     const pos = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const k = i % N, p = P[k], n = NRM[k], w = sgn * (ROAD_W + SH[k]);
-      pos.push(p.x + n.x * w, 0, p.z + n.z * w, p.x + n.x * w, -depth, p.z + n.z * w);
+      pos.push(p.x + n.x * w, p.y, p.z + n.z * w, p.x + n.x * w, p.y - depth, p.z + n.z * w);
       if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
     }
     const g = new T.BufferGeometry();
@@ -4757,7 +4827,7 @@ function startLine() {
   const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2, 4), new T.MeshBasicMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2;
   m.rotation.z = Math.atan2(TAN[0].x, TAN[0].z) + Math.PI / 2;
-  m.position.set(P[0].x, 0.07, P[0].z);
+  m.position.set(P[0].x, P[0].y + 0.07, P[0].z);
   addTo(m);
 }
 function signTexture(lines, bg = '#f9a825', fg = '#1b1b1b') {
@@ -4777,15 +4847,33 @@ function buildTrack(id) {
   }
   trackGroup = new T.Group(); scene.add(trackGroup);
   curTrack = def; waterNormal = null; bobbers = []; themeTick = null; seed = 7;
-  const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], 0, p[1])), true, 'centripetal');
-  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = 0;
+  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
+  if (def.path) {
+    // turtle path: resample the dense centre line evenly by distance along the ground
+    const ex = expandPath(def.path), pts = ex.pts, L = ex.length;
+    def.zones = ex.zones; def.sections = ex.sections; def.length = L;
+    let j = 0;
+    for (let i = 0; i < N; i++) {
+      const d = i / N * L;
+      while (j < pts.length - 1 && pts[j + 1][3] < d) j++;
+      const a = pts[j], b = pts[(j + 1) % pts.length], bd = j + 1 < pts.length ? b[3] : L, u = (d - a[3]) / Math.max(1e-6, bd - a[3]);
+      P.push(new T.Vector3(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, a[1] + (b[1] - a[1]) * u));
+    }
+    SPACING = L / N;
+  } else {
+    // [x, z] or [x, z, height] points through a smooth closed curve
+    const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], p[2] || 0, p[1])), true, 'centripetal');
+    for (let i = 0; i < N; i++) P.push(curve.getPointAt(i / N));
+    SPACING = curve.getLength() / N;
+  }
   for (let i = 0; i < N; i++) {
-    const t = i / N, p = curve.getPointAt(t), tg = curve.getTangentAt(t).setY(0).normalize();
-    P.push(p); TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    const t = i / N, a = P[(i + N - 1) % N], b = P[(i + 1) % N];
+    const tg = new T.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+    TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    HGT.push(P[i].y); GRADE.push((b.y - a.y) / Math.max(1e-6, Math.hypot(b.x - a.x, b.z - a.z)));
     NARROW.push(zoneAmount(def, t, 'narrow')); MUD.push(zoneAmount(def, t, 'mud'));
     SH.push(SHOULDER - NARROW[i] * 5.2);
   }
-  SPACING = curve.getLength() / N;
   const kit = KITS[def.theme] || KITS.harbour;
   kit(def);
   startLine();
@@ -5051,9 +5139,17 @@ KITS.forest = function (def) {
     for (const b of banks) { b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.m.material.opacity = b.base * (0.75 + 0.25 * Math.sin(t * 0.3 + b.ph)); }
   };
 };
-function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat); }
+// a point beside the road: lat metres to the left of sample i, y metres above the road surface
+function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat); }
+function groundY(i) { return HGT[((Math.round(i) % N) + N) % N] || 0; }
+// road height at (x, z), blending between sample k and its neighbour along the road
+function groundYAt(x, z, k) {
+  k = ((Math.round(k) % N) + N) % N;
+  const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
+  const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
+  return p.y + (q.y - p.y) * u;
+}
 
-buildTrack(TRACKS[0].id);
 
 // ===== src/03-u-kit-haunted.js =====
 // ---------- Theme kit: Haunted Hollow ----------
@@ -5350,10 +5446,136 @@ function spookySound() {
   if (r < 0.28) owl(); else if (r < 0.5) wind(); else if (r < 0.7) wail(); else if (r < 0.86) crow(); else scream();
 }
 
+// ===== src/03-v-kit-test.js =====
+// ---------- Theme kit: Test Hill ----------
+// A plain proving ground for testing driving and the camera, not for racing. The road runs on
+// solid walls over a grid floor 12 m below the start line, so you can always read the height:
+//   walls are banded every 5 m (white / grey, with a yellow band every 10 m),
+//   the floor grid is 10 m squares,
+//   each section's name (and its steepest grade) is painted on the road where it starts,
+//   brake boards (150 / 100 / 50 m) stand before every hairpin, and the lap distance is painted every 100 m.
+const TEST_FLOOR = -12;
+function testCanvasTex(w, h, draw, repeat) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; }
+  return t;
+}
+// a flat mesh lying on the road at sample k, tilted with the slope; text reads upright when driving forwards
+function testOnRoad(mesh, k, lat, lift) {
+  const fwd = new T.Vector3(TAN[k].x, GRADE[k], TAN[k].z).normalize();
+  const x = NRM[k].clone(), zAx = fwd.clone().negate(), y = new T.Vector3().crossVectors(zAx, x).normalize();
+  mesh.geometry.rotateX(-Math.PI / 2); // lie flat, top of the text pointing forwards
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.makeBasis(x, y, zAx).setPosition(P[k].x + NRM[k].x * lat, P[k].y + lift, P[k].z + NRM[k].z * lat);
+  mesh.matrixWorldNeedsUpdate = true;
+  return addTo(mesh);
+}
+KITS.test = function (def) {
+  curTrack.fallText = 'fell off the test rig';
+  curTrack.sky = { fancy: 0xcfdbe6, simple: 0xbfd2e2, fogNear: 260, fogFar: 700 };
+  const cVerge = new T.Color(0x8a9a7b), cNarrow = new T.Color(0xc9a227), cRoad = new T.Color(0x3b3e44);
+  const cRed = new T.Color(0xd32f2f), cWhite = new T.Color(0xf2f2f2), cLine = new T.Color(0xe8e8e8), cMud = new T.Color(0x5d4630);
+  // how sharp the road bends at each sample (radians per metre), for kerbs
+  const bendAt = k => { const a = TAN[(k + N - 3) % N], b = TAN[(k + 3) % N]; return Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) / (6 * SPACING); };
+  ribbon(k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, k => cVerge.clone().lerp(cNarrow, NARROW[k]));
+  ribbon(k => -ROAD_W, k => ROAD_W, 0.03, k => cRoad.clone().lerp(cMud, MUD[k]));
+  // red / white kerbs on bends, a plain white edge line on straights
+  const kerb = (k, i) => (bendAt(k) > 1 / 70 ? ((i >> 1) % 2 ? cRed : cWhite) : cLine);
+  ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, kerb);
+  ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, kerb);
+  ribbon(k => -0.2, k => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine));
+
+  // walls from the verge edge down to the floor, banded by height so altitude is easy to read
+  const bandTex = testCanvasTex(16, 256, (c, w, h) => {
+    // one texture = 10 m of height: 0-5 m white, 5-10 m grey, a yellow line at 0, 10, 20, 30 m
+    c.fillStyle = '#e9e9e4'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#a7abb0'; c.fillRect(0, 0, w, h / 2);
+    c.fillStyle = '#f5c518'; c.fillRect(0, h - 10, w, 10);
+  }, true);
+  const wallMat = new T.MeshStandardMaterial({ map: bandTex, side: T.DoubleSide, roughness: 0.9 });
+  for (const sgn of [-1, 1]) {
+    const pos = [], uv = [], idx = [];
+    let run = 0;
+    for (let i = 0; i <= N; i++) {
+      const k = i % N, p = P[k], n = NRM[k], w = sgn * (ROAD_W + SH[k]);
+      const x = p.x + n.x * w, z = p.z + n.z * w;
+      pos.push(x, p.y, z, x, TEST_FLOOR, z);
+      uv.push(run / 10, p.y / 10, run / 10, TEST_FLOOR / 10); // bands sit at fixed heights above the start line
+      run += SPACING;
+      if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new T.Mesh(g, wallMat); m.receiveShadow = true; m.castShadow = true; addTo(m);
+  }
+
+  // grid floor, 10 m squares
+  const gridTex = testCanvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#9fb0a0'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#7b8c7c'; c.lineWidth = 4; c.strokeRect(0, 0, w, h);
+  }, true);
+  gridTex.repeat.set(300, 300);
+  const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({ map: gridTex, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(P[0].x + 100, TEST_FLOOR, P[0].z - 200); floor.receiveShadow = true; addTo(floor);
+
+  // section names painted on the road where each section starts, with its steepest grade
+  for (const s of def.sections || []) {
+    const k0 = Math.round(s.from * N) % N, k1 = Math.round(s.to * N);
+    let g = 0, up = 0;
+    for (let k = k0; k < k1; k++) { const v = GRADE[k % N]; if (Math.abs(v) > Math.abs(g)) g = v; }
+    up = Math.round(Math.abs(g) * 100);
+    const label = up >= 3 ? `${s.name.toUpperCase()} ${g > 0 ? '▲' : '▼'}${up}%` : s.name.toUpperCase();
+    const tex = testCanvasTex(1024, 256, (c, w, h) => {
+      c.fillStyle = 'rgba(255,255,255,0.92)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 120px Arial Black, Arial'; c.fillText(label, w / 2, h / 2 + 6, w - 30);
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2 - 2, (ROAD_W * 2 - 2) / 4), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    testOnRoad(m, (k0 + 4) % N, 0, 0.08);
+  }
+
+  // brake boards before every hairpin: 150 / 100 / 50 m, on the outside of the bend
+  const boardMat = n => new T.MeshStandardMaterial({ map: testCanvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = '#1b1b1b'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
+    c.fillStyle = '#1b1b1b'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 60px Arial Black, Arial'; c.fillText(String(n), w / 2, h / 2 + 3);
+  }), roughness: 0.6 });
+  const boards = { 150: boardMat(150), 100: boardMat(100), 50: boardMat(50) };
+  for (const s of def.sections || []) {
+    if (!/hairpin|switchback 1|switchback 2/i.test(s.name)) continue;
+    const k0 = Math.round(s.from * N);
+    // which way the hairpin turns: boards go on the outside
+    const a = TAN[k0 % N], b = TAN[(k0 + Math.round(30 / SPACING)) % N], turn = a.x * b.z - a.z * b.x;
+    for (const dist of [150, 100, 50]) {
+      const k = ((k0 - Math.round(dist / SPACING)) % N + N) % N, lat = (turn > 0 ? -1 : 1) * (ROAD_W + 2.5);
+      const p = trackPoint(k, lat), yaw = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI;
+      box(p.x, p.y + 1.1, p.z, 0.2, 2.2, 0.2, 0x37474f);
+      const m = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), boards[dist]);
+      m.position.set(p.x, p.y + 2.8, p.z); m.rotation.y = yaw; m.castShadow = true; addTo(m);
+    }
+  }
+  // the lap distance every 100 m, painted on the verge
+  const L = def.length || N * SPACING;
+  for (let d = 100; d < L - 50; d += 100) {
+    const k = Math.round(d / SPACING) % N;
+    const tex = testCanvasTex(128, 64, (c, w, h) => {
+      c.fillStyle = '#263238'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 40px Arial'; c.fillText(String(d), w / 2, h / 2 + 2);
+    });
+    testOnRoad(new T.Mesh(new T.PlaneGeometry(2.4, 1.2), new T.MeshBasicMaterial({ map: tex })), k, -(ROAD_W + SH[k] - 1.4), 0.12);
+  }
+};
+
+// ===== src/03-z-first-track.js =====
+// Build the first track once every theme kit (03-*-kit-*.js) has loaded.
+buildTrack(settings.track !== 'random' && TRACKS.some(t => t.id === settings.track) ? settings.track : TRACKS[0].id);
+
 // ===== src/04-cars.js =====
 // ---------- Cars ----------
 function makeCarMesh(color, type = 'classic') {
-  const g = new T.Group();
+  const g = new T.Group(); g.rotation.order = 'YXZ'; // turn, then pitch nose up/down for hills
   const paint = new T.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1c2a3a, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const chrome = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 });
@@ -5508,6 +5730,8 @@ function pollPads() {
     const now = p.buttons.map((b, k) => pressed(p, k));
     const hit = k => now[k] && !prev[k];
     padPrev[i] = now;
+    if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
+    if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
     if (state === 'menu') {
       if (hit(0)) { if (padSlot(i) < 0) joinPad(i); }
       if (hit(1) || hit(8)) leavePad(i);
@@ -5555,7 +5779,9 @@ function humanInput(car) {
     boost = !!keys[ks.boost]; fire = !!keys[ks.fire];
   }
   if (settings.autoGas && thr >= 0) thr = 1;
-  return { thr, st, boost, fire };
+  const out = { thr, st, boost, fire };
+  fbRecord(car, out); // the last 10 s of inputs, for a flag's replay
+  return out;
 }
 
 function wrapAng(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
@@ -5696,6 +5922,16 @@ TUNING.feel = {
   grip: 7.5, oilGrip: 0.12,
   boostKick: 20, boostCooldown: 3,
   spinRate: 9, bumpBounce: 0.85,
+  // new tyre and steering model (model 1); model 0 is the original arcade handling
+  model: 1,
+  tyreGrip: 46,         // most sideways push the tyres can give (m/s²)
+  slipPeak: 9,          // slide angle (degrees) where the tyres grip hardest
+  slideGrip: 0.7,       // share of that grip left once the car is sliding well past the peak
+  slideFalloff: 18,     // how many more degrees it takes to lose most of the extra grip
+  steerRampIn: 7,       // how fast the wheel turns in (full lock in 1/this seconds)
+  steerReturn: 12,      // how fast it comes back to centre
+  steerSoften: 0.35,    // how much less the car turns at top speed (0 = not at all)
+  maxSlide: 32,         // slide angle (degrees) where steering can't swing the tail out any further
 };
 TUNING_RANGES.feel = {
   tickHz: [60, 240, 60, 'Physics ticks per second'],
@@ -5708,6 +5944,12 @@ TUNING_RANGES.feel = {
   grip: [1, 20, 0.1, 'Grip'], oilGrip: [0, 1, 0.01, 'Grip on oil'],
   boostKick: [0, 40, 1, 'Boost kick'], boostCooldown: [0.5, 8, 0.1, 'Boost recharge (s)'],
   spinRate: [2, 20, 0.5, 'Spin-out rate'], bumpBounce: [0.2, 2, 0.05, 'Bump bounce'],
+  model: [0, 1, 1, 'Driving model (0 old, 1 new tyres)'],
+  tyreGrip: [8, 90, 1, 'New tyres: grip'], slipPeak: [2, 25, 0.5, 'New tyres: slide angle at peak grip'],
+  slideGrip: [0.2, 1, 0.01, 'New tyres: grip left in a slide'], slideFalloff: [2, 60, 1, 'New tyres: how gently grip fades'],
+  steerRampIn: [2, 30, 0.5, 'New steering: turn-in speed'], steerReturn: [2, 30, 0.5, 'New steering: return speed'],
+  steerSoften: [0, 0.8, 0.01, 'New steering: less turn at top speed'],
+  maxSlide: [10, 80, 1, 'New tyres: biggest slide steering can hold'],
 };
 let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
 
@@ -5725,8 +5967,17 @@ function driveCar(car, inp, dt) {
   for (let i = 0; i < n; i++) driveTick(car, inp, h);
 }
 
+// Tyre grip curve: grip rises with slide angle up to the peak, then fades gently to slideGrip,
+// so going past the limit turns into a slide you can hold instead of a snap.
+function tyreGripAt(slipDeg) {
+  const F = TUNING.feel;
+  if (slipDeg <= F.slipPeak) return slipDeg / F.slipPeak;
+  return F.slideGrip + (1 - F.slideGrip) * Math.exp(-(slipDeg - F.slipPeak) / F.slideFalloff);
+}
+
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
+  if (F.model) return driveTickTyres(car, inp, dt);
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
   let vf = car.vel.x * fx + car.vel.y * fz;
@@ -5754,6 +6005,56 @@ function driveTick(car, inp, dt) {
   }
   const nfx = Math.sin(car.h), nfz = Math.cos(car.h), nrx = -Math.cos(car.h), nrz = Math.sin(car.h);
   car.vel.set(nfx * vf + nrx * vl, nfz * vf + nrz * vl);
+  car.pos.x += car.vel.x * dt; car.pos.z += car.vel.y * dt;
+}
+
+// The new model. Velocity stays in the world when the car turns, so turning the nose makes a slide
+// angle, and the tyres pull the velocity round with the grip curve above. Steering ramps in and out
+// (car.steer) and turns less at high speed.
+function driveTickTyres(car, inp, dt) {
+  const F = TUNING.feel;
+  const fx = Math.sin(car.h), fz = Math.cos(car.h);
+  const rx = -Math.cos(car.h), rz = Math.sin(car.h);
+  let vf = car.vel.x * fx + car.vel.y * fz;
+  let vl = car.vel.x * rx + car.vel.y * rz;
+  const lat = (car.pos.x - P[car.idx].x) * NRM[car.idx].x + (car.pos.z - P[car.idx].z) * NRM[car.idx].z;
+  const onVerge = Math.abs(lat) > ROAD_W;
+  const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
+  const inMud = !onVerge && MUD[car.idx] > 0.5;
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  if (vf < -F.reverseMax) vf = -F.reverseMax;
+  if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
+  vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
+  // tyres: push the sideways speed out, up to what the grip curve allows at this slide angle
+  const slipDeg = Math.atan2(Math.abs(vl), Math.max(3, Math.abs(vf))) * 180 / Math.PI;
+  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * dt;
+  vl = Math.abs(vl) <= push ? 0 : vl - Math.sign(vl) * push;
+  // steering: the wheel ramps towards the stick, faster back to centre than out
+  const want = inp.st, cur = car.steer || 0;
+  const rate = (Math.abs(want) > Math.abs(cur) && Math.sign(want) === Math.sign(cur || want)) ? F.steerRampIn : F.steerReturn;
+  car.steer = cur + Math.max(-rate * dt, Math.min(rate * dt, want - cur));
+  const sp = Math.min(1.2, Math.abs(vf) / F.topSpeed);
+  const steerScale = Math.max(-1, Math.min(1, vf / F.steerFullSpeed)) * (1 - F.steerSoften * sp * sp);
+  if (car.spin > 0) { car.spin -= dt; car.h += F.spinRate * dt; }
+  if (car.boostCd > 0) car.boostCd -= dt;
+  if (inp.boost && car.boostCd <= 0) {
+    vf += F.boostKick; car.boostCd = F.boostCooldown;
+    burst(car.pos.x - fx * 2, 0.8, car.pos.z - fz * 2, 0xff9800, 12, 6, 3, 0.5);
+    boostSound(car);
+    rumble(car, 0.2, 0.5, 150);
+  }
+  // velocity back into the world using the heading it was measured in, then turn the nose
+  car.vel.set(fx * vf + rx * vl, fz * vf + rz * vl);
+  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt;
+  // turning the nose further from where the car is going gets weaker as the slide grows, so a
+  // slide settles at a holdable angle instead of spinning; steering back the other way is never weakened
+  if (vf > 3) {
+    const vAng = Math.atan2(car.vel.x, car.vel.y), before = Math.abs(wrapAng(vAng - car.h));
+    if (Math.abs(wrapAng(vAng - car.h - dh)) > before) dh *= Math.max(0, 1 - before * 180 / Math.PI / F.maxSlide);
+  }
+  car.h += dh;
   car.pos.x += car.vel.x * dt; car.pos.z += car.vel.y * dt;
 }
 
@@ -6536,7 +6837,7 @@ function frame(now) {
   if (state === 'race' && raceT > 2) {
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
-      tmpV.set(c.pos.x, 1, c.pos.z).project(camera);
+      tmpV.set(c.pos.x, (c.gy || 0) + 1, c.pos.z).project(camera);
       const e = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
       c.warn = e > 0.84 ? Math.min(1, (e - 0.84) / 0.16 + c.off) : 0;
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
@@ -6559,12 +6860,19 @@ function frame(now) {
   // sync meshes
   for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    c.mesh.group.position.set(c.pos.x, c.y, c.pos.z);
+    // hills: the car rides on the road height (c.y is only jump / fall height above it). A falling
+    // car keeps the height of the road it left. Pitch follows the slope along the car's heading.
+    if (!c.falling) c.gy = groundYAt(c.pos.x, c.pos.z, c.idx);
+    const gy = c.gy || 0;
+    c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = 0;
-    c.mesh.shadow.position.set(c.pos.x, 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
+    if (!c.falling) {
+      const t = TAN[c.idx], along = Math.sin(c.h) * t.x + Math.cos(c.h) * t.z;
+      c.mesh.group.rotation.x = -Math.atan((GRADE[c.idx] || 0) * along);
+    }
+    c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
-    c.mesh.ring.position.set(c.pos.x, 0.1, c.pos.z);
+    c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
     const ringOn = c.alive && !c.falling;
     c.mesh.ring.visible = ringOn;
     if (ringOn) {
@@ -6655,7 +6963,9 @@ function onPhoneMessage(p, m) {
     p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost; p.inp.fire = !!m.fire;
     p.lastIn = performance.now();
   } else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
-  else if (m.t === 'pause') { if (p.role === 'player') togglePause(); }
+  else if (m.t === 'pause') { if (p.role === 'player' && !fbOpenNow) togglePause(); }
+  else if (m.t === 'flag' || m.t === 'note') { if (!p.net) fbFromPhone(p, m); }
+  else if (m.t === 'voteA' || m.t === 'voteDone') { if (!p.net) voteFromPhone(p, m); }
   else if (m.t === 'car') { if (p.slot >= 0 && state === 'menu') cycleCar(p.slot, m.dir < 0 ? -1 : 1); }
   else if (m.t === 'cheer') { if (CHEERS.includes(m.e)) showCheer(m.e, p); }
   else if (m.t === 'power' && p.role === 'viewer') viewerPower(p, m.k);
@@ -6742,6 +7052,7 @@ function setJoinPanelCount() {
   el.textContent = (d || v || online.length) ? [online.length ? `🌐 ${online.map(p => p.name || 'player').join(', ')}${w ? ` (${w} waiting)` : ''}` : '', d ? `📱 ${d} driving` : '', v ? `👀 ${v} watching` : ''].filter(Boolean).join(' · ') : '';
 }
 function phonesTick(dt) {
+  voteTick();
   // wall-clock timer, so slow frames never starve the phones of updates
   if (performance.now() >= phoneStateT) {
     phoneStateT = performance.now() + 500;
@@ -7969,9 +8280,10 @@ function netClientFrame(rdt) {
       nv.set(s[2], s[3], s[4]);
       if (g.position.distanceTo(nv) > 8) g.position.copy(nv); else g.position.lerp(nv, k);
       g.rotation.y += wrapAng(s[5] - g.rotation.y) * k; g.rotation.x = s[6];
-      car.pos.set(g.position.x, 0, g.position.z); car.y = g.position.y; car.h = g.rotation.y;
-      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, 0.1, g.position.z);
-      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, 0.09, g.position.z); sh.rotation.z = g.rotation.y;
+      car.pos.set(g.position.x, 0, g.position.z); car.h = g.rotation.y;
+      const gy = groundYAt(g.position.x, g.position.z, car.idx = nearestIdx(car, true)); car.y = g.position.y - gy; car.gy = gy;
+      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, gy + 0.1, g.position.z);
+      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, gy + 0.09, g.position.z); sh.rotation.z = g.rotation.y;
       if (car.shieldMesh) car.shieldMesh.visible = false;
     }
     for (const o of nc.objs.values()) {
@@ -8117,11 +8429,17 @@ const devEl = document.createElement('div');
 devEl.id = 'devMenu';
 devEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(5,10,20,.82);font-family:system-ui,sans-serif';
 document.body.appendChild(devEl);
+// other lanes' tools, opened from the dev menu (each closes the menu first)
+const DEV_ACTIONS = [
+  { kind: 'act', icon: '🗳️', label: 'Ask Jo now', sub: "today's questions on her phone", ok: () => typeof voteStart === 'function', run: () => voteStart() },
+  { kind: 'act', icon: '🧪', label: 'Feel Lab', sub: 'practice track and live tuning', ok: () => typeof feelOpenLab === 'function', run: () => feelOpenLab() },
+];
 function devItems() {
   const picked = devQuestionsToday().map(q => q.id);
   return [
     ...DEV_QUESTIONS.map(q => ({ kind: 'q', q, on: picked.includes(q.id) })),
     { kind: 'copy' },
+    ...DEV_ACTIONS.filter(a => a.ok()),
     { kind: 'close' },
   ];
 }
@@ -8134,6 +8452,7 @@ function devRender(copied) {
     let body;
     if (it.kind === 'q') body = `<span style="display:inline-block;width:28px">${it.on ? '☑' : '☐'}</span><b>${it.q.text}</b> <small style="opacity:.7">· ${it.q.shows}</small>`;
     else if (it.kind === 'copy') body = `📋 <b>Copy today's votes</b>`;
+    else if (it.kind === 'act') body = `${it.icon} <b>${it.label}</b>${it.sub ? ` <small style="opacity:.7">· ${it.sub}</small>` : ''}`;
     else body = `✕ <b>Close</b>`;
     return `<div data-k="${k}" style="${sel}border-radius:8px;padding:9px 14px;margin:5px 0;font-size:18px;cursor:pointer">${body}</div>`;
   };
@@ -8172,7 +8491,8 @@ function devActivate() {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done('Copied: paste it into the chat with Claude'), () => done('Select the text above and copy it (Ctrl+C)'));
     else done('Select the text above and copy it (Ctrl+C)');
     setTimeout(() => { const b = document.getElementById('devVotesBox'); if (b) { b.focus(); b.select(); } }, 30);
-  } else devClose();
+  } else if (it.kind === 'act') { devClose(); it.run(); }
+  else devClose();
 }
 function devMove(d) { devSel += d; devRender(); }
 // called every frame by the main loop, before the normal pad handling
@@ -8250,6 +8570,424 @@ function devResume() {
 setTimeout(devResume, 0);
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
+
+// ===== src/24-flag.js =====
+// ---------- Live feedback: the flag button (Guest experience lane) ----------
+// Press Back on a pad (or ` on the keyboard) while playing. The game freezes, saves the moment
+// (track, car, position, speed, TUNING, the last 10 s of inputs, a screenshot), and shows a
+// tag picker: d-pad to choose, A to send, B to cancel. Type on a keyboard (or Win+H voice
+// typing) to add words. The flag goes to feedback/inbox/ through tools/feedback-inbox.mjs,
+// which the live agent on the K16 watches. Its reply ("Got it: trying grip 1.2") shows on the TV.
+
+const FB_TAGS = [
+  { id: 'too-slidey', label: 'Too slidey', icon: '🧊' },
+  { id: 'too-grippy', label: 'Too grippy', icon: '🧲' },
+  { id: 'steering', label: 'Steering', icon: '🕹️' },
+  { id: 'camera', label: 'Camera', icon: '🎥' },
+  { id: 'looks-wrong', label: 'Looks wrong', icon: '👀' },
+  { id: 'bug', label: 'Bug', icon: '🐞' },
+  { id: 'love-this', label: 'Love this', icon: '❤️' },
+];
+const FB_PENDING_KEY = 'doozie-flags-pending';
+const FB_INBOX_PORT = 8090;
+const fbLog = [];               // last 10 s of human inputs: one entry per car per frame
+let fbOpenNow = false, fbSel = 0, fbFlag = null, fbPrevState = 'race', fbIdleT = 0, fbLastT = 0, fbAcks = null;
+let fbInboxBase = null;         // where the inbox server answered last time
+
+// ----- recording: called by humanInput() for every human car, every frame of a race -----
+function fbRecord(car, inp) {
+  const now = performance.now();
+  fbLog.push({ t: now, i: car.i, thr: +inp.thr.toFixed(2), st: +inp.st.toFixed(2), b: inp.boost ? 1 : 0, f: inp.fire ? 1 : 0,
+    x: +car.pos.x.toFixed(2), z: +car.pos.z.toFixed(2), h: +car.h.toFixed(3), v: +car.vel.length().toFixed(2) });
+  while (fbLog.length && now - fbLog[0].t > 10000) fbLog.shift();
+}
+
+// ----- the flag itself -----
+function fbCanFlag() { return !netClient && !fbOpenNow && !devMenuOpen && (state === 'race' || state === 'countdown' || state === 'roundEnd'); }
+function fbStamp(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+function fbTuning() {
+  // the Feel lane's TUNING table, once it exists; car stats and settings are always included
+  try { if (typeof TUNING !== 'undefined') return JSON.parse(JSON.stringify(TUNING)); } catch (e) {}
+  return null;
+}
+function fbScreenshot() {
+  try {
+    draw(); // render this exact frame, then read it before the browser clears it
+    const src = renderer.domElement, w = Math.min(960, src.width), h = Math.round(src.height * w / src.width);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(src, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.75);
+  } catch (e) { return ''; }
+}
+function fbCapture(slot, from) {
+  const d = new Date(), now = performance.now();
+  const car = cars[slot] && cars[slot].active ? cars[slot] : (activeCars().find(c => c.human) || activeCars()[0]);
+  const carInfo = c => ({ slot: c.i, colour: c.color.name, type: c.type, driver: settings.slots[c.i], alive: c.alive, points: c.points,
+    x: +c.pos.x.toFixed(2), z: +c.pos.z.toFixed(2), heading: +c.h.toFixed(3), speed: +c.vel.length().toFixed(2), lapProgress: c.prog });
+  const inputs = fbLog.filter(e => e.i === car.i).map(e => ({ t: +((e.t - now) / 1000).toFixed(3), thr: e.thr, st: e.st, boost: e.b, fire: e.f, x: e.x, z: e.z, h: e.h, speed: e.v }));
+  const id = `${fbStamp(d)}_B${BUILD.n}_${car.color.name.toLowerCase()}`;
+  return {
+    id, time: d.toISOString(), localTime: d.toString().slice(0, 24), build: BUILD.n, buildName: BUILD.name, from,
+    state: fbPrevState, round: roundNo, raceTime: +raceT.toFixed(2),
+    track: curTrack ? { id: curTrack.id, name: (TRACKS.find(t => t.id === curTrack.id) || {}).name || curTrack.id } : null,
+    mode: settings.mode, camera: settings.cam, gfx: settings.gfx, autoGas: settings.autoGas,
+    car: Object.assign(carInfo(car), { stats: car.stats }),
+    others: activeCars().filter(c => c !== car).map(carInfo),
+    tuning: fbTuning(),
+    replay: { note: 'One entry per frame for the flagged car, t in seconds before the flag (0 = the flag). Start pose = first entry.', inputs },
+    tag: null, note: '',
+    screenshot: fbScreenshot(),
+  };
+}
+function fbOpen(slot, from) {
+  if (!fbCanFlag()) return false;
+  fbPrevState = state; state = 'paused';
+  fbFlag = fbCapture(slot == null ? -1 : slot, from || 'keyboard');
+  fbOpenNow = true; fbSel = 0; fbIdleT = performance.now();
+  tone(660, 0.07, 'square', 0.08); setTimeout(() => tone(990, 0.09, 'square', 0.08), 80);
+  fbRender();
+  const note = document.getElementById('fbNote');
+  if (note) setTimeout(() => note.focus(), 30); // a keyboard (or Win+H voice typing) types straight in
+  return true;
+}
+function fbClose() {
+  fbOpenNow = false; fbEl.style.display = 'none';
+  if (state === 'paused') state = fbPrevState;
+  try { if (document.activeElement) document.activeElement.blur(); } catch (e) {}
+  // the main pad handler should not see the closing press as a fresh one
+  const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < (ps ? ps.length : 0); i++) { const p = ps[i]; if (p && p.connected) padPrev[i] = p.buttons.map((b, k) => pressed(p, k)); }
+}
+function fbSend(tagId) {
+  const f = fbFlag; if (!f) return;
+  const note = document.getElementById('fbNote');
+  f.tag = tagId || null; f.note = note ? note.value.trim().slice(0, 500) : '';
+  fbFlag = null; fbClose();
+  const tag = FB_TAGS.find(t => t.id === f.tag);
+  fbPost(f).then(ok => toast(ok ? `🚩 Flagged${tag ? ': <b>' + tag.label + '</b>' : ''}` : `🚩 Flag kept on this screen (no inbox running)`));
+}
+function fbCancel() { fbFlag = null; fbClose(); toast('Flag cancelled'); }
+
+// ----- sending to the inbox server -----
+function fbBases() {
+  const list = [];
+  if (location.protocol.startsWith('http')) list.push(location.origin);                    // the dev server, if it hosts the inbox
+  list.push(`http://${location.protocol.startsWith('http') && location.hostname ? location.hostname : 'localhost'}:${FB_INBOX_PORT}`);
+  if (location.hostname !== 'localhost') list.push(`http://localhost:${FB_INBOX_PORT}`);
+  return [...new Set(list)];
+}
+async function fbTry(base, body) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 4000);
+  try { const r = await fetch(base + '/__inbox/flag', { method: 'POST', headers: { 'content-type': 'text/plain' }, body, signal: ctl.signal }); return r.ok; }
+  catch (e) { return false; } finally { clearTimeout(tm); }
+}
+async function fbPost(f) {
+  const pending = devLoad(FB_PENDING_KEY, []);
+  pending.push(f);
+  const left = [];
+  let ok = false;
+  for (const item of pending) {
+    const body = JSON.stringify(item);
+    let sent = false;
+    for (const base of fbInboxBase ? [fbInboxBase] : fbBases()) { if (await fbTry(base, body)) { fbInboxBase = base; sent = true; break; } }
+    if (!sent && fbInboxBase) { fbInboxBase = null; for (const base of fbBases()) { if (await fbTry(base, body)) { fbInboxBase = base; sent = true; break; } } }
+    if (sent) { if (item === f) ok = true; fbListen(); } else left.push(item);
+  }
+  // keep unsent flags (without their pictures, to stay small) until an inbox answers
+  devStore(FB_PENDING_KEY, left.slice(-30).map(x => (left.length > 5 ? Object.assign({}, x, { screenshot: '' }) : x)));
+  return ok;
+}
+// the live agent's replies, shown on the TV
+function fbListen() {
+  if (fbAcks || !fbInboxBase || typeof EventSource === 'undefined') return;
+  fbAcks = new EventSource(fbInboxBase + '/__inbox/events');
+  fbAcks.onmessage = e => { const t = String(e.data || '').trim(); if (t) fbAck(t); };
+  fbAcks.onerror = () => { try { fbAcks.close(); } catch (x) {} fbAcks = null; setTimeout(fbListen, 3000); };
+}
+function fbAck(text) {
+  const safe = text.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])).slice(0, 140);
+  flashMsg(`🤖 ${safe}`, 5);
+  tone(880, 0.08, 'triangle', 0.07); setTimeout(() => tone(1175, 0.12, 'triangle', 0.07), 90);
+}
+// a phone note or flag (phone controller page): 'note' text joins the last flag, or makes its own
+function fbFromPhone(p, m) {
+  if (m.t === 'flag') { if (p.slot >= 0) fbOpen(p.slot, 'phone'); return; }
+  const text = String(m.text || '').trim().slice(0, 500); if (!text) return;
+  if (fbOpenNow) { const n = document.getElementById('fbNote'); if (n) { n.value = (n.value ? n.value + ' ' : '') + text; return; } }
+  const d = new Date();
+  fbPost({ id: `${fbStamp(d)}_B${BUILD.n}_note`, time: d.toISOString(), localTime: d.toString().slice(0, 24), build: BUILD.n, buildName: BUILD.name,
+    from: 'phone note', state, track: curTrack ? { id: curTrack.id } : null, tag: null, note: text, noteOnly: true })
+    .then(ok => { toast(ok ? '📝 Note sent' : '📝 Note kept on this screen (no inbox running)'); phoneSend(p, { t: 'msg', text: ok ? 'Note sent' : 'Note saved on the TV' }); });
+}
+
+// ----- the tag picker on the TV -----
+const fbEl = document.createElement('div');
+fbEl.id = 'flagPicker';
+fbEl.style.cssText = 'position:fixed;left:0;right:0;bottom:4vh;z-index:55;display:none;justify-content:center;font-family:system-ui,sans-serif;pointer-events:none';
+document.body.appendChild(fbEl);
+function fbRender() {
+  fbEl.innerHTML = `<div style="pointer-events:auto;background:rgba(13,27,42,.94);border:3px solid #ff5252;border-radius:16px;padding:12px 16px 10px;color:#fff;max-width:96vw;box-shadow:0 8px 30px rgba(0,0,0,.5)">
+    <div style="display:flex;gap:12px;align-items:baseline;margin-bottom:8px"><b style="font-size:22px;color:#ff8a80">🚩 Flag this moment</b>
+      <span style="opacity:.75;font-size:14px">D-pad to choose · A send · B cancel · or just type</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${FB_TAGS.map((t, k) =>
+      `<div data-fb="${k}" style="cursor:pointer;min-width:92px;text-align:center;border-radius:12px;padding:8px 10px;${k === fbSel ? 'background:#ffca28;color:#111;transform:scale(1.08)' : 'background:rgba(255,255,255,.1)'}">
+        <div style="font-size:34px;line-height:1.1">${t.icon}</div><div style="font-weight:800;font-size:15px">${t.label}</div></div>`).join('')}</div>
+    <input id="fbNote" placeholder="Add words (keyboard or Win+H), Enter sends" maxlength="500" autocomplete="off"
+      style="margin-top:10px;width:100%;box-sizing:border-box;font:16px system-ui;padding:7px 10px;border-radius:8px;border:1px solid #456;background:#06101c;color:#fff">
+  </div>`;
+  fbEl.style.display = 'flex';
+  fbEl.querySelectorAll('[data-fb]').forEach(d => { d.onclick = () => { fbSel = Number(d.dataset.fb); fbSend(FB_TAGS[fbSel].id); }; });
+}
+function fbMove(d) {
+  fbSel = (fbSel + d + FB_TAGS.length) % FB_TAGS.length; fbIdleT = performance.now();
+  const keep = document.getElementById('fbNote'), v = keep ? keep.value : '', focused = document.activeElement === keep;
+  fbRender(); const n = document.getElementById('fbNote'); if (n) { n.value = v; if (focused) n.focus(); }
+  tone(600 + fbSel * 40, 0.04, 'square', 0.05);
+}
+// called from pollPads() for each pad while the picker is open
+function fbPad(i, hit) {
+  if (hit(14) || hit(12)) fbMove(-1);
+  if (hit(15) || hit(13)) fbMove(1);
+  if (hit(0)) fbSend(FB_TAGS[fbSel].id);
+  else if (hit(1)) fbCancel();
+}
+// a picker left alone for 20 s sends itself untagged, so the game never stays frozen
+setInterval(() => { if (fbOpenNow && performance.now() - fbIdleT > 20000 && document.activeElement !== document.getElementById('fbNote')) fbSend(null); }, 1000);
+window.addEventListener('input', e => { if (e.target && e.target.id === 'fbNote') fbIdleT = performance.now(); }, true);
+window.addEventListener('keydown', e => {
+  if (!fbOpenNow) {
+    if (e.code === 'Backquote' && fbCanFlag()) { e.preventDefault(); e.stopImmediatePropagation(); fbOpen(activeCars().findIndex(c => c.human && settings.slots[c.i] === 'keys'), 'keyboard'); }
+    return;
+  }
+  // while the picker is open, keys belong to it (and to the note box)
+  e.stopImmediatePropagation();
+  const inNote = e.target && e.target.id === 'fbNote';
+  if (e.code === 'Enter') { e.preventDefault(); fbSend(FB_TAGS[fbSel].id); }
+  else if (e.code === 'Escape') { e.preventDefault(); fbCancel(); }
+  else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { if (!inNote || e.code === 'ArrowUp') { e.preventDefault(); fbMove(-1); } }
+  else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { if (!inNote || e.code === 'ArrowDown') { e.preventDefault(); fbMove(1); } }
+}, true);
+// on the local dev server, connect to the inbox early so the agent's replies show before the first flag
+// (elsewhere it connects after the first flag that gets through, so nothing is fetched for nothing).
+// The dev server adds its small live-reload script at the end of the page, after this one has run.
+setTimeout(async () => {
+  const onDevServer = [...document.scripts].some(s => s.textContent.length < 2000 && s.textContent.includes("EventSource('/__reload"));
+  if (!onDevServer && !URLQ.has('inbox')) return;
+  for (const base of fbBases()) {
+    try { const r = await fetch(base + '/__inbox/ping', { cache: 'no-store' }); if (r.ok) { fbInboxBase = base; fbListen(); break; } } catch (e) {}
+  }
+}, 1500);
+
+window.__flag = { open: fbOpen, send: fbSend, cancel: fbCancel, get isOpen() { return fbOpenNow; }, get base() { return fbInboxBase; }, log: fbLog, tags: FB_TAGS, ack: fbAck };
+
+// ===== src/25-vote.js =====
+// ---------- Jo's tap-vote screen (Guest experience lane) ----------
+// After a match ends, if Quentin picked questions for today in the dev menu, a vote screen opens
+// on the phones that joined by QR code (Jo's phone), and the TV shows "Jo is voting…".
+// Each question is a grid of big pictures; one tap answers it. Every tap is saved on this
+// computer with devSaveVote() (date, build, track, question, answer), and the dev menu's
+// "Copy today's votes" gives Quentin the text to paste to Claude.
+// It opens once per build per day for the same questions; __vote.start() opens it again.
+
+const VOTE_ASKED_KEY = 'doozie-vote-asked';
+const VOTE_FACES = [['1 bored', '😴', 'Bored'], ['2 meh', '😐', 'Meh'], ['3 okay', '🙂', 'Okay'], ['4 fun', '😄', 'Fun'], ['5 buzzing', '🤩', 'Buzzing!']];
+const VOTE_CONFUSING = [['menu', '📋', 'The menu'], ['camera', '🎥', 'The camera'], ['weapons', '💣', 'Weapons'], ['controls', '🎮', 'The controls'], ['nothing', '✅', 'Nothing!']];
+const VOTE_THEME = { harbour: ['#0f3a5a', '#7fd3ff'], forest: ['#18361f', '#a5e07a'], haunted: ['#2a1838', '#d9a6ff'] };
+let voteRun = null, voteLastState = state, voteCarPicCache = null, voteWaitT = 0;
+
+function voteLocalPhones() { return [...phones.values()].filter(p => p.conn && !p.net && p.role); }
+function voteAskedId(qs) { return `${devToday()}|B${BUILD.n}|${qs.map(q => q.id).join(',')}`; }
+
+// ----- pictures -----
+function voteCarPics() {
+  if (voteCarPicCache) return voteCarPicCache;
+  const pics = {};
+  let r = null;
+  try {
+    const W = 240, H = 160;
+    r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    r.setSize(W, H, false); r.setClearColor(0x16304a, 1);
+    const sc = new T.Scene();
+    sc.add(new T.HemisphereLight(0xffffff, 0x445566, 1.1));
+    const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 8, 5); sc.add(sun);
+    const cam = new T.PerspectiveCamera(32, W / H, 0.1, 100);
+    const ground = new T.Mesh(new T.CircleGeometry(4.2, 32), new T.MeshBasicMaterial({ color: 0x0d1b2a })); ground.rotation.x = -Math.PI / 2; sc.add(ground);
+    const types = CAR_ORDER.filter(t => t !== 'random');
+    types.forEach((t, k) => {
+      const m = makeCarMesh(COLORS[k % COLORS.length].hex, t);
+      const g = m.group; g.rotation.y = -0.7; sc.add(g);
+      const box = new T.Box3().setFromObject(g), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
+      const d = Math.max(size.x, size.z, size.y * 1.6) * 2.05;
+      cam.position.set(mid.x + d * 0.62, mid.y + d * 0.55, mid.z + d * 0.62); cam.lookAt(mid);
+      r.render(sc, cam);
+      pics[t] = r.domElement.toDataURL('image/jpeg', 0.72);
+      sc.remove(g);
+    });
+  } catch (e) { /* the emoji stand in */ }
+  try { if (r) { r.dispose(); r.forceContextLoss(); } } catch (e) {}
+  voteCarPicCache = pics;
+  return pics;
+}
+function voteTrackSvg(t) {
+  const pts = t.points, xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const W = 120, H = 80, pad = 10, s = Math.min((W - pad * 2) / (maxX - minX || 1), (H - pad * 2) / (maxZ - minZ || 1));
+  const ox = (W - (maxX - minX) * s) / 2, oz = (H - (maxZ - minZ) * s) / 2;
+  const P = pts.map(p => [ox + (p[0] - minX) * s, oz + (p[1] - minZ) * s]);
+  // smooth closed curve through the points (Catmull-Rom as cubic Béziers)
+  let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+  for (let i = 0; i < P.length; i++) {
+    const p0 = P[(i - 1 + P.length) % P.length], p1 = P[i], p2 = P[(i + 1) % P.length], p3 = P[(i + 2) % P.length];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  const [bg, fg] = VOTE_THEME[t.theme] || ['#20303f', '#ffe082'];
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" rx="8" fill="${bg}"/>` +
+    `<path d="${d}Z" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/>` +
+    `<path d="${d}Z" fill="none" stroke="${fg}" stroke-width="5" stroke-linejoin="round"/>` +
+    `<circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="4.5" fill="#fff" stroke="#e53935" stroke-width="2"/></svg>`;
+}
+function voteOptions(q) {
+  if (q.id === 'weaponFav' || q.id === 'weaponLeast') return Object.entries(ITEMS).map(([k, w]) => ({ a: k, label: w.name, emoji: w.icon }));
+  if (q.id === 'car') { const pics = voteCarPics(); return CAR_ORDER.filter(t => t !== 'random').map(t => ({ a: t, label: CAR_TYPES[t].name, img: pics[t] || '', emoji: CAR_TYPES[t].icon })); }
+  if (q.id === 'track') return TRACKS.map(t => ({ a: t.id, label: t.name, svg: voteTrackSvg(t) }));
+  if (q.id === 'feel') return VOTE_FACES.map(([a, e, l]) => ({ a, label: l, emoji: e }));
+  if (q.id === 'ab') return [{ a: 'A', label: 'A', big: 'A' }, { a: 'B', label: 'B', big: 'B' }];
+  if (q.id === 'confusing') return VOTE_CONFUSING.map(([a, e, l]) => ({ a, label: l, emoji: e }));
+  return [];
+}
+
+// ----- running a vote (on the computer) -----
+function voteStart() {
+  if (netClient || voteRun) return false;
+  const qs = devQuestionsToday(), ph = voteLocalPhones();
+  if (!qs.length) { toast('No questions picked for today (dev menu: LB + RB + Y)'); return false; }
+  if (!ph.length) { toast('No phone is connected for the vote'); return false; }
+  const list = qs.map(q => ({ id: q.id, text: q.text, opts: voteOptions(q) }));
+  voteRun = { id: Math.random().toString(36).slice(2, 8), qs: list, track: curTrack ? curTrack.id : '', t0: performance.now(), phones: new Map(), taps: 0 };
+  for (const p of ph) {
+    voteRun.phones.set(p.cid, { done: false, n: 0 });
+    // the phone link drops big messages, so each question goes on its own and each picture follows on its own
+    list.forEach((q, k) => {
+      phoneSend(p, { t: 'vote', vid: voteRun.id, k, n: list.length, q: Object.assign({}, q, { opts: q.opts.map(o => Object.assign({}, o, { img: o.img ? 'wait' : '' })) }) });
+      q.opts.forEach((o, j) => { if (o.img) phoneSend(p, { t: 'voteImg', vid: voteRun.id, k, j, img: o.img }); });
+    });
+  }
+  const asked = devLoad(VOTE_ASKED_KEY, []); asked.push(voteAskedId(qs)); devStore(VOTE_ASKED_KEY, asked.slice(-50));
+  voteShowTv();
+  return true;
+}
+function voteFromPhone(p, m) {
+  if (!voteRun || m.vid !== voteRun.id) return;
+  const who = voteRun.phones.get(p.cid); if (!who) return;
+  if (m.t === 'voteDone') { who.done = true; voteShowTv(); if ([...voteRun.phones.values()].every(x => x.done)) voteEnd(true); return; }
+  const q = voteRun.qs.find(x => x.id === m.q); if (!q) return;
+  const opt = q.opts.find(o => o.a === m.a); if (!opt) return;
+  devSaveVote(q.id, opt.a, { track: voteRun.track, who: p.slot >= 0 ? COLORS[p.slot].name : 'viewer ' + (p.viewerNo || '') });
+  who.n++; voteRun.taps++;
+  tone(700 + who.n * 90, 0.06, 'triangle', 0.06);
+  voteShowTv();
+}
+function voteEnd(finished) {
+  if (!voteRun) return;
+  const taps = voteRun.taps;
+  for (const p of voteLocalPhones()) if (voteRun.phones.has(p.cid)) phoneSend(p, { t: 'voteEnd', vid: voteRun.id });
+  voteRun = null; voteTvEl.style.display = 'none';
+  if (finished) toast(`🗳️ Thanks for voting! (${taps} tap${taps === 1 ? '' : 's'} saved)`);
+}
+// called every frame from phonesTick(): opens the vote after a match ends
+function voteTick() {
+  if (netClient) return;
+  if (state !== voteLastState) {
+    if (state === 'matchEnd' && !voteRun) {
+      const qs = devQuestionsToday();
+      if (qs.length && voteLocalPhones().length && !devLoad(VOTE_ASKED_KEY, []).includes(voteAskedId(qs))) voteWaitT = performance.now() + 2500; // let the champion have a moment
+    }
+    if (state !== 'matchEnd') voteWaitT = 0;
+    voteLastState = state;
+  }
+  if (voteWaitT && performance.now() > voteWaitT) { voteWaitT = 0; if (state === 'matchEnd') voteStart(); }
+  // a vote nobody finishes closes itself after two minutes
+  if (voteRun && performance.now() - voteRun.t0 > 120000) voteEnd(false);
+}
+const voteTvEl = document.createElement('div');
+voteTvEl.id = 'voteTv';
+voteTvEl.style.cssText = 'position:fixed;left:50%;top:14vh;transform:translateX(-50%);z-index:45;display:none;pointer-events:none;' +
+  'font:800 30px/1.2 system-ui,sans-serif;color:#fff;background:rgba(13,27,42,.9);border:3px solid #ffca28;border-radius:16px;padding:14px 26px;text-align:center;text-shadow:0 2px 4px #000';
+document.body.appendChild(voteTvEl);
+function voteShowTv() {
+  if (!voteRun) return;
+  const n = voteRun.qs.length;
+  const rows = [...voteRun.phones.values()].map(x => x.done ? '✅' : Array.from({ length: n }, (_, k) => k < x.n ? '●' : '○').join(' ')).join('&nbsp;&nbsp;&nbsp;');
+  voteTvEl.innerHTML = `🗳️ Jo is voting…<div style="font-size:20px;margin-top:6px;color:#ffca28;letter-spacing:2px">${rows}</div>`;
+  voteTvEl.style.display = 'block';
+}
+
+// ----- the vote screen on the phone -----
+// Runs on the phone controller page (00-controller.js passes each vote message here). That page
+// stops before the later files run, so this function keeps all its state on itself.
+function phoneVote(m, send) {
+  const S = phoneVote.s || (phoneVote.s = { vid: '', qs: [], n: 0, at: 0, el: null, busy: false });
+  if (!S.el) {
+    const st = document.createElement('style');
+    st.textContent = `#pv{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;background:#0d1b2a;color:#fff;font-family:system-ui,sans-serif;padding:10px 12px;box-sizing:border-box}
+      #pv .pv-top{display:flex;justify-content:space-between;align-items:center;font-size:14px;opacity:.75;min-height:22px}
+      #pv .pv-q{font:900 clamp(22px,6vw,38px)/1.15 system-ui,sans-serif;text-align:center;margin:6px 0 10px;color:#ffca28}
+      #pv .pv-grid{flex:1;display:grid;gap:10px;grid-template-columns:repeat(var(--cols),1fr);grid-auto-rows:1fr;min-height:0}
+      #pv .pv-opt{border:0;border-radius:16px;background:#1d3550;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;min-height:0;overflow:hidden;font:800 clamp(13px,3.6vw,18px) system-ui,sans-serif;touch-action:manipulation}
+      #pv .pv-opt:active,#pv .pv-opt.pop{background:#ffca28;color:#111;transform:scale(.96)}
+      #pv .pv-opt .e{font-size:clamp(40px,12vmin,84px);line-height:1}
+      #pv .pv-opt .big{font:900 clamp(70px,24vmin,160px)/1 system-ui,sans-serif}
+      #pv .pv-opt img,#pv .pv-opt svg{width:100%;flex:1;min-height:0;object-fit:contain;border-radius:10px}
+      #pv .pv-skip{background:none;border:1px solid #456;color:#9ab;border-radius:8px;padding:3px 10px;font-size:13px}
+      #pv .pv-thanks{flex:1;display:flex;align-items:center;justify-content:center;font:900 44px system-ui,sans-serif;text-align:center}`;
+    document.head.appendChild(st);
+    S.el = document.createElement('div'); S.el.id = 'pv'; document.body.appendChild(S.el);
+  }
+  const hide = () => { S.el.style.display = 'none'; S.vid = ''; };
+  const draw = () => {
+    const q = S.qs[S.at];
+    if (!q) { S.el.innerHTML = '<div class="pv-top"></div><div class="pv-q">…</div>'; return; }
+    const n = q.opts.length, port = innerHeight > innerWidth;
+    const cols = n <= 2 ? (port ? 1 : 2) : n <= 4 ? 2 : n <= 6 ? (port ? 2 : 3) : (port ? 3 : 4);
+    S.el.innerHTML = `<div class="pv-top"><span>Question ${S.at + 1} of ${S.n}</span><button class="pv-skip">skip</button></div>
+      <div class="pv-q">${q.text}</div>
+      <div class="pv-grid" style="--cols:${cols}">${q.opts.map((o, k) => `<button class="pv-opt" data-k="${k}">${
+        o.big ? `<span class="big">${o.big}</span>` : o.img && o.img !== 'wait' ? `<img src="${o.img}" alt="">` : o.img ? `<span class="e" data-img="${k}">${o.emoji || ''}</span>` : o.svg ? o.svg : `<span class="e">${o.emoji || ''}</span>`
+      }${o.big ? '' : `<span>${o.label}</span>`}</button>`).join('')}</div>`;
+    S.el.querySelector('.pv-skip').onclick = () => next();
+    S.el.querySelectorAll('.pv-opt').forEach(b => b.onclick = () => {
+      if (S.busy) return; S.busy = true;
+      b.classList.add('pop'); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+      send({ t: 'voteA', vid: S.vid, q: q.id, a: q.opts[Number(b.dataset.k)].a });
+      setTimeout(next, 260);
+    });
+  };
+  const next = () => {
+    S.busy = false; S.at++;
+    if (S.at < S.n) { draw(); return; }
+    send({ t: 'voteDone', vid: S.vid });
+    S.el.innerHTML = '<div class="pv-thanks">Thank you! 🎉</div>';
+    const vid = S.vid; setTimeout(() => { if (S.vid === vid) hide(); }, 1800);
+  };
+  if (m.t === 'vote') {
+    if (m.vid !== S.vid) { S.vid = m.vid; S.qs = []; S.n = m.n; S.at = 0; S.busy = false; }
+    S.qs[m.k] = m.q;
+    S.el.style.display = 'flex';
+    if (m.k === S.at) draw();
+  } else if (m.t === 'voteImg' && m.vid === S.vid) {
+    const q = S.qs[m.k], o = q && q.opts[m.j]; if (!o) return;
+    o.img = m.img;
+    // swap the stand-in emoji for the picture, without redrawing (a tap may be on its way)
+    const ph = m.k === S.at && S.el.querySelector(`[data-img="${m.j}"]`);
+    if (ph) { const im = document.createElement('img'); im.src = m.img; im.alt = ''; ph.replaceWith(im); }
+  } else if (m.t === 'voteEnd' && m.vid === S.vid) hide();
+}
+
+window.__vote = { start: voteStart, end: voteEnd, get run() { return voteRun; }, options: voteOptions, trackSvg: voteTrackSvg };
 
 // ===== src/30-feel-test.js =====
 // ---------- Feel lane: solo driving scaffold + the automated straight-line test track ----------
@@ -8526,6 +9264,340 @@ window.__feel = {
   autotest: feelAutotestShow,
 };
 if (URLQ.has('autotest')) setTimeout(feelAutotestShow, 300);
+
+// ===== src/31-feel-lab.js =====
+// ---------- Feel Lab (Feel lane) ----------
+// A practice track with one of each kind of corner, one car, a live panel on the TUNING table,
+// saved presets and a ghost of your last lap. Open it from the lobby: ?lab, Ctrl+Shift+L,
+// or hold LB + RB and press X on a pad. Start/Esc pauses; B or M on the pause screen leaves.
+//
+// Pad: stick steers, RT or A gas, LT or B brake, Y or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
+//      RB next preset, X old/new driving model, click a stick to restart the lap.
+// Keys: W A S D drive, Q boost, arrows pick and change, 1 2 3 4 presets, X model, R restart,
+//       G ghost on/off, 0 back to the build's own values, K copy your changes.
+
+// Start line, then: long straight, hairpin, fast sweeper, S-bend, narrow bridge, and home.
+const FEEL_LAB_TRACK = {
+  id: 'feel-lab', name: 'Feel Lab', theme: 'harbour',
+  points: [[0, 0], [110, 0], [220, 0], [300, 4], [338, 30], [336, 66], [300, 84], [250, 80],
+    [190, 96], [140, 135], [112, 190], [96, 245], [68, 285], [36, 262], [6, 288], [-26, 262], [-60, 280],
+    [-110, 282], [-170, 282], [-215, 250], [-225, 180], [-200, 90], [-160, 30], [-90, 0]],
+  zones: [], // the narrow bridge is placed from the layout when the lab first opens
+};
+// where each part starts, as a fraction of the lap (filled in by feelLabMarks)
+const FEEL_LAB_PARTS = [['Straight', 0, 0], ['Hairpin', 300, 4], ['Sweeper', 250, 80], ['S-bend', 68, 285], ['Narrow bridge', -110, 282], ['Home straight', -200, 90]];
+
+// ----- presets: values applied on top of the build's own numbers -----
+const FEEL_PRESETS = [
+  { name: 'Build default', v: {} },
+  { name: 'Floaty', v: { grip: 3.2, turnRate: 2.3, accel: 18, coastDrag: 0.35, brake: 30, tyreGrip: 22, slipPeak: 14, slideGrip: 0.55, slideFalloff: 30, steerRampIn: 3, steerReturn: 5, steerSoften: 0.45 } },
+  { name: 'Grippy', v: { grip: 14, turnRate: 2.9, accel: 30, brake: 60, tyreGrip: 70, slipPeak: 6, slideGrip: 0.9, slideFalloff: 10, steerRampIn: 10, steerReturn: 14, steerSoften: 0.25 } },
+  { name: 'Mashed-ish', v: { grip: 6, turnRate: 3.3, accel: 28, topSpeed: 36, tyreGrip: 40, slipPeak: 9, slideGrip: 0.72, slideFalloff: 18, steerRampIn: 7, steerReturn: 12, steerSoften: 0.35 } },
+];
+const FEEL_DEFAULTS = {}; // the build's own values, per section, taken once everything has loaded
+function feelSnapshotDefaults() { for (const s in TUNING) FEEL_DEFAULTS[s] = Object.assign({}, TUNING[s]); }
+
+// ----- Quentin's changes are kept per build: a new build starts from the code's values -----
+const FEEL_TWEAK_KEY = 'doozie-tuning', FEEL_MINE_KEY = 'doozie-tuning-mine';
+function feelChanged() {
+  const out = {};
+  for (const s in TUNING) for (const k in TUNING[s]) {
+    const d = FEEL_DEFAULTS[s] && FEEL_DEFAULTS[s][k];
+    if (typeof TUNING[s][k] === 'number' && d !== TUNING[s][k]) (out[s] = out[s] || {})[k] = TUNING[s][k];
+  }
+  return out;
+}
+function feelSaveTweaks() { try { localStorage.setItem(FEEL_TWEAK_KEY, JSON.stringify({ build: BUILD.n, preset: feelLab.preset, values: feelChanged() })); } catch (e) {} }
+function feelLoadTweaks() {
+  try {
+    const t = JSON.parse(localStorage.getItem(FEEL_TWEAK_KEY));
+    if (!t || t.build !== BUILD.n) return;
+    for (const s in t.values) if (TUNING[s]) for (const k in t.values[s]) if (typeof TUNING[s][k] === 'number') TUNING[s][k] = t.values[s][k];
+    feelLab.preset = t.preset || 0;
+  } catch (e) {}
+}
+function feelResetAll() { for (const s in FEEL_DEFAULTS) Object.assign(TUNING[s], FEEL_DEFAULTS[s]); }
+function feelApplyPreset(i) {
+  const pr = i < FEEL_PRESETS.length ? FEEL_PRESETS[i] : feelMinePreset();
+  if (!pr) { feelLabNote('No saved setup yet: press S (or the Save button) to keep one'); return; }
+  Object.assign(TUNING.feel, FEEL_DEFAULTS.feel);
+  for (const k in pr.v) if (k in TUNING.feel) TUNING.feel[k] = pr.v[k];
+  feelLab.preset = i; feelSaveTweaks(); feelPanel(true);
+  feelLabNote(`Preset: <b>${pr.name}</b>`);
+}
+function feelMinePreset() { try { const v = JSON.parse(localStorage.getItem(FEEL_MINE_KEY)); return v ? { name: 'My setup', v } : null; } catch (e) { return null; } }
+function feelSaveMine() {
+  try { localStorage.setItem(FEEL_MINE_KEY, JSON.stringify(Object.assign({}, TUNING.feel))); } catch (e) {}
+  feelLab.preset = FEEL_PRESETS.length; feelSaveTweaks(); feelPanel(true); feelLabNote('Saved as <b>My setup</b> (preset 5)');
+}
+
+// ----- the lab itself -----
+const feelLab = {
+  sel: 0, preset: 0, ghostOn: true, lapT: 0, lapStart: 0, valid: true, rec: [], ghost: null, ghostT: 0,
+  lastLap: null, bestLap: null, padPrev: {}, rep: 0, repKey: '', note: '', noteT: 0, ghostMesh: null, el: null, offT: 0, marks: [],
+};
+function feelRows() {
+  const rows = [];
+  const secs = Object.keys(TUNING_RANGES).sort((a, b) => (a === 'feel' ? -1 : b === 'feel' ? 1 : 0));
+  for (const s of secs) for (const k of Object.keys(TUNING_RANGES[s])) if (TUNING[s] && typeof TUNING[s][k] === 'number') rows.push({ s, k, r: TUNING_RANGES[s][k] });
+  return rows;
+}
+const FEEL_SECTION_NAMES = { feel: 'Driving', camera: 'Camera' };
+function feelFmt(v, step) { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3; return (+v).toFixed(d); }
+function feelNudge(dir) {
+  const row = feelRows()[feelLab.sel]; if (!row) return;
+  const [mn, mx, st] = row.r;
+  const v = Math.round((TUNING[row.s][row.k] + dir * st) / st) * st;
+  TUNING[row.s][row.k] = +Math.max(mn, Math.min(mx, v)).toFixed(6);
+  feelSaveTweaks(); feelPanel(true);
+}
+function feelLabNote(h) { feelLab.note = h; feelLab.noteT = 2.2; }
+
+function feelPanel(full) {
+  const el = feelLab.el; if (!el) return;
+  const rows = feelRows();
+  feelLab.sel = Math.max(0, Math.min(rows.length - 1, feelLab.sel));
+  if (full || !el.dataset.built) {
+    el.dataset.built = 1;
+    const changed = feelChanged(), nCh = Object.values(changed).reduce((a, o) => a + Object.keys(o).length, 0);
+    let html = `<div class="fl-head"><b>FEEL LAB</b> <span>B${BUILD.n}</span></div>
+      <div class="fl-live" id="flLive"></div>
+      <div class="fl-sub">Preset: <b>${(FEEL_PRESETS[feelLab.preset] || { name: 'My setup' }).name}</b> · ${nCh ? `<b style="color:#ffd54f">${nCh} value${nCh > 1 ? 's' : ''} changed</b>` : 'build values'}</div>
+      <div class="fl-btns">${FEEL_PRESETS.map((p, i) => `<button data-p="${i}" class="${feelLab.preset === i ? 'on' : ''}">${i + 1} ${p.name.replace('Build default', 'Default')}</button>`).join('')}<button data-p="${FEEL_PRESETS.length}" class="${feelLab.preset === FEEL_PRESETS.length ? 'on' : ''}">5 Mine</button></div>
+      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">X ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
+      <div class="fl-rows">`;
+    let sec = '';
+    rows.forEach((row, i) => {
+      if (row.s !== sec) { sec = row.s; html += `<div class="fl-sec">${FEEL_SECTION_NAMES[sec] || sec}</div>`; }
+      const v = TUNING[row.s][row.k], d = FEEL_DEFAULTS[row.s] ? FEEL_DEFAULTS[row.s][row.k] : v, [mn, mx, st, label] = row.r;
+      html += `<div class="fl-row${i === feelLab.sel ? ' sel' : ''}${v !== d ? ' ch' : ''}" data-i="${i}"><span class="fl-l">${label}</span><span class="fl-v">${feelFmt(v, st)}</span>
+        <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-i="${i}"></div>`;
+    });
+    html += `</div><div class="fl-help">▲▼ pick · ◀▶ change · RB preset · X model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
+    el.innerHTML = html;
+    el.querySelectorAll('input[type=range]').forEach(inp => {
+      inp.oninput = () => { const row = rows[+inp.dataset.i]; TUNING[row.s][row.k] = +inp.value; feelLab.sel = +inp.dataset.i; feelSaveTweaks(); feelPanel(true); };
+    });
+    el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => feelApplyPreset(+b.dataset.p); });
+    el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => feelAction(b.dataset.a); });
+    const s = el.querySelector('.fl-row.sel'); if (s) s.scrollIntoView({ block: 'nearest' });
+  }
+}
+function feelAction(a) {
+  if (a === 'model' && 'model' in TUNING.feel) { TUNING.feel.model = TUNING.feel.model ? 0 : 1; feelSaveTweaks(); feelPanel(true); feelLabNote(TUNING.feel.model ? 'New tyre grip and steering' : 'Old driving model'); }
+  else if (a === 'ghost') { feelLab.ghostOn = !feelLab.ghostOn; feelPanel(true); }
+  else if (a === 'save') feelSaveMine();
+  else if (a === 'reset') { feelResetAll(); feelLab.preset = 0; feelSaveTweaks(); feelPanel(true); feelLabNote("Back to this build's own values"); }
+  else if (a === 'copy') {
+    const txt = `Feel Lab, build B${BUILD.n}, preset ${(FEEL_PRESETS[feelLab.preset] || { name: 'My setup' }).name}, changed values: ${JSON.stringify(feelChanged())}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => feelLabNote('Copied: paste it into the chat with Claude'), () => feelLabNote('Could not copy'));
+    console.log(txt);
+  }
+}
+
+function feelLabStyle() {
+  if (document.getElementById('feelLabCss')) return;
+  const st = document.createElement('style'); st.id = 'feelLabCss';
+  st.textContent = `#feelLab{position:fixed;right:10px;top:10px;bottom:10px;width:min(380px,40vw);z-index:44;background:rgba(6,14,28,.84);color:#fff;border:2px solid #ffca28;border-radius:12px;padding:10px 12px;font:14px system-ui,sans-serif;display:flex;flex-direction:column}
+  #feelLab .fl-head{display:flex;justify-content:space-between;font-size:20px;color:#ffca28}#feelLab .fl-head span{font-size:13px;opacity:.7;color:#fff}
+  #feelLab .fl-live{font:600 15px/1.35 system-ui,sans-serif;margin:6px 0;white-space:pre-wrap}#feelLab .fl-sub{opacity:.85;margin-bottom:4px}
+  #feelLab .fl-btns{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}#feelLab button{background:#1d3048;color:#fff;border:1px solid #456;border-radius:6px;padding:3px 7px;font:600 12px system-ui,sans-serif;cursor:pointer}
+  #feelLab button.on{background:#ffca28;color:#111}#feelLab .fl-rows{overflow:auto;flex:1;margin-top:6px}
+  #feelLab .fl-sec{color:#ffca28;font-weight:800;margin:8px 0 2px;text-transform:uppercase;font-size:12px;letter-spacing:1px}
+  #feelLab .fl-row{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:3px 6px;border-radius:6px}#feelLab .fl-row.sel{background:rgba(255,202,40,.25);outline:1px solid #ffca28}
+  #feelLab .fl-row.ch .fl-v{color:#ffd54f}#feelLab .fl-v{font-weight:800}#feelLab input[type=range]{grid-column:1/3;width:100%;height:14px;margin:0}
+  #feelLab .fl-help{font-size:11px;opacity:.6;margin-top:6px}
+  #feelLabNote{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:45;background:rgba(6,14,28,.85);color:#fff;border-radius:10px;padding:8px 16px;font:700 20px system-ui,sans-serif;pointer-events:none;transition:opacity .3s}
+  body.feel-lab #liveJoin{display:none!important}
+  #feelLabTimer{position:fixed;left:14px;bottom:14px;z-index:44;color:#fff;font:800 22px/1.25 system-ui,sans-serif;text-shadow:0 2px 4px #000;pointer-events:none}`;
+  document.head.appendChild(st);
+}
+
+// where (x, z) sits along a track's centre line, as a fraction of the lap (same curve as buildTrack)
+function feelTrackFrac(def, x, z) {
+  const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], 0, p[1])), true, 'centripetal');
+  let bi = 0, bd = 1e18;
+  for (let i = 0; i < N; i++) { const p = curve.getPointAt(i / N), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+  return bi / N;
+}
+// The Tracks lane's test track (id 'test', or flagged test: true) wins when it exists; it names
+// its parts with sections: [{ name, from, to }] (fractions of the lap). Otherwise the lab's own layout.
+function feelLabDef() {
+  const t = TRACKS.find(d => d.id === 'test') || TRACKS.find(d => d.test);
+  if (t) { feelLab.marks = (t.sections || []).map(p => ({ name: p.name, f: p.from })).sort((a, b) => a.f - b.f); return t; }
+  const d = FEEL_LAB_TRACK;
+  if (!d.marked) {
+    d.marked = true;
+    d.parts = FEEL_LAB_PARTS.map(([name, x, z]) => ({ name, f: feelTrackFrac(d, x, z) }));
+    const nb = d.parts.find(m => m.name === 'Narrow bridge'), hs = d.parts.find(m => m.name === 'Home straight');
+    d.zones = [{ type: 'narrow', from: nb.f + 0.004, to: nb.f + (hs.f - nb.f) * 0.45 }];
+  }
+  feelLab.marks = d.parts.slice();
+  return d;
+}
+function feelGhostMesh(type) {
+  if (feelLab.ghostMesh) { scene.remove(feelLab.ghostMesh); feelLab.ghostMesh.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  const m = makeCarMesh(0x80d8ff, type);
+  m.group.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; o.castShadow = false; } });
+  m.shadow.geometry.dispose(); m.ring.geometry.dispose();
+  m.group.visible = false; scene.add(m.group);
+  feelLab.ghostMesh = m.group;
+}
+function feelLabRestart(car) {
+  feelPlace(car, 0);
+  car.mesh.group.rotation.set(0, car.h, 0);
+  feelLab.lapT = 0; feelLab.valid = true; feelLab.rec = [];
+}
+function feelOpenLab(resume) {
+  if (netClient || feelSolo.on) return;
+  if (state !== 'menu') return;
+  // the narrow bridge: set its zone from the track before building it
+  const type = (settings.carOf[0] && settings.carOf[0] !== 'random') ? settings.carOf[0] : 'classic';
+  const car = feelEnterSolo(feelLabDef(), feelLabFrame, feelLabClose);
+  setCarType(car, type);
+  feelGhostMesh(type);
+  feelLabStyle();
+  document.body.classList.add('feel-lab');
+  feelLab.el = document.createElement('div'); feelLab.el.id = 'feelLab'; document.body.appendChild(feelLab.el);
+  feelLab.noteEl = document.createElement('div'); feelLab.noteEl.id = 'feelLabNote'; document.body.appendChild(feelLab.noteEl);
+  feelLab.timerEl = document.createElement('div'); feelLab.timerEl.id = 'feelLabTimer'; document.body.appendChild(feelLab.timerEl);
+  feelLab.ghost = null; feelLab.lastLap = feelLab.bestLap = null;
+  feelLabRestart(car);
+  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); feelLab.valid = false; }
+  camTarget.copy(car.pos); camLook.copy(car.pos); camDist = 40; camYaw = car.h;
+  feelPanel(true);
+  feelLabNote('Feel Lab: drive, tune, compare');
+}
+function feelLabClose() {
+  for (const id of ['feelLab', 'feelLabNote', 'feelLabTimer']) { const e = document.getElementById(id); if (e) e.remove(); }
+  feelLab.el = null; document.body.classList.remove('feel-lab');
+  if (feelLab.ghostMesh) feelLab.ghostMesh.visible = false;
+}
+
+// the lab car's controls: any pad, plus the keyboard
+function feelLabInput(dt) {
+  let thr = 0, st = 0, boost = false;
+  const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < (ps ? ps.length : 0); i++) {
+    const p = ps[i]; if (!p || !p.connected) continue;
+    const prev = feelLab.padPrev[i] || [], now = p.buttons.map((b, k) => pressed(p, k)), hit = k => now[k] && !prev[k];
+    feelLab.padPrev[i] = now;
+    const ax = p.axes[0] || 0;
+    if (Math.abs(ax) > 0.18) st += Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
+    thr += Math.max(btn(p, 7), now[0] ? 1 : 0) - Math.max(btn(p, 6), now[1] ? 1 : 0);
+    if (now[3] || now[4]) boost = true;
+    if (devMenuOpen) continue;
+    if (hit(12)) { feelLab.sel--; feelPanel(true); }
+    if (hit(13)) { feelLab.sel++; feelPanel(true); }
+    if (hit(14)) feelNudge(-1);
+    if (hit(15)) feelNudge(1);
+    // hold ◀ or ▶ to keep changing
+    const held = now[14] ? -1 : now[15] ? 1 : 0;
+    if (held && (prev[14] || prev[15])) { feelLab.rep += dt; if (feelLab.rep > 0.35) { feelLab.rep -= 0.07; feelNudge(held); } } else feelLab.rep = 0;
+    if (hit(5)) feelApplyPreset((feelLab.preset + 1) % (FEEL_PRESETS.length + (feelMinePreset() ? 1 : 0)));
+    if (hit(2)) feelAction('model');
+    if (hit(10) || hit(11)) feelLabRestart(feelSolo.car);
+  }
+  thr += (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  st += (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (keys.KeyQ) boost = true;
+  return { thr: Math.max(-1, Math.min(1, thr)), st: Math.max(-1, Math.min(1, st)), boost };
+}
+window.addEventListener('keydown', e => {
+  if (!feelSolo.on || feelSolo.frame !== feelLabFrame || state !== 'lab' || devMenuOpen) return;
+  const c = e.code;
+  if (c === 'ArrowUp') { feelLab.sel--; feelPanel(true); }
+  else if (c === 'ArrowDown') { feelLab.sel++; feelPanel(true); }
+  else if (c === 'ArrowLeft') feelNudge(-1);
+  else if (c === 'ArrowRight') feelNudge(1);
+  else if (/^Digit[1-5]$/.test(c)) feelApplyPreset(+c.slice(5) - 1);
+  else if (c === 'Digit0') feelAction('reset');
+  else if (c === 'KeyX') feelAction('model');
+  else if (c === 'KeyG') feelAction('ghost');
+  else if (c === 'KeyK') feelAction('copy');
+  else if (c === 'KeyR') feelLabRestart(feelSolo.car);
+  else if (c === 'KeyS' && e.shiftKey) feelSaveMine();
+  else return;
+  e.preventDefault();
+});
+
+function feelLabFrame(dt, paused) {
+  const car = feelSolo.car;
+  if (!paused) {
+    const inp = feelLabInput(dt);
+    driveCar(car, inp, dt);
+    feelFollowTrack(car);
+    // fell off: straight back onto the road, and this lap doesn't count
+    const k = car.idx, lat = feelLateral(car);
+    if (Math.abs(lat) > ROAD_W + SH[k] + 0.6) {
+      car.pos.set(P[k].x, 0, P[k].z); car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.tBank = 0; car.steer = 0;
+      feelLab.valid = false; feelLabNote('Off! Back on the road (lap not counted)');
+    }
+    feelLab.lapT += dt;
+    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h]);
+    if (car.prog >= N) { // over the line
+      car.prog -= N;
+      if (feelLab.valid) {
+        feelLab.lastLap = feelLab.lapT; feelLab.bestLap = Math.min(feelLab.bestLap || 1e9, feelLab.lapT);
+        feelLab.ghost = feelLab.rec; feelLabNote(`Lap ${feelLab.lapT.toFixed(2)} s · the ghost now drives it`);
+      } else feelLabNote('New lap');
+      feelLab.lapT = 0; feelLab.valid = true; feelLab.rec = [];
+    }
+    if (car.prog < -N * 0.05) { car.prog += N; feelLab.valid = false; } // wrong way round
+  }
+  // the ghost: the last good lap, at the same time into the lap
+  const gm = feelLab.ghostMesh, G = feelLab.ghost;
+  if (gm) {
+    gm.visible = !!(feelLab.ghostOn && G && feelLab.lapT <= G[G.length - 1][0]);
+    if (gm.visible) {
+      let j = feelLab.ghostI || 0; if (j >= G.length || G[j][0] > feelLab.lapT) j = 0;
+      while (j < G.length - 1 && G[j + 1][0] <= feelLab.lapT) j++;
+      feelLab.ghostI = j;
+      const p = G[j], q = G[Math.min(j + 1, G.length - 1)], f = q[0] > p[0] ? (feelLab.lapT - p[0]) / (q[0] - p[0]) : 0;
+      gm.position.set(p[1] + (q[1] - p[1]) * f, 0, p[2] + (q[2] - p[2]) * f);
+      let dh = q[3] - p[3]; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+      gm.rotation.set(0, p[3] + dh * f, 0);
+    }
+  }
+  feelShowCar(car, dt);
+  // read-outs
+  const f = car.idx / N; let part = feelLab.marks[0] ? feelLab.marks[0].name : '';
+  for (const m of feelLab.marks) if (f >= m.f) part = m.name;
+  const live = document.getElementById('flLive');
+  if (live) live.textContent = `${Math.round(car.vel.length() * 3.6)} km/h · slide ${Math.round(feelSlideDeg(car))}°${car.steer != null && 'model' in TUNING.feel && TUNING.feel.model ? ` · steer ${Math.round((car.steer || 0) * 100)}%` : ''}\n${part}${paused ? ' · PAUSED' : ''}`;
+  if (feelLab.timerEl) feelLab.timerEl.innerHTML = `Lap ${feelLab.lapT.toFixed(1)}${feelLab.valid ? '' : ' <small>(not counted)</small>'}<br><small>Last ${feelLab.lastLap ? feelLab.lastLap.toFixed(2) : '–'} · Best ${feelLab.bestLap ? feelLab.bestLap.toFixed(2) : '–'}</small>`;
+  if (feelLab.noteEl) { feelLab.noteT -= dt; feelLab.noteEl.innerHTML = feelLab.note; feelLab.noteEl.style.opacity = feelLab.noteT > 0 ? 1 : 0; }
+}
+
+// open from the lobby: LB + RB + X on a pad (checked every frame), Ctrl+Shift+L, or ?lab
+const feelOpenPrev = {};
+const feelDraw1 = draw;
+draw = function () {
+  if (state === 'menu' && !feelSolo.on && !devMenuOpen) {
+    const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < (ps ? ps.length : 0); i++) {
+      const p = ps[i]; if (!p || !p.connected) continue;
+      const x = pressed(p, 2);
+      if (x && !feelOpenPrev[i] && pressed(p, 4) && pressed(p, 5)) feelOpenLab();
+      feelOpenPrev[i] = x;
+    }
+  }
+  feelDraw1();
+};
+window.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.code === 'KeyL') { e.preventDefault(); feelOpenLab(); } });
+
+// live reload (dev server): come back to the lab where the car was
+const FEEL_RESUME_KEY = 'doozie-feel-resume';
+window.addEventListener('beforeunload', () => {
+  if (feelSolo.on && feelSolo.frame === feelLabFrame) { const c = feelSolo.car; try { sessionStorage.setItem(FEEL_RESUME_KEY, JSON.stringify({ at: Date.now(), x: c.pos.x, z: c.pos.z, h: c.h })); } catch (e) {} }
+});
+setTimeout(() => {
+  feelSnapshotDefaults(); feelLoadTweaks();
+  let res = null; try { res = JSON.parse(sessionStorage.getItem(FEEL_RESUME_KEY)); sessionStorage.removeItem(FEEL_RESUME_KEY); } catch (e) {}
+  if (res && Date.now() - res.at < 60000 && state === 'menu') feelOpenLab(res);
+  else if (URLQ.has('lab') && state === 'menu') feelOpenLab();
+}, 50);
+window.__feel.lab = { frame: feelLabFrame, centre: k => P[((k % N) + N) % N], N, open: feelOpenLab, close: () => feelExitSolo(), presets: FEEL_PRESETS, state: feelLab, apply: feelApplyPreset, action: feelAction };
 
 })();
 </script>

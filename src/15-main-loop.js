@@ -39,7 +39,7 @@ function frame(now) {
       else if (racing) inp = { thr: 0, st: 0, boost: false };
       driveCar(c, inp, dt);
       if (state === 'race') { if (inp.fire && !c.firePrev) useItem(c); c.firePrev = !!inp.fire; }
-      // height, hills, jumps and landings are worked out inside driveCar (09-physics.js)
+      // jump height (c.y above the road), crests and landings are worked out inside driveCar (09-physics.js)
       const ni = nearestIdx(c, false);
       let d = ni - c.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
       c.prog += d; c.idx = ni;
@@ -55,7 +55,7 @@ function frame(now) {
   if (state === 'race' && raceT > 2) {
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
-      tmpV.set(c.pos.x, 1, c.pos.z).project(camera);
+      tmpV.set(c.pos.x, (c.gy || 0) + 1, c.pos.z).project(camera);
       const e = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
       c.warn = e > 0.84 ? Math.min(1, (e - 0.84) / 0.16 + c.off) : 0;
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
@@ -78,14 +78,17 @@ function frame(now) {
   // sync meshes
   for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    c.mesh.group.position.set(c.pos.x, c.y, c.pos.z);
+    // hills: the car rides on the road height (c.y is only jump / fall height above it). A falling
+    // car keeps the height of the road it left. Pitch follows the slope along the car's heading.
+    if (!c.falling) c.gy = groundYAt(c.pos.x, c.pos.z, c.idx);
+    const gy = c.gy || 0;
+    c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.order = 'YXZ'; // turn first, then tip the nose up or down the hill
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0;
-    const gy = c.gy || 0;
+    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0; // set from the slope by the physics (09-physics.js)
     c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
-    c.mesh.ring.position.set(c.pos.x, gy + 0.1, c.pos.z);
+    c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
     const ringOn = c.alive && !c.falling;
     c.mesh.ring.visible = ringOn;
     if (ringOn) {
