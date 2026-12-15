@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":11,"date":"2026-12-15","name":"Test Hill is now the only track: hairpins, switchbacks and steep hills for testing driving and the camera (cars ride the hills, camera follows them)"};
+const BUILD = {"n":12,"date":"2026-12-15","name":"Hills feel real: climbs and descents pull on the car, fast crests launch it, tyres go light over the top"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -5932,6 +5932,10 @@ TUNING.feel = {
   steerReturn: 12,      // how fast it comes back to centre
   steerSoften: 0.35,    // how much less the car turns at top speed (0 = not at all)
   maxSlide: 32,         // slide angle (degrees) where steering can't swing the tail out any further
+  // hills
+  gravity: 30,          // pulls cars down (and back down hills); also how fast they fall off crests
+  slopePull: 1,         // how much hills slow you going up and speed you up coming down (0 = flat feel)
+  airSteer: 0.25,       // share of steering left with the wheels off the ground (new model)
 };
 TUNING_RANGES.feel = {
   tickHz: [60, 240, 60, 'Physics ticks per second'],
@@ -5950,8 +5954,52 @@ TUNING_RANGES.feel = {
   steerRampIn: [2, 30, 0.5, 'New steering: turn-in speed'], steerReturn: [2, 30, 0.5, 'New steering: return speed'],
   steerSoften: [0, 0.8, 0.01, 'New steering: less turn at top speed'],
   maxSlide: [10, 80, 1, 'New tyres: biggest slide steering can hold'],
+  gravity: [10, 60, 1, 'Gravity (hills, crests, jumps)'], slopePull: [0, 4, 0.05, 'Hills slow you / speed you up'],
+  airSteer: [0, 1, 0.05, 'Steering in the air'],
 };
 let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
+
+// ----- hills -----
+// Road height comes from the Tracks lane (groundYAt, GRADE in 03-track.js); flat tracks give 0.
+function carGround(car) { return typeof groundYAt === 'function' && HGT.length ? groundYAt(car.pos.x, car.pos.z, car.idx) : 0; }
+// how steep the road is in the direction the car points (rise per metre, + = climbing)
+function carGrade(car) {
+  if (typeof GRADE === 'undefined' || !GRADE.length) return 0;
+  const k = car.idx, t = TAN[k];
+  return (GRADE[k] || 0) * (Math.sin(car.h) * t.x + Math.cos(car.h) * t.z);
+}
+// Jumps and crests, once per tick. car.y is the height above the road (0 = wheels on it), the same
+// meaning the main loop and weapons use; car.vy is real up/down speed. On the road the car rides the
+// surface; where the road drops away faster than gravity can pull the car down (a crest taken fast)
+// it flies, and lands later. car.load is how hard the tyres are pressed down: 1 on the flat, less
+// over a crest, 0 in the air. car.pitch is the nose angle along the slope.
+function carVerticalTick(car, dt) {
+  const F = TUNING.feel, g = carGround(car);
+  if (car.load == null) car.load = 1;
+  let prevG = car.gyTick == null ? g : car.gyTick;
+  if (Math.abs(g - prevG) > 2) prevG = g; // teleported (restart, respawn): no launch
+  car.gyTick = g;
+  const gv = (g - prevG) / dt; // how fast the road under the car rises or falls
+  let vy = car.vy || 0, y = car.y || 0;
+  const wantPitch = -Math.atan(carGrade(car));
+  // (a 1 m/s allowance, so the small kinks between road samples never count as a crest)
+  if (y <= 0.05 && vy <= gv + 0.5 && gv >= vy - F.gravity * dt - 1) {
+    const acc = (gv - vy) / dt; // the road pushing the car up (dip) or letting it go (crest)
+    car.load += (Math.max(0, Math.min(2, 1 + acc / F.gravity)) - car.load) * Math.min(1, dt * 20);
+    car.y = 0; car.vy = gv; car.air = false;
+    car.pitch = (car.pitch || 0) + (wantPitch - (car.pitch || 0)) * Math.min(1, dt * 15);
+    return;
+  }
+  // in the air: real height is the old road height plus the old jump height
+  car.air = true; car.load = 0;
+  car.vy = vy - F.gravity * dt;
+  car.y = prevG + y + car.vy * dt - g;
+  if (car.y <= 0) {
+    const hit = gv - car.vy;
+    car.y = 0; car.vy = gv; car.air = false; car.load = 1;
+    if (car.alive && hit > 4) { noise(0.08, Math.min(0.3, 0.06 + hit / 60), 400); rumble(car, Math.min(1, hit / 25), 0.4, 120); }
+  }
+}
 
 // The main loop calls this once a frame with the frame's dt. The car keeps its own time bank and
 // spends it in fixed ticks, so the same inputs drive the same way at 30, 60 or 144 fps.
@@ -5977,6 +6025,12 @@ function tyreGripAt(slipDeg) {
 
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
+  carVerticalTick(car, dt);
+  // hills: gravity along the slope, only with the wheels on the road
+  if (!car.air && F.slopePull) {
+    const gr = carGrade(car);
+    if (gr) { const a = F.gravity * F.slopePull * gr / Math.sqrt(1 + gr * gr); car.vel.x -= Math.sin(car.h) * a * dt; car.vel.y -= Math.cos(car.h) * a * dt; }
+  }
   if (F.model) return driveTickTyres(car, inp, dt);
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
@@ -6022,14 +6076,17 @@ function driveTickTyres(car, inp, dt) {
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
   const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
-  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
-  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  const flying = car.air && car.y > 0.15; // a hop of a few centimetres doesn't count
+  const load = flying ? 0 : Math.min(1.3, car.air || car.load == null ? 1 : car.load); // light over crests
+  const drive = flying ? 0 : Math.min(1, 0.35 + load * 0.65);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0) * drive;
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt * drive;
   if (vf < -F.reverseMax) vf = -F.reverseMax;
   if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
   vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
   // tyres: push the sideways speed out, up to what the grip curve allows at this slide angle
   const slipDeg = Math.atan2(Math.abs(vl), Math.max(3, Math.abs(vf))) * 180 / Math.PI;
-  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * dt;
+  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * load * dt;
   vl = Math.abs(vl) <= push ? 0 : vl - Math.sign(vl) * push;
   // steering: the wheel ramps towards the stick, faster back to centre than out
   const want = inp.st, cur = car.steer || 0;
@@ -6047,7 +6104,7 @@ function driveTickTyres(car, inp, dt) {
   }
   // velocity back into the world using the heading it was measured in, then turn the nose
   car.vel.set(fx * vf + rx * vl, fz * vf + rz * vl);
-  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt;
+  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt * (flying ? F.airSteer : 1);
   // turning the nose further from where the car is going gets weaker as the slide grows, so a
   // slide settles at a holdable angle instead of spinning; steering back the other way is never weakened
   if (vf > 3) {
@@ -6150,7 +6207,8 @@ function startMatch() {
   cars.forEach((c, i) => setCarType(c, settings.carOf[i]));
   applyGfx(); // new bodies need their headlights set for night tracks
   // pick the track (Random chooses a different one each match)
-  const want = settings.track === 'random' ? TRACKS[Math.floor(Math.random() * TRACKS.length)].id : settings.track;
+  const real = TRACKS.filter(t => !t.test), pool = real.length ? real : TRACKS; // Random skips testing tracks while real ones exist
+  const want = settings.track === 'random' ? pool[Math.floor(Math.random() * pool.length)].id : settings.track;
   if (!curTrack || curTrack.id !== want) buildTrack(want);
   roundNo = 0; lastWinner = null; gun.hits = 0; gun.cd = 0;
   document.getElementById('menu').style.display = 'none';
@@ -6821,7 +6879,7 @@ function frame(now) {
       else if (racing) inp = { thr: 0, st: 0, boost: false };
       driveCar(c, inp, dt);
       if (state === 'race') { if (inp.fire && !c.firePrev) useItem(c); c.firePrev = !!inp.fire; }
-      if (c.y > 0 || c.vy > 0) { c.vy -= 30 * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; if (c.alive) noise(0.08, 0.15, 400); } }
+      // jump height (c.y above the road), crests and landings are worked out inside driveCar (09-physics.js)
       const ni = nearestIdx(c, false);
       let d = ni - c.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
       c.prog += d; c.idx = ni;
@@ -6865,11 +6923,9 @@ function frame(now) {
     if (!c.falling) c.gy = groundYAt(c.pos.x, c.pos.z, c.idx);
     const gy = c.gy || 0;
     c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
+    c.mesh.group.rotation.order = 'YXZ'; // turn first, then tip the nose up or down the hill
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) {
-      const t = TAN[c.idx], along = Math.sin(c.h) * t.x + Math.cos(c.h) * t.z;
-      c.mesh.group.rotation.x = -Math.atan((GRADE[c.idx] || 0) * along);
-    }
+    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0; // set from the slope by the physics (09-physics.js)
     c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
     c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
@@ -9037,7 +9093,7 @@ function feelBuildTrack(def) {
 function feelPlace(car, k, lat = 0) {
   k = ((k % N) + N) % N;
   car.idx = k; car.prog = 0; car.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat);
-  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.y = 0; car.vy = 0;
+  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.vy = 0; car.y = 0; car.gy = car.gyTick = carGround(car); car.pitch = 0; car.load = 1; car.air = false;
   car.spin = 0; car.slip = 0; car.boostCd = 0; car.burn = 0; car.ram = 0; car.tBank = 0; car.steer = 0;
 }
 function feelFwdSpeed(car) { return car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h); }
@@ -9058,8 +9114,8 @@ function feelLateral(car) { const k = car.idx; return (car.pos.x - P[k].x) * NRM
 function feelShowCar(car, dt) {
   const m = car.mesh;
   m.group.visible = true; m.ring.visible = false;
-  m.group.position.set(car.pos.x, car.y || 0, car.pos.z); m.group.rotation.set(0, car.h, 0);
-  m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, 0.09, car.pos.z); m.shadow.rotation.z = car.h;
+  car.gy = carGround(car); m.group.position.set(car.pos.x, car.gy + (car.y || 0), car.pos.z); m.group.rotation.order = 'YXZ'; m.group.rotation.set(car.pitch || 0, car.h, 0);
+  m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, (car.gy || 0) + 0.09, car.pos.z); m.shadow.rotation.z = car.h;
   car.active = car.alive = true; // only while the camera looks at it, so the main loop never drives it
   try { updateCamera(dt); } finally { car.active = car.alive = false; }
 }
@@ -9251,6 +9307,33 @@ function feelAutotestShow() {
   window.addEventListener('keydown', key, true);
 }
 
+// ----- a standard lap: a simple robot driver round any track (for hills and corners) -----
+// Returns lap time, how often it fell off, the biggest jump and slide, and the slowest climb.
+function feelAutoLap(maxT = 240) {
+  const car = feelSimCar(), tick = 1 / TUNING.feel.tickHz;
+  feelPlace(car, 0);
+  const out = { lapTime: NaN, falls: 0, maxAir: 0, maxSlide: 0, minClimbSpeed: 1e9, topSpeed: 0, airTime: 0 };
+  let t = 0;
+  while (t < maxT) {
+    const sp = car.vel.length(), k = car.idx;
+    const ti = (k + Math.round((8 + sp * 0.6) / SPACING)) % N;
+    const lat = Math.max(-3, Math.min(3, -feelLateral(car) * 0.2));
+    const want = Math.atan2(P[ti].x + NRM[ti].x * lat - car.pos.x, P[ti].z + NRM[ti].z * lat - car.pos.z), diff = wrapAng(want - car.h);
+    const far = (k + Math.round(35 / SPACING)) % N, bend = Math.abs(wrapAng(Math.atan2(TAN[far].x, TAN[far].z) - Math.atan2(TAN[k].x, TAN[k].z)));
+    let thr = 1; if (bend > 0.7 && sp > 16) thr = -0.6; if (Math.abs(diff) > 0.6 && sp > 10) thr = -0.4;
+    driveCar(car, { thr, st: Math.max(-1, Math.min(1, -diff * 2.5)), boost: false }, tick);
+    feelFollowTrack(car); t += tick;
+    if (!isFinite(car.h + car.pos.x + car.pos.z + car.y)) { out.broke = `numbers blew up at ${t.toFixed(2)} s`; break; }
+    if (Math.abs(feelLateral(car)) > ROAD_W + SH[car.idx] + 0.6) { out.falls++; const p = car.prog; feelPlace(car, car.idx); car.prog = p; }
+    out.maxAir = Math.max(out.maxAir, car.y); if (car.air) out.airTime += tick;
+    out.maxSlide = Math.max(out.maxSlide, feelSlideDeg(car)); out.topSpeed = Math.max(out.topSpeed, sp);
+    if (carGrade(car) > 0.15) out.minClimbSpeed = Math.min(out.minClimbSpeed, sp);
+    if (car.prog >= N) { out.lapTime = t; break; }
+  }
+  if (out.minClimbSpeed === 1e9) out.minClimbSpeed = NaN;
+  return out;
+}
+
 // for the headless test (tests/feel.mjs)
 window.__feel = {
   measure() {
@@ -9261,6 +9344,7 @@ window.__feel = {
     return { r, cmp, text: feelReportText(r, cmp), build: BUILD, baseline: FEEL_BASELINE, model: TUNING.feel.model || 0 };
   },
   metrics: FEEL_METRICS,
+  autoLap(id, maxT) { const def = TRACKS.find(d => d.id === id) || (id === 'lab' && typeof FEEL_LAB_TRACK !== 'undefined' ? feelLabDef() : null); if (def) feelBuildTrack(def); return feelAutoLap(maxT); },
   autotest: feelAutotestShow,
 };
 if (URLQ.has('autotest')) setTimeout(feelAutotestShow, 300);
@@ -9463,7 +9547,7 @@ function feelOpenLab(resume) {
   feelLab.timerEl = document.createElement('div'); feelLab.timerEl.id = 'feelLabTimer'; document.body.appendChild(feelLab.timerEl);
   feelLab.ghost = null; feelLab.lastLap = feelLab.bestLap = null;
   feelLabRestart(car);
-  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); feelLab.valid = false; }
+  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); car.y = 0; car.gy = car.gyTick = carGround(car); feelLab.valid = false; }
   camTarget.copy(car.pos); camLook.copy(car.pos); camDist = 40; camYaw = car.h;
   feelPanel(true);
   feelLabNote('Feel Lab: drive, tune, compare');
@@ -9531,10 +9615,11 @@ function feelLabFrame(dt, paused) {
     const k = car.idx, lat = feelLateral(car);
     if (Math.abs(lat) > ROAD_W + SH[k] + 0.6) {
       car.pos.set(P[k].x, 0, P[k].z); car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.tBank = 0; car.steer = 0;
+      car.vy = 0; car.y = 0; car.gy = car.gyTick = carGround(car); car.air = false; car.load = 1;
       feelLab.valid = false; feelLabNote('Off! Back on the road (lap not counted)');
     }
     feelLab.lapT += dt;
-    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h]);
+    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h, carGround(car) + (car.y || 0), car.pitch || 0]);
     if (car.prog >= N) { // over the line
       car.prog -= N;
       if (feelLab.valid) {
@@ -9554,9 +9639,9 @@ function feelLabFrame(dt, paused) {
       while (j < G.length - 1 && G[j + 1][0] <= feelLab.lapT) j++;
       feelLab.ghostI = j;
       const p = G[j], q = G[Math.min(j + 1, G.length - 1)], f = q[0] > p[0] ? (feelLab.lapT - p[0]) / (q[0] - p[0]) : 0;
-      gm.position.set(p[1] + (q[1] - p[1]) * f, 0, p[2] + (q[2] - p[2]) * f);
+      gm.position.set(p[1] + (q[1] - p[1]) * f, p[4] + (q[4] - p[4]) * f, p[2] + (q[2] - p[2]) * f);
       let dh = q[3] - p[3]; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-      gm.rotation.set(0, p[3] + dh * f, 0);
+      gm.rotation.order = 'YXZ'; gm.rotation.set(p[5], p[3] + dh * f, 0);
     }
   }
   feelShowCar(car, dt);
