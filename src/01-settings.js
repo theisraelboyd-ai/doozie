@@ -24,15 +24,15 @@ const settings = {
   liveQr: true, // QR code in the corner while playing
   mode: 'knockout', // knockout | teams | laps | flag
   gfx: 'fancy', // fancy | simple | low
-  cam: 'cinematic', // cinematic | classic | calm
+  cam: 'director', // director | chase | sweep | high | classic (see 14-camera.js)
   weapons: true, // item crates and weapons
   creatures: 'own', // off | own (each creature roams its home track) | anywhere
   track: 'test', // a TRACKS id, or 'random'
 };
 const SKILL_NAMES = ['Easy', 'Normal', 'Hard'];
 const SKILL_SPEED = [0.84, 0.93, 1.0];
-const CAM_STYLES = ['cinematic', 'classic', 'calm'];
-const CAM_NAMES = { cinematic: 'Cinematic', classic: 'Classic', calm: 'Calm' };
+const CAM_STYLES = ['director', 'chase', 'sweep', 'high', 'classic'];
+const CAM_NAMES = { director: 'Director', chase: 'Chase', sweep: 'Side sweep', high: 'High', classic: 'Classic', cinematic: 'High', calm: 'High' };
 const IS_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 const CREATURE_NAMES_UI = { off: 'Off', own: 'Own track', anywhere: 'Anywhere' };
 
