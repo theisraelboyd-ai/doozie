@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":13,"date":"2026-12-15","name":"Helicopter camera: the new Director picks the shot from the road (low up climbs, high over drops, overhead round hairpins, out to the side on straights); switch styles mid-race with C, a right-stick click or the camera button"};
+const BUILD = {"n":14,"date":"2026-12-15","name":"Bold Director camera: lower angles and bigger swings, crosses sides on straights, punch-ins, low shots when cars jump, landing shake, speed rush; the road ahead of the leader always stays on screen"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6679,7 +6679,8 @@ function fpsTick(dt) {
 TUNING.camera = {
   followSpring: 3.2,     // how quickly the camera slides after the pack
   focusSpring: 2.2,      // same, when it locks on one car (winner, knockouts)
-  zoomSpring: 2.4,       // how quickly it zooms in and out as the pack spreads
+  zoomSpring: 2.4,       // how quickly it zooms in as the pack bunches up
+  zoomOutSpring: 7,      // how quickly it pulls out when cars spread (keeps them on screen)
   fovSpring: 2,          // how quickly the lens widens / narrows
   turnSpring: 1.8,       // how eagerly it swings round to face the road
   turnMax: 1.1,          // fastest swing, radians per second
@@ -6693,6 +6694,7 @@ TUNING.camera = {
   zoomMin: 40,           // closest it gets
   zoomMax: 95,           // furthest it gets
   zoomMargin: 8,         // extra room around the pack
+  leadRoom: 28,          // metres of road ahead of the leader that always stay on screen
   frame: 0.72,           // how much of the screen the pack may use (1 = right to the edges)
   // Hills
   groundSpring: 2.0,     // how quickly the aim rises and falls with the road
@@ -6712,14 +6714,24 @@ TUNING.camera = {
   sweepPitch: 0.5,
   sweepFov: 50,
   // Director
-  dirBasePitch: 0.55,    // tilt on a flat straight
-  dirClimbPitch: 0.32,   // tilt on a climb (low, looking up the hill)
-  dirDropPitch: 1.0,     // tilt at a crest / drop (high, showing the fall)
-  dirHairpinPitch: 1.1,  // tilt round hairpins (craning overhead)
-  dirSide: 0.7,          // how far out to the side on straights
-  dirOrbit: 0.6,         // how far it circles round on hairpins
-  dirDrift: 0.08,        // slow wander so the shot is never still
-  dirFov: 54,
+  dirBasePitch: 0.36,    // tilt on a flat straight (low and fast)
+  dirClimbPitch: 0.18,   // tilt on a climb (near the ground, looking up the hill)
+  dirDropPitch: 1.15,    // tilt at a crest / drop (up high, showing the fall)
+  dirHairpinPitch: 0.95, // tilt round hairpins
+  dirSide: 1.2,          // how far out to the side on straights
+  dirOrbit: 0.9,         // how far it swings round on hairpins (1.57 = side on)
+  dirDrift: 0.15,        // wander so the shot is never still
+  dirFov: 56,
+  dirAngleSpring: 1.5,   // how fast it whips to a new angle
+  dirTiltSpring: 1.8,    // how fast it dives and climbs
+  dirBeat: 7,            // seconds between crossing over to the other side on straights (0 = never)
+  dirZoomMin: 26,        // how close it punches in on a tight pack
+  dirFrame: 0.8,         // screen the pack may fill
+  dirSpeedFov: 13,       // lens rush at full speed, degrees
+  jumpLow: 0.22,         // drops this much lower when cars take off (cars against the sky)
+  jumpFov: 8,            // ...and widens the lens this much
+  landShake: 1.1,        // shake on a hard landing, metres
+  shakeFade: 5,          // how quickly shake dies away
   // High (the old cinematic)
   tiltStraight: 0.8,     // tilt on straights
   tiltBend: 0.24,        // extra tilt when a bend is coming
@@ -6728,14 +6740,15 @@ TUNING.camera = {
   slopeTiltMax: 0.28,
   speedFov: 7,           // lens widening at full speed, degrees (all styles)
   // Helicopter feel
-  bank: 0.12,            // leans into turns like a helicopter (radians of roll per rad/s of swing)
-  bankMax: 0.07,         // ...never more than this (keeps the picture readable)
+  bank: 0.18,            // leans into turns like a helicopter (radians of roll per rad/s of swing)
+  bankMax: 0.12,         // ...never more than this (keeps the picture readable)
   sway: 0.6,             // gentle hover wobble, metres
 };
 TUNING_RANGES.camera = {
   followSpring: [0.5, 10, 0.1, 'Follow speed'],
   focusSpring: [0.5, 10, 0.1, 'Follow speed on one car'],
-  zoomSpring: [0.3, 8, 0.1, 'Zoom speed'],
+  zoomSpring: [0.3, 8, 0.1, 'Zoom-in speed'],
+  zoomOutSpring: [0.5, 15, 0.1, 'Zoom-out speed'],
   fovSpring: [0.3, 8, 0.1, 'Lens change speed'],
   turnSpring: [0.2, 6, 0.1, 'Swing eagerness'],
   turnMax: [0.1, 3, 0.05, 'Fastest swing'],
@@ -6749,6 +6762,7 @@ TUNING_RANGES.camera = {
   zoomMin: [10, 70, 1, 'Closest zoom'],
   zoomMax: [50, 160, 1, 'Furthest zoom'],
   zoomMargin: [0, 40, 1, 'Room around the pack'],
+  leadRoom: [0, 80, 1, 'Road kept in view ahead of the leader'],
   frame: [0.4, 0.95, 0.01, 'Screen the pack may fill'],
   groundSpring: [0.3, 8, 0.1, 'Hill follow speed'],
   hillAhead: [0, 80, 1, 'Hill look-ahead'],
@@ -6772,6 +6786,16 @@ TUNING_RANGES.camera = {
   dirOrbit: [0, 1.57, 0.01, 'Director: circle round hairpins'],
   dirDrift: [0, 0.4, 0.01, 'Director: wander'],
   dirFov: [35, 85, 1, 'Director: lens width'],
+  dirAngleSpring: [0.1, 5, 0.05, 'Director: whip speed'],
+  dirTiltSpring: [0.2, 6, 0.1, 'Director: dive speed'],
+  dirBeat: [0, 30, 0.5, 'Director: cross over every (s)'],
+  dirZoomMin: [10, 60, 1, 'Director: closest punch-in'],
+  dirFrame: [0.4, 0.95, 0.01, 'Director: screen the pack may fill'],
+  dirSpeedFov: [0, 25, 0.5, 'Director: lens rush at speed'],
+  jumpLow: [0, 0.6, 0.01, 'Jumps: drop low'],
+  jumpFov: [0, 20, 0.5, 'Jumps: lens widen'],
+  landShake: [0, 4, 0.05, 'Landing shake'],
+  shakeFade: [0.5, 15, 0.1, 'Shake fade speed'],
   tiltStraight: [0.5, 1.3, 0.01, 'High: tilt on straights'],
   tiltBend: [0, 0.6, 0.01, 'High: extra tilt for bends'],
   speedDip: [0, 0.3, 0.01, 'High: dip at full speed'],
@@ -6785,7 +6809,7 @@ TUNING_RANGES.camera = {
 const CT = TUNING.camera;
 const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
-let camRoll = 0, camYawRate = 0, camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camOcc = 0, camPrevYaw = Math.PI;
+let camShake = 0, camAir = 0, camBeatT = 0, camRoll = 0, camYawRate = 0, camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camOcc = 0, camPrevYaw = Math.PI;
 const camF = new T.Vector3(), camR = new T.Vector3(), camU = new T.Vector3();
 
 // Road height at a centre-line sample (0 on flat tracks). Tracks put height in P[i].y.
@@ -6819,7 +6843,8 @@ function readRoad(i) {
 // The shot each style wants: angle round from behind (yawOff), tilt (pitch), lens (fov)
 function wantShot(style, rd, speedK, dt) {
   // which side to swing out to: the outside of the next bend, with some stickiness
-  if (rd.bend > 0.25 && Math.sign(-rd.turnDir) !== camSide) camSide = -rd.turnDir;
+  if (rd.bend > 0.25 && Math.sign(-rd.turnDir) !== camSide) { camSide = -rd.turnDir; camBeatT = 0; }
+  else if (style === 'director' && CT.dirBeat > 0 && rd.bend < 0.15 && (camBeatT += dt) > CT.dirBeat) { camSide = -camSide; camBeatT = 0; }
   const s = { yawOff: 0, pitch: 0.85, fov: 50 };
   if (style === 'chase') {
     s.pitch = CT.chasePitch - rd.climb * CT.chaseClimbLook + Math.max(rd.drop, rd.crest) * CT.chaseDropLook + rd.hairpin * 0.25;
@@ -6837,7 +6862,10 @@ function wantShot(style, rd, speedK, dt) {
     s.yawOff = camSide * (flat * CT.dirSide + rd.hairpin * CT.dirOrbit + climb * 0.25);
     s.yawOff += Math.sin(camT * 0.23) * CT.dirDrift;
     s.pitch += Math.sin(camT * 0.17 + 1) * CT.dirDrift * 0.5;
-    s.fov = CT.dirFov - drop * 4 + climb * 4;
+    s.fov = CT.dirFov - drop * 4 + climb * 6;
+    // cars in the air: drop low so they fly against the sky
+    s.pitch -= camAir * CT.jumpLow; s.fov += camAir * CT.jumpFov;
+    s.fov += speedK * (CT.dirSpeedFov - CT.speedFov);
   } else { // high (and calm, from older saves)
     const slopeK = Math.min(CT.slopeTiltMax, Math.abs(rd.slope) * CT.slopeTilt);
     s.pitch = CT.tiltStraight + rd.bend * CT.tiltBend - speedK * (1 - rd.bend) * CT.speedDip + slopeK;
@@ -6861,8 +6889,9 @@ function steerCamera(dt, leadIdx, leadSpeed) {
   step = Math.max(-CT.turnMax * dt, Math.min(CT.turnMax * dt, step));
   camRoadYaw = wrapAng(camRoadYaw + step);
   const shot = wantShot(style, readRoad(leadIdx), speedK, dt);
-  camYawOff += wrapAng(shot.yawOff - camYawOff) * ease(CT.angleSpring, dt);
-  camPitch += (shot.pitch - camPitch) * ease(CT.tiltSpring, dt);
+  const dir = style === 'director';
+  camYawOff += wrapAng(shot.yawOff - camYawOff) * ease(dir ? CT.dirAngleSpring : CT.angleSpring, dt);
+  camPitch += (shot.pitch - camPitch) * ease(dir ? CT.dirTiltSpring : CT.tiltSpring, dt);
   camYaw = wrapAng(camRoadYaw + camYawOff);
   const rate = wrapAng(camYaw - camPrevYaw) / Math.max(dt, 1e-4); camPrevYaw = camYaw;
   camSwing = Math.abs(rate); camYawRate += (rate - camYawRate) * ease(3, dt);
@@ -6877,7 +6906,7 @@ function camAxes() {
 // how far back the camera must sit so every point fits inside the frame
 function frameDistance(pts, tgt) {
   camAxes();
-  const tv = Math.tan((camFov * Math.PI / 180) / 2) * CT.frame, th = tv * camera.aspect;
+  const tv = Math.tan((camFov * Math.PI / 180) / 2) * (settings.cam === 'director' ? CT.dirFrame : CT.frame), th = tv * camera.aspect;
   let need = 0;
   for (const p of pts) {
     tmpV.subVectors(p, tgt);
@@ -6895,8 +6924,9 @@ function placeCamera(dist, dt) {
   camLift += (need - camLift) * ease(CT.liftSpring, dt);
   // helicopter: a slow hover wobble, and a lean into the swing (not on Classic)
   const heli = settings.cam !== 'classic' && settings.cam !== 'high';
-  const sw = heli ? CT.sway : 0;
-  camera.position.set(x + Math.sin(camT * 0.9) * sw, y + camLift + Math.sin(camT * 1.3 + 2) * sw * 0.5, z + Math.sin(camT * 0.7 + 4) * sw);
+  const sw = heli ? CT.sway : 0, sh = camShake;
+  camShake *= Math.exp(-CT.shakeFade * dt);
+  camera.position.set(x + Math.sin(camT * 0.9) * sw + Math.sin(camT * 41) * sh, y + camLift + Math.sin(camT * 1.3 + 2) * sw * 0.5 + Math.sin(camT * 53 + 1) * sh, z + Math.sin(camT * 0.7 + 4) * sw + Math.sin(camT * 37 + 2) * sh);
   camera.lookAt(camTarget);
   const wantRoll = heli ? Math.max(-CT.bankMax, Math.min(CT.bankMax, -camYawRate * CT.bank)) : 0;
   camRoll += (wantRoll - camRoll) * ease(2, dt);
@@ -6915,7 +6945,7 @@ function setFov(f, dt) {
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
 }
 
-const camPts = [];
+const camPts = []; let camLeadP = null;
 function updateCamera(dt) {
   camInputTick();
   let want = new T.Vector3(), dist, wantY = camTarget.y, fov = 50;
@@ -6929,6 +6959,14 @@ function updateCamera(dt) {
     camSwing = 0; fov = 48;
   } else if (alive.length) {
     const lead = alive.reduce((a, b) => (b.prog > a.prog ? b : a));
+    // race moments: cars in the air, hard landings
+    let air = 0;
+    for (const c of alive) {
+      if (c.air && (c.y || 0) > 0.6) air = 1;
+      if (c._camAir && !c.air && settings.cam !== 'classic') camShake = Math.max(camShake, Math.min(1, Math.abs(c._camVy || 0) / 14) * CT.landShake);
+      c._camAir = c.air; c._camVy = c.vy;
+    }
+    camAir += (air - camAir) * ease(air ? 3 : 1.2, dt);
     const leadSpeed = lead.vel.length();
     fov = steerCamera(dt, lead.idx, leadSpeed) || 50;
     // aim: centre of the pack, pulled towards the leader, leaning along the road ahead
@@ -6947,14 +6985,21 @@ function updateCamera(dt) {
     // pull back until every car (at its real height) fits the frame
     camPts.length = 0;
     for (const c of alive) { const p = (c._camP = c._camP || new T.Vector3()); p.set(c.pos.x, (c.gy || 0) + (c.y || 0) + 0.6, c.pos.z); camPts.push(p); }
-    const aim = tmpV.clone().set(tx, camTarget.y, tz);
-    dist = Math.max(CT.zoomMin, Math.min(CT.zoomMax, frameDistance(camPts, aim) + CT.zoomMargin));
+    // measured from where the camera is aiming now (it lags the pack), so the framing is never late
+    // the leader must always see what's coming: keep the road ahead of them in frame too
+    if (settings.cam !== 'classic' && CT.leadRoom > 0) {
+      const ai = Math.round(lead.idx + CT.leadRoom / SPACING), ap = P[((ai % N) + N) % N];
+      const p = (camLeadP = camLeadP || new T.Vector3()); p.set(ap.x, (ap.y || 0) + 0.6, ap.z); camPts.push(p);
+    }
+    const aim = tmpV.clone().copy(camTarget);
+    dist = Math.max(settings.cam === 'director' ? CT.dirZoomMin : CT.zoomMin, Math.min(CT.zoomMax, frameDistance(camPts, aim) + CT.zoomMargin));
   } else { want.copy(camTarget); dist = camDist; }
   const k = ease(camFocus ? CT.focusSpring : CT.followSpring, dt);
   const y0 = camTarget.y;
   camTarget.lerp(want, k);
   camTarget.y = y0 + (wantY - y0) * ease(CT.groundSpring, dt);
-  camDist += (dist - camDist) * ease(CT.zoomSpring, dt);
+  // pull out fast (never lose a car), settle back in slowly
+  camDist += (dist - camDist) * ease(dist > camDist ? CT.zoomOutSpring : CT.zoomSpring, dt);
   setFov(fov, dt);
   placeCamera(camDist, dt);
 }
@@ -6984,7 +7029,7 @@ function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   let down = false;
   for (const p of ps || []) if (p && p.connected && p.buttons[11] && p.buttons[11].pressed) down = true;
-  if (down && !camPadWas) camCycle();
+  if (down && !camPadWas && state !== 'lab') camCycle(); // in the Feel Lab the stick clicks restart the lap
   camPadWas = down;
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
     camBtn = document.createElement('button');
