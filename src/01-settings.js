@@ -27,7 +27,7 @@ const settings = {
   cam: 'cinematic', // cinematic | classic | calm
   weapons: true, // item crates and weapons
   creatures: 'own', // off | own (each creature roams its home track) | anywhere
-  track: 'harbour', // a TRACKS id, or 'random'
+  track: 'test', // a TRACKS id, or 'random'
 };
 const SKILL_NAMES = ['Easy', 'Normal', 'Hard'];
 const SKILL_SPEED = [0.84, 0.93, 1.0];

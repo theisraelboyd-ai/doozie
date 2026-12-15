@@ -398,4 +398,3 @@ function groundYAt(x, z, k) {
   return p.y + (q.y - p.y) * u;
 }
 
-buildTrack(TRACKS[0].id);

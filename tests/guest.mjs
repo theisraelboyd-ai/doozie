@@ -79,12 +79,12 @@ try {
     await phone.click('.pv-opt[data-k="1"]'); // racer
     await waitFor(phone, () => /Best track/.test(document.querySelector('.pv-q').textContent) && document.querySelector('.pv-opt svg'), null, 3000, 'track question never came');
     pass('Best track shows a map of each track');
-    await phone.click('.pv-opt[data-k="0"]'); // harbour
+    await phone.click('.pv-opt[data-k="0"]'); // Test Hill (the only track)
     await waitFor(phone, () => /How did that feel/.test(document.querySelector('.pv-q').textContent) && document.querySelectorAll('.pv-opt').length === 5, null, 3000, 'faces question never came');
     await phone.click('.pv-opt[data-k="4"]'); // buzzing
     await waitFor(host, () => !window.__vote.run, null, 5000, 'the vote never finished on the TV');
     const text = await host.evaluate(() => window.__dev.votesText());
-    if (/3 taps/.test(text) && /How did that feel\? → 5 buzzing/.test(text) && /Best car\? → racer/.test(text) && /Best track\? → harbour/.test(text)) pass('Three taps are saved on the TV for "Copy today\'s votes"');
+    if (/3 taps/.test(text) && /How did that feel\? → 5 buzzing/.test(text) && /Best car\? → racer/.test(text) && /Best track\? → test/.test(text)) pass('Three taps are saved on the TV for "Copy today\'s votes"');
     else fail('Votes text is wrong:\n' + text);
   } catch (e) { fail(e.message); }
 

@@ -55,7 +55,7 @@ function frame(now) {
   if (state === 'race' && raceT > 2) {
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
-      tmpV.set(c.pos.x, 1, c.pos.z).project(camera);
+      tmpV.set(c.pos.x, (c.gy || 0) + 1, c.pos.z).project(camera);
       const e = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
       c.warn = e > 0.84 ? Math.min(1, (e - 0.84) / 0.16 + c.off) : 0;
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
@@ -78,12 +78,19 @@ function frame(now) {
   // sync meshes
   for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    c.mesh.group.position.set(c.pos.x, c.y, c.pos.z);
+    // hills: the car rides on the road height (c.y is only jump / fall height above it). A falling
+    // car keeps the height of the road it left. Pitch follows the slope along the car's heading.
+    if (!c.falling) c.gy = groundYAt(c.pos.x, c.pos.z, c.idx);
+    const gy = c.gy || 0;
+    c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = 0;
-    c.mesh.shadow.position.set(c.pos.x, 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
+    if (!c.falling) {
+      const t = TAN[c.idx], along = Math.sin(c.h) * t.x + Math.cos(c.h) * t.z;
+      c.mesh.group.rotation.x = -Math.atan((GRADE[c.idx] || 0) * along);
+    }
+    c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
-    c.mesh.ring.position.set(c.pos.x, 0.1, c.pos.z);
+    c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
     const ringOn = c.alive && !c.falling;
     c.mesh.ring.visible = ringOn;
     if (ringOn) {

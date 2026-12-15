@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":10,"date":"2026-12-15","name":"Jo's tap-vote screen: after a match, today's questions open on her phone as big picture grids (dev menu: Ask Jo now)"};
+const BUILD = {"n":11,"date":"2026-12-15","name":"Test Hill is now the only track: hairpins, switchbacks and steep hills for testing driving and the camera (cars ride the hills, camera follows them)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4561,7 +4561,7 @@ const settings = {
   cam: 'cinematic', // cinematic | classic | calm
   weapons: true, // item crates and weapons
   creatures: 'own', // off | own (each creature roams its home track) | anywhere
-  track: 'harbour', // a TRACKS id, or 'random'
+  track: 'test', // a TRACKS id, or 'random'
 };
 const SKILL_NAMES = ['Easy', 'Normal', 'Hard'];
 const SKILL_SPEED = [0.84, 0.93, 1.0];
@@ -4667,35 +4667,87 @@ const envTex = (() => {
 //   zones: { type, from, to } with from/to as a fraction of a lap (0 = start line)
 //     narrow – verge shrinks to almost nothing (piers, log bridges): easy to fall off
 //     mud    – sticky patch on the road that slows cars
-const TRACKS = [
-  {
-    id: 'harbour', name: 'Harbour Dash', theme: 'harbour',
-    points: [[0, 0], [120, -30], [210, 10], [240, 100], [190, 170], [115, 150], [60, 210],
-      [-40, 235], [-125, 190], [-145, 110], [-90, 62], [-155, 0], [-100, -55]],
-    zones: [{ type: 'narrow', from: 0.30, to: 0.38 }, { type: 'narrow', from: 0.68, to: 0.74 }],
-  },
-  {
-    id: 'forest', name: 'Bigfoot Woods', theme: 'forest',
-    points: [[0, 0], [90, -40], [170, -20], [200, 50], [160, 110], [200, 170], [150, 240], [60, 220],
-      [20, 150], [-50, 190], [-130, 160], [-150, 80], [-90, 40], [-140, -20], [-80, -60]],
-    zones: [
-      { type: 'narrow', from: 0.17, to: 0.23 }, // rope-and-log bridge over the ravine
-      { type: 'mud', from: 0.44, to: 0.51 },
-      { type: 'narrow', from: 0.77, to: 0.82 },
-      { type: 'mud', from: 0.90, to: 0.95 },
-    ],
-  },
-];
+//   points: [x, z] or [x, z, height]; or instead of points, a path (see expandPath below)
+//   test: true – a testing track (driving feel / camera), not meant for real matches
+// Quentin (2026-12-15): every track except Test Hill is dropped for now. The old layouts are in git
+// history (and their theme kits are still in 03-track.js / 03-u-kit-haunted.js) if they come back.
+const TRACKS = [];
+
+// ---------- Paths: tracks drawn like a turtle, with hills ----------
+// A path is a list of pieces driven in order from the start line (heading +x):
+//   ['S', length, opts]               straight, metres
+//   ['L' | 'R', degrees, radius, opts]  arc turning left / right
+//   opts: { y: road height at the end of the piece (eased in and out, so the steepest
+//           grade is 1.5x the average, mid-piece), name: 'Section name', narrow: true, mud: true }
+// The pieces must close the loop (back to 0,0 heading +x at height 0); small gaps are spread out.
+function expandPath(path, step = 2) {
+  let x = 0, z = 0, h = 0, y = 0, d = 0;
+  const pts = [[0, 0, 0, 0]], segs = [];
+  for (const s of path) {
+    const o = (s[0] === 'S' ? s[2] : s[3]) || {};
+    const len = s[0] === 'S' ? s[1] : Math.abs(s[1]) * Math.PI / 180 * s[2];
+    const turn = s[0] === 'S' ? 0 : (s[0] === 'L' ? 1 : -1) * s[1] * Math.PI / 180 / len;
+    const y0 = y, y1 = o.y === undefined ? y : o.y, n = Math.max(1, Math.ceil(len / step));
+    for (let k = 1; k <= n; k++) {
+      const ds = len / n, hm = h + turn * ds / 2;
+      x += Math.cos(hm) * ds; z += Math.sin(hm) * ds; h += turn * ds; d += ds;
+      const u = k / n, e = u * u * (3 - 2 * u);
+      pts.push([x, z, y0 + (y1 - y0) * e, d]);
+    }
+    y = y1;
+    segs.push({ from: d - len, to: d, o });
+  }
+  // spread any closing gap along the lap so the loop meets itself
+  const gx = x, gz = z;
+  for (const p of pts) { p[0] -= gx * p[3] / d; p[1] -= gz * p[3] / d; }
+  pts.pop(); // the last point is the start line again
+  const zones = [], sections = [];
+  for (const s of segs) {
+    const from = s.from / d, to = s.to / d;
+    if (s.o.narrow) zones.push({ type: 'narrow', from, to });
+    if (s.o.mud) zones.push({ type: 'mud', from, to });
+  }
+  // a named piece starts a section that runs until the next named piece
+  const named = segs.filter(s => s.o.name);
+  named.forEach((s, k) => sections.push({ name: s.o.name, from: s.from / d, to: (k + 1 < named.length ? named[k + 1].from : d) / d }));
+  return { pts, length: d, zones, sections };
+}
+
+// Test Hill: built for testing driving and the camera, not for racing.
+// Long flat straight, fast sweeper, S-bend, a steep climb to a hilltop hairpin and a steep descent
+// side by side, a flat hairpin, switchback hairpins up the slope, a narrow ridge, a descent with
+// a crest and a dip, then a long back straight. Steepest grade is about 30%; the top is 32 m up.
 TRACKS.push({
-  id: 'haunted', name: 'Haunted Hollow', theme: 'haunted',
-  points: [[0, 0], [80, -50], [170, -40], [230, 20], [210, 100], [140, 120], [110, 190], [30, 230],
-    [-60, 200], [-90, 130], [-160, 110], [-190, 30], [-130, -30], [-60, -60]],
-  zones: [
-    { type: 'narrow', from: 0.30, to: 0.35 }, // squeeze between the crypts
-    { type: 'mud', from: 0.52, to: 0.58 },    // graveyard bog
-    { type: 'narrow', from: 0.80, to: 0.85 },
+  id: 'test', name: 'Test Hill', theme: 'test', test: true,
+  path: [
+    ['S', 240, { name: 'Long straight' }],
+    ['R', 90, 110, { name: 'Fast sweeper' }],
+    ['S', 50],
+    ['L', 70, 45, { name: 'S-bend' }], ['R', 70, 45],
+    ['S', 40],
+    ['S', 170, { y: 32, name: 'Steep climb' }],
+    ['R', 180, 24, { name: 'Hilltop hairpin' }],
+    ['S', 170, { y: 0, name: 'Steep descent' }],
+    ['L', 180, 24, { name: 'Flat hairpin' }],
+    ['S', 120, { y: 14, name: 'Switchback climb' }],
+    ['R', 180, 24, { name: 'Switchback 1' }],
+    ['S', 120, { y: 28, name: 'Switchback climb 2' }],
+    ['L', 180, 24, { name: 'Switchback 2' }],
+    ['S', 140, { name: 'Narrow ridge', narrow: true }],
+    ['R', 90, 40, { name: 'Ridge corner' }],
+    ['S', 140, { y: 6, name: 'Long descent' }],
+    ['S', 60, { y: 14, name: 'Crest' }],
+    ['S', 70, { y: 0, name: 'Dip' }],
+    ['S', 50],
+    ['R', 90, 40, { name: 'Last corner' }],
+    ['S', 385, { name: 'Back straight' }],
+    ['R', 90, 40, { name: 'Final corner' }],
+    ['S', 143],
   ],
 });
+
+// path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen
+for (const t of TRACKS) if (t.path && !t.points) t.points = expandPath(t.path).pts.filter((p, i) => i % 10 === 0).map(p => [p[0], p[1], p[2]]);
 
 // ===== src/03-track.js =====
 // ---------- Track ----------
@@ -4705,6 +4757,11 @@ const ROAD_W = 8;           // half width of tarmac
 const SHOULDER = 6;         // normal verge width
 const N = 900;              // samples along the centre line
 const P = [], TAN = [], NRM = [], SH = [], MUD = [], NARROW = [];
+// Hills: P[k].y is the road height at sample k (0 everywhere on a flat track).
+//   HGT[k]   same height, as a plain number
+//   GRADE[k] rise per metre along the lap (+ = uphill when driving forwards, 0.3 = 30%)
+//   groundY(k) / groundYAt(x, z, k): road height at a sample / at any point near sample k
+const HGT = [], GRADE = [];
 let SPACING = 1, curTrack = null, trackGroup = null;
 let waterNormal = null, bobbers = [], themeTick = null;
 const boxGeo = new T.BoxGeometry(1, 1, 1);
@@ -4733,7 +4790,7 @@ function ribbon(inner, outer, y, colorFn) {
   for (let i = 0; i <= N; i++) {
     const k = i % N, p = P[k], n = NRM[k];
     const a = inner(k), b = outer(k);
-    pos.push(p.x + n.x * a, y, p.z + n.z * a, p.x + n.x * b, y, p.z + n.z * b);
+    pos.push(p.x + n.x * a, p.y + y, p.z + n.z * a, p.x + n.x * b, p.y + y, p.z + n.z * b);
     const c = colorFn(k, i);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
@@ -4753,7 +4810,7 @@ function skirts(depth, color) {
     const pos = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const k = i % N, p = P[k], n = NRM[k], w = sgn * (ROAD_W + SH[k]);
-      pos.push(p.x + n.x * w, 0, p.z + n.z * w, p.x + n.x * w, -depth, p.z + n.z * w);
+      pos.push(p.x + n.x * w, p.y, p.z + n.z * w, p.x + n.x * w, p.y - depth, p.z + n.z * w);
       if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
     }
     const g = new T.BufferGeometry();
@@ -4770,7 +4827,7 @@ function startLine() {
   const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2, 4), new T.MeshBasicMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2;
   m.rotation.z = Math.atan2(TAN[0].x, TAN[0].z) + Math.PI / 2;
-  m.position.set(P[0].x, 0.07, P[0].z);
+  m.position.set(P[0].x, P[0].y + 0.07, P[0].z);
   addTo(m);
 }
 function signTexture(lines, bg = '#f9a825', fg = '#1b1b1b') {
@@ -4790,15 +4847,33 @@ function buildTrack(id) {
   }
   trackGroup = new T.Group(); scene.add(trackGroup);
   curTrack = def; waterNormal = null; bobbers = []; themeTick = null; seed = 7;
-  const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], 0, p[1])), true, 'centripetal');
-  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = 0;
+  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
+  if (def.path) {
+    // turtle path: resample the dense centre line evenly by distance along the ground
+    const ex = expandPath(def.path), pts = ex.pts, L = ex.length;
+    def.zones = ex.zones; def.sections = ex.sections; def.length = L;
+    let j = 0;
+    for (let i = 0; i < N; i++) {
+      const d = i / N * L;
+      while (j < pts.length - 1 && pts[j + 1][3] < d) j++;
+      const a = pts[j], b = pts[(j + 1) % pts.length], bd = j + 1 < pts.length ? b[3] : L, u = (d - a[3]) / Math.max(1e-6, bd - a[3]);
+      P.push(new T.Vector3(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, a[1] + (b[1] - a[1]) * u));
+    }
+    SPACING = L / N;
+  } else {
+    // [x, z] or [x, z, height] points through a smooth closed curve
+    const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], p[2] || 0, p[1])), true, 'centripetal');
+    for (let i = 0; i < N; i++) P.push(curve.getPointAt(i / N));
+    SPACING = curve.getLength() / N;
+  }
   for (let i = 0; i < N; i++) {
-    const t = i / N, p = curve.getPointAt(t), tg = curve.getTangentAt(t).setY(0).normalize();
-    P.push(p); TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    const t = i / N, a = P[(i + N - 1) % N], b = P[(i + 1) % N];
+    const tg = new T.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+    TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    HGT.push(P[i].y); GRADE.push((b.y - a.y) / Math.max(1e-6, Math.hypot(b.x - a.x, b.z - a.z)));
     NARROW.push(zoneAmount(def, t, 'narrow')); MUD.push(zoneAmount(def, t, 'mud'));
     SH.push(SHOULDER - NARROW[i] * 5.2);
   }
-  SPACING = curve.getLength() / N;
   const kit = KITS[def.theme] || KITS.harbour;
   kit(def);
   startLine();
@@ -5064,9 +5139,17 @@ KITS.forest = function (def) {
     for (const b of banks) { b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.m.material.opacity = b.base * (0.75 + 0.25 * Math.sin(t * 0.3 + b.ph)); }
   };
 };
-function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat); }
+// a point beside the road: lat metres to the left of sample i, y metres above the road surface
+function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat); }
+function groundY(i) { return HGT[((Math.round(i) % N) + N) % N] || 0; }
+// road height at (x, z), blending between sample k and its neighbour along the road
+function groundYAt(x, z, k) {
+  k = ((Math.round(k) % N) + N) % N;
+  const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
+  const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
+  return p.y + (q.y - p.y) * u;
+}
 
-buildTrack(TRACKS[0].id);
 
 // ===== src/03-u-kit-haunted.js =====
 // ---------- Theme kit: Haunted Hollow ----------
@@ -5363,10 +5446,136 @@ function spookySound() {
   if (r < 0.28) owl(); else if (r < 0.5) wind(); else if (r < 0.7) wail(); else if (r < 0.86) crow(); else scream();
 }
 
+// ===== src/03-v-kit-test.js =====
+// ---------- Theme kit: Test Hill ----------
+// A plain proving ground for testing driving and the camera, not for racing. The road runs on
+// solid walls over a grid floor 12 m below the start line, so you can always read the height:
+//   walls are banded every 5 m (white / grey, with a yellow band every 10 m),
+//   the floor grid is 10 m squares,
+//   each section's name (and its steepest grade) is painted on the road where it starts,
+//   brake boards (150 / 100 / 50 m) stand before every hairpin, and the lap distance is painted every 100 m.
+const TEST_FLOOR = -12;
+function testCanvasTex(w, h, draw, repeat) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; }
+  return t;
+}
+// a flat mesh lying on the road at sample k, tilted with the slope; text reads upright when driving forwards
+function testOnRoad(mesh, k, lat, lift) {
+  const fwd = new T.Vector3(TAN[k].x, GRADE[k], TAN[k].z).normalize();
+  const x = NRM[k].clone(), zAx = fwd.clone().negate(), y = new T.Vector3().crossVectors(zAx, x).normalize();
+  mesh.geometry.rotateX(-Math.PI / 2); // lie flat, top of the text pointing forwards
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.makeBasis(x, y, zAx).setPosition(P[k].x + NRM[k].x * lat, P[k].y + lift, P[k].z + NRM[k].z * lat);
+  mesh.matrixWorldNeedsUpdate = true;
+  return addTo(mesh);
+}
+KITS.test = function (def) {
+  curTrack.fallText = 'fell off the test rig';
+  curTrack.sky = { fancy: 0xcfdbe6, simple: 0xbfd2e2, fogNear: 260, fogFar: 700 };
+  const cVerge = new T.Color(0x8a9a7b), cNarrow = new T.Color(0xc9a227), cRoad = new T.Color(0x3b3e44);
+  const cRed = new T.Color(0xd32f2f), cWhite = new T.Color(0xf2f2f2), cLine = new T.Color(0xe8e8e8), cMud = new T.Color(0x5d4630);
+  // how sharp the road bends at each sample (radians per metre), for kerbs
+  const bendAt = k => { const a = TAN[(k + N - 3) % N], b = TAN[(k + 3) % N]; return Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) / (6 * SPACING); };
+  ribbon(k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, k => cVerge.clone().lerp(cNarrow, NARROW[k]));
+  ribbon(k => -ROAD_W, k => ROAD_W, 0.03, k => cRoad.clone().lerp(cMud, MUD[k]));
+  // red / white kerbs on bends, a plain white edge line on straights
+  const kerb = (k, i) => (bendAt(k) > 1 / 70 ? ((i >> 1) % 2 ? cRed : cWhite) : cLine);
+  ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, kerb);
+  ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, kerb);
+  ribbon(k => -0.2, k => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine));
+
+  // walls from the verge edge down to the floor, banded by height so altitude is easy to read
+  const bandTex = testCanvasTex(16, 256, (c, w, h) => {
+    // one texture = 10 m of height: 0-5 m white, 5-10 m grey, a yellow line at 0, 10, 20, 30 m
+    c.fillStyle = '#e9e9e4'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#a7abb0'; c.fillRect(0, 0, w, h / 2);
+    c.fillStyle = '#f5c518'; c.fillRect(0, h - 10, w, 10);
+  }, true);
+  const wallMat = new T.MeshStandardMaterial({ map: bandTex, side: T.DoubleSide, roughness: 0.9 });
+  for (const sgn of [-1, 1]) {
+    const pos = [], uv = [], idx = [];
+    let run = 0;
+    for (let i = 0; i <= N; i++) {
+      const k = i % N, p = P[k], n = NRM[k], w = sgn * (ROAD_W + SH[k]);
+      const x = p.x + n.x * w, z = p.z + n.z * w;
+      pos.push(x, p.y, z, x, TEST_FLOOR, z);
+      uv.push(run / 10, p.y / 10, run / 10, TEST_FLOOR / 10); // bands sit at fixed heights above the start line
+      run += SPACING;
+      if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new T.Mesh(g, wallMat); m.receiveShadow = true; m.castShadow = true; addTo(m);
+  }
+
+  // grid floor, 10 m squares
+  const gridTex = testCanvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#9fb0a0'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#7b8c7c'; c.lineWidth = 4; c.strokeRect(0, 0, w, h);
+  }, true);
+  gridTex.repeat.set(300, 300);
+  const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({ map: gridTex, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(P[0].x + 100, TEST_FLOOR, P[0].z - 200); floor.receiveShadow = true; addTo(floor);
+
+  // section names painted on the road where each section starts, with its steepest grade
+  for (const s of def.sections || []) {
+    const k0 = Math.round(s.from * N) % N, k1 = Math.round(s.to * N);
+    let g = 0, up = 0;
+    for (let k = k0; k < k1; k++) { const v = GRADE[k % N]; if (Math.abs(v) > Math.abs(g)) g = v; }
+    up = Math.round(Math.abs(g) * 100);
+    const label = up >= 3 ? `${s.name.toUpperCase()} ${g > 0 ? '▲' : '▼'}${up}%` : s.name.toUpperCase();
+    const tex = testCanvasTex(1024, 256, (c, w, h) => {
+      c.fillStyle = 'rgba(255,255,255,0.92)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 120px Arial Black, Arial'; c.fillText(label, w / 2, h / 2 + 6, w - 30);
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2 - 2, (ROAD_W * 2 - 2) / 4), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    testOnRoad(m, (k0 + 4) % N, 0, 0.08);
+  }
+
+  // brake boards before every hairpin: 150 / 100 / 50 m, on the outside of the bend
+  const boardMat = n => new T.MeshStandardMaterial({ map: testCanvasTex(128, 128, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = '#1b1b1b'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
+    c.fillStyle = '#1b1b1b'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 60px Arial Black, Arial'; c.fillText(String(n), w / 2, h / 2 + 3);
+  }), roughness: 0.6 });
+  const boards = { 150: boardMat(150), 100: boardMat(100), 50: boardMat(50) };
+  for (const s of def.sections || []) {
+    if (!/hairpin|switchback 1|switchback 2/i.test(s.name)) continue;
+    const k0 = Math.round(s.from * N);
+    // which way the hairpin turns: boards go on the outside
+    const a = TAN[k0 % N], b = TAN[(k0 + Math.round(30 / SPACING)) % N], turn = a.x * b.z - a.z * b.x;
+    for (const dist of [150, 100, 50]) {
+      const k = ((k0 - Math.round(dist / SPACING)) % N + N) % N, lat = (turn > 0 ? -1 : 1) * (ROAD_W + 2.5);
+      const p = trackPoint(k, lat), yaw = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI;
+      box(p.x, p.y + 1.1, p.z, 0.2, 2.2, 0.2, 0x37474f);
+      const m = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), boards[dist]);
+      m.position.set(p.x, p.y + 2.8, p.z); m.rotation.y = yaw; m.castShadow = true; addTo(m);
+    }
+  }
+  // the lap distance every 100 m, painted on the verge
+  const L = def.length || N * SPACING;
+  for (let d = 100; d < L - 50; d += 100) {
+    const k = Math.round(d / SPACING) % N;
+    const tex = testCanvasTex(128, 64, (c, w, h) => {
+      c.fillStyle = '#263238'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 40px Arial'; c.fillText(String(d), w / 2, h / 2 + 2);
+    });
+    testOnRoad(new T.Mesh(new T.PlaneGeometry(2.4, 1.2), new T.MeshBasicMaterial({ map: tex })), k, -(ROAD_W + SH[k] - 1.4), 0.12);
+  }
+};
+
+// ===== src/03-z-first-track.js =====
+// Build the first track once every theme kit (03-*-kit-*.js) has loaded.
+buildTrack(settings.track !== 'random' && TRACKS.some(t => t.id === settings.track) ? settings.track : TRACKS[0].id);
+
 // ===== src/04-cars.js =====
 // ---------- Cars ----------
 function makeCarMesh(color, type = 'classic') {
-  const g = new T.Group();
+  const g = new T.Group(); g.rotation.order = 'YXZ'; // turn, then pitch nose up/down for hills
   const paint = new T.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1c2a3a, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const chrome = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 });
@@ -6628,7 +6837,7 @@ function frame(now) {
   if (state === 'race' && raceT > 2) {
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
-      tmpV.set(c.pos.x, 1, c.pos.z).project(camera);
+      tmpV.set(c.pos.x, (c.gy || 0) + 1, c.pos.z).project(camera);
       const e = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
       c.warn = e > 0.84 ? Math.min(1, (e - 0.84) / 0.16 + c.off) : 0;
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
@@ -6651,12 +6860,19 @@ function frame(now) {
   // sync meshes
   for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    c.mesh.group.position.set(c.pos.x, c.y, c.pos.z);
+    // hills: the car rides on the road height (c.y is only jump / fall height above it). A falling
+    // car keeps the height of the road it left. Pitch follows the slope along the car's heading.
+    if (!c.falling) c.gy = groundYAt(c.pos.x, c.pos.z, c.idx);
+    const gy = c.gy || 0;
+    c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = 0;
-    c.mesh.shadow.position.set(c.pos.x, 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
+    if (!c.falling) {
+      const t = TAN[c.idx], along = Math.sin(c.h) * t.x + Math.cos(c.h) * t.z;
+      c.mesh.group.rotation.x = -Math.atan((GRADE[c.idx] || 0) * along);
+    }
+    c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
-    c.mesh.ring.position.set(c.pos.x, 0.1, c.pos.z);
+    c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
     const ringOn = c.alive && !c.falling;
     c.mesh.ring.visible = ringOn;
     if (ringOn) {
@@ -8064,9 +8280,10 @@ function netClientFrame(rdt) {
       nv.set(s[2], s[3], s[4]);
       if (g.position.distanceTo(nv) > 8) g.position.copy(nv); else g.position.lerp(nv, k);
       g.rotation.y += wrapAng(s[5] - g.rotation.y) * k; g.rotation.x = s[6];
-      car.pos.set(g.position.x, 0, g.position.z); car.y = g.position.y; car.h = g.rotation.y;
-      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, 0.1, g.position.z);
-      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, 0.09, g.position.z); sh.rotation.z = g.rotation.y;
+      car.pos.set(g.position.x, 0, g.position.z); car.h = g.rotation.y;
+      const gy = groundYAt(g.position.x, g.position.z, car.idx = nearestIdx(car, true)); car.y = g.position.y - gy; car.gy = gy;
+      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, gy + 0.1, g.position.z);
+      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, gy + 0.09, g.position.z); sh.rotation.z = g.rotation.y;
       if (car.shieldMesh) car.shieldMesh.visible = false;
     }
     for (const o of nc.objs.values()) {

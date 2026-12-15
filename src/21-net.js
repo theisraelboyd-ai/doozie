@@ -305,9 +305,10 @@ function netClientFrame(rdt) {
       nv.set(s[2], s[3], s[4]);
       if (g.position.distanceTo(nv) > 8) g.position.copy(nv); else g.position.lerp(nv, k);
       g.rotation.y += wrapAng(s[5] - g.rotation.y) * k; g.rotation.x = s[6];
-      car.pos.set(g.position.x, 0, g.position.z); car.y = g.position.y; car.h = g.rotation.y;
-      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, 0.1, g.position.z);
-      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, 0.09, g.position.z); sh.rotation.z = g.rotation.y;
+      car.pos.set(g.position.x, 0, g.position.z); car.h = g.rotation.y;
+      const gy = groundYAt(g.position.x, g.position.z, car.idx = nearestIdx(car, true)); car.y = g.position.y - gy; car.gy = gy;
+      const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, gy + 0.1, g.position.z);
+      const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, gy + 0.09, g.position.z); sh.rotation.z = g.rotation.y;
       if (car.shieldMesh) car.shieldMesh.visible = false;
     }
     for (const o of nc.objs.values()) {
