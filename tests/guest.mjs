@@ -16,10 +16,9 @@ const peers = await startPeerServer();
 const browser = await launch();
 const q = `?peerhost=127.0.0.1&peerport=${peers.port}`;
 const errors = [];
-const IGNORE = [/status of 404/]; // docs/icons/ (favicons) are not in this checkout
 try {
   const host = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  errors.push(watchErrors(host, 'TV', IGNORE));
+  errors.push(watchErrors(host, 'TV'));
   await host.goto(url + q);
   await waitFor(host, () => window.__shunt && window.__net && /^[A-Z]{4}$/.test(window.__net.room || '') && document.querySelector('.pj-code'), null, 30000, 'the game never opened its room');
   const code = await host.evaluate(() => window.__net.room);
@@ -60,7 +59,7 @@ try {
   await host.keyboard.press('Escape'); await host.keyboard.press('KeyM'); // back to the menu
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
   const phone = await ctx.newPage();
-  errors.push(watchErrors(phone, 'phone', IGNORE));
+  errors.push(watchErrors(phone, 'phone'));
   await phone.goto(url + q + '&join=' + code);
   await waitFor(phone, () => document.querySelector('.pc-choice'), null, 20000, 'phone page did not load');
   await waitFor(phone, () => /choose|Connected/i.test(document.getElementById('pc-status').textContent), null, 30000, 'phone never connected');
