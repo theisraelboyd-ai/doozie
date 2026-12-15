@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B17 · 2026-12-15 · Smoother helicopter camera: eased glides instead of snaps, no constant shaking (only big landings shake), Director holds each shot much longer
 - B16 · 2026-12-15 · Helicopter camera: every style now flies (drifts, overshoots, leans into turns); Director plans shots for the moment (low fly-by, ground chase up climbs, crane over hairpins, crest reveal, duel for the last two)
 - B15 · 2026-12-15 · Chopper riders: phone guests pick Chopper, ride a helicopter over the race, look out of the door and drop barrel bombs with a flashing target the drivers can dodge
 - B14 · 2026-12-15 · Bold Director camera: lower angles and bigger swings, crosses sides on straights, punch-ins, low shots when cars jump, landing shake, speed rush; the road ahead of the leader always stays on screen
