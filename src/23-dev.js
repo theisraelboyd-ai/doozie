@@ -70,6 +70,7 @@ devEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-item
 document.body.appendChild(devEl);
 // other lanes' tools, opened from the dev menu (each closes the menu first)
 const DEV_ACTIONS = [
+  { kind: 'act', icon: '🗳️', label: 'Ask Jo now', sub: "today's questions on her phone", ok: () => typeof voteStart === 'function', run: () => voteStart() },
   { kind: 'act', icon: '🧪', label: 'Feel Lab', sub: 'practice track and live tuning', ok: () => typeof feelOpenLab === 'function', run: () => feelOpenLab() },
 ];
 function devItems() {
