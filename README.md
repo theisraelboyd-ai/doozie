@@ -76,7 +76,7 @@ This writes `docs/index.html`, a single file with no outside dependencies. It ca
 ## Dev builds and live
 
 - **Live** (what guests get): https://theisraelboyd-ai.github.io/doozie/ , served from `main` `/docs`. Only Quentin promotes a build to live, by merging `dev` into `main`.
-- **Dev** (for testing on the TV): the `dev` branch, at https://raw.githack.com/theisraelboyd-ai/doozie/dev/docs/index.html . Agents push here. A new push shows up within a few minutes.
+- **Dev** (for testing on the TV): the `dev` branch. Open https://raw.githack.com/theisraelboyd-ai/doozie/dev/docs/dev.html : it asks GitHub for the newest dev commit and opens exactly that build (the plain branch address can be cached and show an old build).
 - Every dev build has a number and one change, from the top line of `CHANGELOG.md` (`- B12 · 2026-12-16 · Grip curve`). The red tag in the top-left corner shows it on every address except the live one (`?live` hides it, `?dev` shows it).
 
 ### Local dev server (the K16)
