@@ -160,6 +160,7 @@ function runController() {
       cool[m.k] = Date.now() + m.s * 1000;
     } else if (m.t === 'msg') status(m.text);
     else if (m.t === 'item') $('pc-item').textContent = m.icon ? m.icon + (m.ammo > 1 ? '×' + m.ammo : '') : '';
+    else if (m.t === 'vote' || m.t === 'voteImg' || m.t === 'voteEnd') phoneVote(m, send); // Jo's tap-vote screen (src/25-vote.js)
     else if (m.t === 'kicked') { role = null; hello = false; show('choose'); status('You were taken out of the car – choose again'); }
   }
   // power buttons count down while cooling
