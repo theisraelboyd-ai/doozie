@@ -80,16 +80,16 @@ function clean(html) { return String(html).replace(/<\s*\/?\s*(script|iframe|obj
 // Joining tries for up to 75 s and says what's wrong: the room isn't open (the host's game isn't on
 // screen), no answer, or the two devices found each other but the network won't let them link up.
 let pendingJoin = null;
-function joinMsg(pj) { return { t: 'join', role: 'player', net: true, cid: pj.cid, name: pj.name, dev: IS_TOUCH ? 'phone' : 'laptop' }; }
-function joinGame(code) {
+function joinMsg(pj) { return pj.chopper ? { t: 'join', role: 'viewer', chopper: true, net: true, cid: pj.cid, name: pj.name || 'Chopper', dev: 'phone' } : { t: 'join', role: 'player', net: true, cid: pj.cid, name: pj.name, dev: IS_TOUCH ? 'phone' : 'laptop' }; }
+function joinGame(code, chopper) {
   code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length !== 4) { joinStatus('Room codes are 4 letters'); return; }
   if (code === roomCode) { joinStatus("That's this screen's own room – type the code from the other screen"); return; }
-  let name = ''; try { name = (document.getElementById('joinName').value || localStorage.getItem('doozie-name') || '').trim().slice(0, 12); localStorage.setItem('doozie-name', name); } catch (e) {}
+  let name = ''; if (!chopper) try { name = (document.getElementById('joinName').value || localStorage.getItem('doozie-name') || '').trim().slice(0, 12); localStorage.setItem('doozie-name', name); } catch (e) {}
   let cid; try { cid = sessionStorage.getItem('doozie-net-cid'); } catch (e) {}
   if (!cid) { cid = 'net-' + Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('doozie-net-cid', cid); } catch (e) {} }
   cancelJoin();
-  pendingJoin = { code, name, cid, started: performance.now(), tries: 0, lastWhy: '' };
+  pendingJoin = { code, name, cid, chopper: !!chopper, started: performance.now(), tries: 0, lastWhy: '' };
   attemptJoin(pendingJoin);
 }
 function cancelJoin() { if (pendingJoin) { clearTimeout(pendingJoin.t); try { if (pendingJoin.conn) pendingJoin.conn.close(); } catch (e) {} pendingJoin = null; } }
@@ -115,7 +115,7 @@ function attemptJoin(pj) {
   conn.on('data', m => {
     if (pendingJoin === pj && pj.conn === conn) {
       clearTimeout(pj.t); pendingJoin = null;
-      netClient = { conn, code: pj.code, slot: -1, live: false, snap: null, lobby: null, objs: new Map(), inT: 0, ok: true, cid: pj.cid, name: pj.name, lastMsg: performance.now() };
+      netClient = { conn, code: pj.code, slot: -1, live: false, snap: null, lobby: null, objs: new Map(), inT: 0, ok: true, cid: pj.cid, name: pj.name, chopper: pj.chopper, lastMsg: performance.now() };
     }
     if (netClient && netClient.conn === conn) { netClient.lastMsg = performance.now(); onHostMessage(m); }
   });
@@ -143,7 +143,7 @@ function retryJoin() {
     if (netClient !== nc || !peerHost) return;
     const c2 = peerHost.connect('doozie-' + nc.code, { reliable: true, serialization: 'json' });
     nc.conn = c2; nc.lastMsg = performance.now();
-    c2.on('open', () => { nc.retries = 0; c2.send({ t: 'join', role: 'player', net: true, cid: nc.cid, name: nc.name || '', dev: IS_TOUCH ? 'phone' : 'laptop' }); });
+    c2.on('open', () => { nc.retries = 0; c2.send(joinMsg(nc)); });
     c2.on('data', m => { if (netClient === nc && nc.conn === c2) { nc.lastMsg = performance.now(); onHostMessage(m); } });
     c2.on('close', () => { if (netClient === nc && nc.conn === c2) retryJoin(); });
     c2.on('error', () => {});
@@ -179,6 +179,7 @@ function onHostMessage(m) {
   else if (m.t === 'lobby') { nc.lobby = m; if (state === 'menu') buildMenu(); }
   else if (m.t === 'setup') applySetup(m);
   else if (m.t === 'snap') onSnap(m);
+  else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
   else if (m.t === 'buzz') { const pad = getPad(0); if (pad) rumblePad(0, 0.4, 0.8, m.ms || 120); }
 }
 function applySetup(m) {
@@ -211,6 +212,12 @@ function makeNetObj(r) {
   if (kind === 'bigfoot') return makeBigfoot().g;
   if (kind === 'ghost') return makeGhostMesh();
   if (kind === 'flag') return makeFlagMesh();
+  // chopper riders (src/26-chopper.js)
+  if (kind === 'heli') return makeChopperMesh(Number(a) || 0);
+  if (kind === 'hshadow') return makeHeliShadow();
+  if (kind === 'tgt' || kind === 'tgtfill') return makeTargetMesh(kind === 'tgtfill');
+  if (kind === 'bomb') return makeBombMesh();
+  if (kind === 'wave') return makeWaveMesh();
   return new T.Object3D();
 }
 function onSnap(m) {
@@ -251,7 +258,7 @@ function onSnap(m) {
   for (const d of m.dyn) {
     seen.add(d[0]);
     let o = nc.objs.get(d[0]);
-    if (!o) { o = makeNetObj(d[1]); o.position.set(d[2], d[3], d[4]); o.quaternion.set(d[5], d[6], d[7], d[8]); scene.add(o); nc.objs.set(d[0], o); }
+    if (!o) { o = makeNetObj(d[1]); o.userData.r = d[1]; o.position.set(d[2], d[3], d[4]); o.quaternion.set(d[5], d[6], d[7], d[8]); scene.add(o); nc.objs.set(d[0], o); }
     o.userData.to = d;
     o.visible = !!d[10]; o.scale.setScalar(d[9]);
   }
@@ -280,8 +287,8 @@ function readClientInput() {
 let padStartPrev = false;
 function netClientFrame(rdt) {
   const nc = netClient, now = performance.now();
-  readClientInput();
-  if (now >= nc.inT) { nc.inT = now + 33; try { nc.conn.send({ t: 'in', ...clientInput }); } catch (e) {} }
+  if (!nc.chopper) readClientInput();
+  if (!nc.chopper && now >= nc.inT) { nc.inT = now + 33; try { nc.conn.send({ t: 'in', ...clientInput }); } catch (e) {} }
   // controller START = pause/resume on the host (or play again at the end)
   const p0 = getPad(0), sp = !!(p0 && pressed(p0, 9));
   if (sp && !padStartPrev) netSend({ t: state === 'matchEnd' ? 'start' : 'pause' });
@@ -293,9 +300,11 @@ function netClientFrame(rdt) {
     // camera
     const c = m.cam;
     nv.set(c[0], c[1], c[2]);
+    if (!nc.chopper) {
     if (camera.position.distanceTo(nv) > 40) camera.position.copy(nv); else camera.position.lerp(nv, k);
     nq.set(c[3], c[4], c[5], c[6]); camera.quaternion.slerp(nq, k);
     if (Math.abs(camera.fov - c[7]) > 0.01) { camera.fov += (c[7] - camera.fov) * k; camera.updateProjectionMatrix(); }
+    }
     camTarget.set(c[8], c[9], c[10]); camDist = c[11]; camFocus = c[12] ? cars[0] : null;
     // cars
     for (const car of cars) {
@@ -318,6 +327,7 @@ function netClientFrame(rdt) {
       nq.set(d[5], d[6], d[7], d[8]); o.quaternion.slerp(nq, k);
     }
     for (const cr of crates) if (cr.m.visible) cr.m.rotation.y += rdt * 1.6;
+    if (nc.chopper) chopperCamera(rdt); // riding in a chopper: own camera in the door (src/26-chopper.js)
   }
   if (slowT > 0) slowT -= rdt;
   updateParts(rdt);
@@ -344,8 +354,11 @@ document.getElementById('btnLeave').onclick = () => leaveNet('You left the game'
 // a link with ?room=ABCD joins straight away (handy to send to a colleague)
 if (URLQ.get('room')) {
   const code = URLQ.get('room').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (URLQ.has('chopper')) joinGame(code, true); // a chopper rider from the phone controller: straight in
+  else {
   openJoinDialog(); document.getElementById('joinCode').value = code;
   let known = ''; try { known = localStorage.getItem('doozie-name') || ''; } catch (e) {}
   if (known) joinGame(code); else joinStatus('Type your name and press Join');
+  }
 }
 window.__net = { get client() { return netClient; }, get pending() { return pendingJoin; }, joinGame, leaveNet, get room() { return roomCode; }, netPlayers };

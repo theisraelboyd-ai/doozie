@@ -82,6 +82,7 @@ function runController() {
       <div class="pc-choices">
         <button class="pc-choice" data-role="player"><span>🏎️</span>Player<small>drive a car</small></button>
         <button class="pc-choice" data-role="viewer"><span>👻</span>Viewer<small>watch &amp; cause chaos</small></button>
+        <button class="pc-choice" data-role="chopper"><span>🚁</span>Chopper<small>ride along &amp; drop bombs</small></button>
       </div>
       <div class="pc-free" id="pc-free"></div>
     </div>
@@ -95,6 +96,7 @@ function runController() {
         <button class="pc-power" data-k="ghost">👻<b>Ghost car</b><i></i></button>
       </div>
       <div class="pc-soon">More creatures coming: the Kraken, a UFO, Nessie…</div>
+      <button id="pc-tochopper" class="pc-link">🚁 Ride a chopper</button>
       <button id="pc-toplayer" class="pc-link">Switch to player</button>
     </div>
     <div id="pc-rotate">Turn your phone sideways ↻</div>`;
@@ -124,7 +126,16 @@ function runController() {
   function sendJoin() { if (role) send({ t: 'join', role, cid }); }
   setInterval(sendInput, 100); // heartbeat so a lost packet never leaves a button stuck
 
-  document.querySelectorAll('.pc-choice').forEach(b => b.onclick = () => { grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
+  // Chopper: open the full game page as a rider (src/26-chopper.js), in this same tab
+  function toChopper() {
+    const q = new URLSearchParams({ room: JOIN_CODE, chopper: '1' });
+    if (URLQ.get('peerhost')) { q.set('peerhost', URLQ.get('peerhost')); q.set('peerport', URLQ.get('peerport') || '9000'); }
+    try { if (conn) conn.close(); } catch (e) {}
+    location.href = location.pathname + '?' + q.toString();
+  }
+  document.querySelectorAll('.pc-choice').forEach(b => b.style.width = 'min(29vw, 220px)');
+  $('pc-tochopper').onclick = toChopper;
+  document.querySelectorAll('.pc-choice').forEach(b => b.onclick = () => { if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
   $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); status('Joining as a player…'); send({ t: 'role', role, cid }); };
   document.querySelectorAll('.pc-cheer').forEach(b => b.onclick = () => { send({ t: 'cheer', e: b.dataset.e }); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); });
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });

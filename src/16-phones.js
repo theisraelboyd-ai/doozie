@@ -43,8 +43,9 @@ function makeViewer(p) {
 
 function onPhoneMessage(p, m) {
   if (!m || typeof m !== 'object') return;
+  p.heard = performance.now();
   if (m.t === 'join' || m.t === 'role') {
-    if (m.net) { p.net = true; p.name = String(m.name || '').replace(/[^\w '\-]/g, '').slice(0, 12); }
+    if (m.net) { p.net = true; p.name = String(m.name || '').replace(/[^\w '\-]/g, '').slice(0, 12); p.chopper = !!m.chopper && m.role === 'viewer'; }
     if (m.role === 'viewer') { makeViewer(p); return; }
     if (p.slot >= 0 && remoteSlot(settings.slots[p.slot])) { p.role = 'player'; sayHello(p); return; }
     p.role = 'player';
@@ -64,6 +65,9 @@ function onPhoneMessage(p, m) {
   else if (m.t === 'car') { if (p.slot >= 0 && state === 'menu') cycleCar(p.slot, m.dir < 0 ? -1 : 1); }
   else if (m.t === 'cheer') { if (CHEERS.includes(m.e)) showCheer(m.e, p); }
   else if (m.t === 'power' && p.role === 'viewer') viewerPower(p, m.k);
+  else if (m.t === 'drop' && p.chopper) chopperDrop(p, m); // chopper riders (src/26-chopper.js)
+  else if (m.t === 'heliNext' && p.chopper) chopperNext(p);
+  else if (m.t === 'bye' && p.chopper) p.heard = 0;
 }
 
 function newRoomCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; return Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); }
@@ -148,6 +152,7 @@ function setJoinPanelCount() {
 }
 function phonesTick(dt) {
   voteTick();
+  choppersTick(dt);
   // wall-clock timer, so slow frames never starve the phones of updates
   if (performance.now() >= phoneStateT) {
     phoneStateT = performance.now() + 500;
@@ -159,7 +164,7 @@ function phonesTick(dt) {
     }
   }
   // touchscreen pad shows only while racing with a touch player
-  const touchOn = (settings.slots.includes('touch') || (netClient && netClient.live && IS_TOUCH)) && state !== 'menu';
+  const touchOn = (settings.slots.includes('touch') || (netClient && netClient.live && IS_TOUCH && !netClient.chopper)) && state !== 'menu';
   if (touchOn !== document.body.classList.contains('touchplay')) {
     document.body.classList.toggle('touchplay', touchOn);
     resize(); applyViewShift();
