@@ -71,7 +71,12 @@ function runController() {
   document.body.className = 'controller';
   document.body.innerHTML = `
     <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-item"></span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span>
+      <button id="pc-flag" class="pc-small pc-devonly" title="Flag this moment">🚩</button><button id="pc-note" class="pc-small pc-devonly" title="Add a note">📝</button>
       <button id="pc-start" class="pc-small">START</button><button id="pc-pause" class="pc-small">II</button></div>
+    <div id="pc-notebox" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(5,10,20,.92);flex-direction:column;gap:10px;padding:70px 16px 16px;box-sizing:border-box">
+      <textarea id="pc-notetext" maxlength="500" placeholder="What did you feel? (the mic on your keyboard works too)" style="flex:1;max-height:40vh;font:18px system-ui;padding:10px;border-radius:12px;border:0"></textarea>
+      <div style="display:flex;gap:10px"><button id="pc-notesend" class="pc-small" style="flex:1">Send note</button><button id="pc-noteno" class="pc-small" style="background:#556;color:#fff">Cancel</button></div>
+    </div>
     <div id="pc-choose" class="pc-panel">
       <div class="pc-q">Room <b>${JOIN_CODE}</b> – how do you want to join?</div>
       <div class="pc-choices">
@@ -125,6 +130,13 @@ function runController() {
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
   $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
   $('pc-pause').onclick = () => send({ t: 'pause' });
+  // live feedback (dev builds only): flag the moment on the TV, or send a note to the inbox
+  const devPage = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io');
+  document.querySelectorAll('.pc-devonly').forEach(b => { b.style.display = devPage ? '' : 'none'; b.style.padding = '10px 10px'; });
+  $('pc-flag').onclick = () => send({ t: 'flag' });
+  $('pc-note').onclick = () => { $('pc-notebox').style.display = 'flex'; $('pc-notetext').focus(); };
+  $('pc-noteno').onclick = () => { $('pc-notebox').style.display = 'none'; };
+  $('pc-notesend').onclick = () => { const t = $('pc-notetext').value.trim(); if (t) send({ t: 'note', text: t }); $('pc-notetext').value = ''; $('pc-notebox').style.display = 'none'; };
 
   function onData(m) {
     lastHeard = Date.now();

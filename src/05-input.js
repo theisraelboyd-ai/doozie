@@ -50,6 +50,8 @@ function pollPads() {
     const now = p.buttons.map((b, k) => pressed(p, k));
     const hit = k => now[k] && !prev[k];
     padPrev[i] = now;
+    if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
+    if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
     if (state === 'menu') {
       if (hit(0)) { if (padSlot(i) < 0) joinPad(i); }
       if (hit(1) || hit(8)) leavePad(i);
@@ -97,7 +99,9 @@ function humanInput(car) {
     boost = !!keys[ks.boost]; fire = !!keys[ks.fire];
   }
   if (settings.autoGas && thr >= 0) thr = 1;
-  return { thr, st, boost, fire };
+  const out = { thr, st, boost, fire };
+  fbRecord(car, out); // the last 10 s of inputs, for a flag's replay
+  return out;
 }
 
 function wrapAng(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }

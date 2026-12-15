@@ -58,7 +58,8 @@ function onPhoneMessage(p, m) {
     p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost; p.inp.fire = !!m.fire;
     p.lastIn = performance.now();
   } else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
-  else if (m.t === 'pause') { if (p.role === 'player') togglePause(); }
+  else if (m.t === 'pause') { if (p.role === 'player' && !fbOpenNow) togglePause(); }
+  else if (m.t === 'flag' || m.t === 'note') { if (!p.net) fbFromPhone(p, m); }
   else if (m.t === 'car') { if (p.slot >= 0 && state === 'menu') cycleCar(p.slot, m.dir < 0 ? -1 : 1); }
   else if (m.t === 'cheer') { if (CHEERS.includes(m.e)) showCheer(m.e, p); }
   else if (m.t === 'power' && p.role === 'viewer') viewerPower(p, m.k);
