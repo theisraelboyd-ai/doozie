@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B4 · 2026-12-15 · Driving runs on a fixed clock: same feel at any frame rate
 - B3 · 2026-12-15 · Camera: every spring and look-ahead number now lives in one tuning table (should feel exactly the same)
 - B2 · 2026-12-15 · Phone and app icons are back (they were missing from the repo)
 - B1 · 2026-12-15 · Dev builds: build number in the corner, hidden dev menu, live reload, automatic tests

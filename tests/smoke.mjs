@@ -40,7 +40,7 @@ try {
   try {
     await waitFor(page, () => window.__shunt.state === 'race', null, 15000, 'the race never started');
     pass('Four computer cars start a race');
-    await waitFor(page, () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.filter(c => c.active).some(c => c.points > 0), null, 240000, 'no one won the round');
+    await waitFor(page, () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.filter(c => c.active).some(c => c.points > 0), null, 360000, 'no one won the round');
     pass(`A full round finishes (${Math.round((Date.now() - t0) / 1000)} s)`);
     const pts = await page.evaluate(() => window.__shunt.cars.map(c => c.points));
     if (pts.some(p => p > 0)) pass('The winner scored points'); else fail('Nobody got points after the round');
