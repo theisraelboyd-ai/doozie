@@ -22,9 +22,9 @@ const FEEL_LAB_PARTS = [['Straight', 0, 0], ['Hairpin', 300, 4], ['Sweeper', 250
 // ----- presets: values applied on top of the build's own numbers -----
 const FEEL_PRESETS = [
   { name: 'Build default', v: {} },
-  { name: 'Floaty', v: { grip: 3.2, turnRate: 2.3, accel: 18, coastDrag: 0.35, brake: 30, tyreGrip: 20, slipPeak: 14, slideGrip: 0.55, slideFalloff: 30, steerRampIn: 3, steerReturn: 5, steerSoften: 0.45 } },
-  { name: 'Grippy', v: { grip: 14, turnRate: 2.9, accel: 30, brake: 60, tyreGrip: 60, slipPeak: 6, slideGrip: 0.9, slideFalloff: 10, steerRampIn: 10, steerReturn: 14, steerSoften: 0.25 } },
-  { name: 'Mashed-ish', v: { grip: 6, turnRate: 3.3, accel: 28, topSpeed: 36, tyreGrip: 34, slipPeak: 9, slideGrip: 0.72, slideFalloff: 18, steerRampIn: 7, steerReturn: 12, steerSoften: 0.35 } },
+  { name: 'Floaty', v: { grip: 3.2, turnRate: 2.3, accel: 18, coastDrag: 0.35, brake: 30, tyreGrip: 22, slipPeak: 14, slideGrip: 0.55, slideFalloff: 30, steerRampIn: 3, steerReturn: 5, steerSoften: 0.45 } },
+  { name: 'Grippy', v: { grip: 14, turnRate: 2.9, accel: 30, brake: 60, tyreGrip: 70, slipPeak: 6, slideGrip: 0.9, slideFalloff: 10, steerRampIn: 10, steerReturn: 14, steerSoften: 0.25 } },
+  { name: 'Mashed-ish', v: { grip: 6, turnRate: 3.3, accel: 28, topSpeed: 36, tyreGrip: 40, slipPeak: 9, slideGrip: 0.72, slideFalloff: 18, steerRampIn: 7, steerReturn: 12, steerSoften: 0.35 } },
 ];
 const FEEL_DEFAULTS = {}; // the build's own values, per section, taken once everything has loaded
 function feelSnapshotDefaults() { for (const s in TUNING) FEEL_DEFAULTS[s] = Object.assign({}, TUNING[s]); }
