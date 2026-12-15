@@ -5,6 +5,11 @@ const ROAD_W = 8;           // half width of tarmac
 const SHOULDER = 6;         // normal verge width
 const N = 900;              // samples along the centre line
 const P = [], TAN = [], NRM = [], SH = [], MUD = [], NARROW = [];
+// Hills: P[k].y is the road height at sample k (0 everywhere on a flat track).
+//   HGT[k]   same height, as a plain number
+//   GRADE[k] rise per metre along the lap (+ = uphill when driving forwards, 0.3 = 30%)
+//   groundY(k) / groundYAt(x, z, k): road height at a sample / at any point near sample k
+const HGT = [], GRADE = [];
 let SPACING = 1, curTrack = null, trackGroup = null;
 let waterNormal = null, bobbers = [], themeTick = null;
 const boxGeo = new T.BoxGeometry(1, 1, 1);
@@ -33,7 +38,7 @@ function ribbon(inner, outer, y, colorFn) {
   for (let i = 0; i <= N; i++) {
     const k = i % N, p = P[k], n = NRM[k];
     const a = inner(k), b = outer(k);
-    pos.push(p.x + n.x * a, y, p.z + n.z * a, p.x + n.x * b, y, p.z + n.z * b);
+    pos.push(p.x + n.x * a, p.y + y, p.z + n.z * a, p.x + n.x * b, p.y + y, p.z + n.z * b);
     const c = colorFn(k, i);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
@@ -53,7 +58,7 @@ function skirts(depth, color) {
     const pos = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const k = i % N, p = P[k], n = NRM[k], w = sgn * (ROAD_W + SH[k]);
-      pos.push(p.x + n.x * w, 0, p.z + n.z * w, p.x + n.x * w, -depth, p.z + n.z * w);
+      pos.push(p.x + n.x * w, p.y, p.z + n.z * w, p.x + n.x * w, p.y - depth, p.z + n.z * w);
       if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
     }
     const g = new T.BufferGeometry();
@@ -70,7 +75,7 @@ function startLine() {
   const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2, 4), new T.MeshBasicMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2;
   m.rotation.z = Math.atan2(TAN[0].x, TAN[0].z) + Math.PI / 2;
-  m.position.set(P[0].x, 0.07, P[0].z);
+  m.position.set(P[0].x, P[0].y + 0.07, P[0].z);
   addTo(m);
 }
 function signTexture(lines, bg = '#f9a825', fg = '#1b1b1b') {
@@ -90,15 +95,33 @@ function buildTrack(id) {
   }
   trackGroup = new T.Group(); scene.add(trackGroup);
   curTrack = def; waterNormal = null; bobbers = []; themeTick = null; seed = 7;
-  const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], 0, p[1])), true, 'centripetal');
-  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = 0;
+  P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
+  if (def.path) {
+    // turtle path: resample the dense centre line evenly by distance along the ground
+    const ex = expandPath(def.path), pts = ex.pts, L = ex.length;
+    def.zones = ex.zones; def.sections = ex.sections; def.length = L;
+    let j = 0;
+    for (let i = 0; i < N; i++) {
+      const d = i / N * L;
+      while (j < pts.length - 1 && pts[j + 1][3] < d) j++;
+      const a = pts[j], b = pts[(j + 1) % pts.length], bd = j + 1 < pts.length ? b[3] : L, u = (d - a[3]) / Math.max(1e-6, bd - a[3]);
+      P.push(new T.Vector3(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, a[1] + (b[1] - a[1]) * u));
+    }
+    SPACING = L / N;
+  } else {
+    // [x, z] or [x, z, height] points through a smooth closed curve
+    const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], p[2] || 0, p[1])), true, 'centripetal');
+    for (let i = 0; i < N; i++) P.push(curve.getPointAt(i / N));
+    SPACING = curve.getLength() / N;
+  }
   for (let i = 0; i < N; i++) {
-    const t = i / N, p = curve.getPointAt(t), tg = curve.getTangentAt(t).setY(0).normalize();
-    P.push(p); TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    const t = i / N, a = P[(i + N - 1) % N], b = P[(i + 1) % N];
+    const tg = new T.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+    TAN.push(tg); NRM.push(new T.Vector3(-tg.z, 0, tg.x)); // left-hand side normal
+    HGT.push(P[i].y); GRADE.push((b.y - a.y) / Math.max(1e-6, Math.hypot(b.x - a.x, b.z - a.z)));
     NARROW.push(zoneAmount(def, t, 'narrow')); MUD.push(zoneAmount(def, t, 'mud'));
     SH.push(SHOULDER - NARROW[i] * 5.2);
   }
-  SPACING = curve.getLength() / N;
   const kit = KITS[def.theme] || KITS.harbour;
   kit(def);
   startLine();
@@ -364,6 +387,15 @@ KITS.forest = function (def) {
     for (const b of banks) { b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.m.material.opacity = b.base * (0.75 + 0.25 * Math.sin(t * 0.3 + b.ph)); }
   };
 };
-function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat); }
+// a point beside the road: lat metres to the left of sample i, y metres above the road surface
+function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat); }
+function groundY(i) { return HGT[((Math.round(i) % N) + N) % N] || 0; }
+// road height at (x, z), blending between sample k and its neighbour along the road
+function groundYAt(x, z, k) {
+  k = ((Math.round(k) % N) + N) % N;
+  const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
+  const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
+  return p.y + (q.y - p.y) * u;
+}
 
 buildTrack(TRACKS[0].id);
