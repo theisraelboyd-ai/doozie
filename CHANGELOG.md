@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B13 · 2026-12-15 · Helicopter camera: the new Director picks the shot from the road (low up climbs, high over drops, overhead round hairpins, out to the side on straights); switch styles mid-race with C, a right-stick click or the camera button
 - B12 · 2026-12-15 · Hills feel real: climbs and descents pull on the car, fast crests launch it, tyres go light over the top
 - B11 · 2026-12-15 · Test Hill is now the only track: hairpins, switchbacks and steep hills for testing driving and the camera (cars ride the hills, camera follows them)
 - B10 · 2026-12-15 · Jo's tap-vote screen: after a match, today's questions open on her phone as big picture grids (dev menu: Ask Jo now)

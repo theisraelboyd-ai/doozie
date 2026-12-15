@@ -1,5 +1,5 @@
 // ---------- Camera ----------
-// Styles (settings.cam), flip between them mid-race with C, the pad's View/Back button,
+// Styles (settings.cam), flip between them mid-race with C, clicking in the right stick on a pad,
 // or the little camera button on screen:
 //  director – picks the shot from the road: low and looking up a climb, high over a crest
 //             so you see the drop, craning overhead round hairpins, swinging out to the
@@ -305,7 +305,7 @@ function updateMenuCamera(dt, k) {
 }
 
 // ---------- Switching camera style mid-race ----------
-// C on the keyboard, View/Back (button 8) on any pad, or the on-screen camera button (dev builds).
+// C on the keyboard, right-stick click (button 11) on any pad, or the on-screen camera button (dev builds).
 let camPadWas = false, camBtn = null;
 function camCycle() {
   if (typeof cycleCam === 'function') cycleCam();
@@ -316,7 +316,7 @@ function camCycle() {
 function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   let down = false;
-  for (const p of ps || []) if (p && p.connected && p.buttons[8] && p.buttons[8].pressed) down = true;
+  for (const p of ps || []) if (p && p.connected && p.buttons[11] && p.buttons[11].pressed) down = true;
   if (down && !camPadWas) camCycle();
   camPadWas = down;
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
