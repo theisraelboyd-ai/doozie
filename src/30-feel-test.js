@@ -45,7 +45,7 @@ function feelBuildTrack(def) {
 function feelPlace(car, k, lat = 0) {
   k = ((k % N) + N) % N;
   car.idx = k; car.prog = 0; car.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat);
-  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.y = 0; car.vy = 0;
+  car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.vy = 0; car.y = car.gy = carGround(car); car.pitch = 0; car.load = 1; car.air = false;
   car.spin = 0; car.slip = 0; car.boostCd = 0; car.burn = 0; car.ram = 0; car.tBank = 0; car.steer = 0;
 }
 function feelFwdSpeed(car) { return car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h); }
@@ -66,8 +66,8 @@ function feelLateral(car) { const k = car.idx; return (car.pos.x - P[k].x) * NRM
 function feelShowCar(car, dt) {
   const m = car.mesh;
   m.group.visible = true; m.ring.visible = false;
-  m.group.position.set(car.pos.x, car.y || 0, car.pos.z); m.group.rotation.set(0, car.h, 0);
-  m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, 0.09, car.pos.z); m.shadow.rotation.z = car.h;
+  m.group.position.set(car.pos.x, car.y || 0, car.pos.z); m.group.rotation.order = 'YXZ'; m.group.rotation.set(car.pitch || 0, car.h, 0);
+  m.shadow.visible = settings.gfx !== 'fancy'; m.shadow.position.set(car.pos.x, (car.gy || 0) + 0.09, car.pos.z); m.shadow.rotation.z = car.h;
   car.active = car.alive = true; // only while the camera looks at it, so the main loop never drives it
   try { updateCamera(dt); } finally { car.active = car.alive = false; }
 }
@@ -259,6 +259,33 @@ function feelAutotestShow() {
   window.addEventListener('keydown', key, true);
 }
 
+// ----- a standard lap: a simple robot driver round any track (for hills and corners) -----
+// Returns lap time, how often it fell off, the biggest jump and slide, and the slowest climb.
+function feelAutoLap(maxT = 240) {
+  const car = feelSimCar(), tick = 1 / TUNING.feel.tickHz;
+  feelPlace(car, 0);
+  const out = { lapTime: NaN, falls: 0, maxAir: 0, maxSlide: 0, minClimbSpeed: 1e9, topSpeed: 0, airTime: 0 };
+  let t = 0;
+  while (t < maxT) {
+    const sp = car.vel.length(), k = car.idx;
+    const ti = (k + Math.round((8 + sp * 0.6) / SPACING)) % N;
+    const lat = Math.max(-3, Math.min(3, -feelLateral(car) * 0.2));
+    const want = Math.atan2(P[ti].x + NRM[ti].x * lat - car.pos.x, P[ti].z + NRM[ti].z * lat - car.pos.z), diff = wrapAng(want - car.h);
+    const far = (k + Math.round(35 / SPACING)) % N, bend = Math.abs(wrapAng(Math.atan2(TAN[far].x, TAN[far].z) - Math.atan2(TAN[k].x, TAN[k].z)));
+    let thr = 1; if (bend > 0.7 && sp > 16) thr = -0.6; if (Math.abs(diff) > 0.6 && sp > 10) thr = -0.4;
+    driveCar(car, { thr, st: Math.max(-1, Math.min(1, -diff * 2.5)), boost: false }, tick);
+    feelFollowTrack(car); t += tick;
+    if (!isFinite(car.h + car.pos.x + car.pos.z + car.y)) { out.broke = `numbers blew up at ${t.toFixed(2)} s`; break; }
+    if (Math.abs(feelLateral(car)) > ROAD_W + SH[car.idx] + 0.6) { out.falls++; const p = car.prog; feelPlace(car, car.idx); car.prog = p; }
+    out.maxAir = Math.max(out.maxAir, car.y - car.gy); if (car.air) out.airTime += tick;
+    out.maxSlide = Math.max(out.maxSlide, feelSlideDeg(car)); out.topSpeed = Math.max(out.topSpeed, sp);
+    if (carGrade(car) > 0.15) out.minClimbSpeed = Math.min(out.minClimbSpeed, sp);
+    if (car.prog >= N) { out.lapTime = t; break; }
+  }
+  if (out.minClimbSpeed === 1e9) out.minClimbSpeed = NaN;
+  return out;
+}
+
 // for the headless test (tests/feel.mjs)
 window.__feel = {
   measure() {
@@ -269,6 +296,7 @@ window.__feel = {
     return { r, cmp, text: feelReportText(r, cmp), build: BUILD, baseline: FEEL_BASELINE, model: TUNING.feel.model || 0 };
   },
   metrics: FEEL_METRICS,
+  autoLap(id, maxT) { const def = TRACKS.find(d => d.id === id) || (id === 'lab' && typeof FEEL_LAB_TRACK !== 'undefined' ? feelLabDef() : null); if (def) feelBuildTrack(def); return feelAutoLap(maxT); },
   autotest: feelAutotestShow,
 };
 if (URLQ.has('autotest')) setTimeout(feelAutotestShow, 300);

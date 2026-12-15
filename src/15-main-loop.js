@@ -39,7 +39,7 @@ function frame(now) {
       else if (racing) inp = { thr: 0, st: 0, boost: false };
       driveCar(c, inp, dt);
       if (state === 'race') { if (inp.fire && !c.firePrev) useItem(c); c.firePrev = !!inp.fire; }
-      if (c.y > 0 || c.vy > 0) { c.vy -= 30 * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; if (c.alive) noise(0.08, 0.15, 400); } }
+      // height, hills, jumps and landings are worked out inside driveCar (09-physics.js)
       const ni = nearestIdx(c, false);
       let d = ni - c.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
       c.prog += d; c.idx = ni;
@@ -79,11 +79,13 @@ function frame(now) {
   for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
     c.mesh.group.position.set(c.pos.x, c.y, c.pos.z);
+    c.mesh.group.rotation.order = 'YXZ'; // turn first, then tip the nose up or down the hill
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = 0;
-    c.mesh.shadow.position.set(c.pos.x, 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
+    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0;
+    const gy = c.gy || 0;
+    c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
-    c.mesh.ring.position.set(c.pos.x, 0.1, c.pos.z);
+    c.mesh.ring.position.set(c.pos.x, gy + 0.1, c.pos.z);
     const ringOn = c.alive && !c.falling;
     c.mesh.ring.visible = ringOn;
     if (ringOn) {

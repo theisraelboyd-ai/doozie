@@ -195,7 +195,7 @@ function feelOpenLab(resume) {
   feelLab.timerEl = document.createElement('div'); feelLab.timerEl.id = 'feelLabTimer'; document.body.appendChild(feelLab.timerEl);
   feelLab.ghost = null; feelLab.lastLap = feelLab.bestLap = null;
   feelLabRestart(car);
-  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); feelLab.valid = false; }
+  if (resume) { car.pos.set(resume.x, 0, resume.z); car.h = resume.h; car.idx = nearestIdx(car, true); car.y = car.gy = carGround(car); feelLab.valid = false; }
   camTarget.copy(car.pos); camLook.copy(car.pos); camDist = 40; camYaw = car.h;
   feelPanel(true);
   feelLabNote('Feel Lab: drive, tune, compare');
@@ -263,10 +263,11 @@ function feelLabFrame(dt, paused) {
     const k = car.idx, lat = feelLateral(car);
     if (Math.abs(lat) > ROAD_W + SH[k] + 0.6) {
       car.pos.set(P[k].x, 0, P[k].z); car.h = Math.atan2(TAN[k].x, TAN[k].z); car.vel.set(0, 0); car.tBank = 0; car.steer = 0;
+      car.vy = 0; car.y = car.gy = carGround(car); car.air = false; car.load = 1;
       feelLab.valid = false; feelLabNote('Off! Back on the road (lap not counted)');
     }
     feelLab.lapT += dt;
-    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h]);
+    feelLab.rec.push([feelLab.lapT, car.pos.x, car.pos.z, car.h, car.y || 0, car.pitch || 0]);
     if (car.prog >= N) { // over the line
       car.prog -= N;
       if (feelLab.valid) {
@@ -286,9 +287,9 @@ function feelLabFrame(dt, paused) {
       while (j < G.length - 1 && G[j + 1][0] <= feelLab.lapT) j++;
       feelLab.ghostI = j;
       const p = G[j], q = G[Math.min(j + 1, G.length - 1)], f = q[0] > p[0] ? (feelLab.lapT - p[0]) / (q[0] - p[0]) : 0;
-      gm.position.set(p[1] + (q[1] - p[1]) * f, 0, p[2] + (q[2] - p[2]) * f);
+      gm.position.set(p[1] + (q[1] - p[1]) * f, p[4] + (q[4] - p[4]) * f, p[2] + (q[2] - p[2]) * f);
       let dh = q[3] - p[3]; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-      gm.rotation.set(0, p[3] + dh * f, 0);
+      gm.rotation.order = 'YXZ'; gm.rotation.set(p[5], p[3] + dh * f, 0);
     }
   }
   feelShowCar(car, dt);

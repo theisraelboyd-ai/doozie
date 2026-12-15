@@ -20,6 +20,10 @@ TUNING.feel = {
   steerReturn: 12,      // how fast it comes back to centre
   steerSoften: 0.35,    // how much less the car turns at top speed (0 = not at all)
   maxSlide: 32,         // slide angle (degrees) where steering can't swing the tail out any further
+  // hills
+  gravity: 30,          // pulls cars down (and back down hills); also how fast they fall off crests
+  slopePull: 1,         // how much hills slow you going up and speed you up coming down (0 = flat feel)
+  airSteer: 0.25,       // share of steering left with the wheels off the ground (new model)
 };
 TUNING_RANGES.feel = {
   tickHz: [60, 240, 60, 'Physics ticks per second'],
@@ -38,8 +42,50 @@ TUNING_RANGES.feel = {
   steerRampIn: [2, 30, 0.5, 'New steering: turn-in speed'], steerReturn: [2, 30, 0.5, 'New steering: return speed'],
   steerSoften: [0, 0.8, 0.01, 'New steering: less turn at top speed'],
   maxSlide: [10, 80, 1, 'New tyres: biggest slide steering can hold'],
+  gravity: [10, 60, 1, 'Gravity (hills, crests, jumps)'], slopePull: [0, 4, 0.05, 'Hills slow you / speed you up'],
+  airSteer: [0, 1, 0.05, 'Steering in the air'],
 };
 let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
+
+// ----- hills -----
+// Road height comes from the Tracks lane (groundYAt, GRADE in 03-track.js); flat tracks give 0.
+function carGround(car) { return typeof groundYAt === 'function' && HGT.length ? groundYAt(car.pos.x, car.pos.z, car.idx) : 0; }
+// how steep the road is in the direction the car points (rise per metre, + = climbing)
+function carGrade(car) {
+  if (typeof GRADE === 'undefined' || !GRADE.length) return 0;
+  const k = car.idx, t = TAN[k];
+  return (GRADE[k] || 0) * (Math.sin(car.h) * t.x + Math.cos(car.h) * t.z);
+}
+// Height, falls and jumps, once per tick. On the road the car rides the surface; where the road
+// drops away faster than gravity can pull the car down (a crest taken fast) it flies, and lands
+// later. car.load is how hard the tyres are pressed down: 1 on the flat, less over a crest, 0 in the air.
+// car.gy is the road height under the car, car.pitch the nose angle (for the body and its shadow).
+function carVerticalTick(car, dt) {
+  const F = TUNING.feel, g = carGround(car);
+  if (car.load == null) car.load = 1;
+  let prevG = car.gy == null ? g : car.gy;
+  if (Math.abs(g - prevG) > 2) prevG = g; // teleported (restart, respawn): no launch
+  car.gy = g;
+  const gv = (g - prevG) / dt;
+  let vy = car.vy || 0;
+  const wantPitch = -Math.atan(carGrade(car));
+  // (a 1 m/s allowance, so the small kinks between road samples never count as a crest)
+  if ((car.y || 0) <= g + 0.05 && vy <= gv + 0.5 && gv >= vy - F.gravity * dt - 1) {
+    const acc = (gv - vy) / dt; // the road pushing the car up (dip) or letting it go (crest)
+    car.load += (Math.max(0, Math.min(2, 1 + acc / F.gravity)) - car.load) * Math.min(1, dt * 20);
+    car.y = g; car.vy = gv; car.air = false;
+    car.pitch = (car.pitch || 0) + (wantPitch - (car.pitch || 0)) * Math.min(1, dt * 15);
+    return;
+  }
+  // in the air
+  car.air = true; car.load = 0;
+  car.vy = vy - F.gravity * dt; car.y = (car.y || 0) + car.vy * dt;
+  if (car.y <= g) {
+    const hit = gv - car.vy;
+    car.y = g; car.vy = gv; car.air = false; car.load = 1;
+    if (car.alive && hit > 4) { noise(0.08, Math.min(0.3, 0.06 + hit / 60), 400); rumble(car, Math.min(1, hit / 25), 0.4, 120); }
+  }
+}
 
 // The main loop calls this once a frame with the frame's dt. The car keeps its own time bank and
 // spends it in fixed ticks, so the same inputs drive the same way at 30, 60 or 144 fps.
@@ -65,6 +111,12 @@ function tyreGripAt(slipDeg) {
 
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
+  carVerticalTick(car, dt);
+  // hills: gravity along the slope, only with the wheels on the road
+  if (!car.air && F.slopePull) {
+    const gr = carGrade(car);
+    if (gr) { const a = F.gravity * F.slopePull * gr / Math.sqrt(1 + gr * gr); car.vel.x -= Math.sin(car.h) * a * dt; car.vel.y -= Math.cos(car.h) * a * dt; }
+  }
   if (F.model) return driveTickTyres(car, inp, dt);
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
@@ -110,14 +162,17 @@ function driveTickTyres(car, inp, dt) {
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
   const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
-  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
-  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  const flying = car.air && car.y - (car.gy || 0) > 0.15; // a hop of a few centimetres doesn't count
+  const load = flying ? 0 : Math.min(1.3, car.air || car.load == null ? 1 : car.load); // light over crests
+  const drive = flying ? 0 : Math.min(1, 0.35 + load * 0.65);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0) * drive;
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt * drive;
   if (vf < -F.reverseMax) vf = -F.reverseMax;
   if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
   vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
   // tyres: push the sideways speed out, up to what the grip curve allows at this slide angle
   const slipDeg = Math.atan2(Math.abs(vl), Math.max(3, Math.abs(vf))) * 180 / Math.PI;
-  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * dt;
+  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * load * dt;
   vl = Math.abs(vl) <= push ? 0 : vl - Math.sign(vl) * push;
   // steering: the wheel ramps towards the stick, faster back to centre than out
   const want = inp.st, cur = car.steer || 0;
@@ -135,7 +190,7 @@ function driveTickTyres(car, inp, dt) {
   }
   // velocity back into the world using the heading it was measured in, then turn the nose
   car.vel.set(fx * vf + rx * vl, fz * vf + rz * vl);
-  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt;
+  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt * (flying ? F.airSteer : 1);
   // turning the nose further from where the car is going gets weaker as the slide grows, so a
   // slide settles at a holdable angle instead of spinning; steering back the other way is never weakened
   if (vf > 3) {
