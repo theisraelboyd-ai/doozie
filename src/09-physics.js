@@ -10,6 +10,16 @@ TUNING.feel = {
   grip: 7.5, oilGrip: 0.12,
   boostKick: 20, boostCooldown: 3,
   spinRate: 9, bumpBounce: 0.85,
+  // new tyre and steering model (model 1); model 0 is the original arcade handling
+  model: 1,
+  tyreGrip: 46,         // most sideways push the tyres can give (m/s²)
+  slipPeak: 9,          // slide angle (degrees) where the tyres grip hardest
+  slideGrip: 0.7,       // share of that grip left once the car is sliding well past the peak
+  slideFalloff: 18,     // how many more degrees it takes to lose most of the extra grip
+  steerRampIn: 7,       // how fast the wheel turns in (full lock in 1/this seconds)
+  steerReturn: 12,      // how fast it comes back to centre
+  steerSoften: 0.35,    // how much less the car turns at top speed (0 = not at all)
+  maxSlide: 32,         // slide angle (degrees) where steering can't swing the tail out any further
 };
 TUNING_RANGES.feel = {
   tickHz: [60, 240, 60, 'Physics ticks per second'],
@@ -22,6 +32,12 @@ TUNING_RANGES.feel = {
   grip: [1, 20, 0.1, 'Grip'], oilGrip: [0, 1, 0.01, 'Grip on oil'],
   boostKick: [0, 40, 1, 'Boost kick'], boostCooldown: [0.5, 8, 0.1, 'Boost recharge (s)'],
   spinRate: [2, 20, 0.5, 'Spin-out rate'], bumpBounce: [0.2, 2, 0.05, 'Bump bounce'],
+  model: [0, 1, 1, 'Driving model (0 old, 1 new tyres)'],
+  tyreGrip: [8, 90, 1, 'New tyres: grip'], slipPeak: [2, 25, 0.5, 'New tyres: slide angle at peak grip'],
+  slideGrip: [0.2, 1, 0.01, 'New tyres: grip left in a slide'], slideFalloff: [2, 60, 1, 'New tyres: how gently grip fades'],
+  steerRampIn: [2, 30, 0.5, 'New steering: turn-in speed'], steerReturn: [2, 30, 0.5, 'New steering: return speed'],
+  steerSoften: [0, 0.8, 0.01, 'New steering: less turn at top speed'],
+  maxSlide: [10, 80, 1, 'New tyres: biggest slide steering can hold'],
 };
 let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
 
@@ -39,8 +55,17 @@ function driveCar(car, inp, dt) {
   for (let i = 0; i < n; i++) driveTick(car, inp, h);
 }
 
+// Tyre grip curve: grip rises with slide angle up to the peak, then fades gently to slideGrip,
+// so going past the limit turns into a slide you can hold instead of a snap.
+function tyreGripAt(slipDeg) {
+  const F = TUNING.feel;
+  if (slipDeg <= F.slipPeak) return slipDeg / F.slipPeak;
+  return F.slideGrip + (1 - F.slideGrip) * Math.exp(-(slipDeg - F.slipPeak) / F.slideFalloff);
+}
+
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
+  if (F.model) return driveTickTyres(car, inp, dt);
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   const rx = -Math.cos(car.h), rz = Math.sin(car.h);
   let vf = car.vel.x * fx + car.vel.y * fz;
@@ -68,6 +93,56 @@ function driveTick(car, inp, dt) {
   }
   const nfx = Math.sin(car.h), nfz = Math.cos(car.h), nrx = -Math.cos(car.h), nrz = Math.sin(car.h);
   car.vel.set(nfx * vf + nrx * vl, nfz * vf + nrz * vl);
+  car.pos.x += car.vel.x * dt; car.pos.z += car.vel.y * dt;
+}
+
+// The new model. Velocity stays in the world when the car turns, so turning the nose makes a slide
+// angle, and the tyres pull the velocity round with the grip curve above. Steering ramps in and out
+// (car.steer) and turns less at high speed.
+function driveTickTyres(car, inp, dt) {
+  const F = TUNING.feel;
+  const fx = Math.sin(car.h), fz = Math.cos(car.h);
+  const rx = -Math.cos(car.h), rz = Math.sin(car.h);
+  let vf = car.vel.x * fx + car.vel.y * fz;
+  let vl = car.vel.x * rx + car.vel.y * rz;
+  const lat = (car.pos.x - P[car.idx].x) * NRM[car.idx].x + (car.pos.z - P[car.idx].z) * NRM[car.idx].z;
+  const onVerge = Math.abs(lat) > ROAD_W;
+  const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
+  const inMud = !onVerge && MUD[car.idx] > 0.5;
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
+  else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
+  if (vf < -F.reverseMax) vf = -F.reverseMax;
+  if (vf > maxv) vf -= (vf - maxv) * F.overSpeedPull * dt;
+  vf -= vf * (inp.thr === 0 ? F.coastDrag : F.throttleDrag) * dt;
+  // tyres: push the sideways speed out, up to what the grip curve allows at this slide angle
+  const slipDeg = Math.atan2(Math.abs(vl), Math.max(3, Math.abs(vf))) * 180 / Math.PI;
+  const push = F.tyreGrip * st8.grip * tyreGripAt(slipDeg) * (car.slip > 0 ? F.oilGrip : 1) * dt;
+  vl = Math.abs(vl) <= push ? 0 : vl - Math.sign(vl) * push;
+  // steering: the wheel ramps towards the stick, faster back to centre than out
+  const want = inp.st, cur = car.steer || 0;
+  const rate = (Math.abs(want) > Math.abs(cur) && Math.sign(want) === Math.sign(cur || want)) ? F.steerRampIn : F.steerReturn;
+  car.steer = cur + Math.max(-rate * dt, Math.min(rate * dt, want - cur));
+  const sp = Math.min(1.2, Math.abs(vf) / F.topSpeed);
+  const steerScale = Math.max(-1, Math.min(1, vf / F.steerFullSpeed)) * (1 - F.steerSoften * sp * sp);
+  if (car.spin > 0) { car.spin -= dt; car.h += F.spinRate * dt; }
+  if (car.boostCd > 0) car.boostCd -= dt;
+  if (inp.boost && car.boostCd <= 0) {
+    vf += F.boostKick; car.boostCd = F.boostCooldown;
+    burst(car.pos.x - fx * 2, 0.8, car.pos.z - fz * 2, 0xff9800, 12, 6, 3, 0.5);
+    boostSound(car);
+    rumble(car, 0.2, 0.5, 150);
+  }
+  // velocity back into the world using the heading it was measured in, then turn the nose
+  car.vel.set(fx * vf + rx * vl, fz * vf + rz * vl);
+  let dh = -car.steer * F.turnRate * st8.turn * steerScale * dt;
+  // turning the nose further from where the car is going gets weaker as the slide grows, so a
+  // slide settles at a holdable angle instead of spinning; steering back the other way is never weakened
+  if (vf > 3) {
+    const vAng = Math.atan2(car.vel.x, car.vel.y), before = Math.abs(wrapAng(vAng - car.h));
+    if (Math.abs(wrapAng(vAng - car.h - dh)) > before) dh *= Math.max(0, 1 - before * 180 / Math.PI / F.maxSlide);
+  }
+  car.h += dh;
   car.pos.x += car.vel.x * dt; car.pos.z += car.vel.y * dt;
 }
 
