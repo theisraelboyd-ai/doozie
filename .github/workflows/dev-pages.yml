@@ -1,0 +1,15 @@
+# Every push to dev republishes the Pages site (the publish job itself runs from main,
+# which is the branch GitHub Pages lets deploy).
+name: Publish dev build
+on:
+  push:
+    branches: [dev]
+permissions:
+  actions: write
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
