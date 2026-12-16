@@ -64,6 +64,37 @@ try {
   const wr = await page.evaluate(() => { const t = window.__tsu.tsu; return { layout: t.layout, features: t.features.map(f => f.kind), huts: t.debris.length }; });
   if (wr.features.length && wr.huts) pass(`The track stays wrecked: flooded beach road, ${wr.features.join(' + ')}, ${wr.huts} loose huts (layout ${wr.layout})`);
   else fail('Wrecked track is missing pieces: ' + JSON.stringify(wr));
+
+  // (Quentin, B53: after the wave every car kept dying at the washout and respawning in front of it)
+  // with the washed-out road in place, slow cars go round it on the inside strip and a fast car jumps it
+  const gap = await page.evaluate(async () => {
+    const s = window.__shunt, T = window.__tsu, t = T.tsu;
+    T.C.devRepeat = 0; // keep the wreck in place for this check
+    T.wreck(1); // 'Washed-out road' at Harbour corner
+    const f = t.features.find(x => x.kind === 'gap'), k = f.k0, P = window.__tsuP;
+    const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
+    const p = P(k), place = (c, back, lat, v) => {
+      c.alive = true; c.falling = false; c.respawnT = 0; c.ghostT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0;
+      c.pos.x = p.x - p.tx * back + p.nx * lat; c.pos.z = p.z - p.tz * back + p.nz * lat; c.h = Math.atan2(p.tx, p.tz); c.vel.set(p.tx * v, p.tz * v);
+      let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - c.pos.x) ** 2 + (q.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
+    };
+    const cs = s.cars;
+    place(cs[0], -22, -9, 0);           // the keyboard car (nobody driving), parked past the gap
+    place(cs[1], 25, 0, 10); place(cs[2], 20, -4, 9); // slow, in the middle of the road: steer round the inside or jump
+    place(cs[3], 28, -3, 24);           // fast: over the kicker
+    // each car counts as through once it is alive and racing 12 m past the far side of the gap
+    const through = [false, false, false], best = [-99, -99, -99], trail = [[], [], []], t0 = performance.now();
+    while (performance.now() - t0 < 9000 && !through.every(Boolean)) {
+      await new Promise(r => setTimeout(r, 50));
+      [1, 2, 3].forEach((i, n) => { const c = cs[i], dx = c.pos.x - p.x, dz = c.pos.z - p.z, sa = dx * p.tx + dz * p.tz;
+        if (c.alive && !c.falling) { best[n] = Math.max(best[n], Math.round(sa)); if (sa > T.gapLen + 12) through[n] = true; }
+        trail[n].push(`${Math.round(sa)},${(dx * p.nx + dz * p.nz).toFixed(0)},${c.vel.length().toFixed(0)}${c.falling ? 'F' : c.alive ? '' : 'X'}`); });
+    }
+    ob.disconnect();
+    return { through, best, trail: trail.map((t, n) => through[n] ? '' : t.filter((_, j) => j % 3 === 0).slice(-25).join(' ')), washout: toasts.filter(x => /washout/.test(x)).length, state: s.state, toasts: toasts.slice(-6) };
+  });
+  if (gap.through.every(Boolean) && !gap.washout) pass('After the wave, slow cars squeeze round the washout on the inside and a fast car jumps it');
+  else fail('Washout after the wave: ' + JSON.stringify(gap));
 } catch (e) { fail(e.message + ' ' + JSON.stringify(await page.evaluate(() => ({ state: window.__shunt.state, rel: window.__tsu.tsu.rel, sea: window.__beach.water.position.y, wrecked: window.__tsu.tsu.wrecked })))); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
