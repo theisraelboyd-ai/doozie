@@ -122,6 +122,7 @@ function musicIntensity() {
 }
 function voice(type, freq, t, dur, vol, cutoff = 2400, attack = 0.008) {
   const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+  if (mus.warp) freq *= 1 - mus.warp * 0.09 * (1 + 0.5 * Math.sin(t * 2.3)); // Tsunami Beach: the tune sags and wobbles before the wave
   o.type = type; o.frequency.setValueAtTime(freq, t); f.type = 'lowpass'; f.frequency.value = cutoff;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(f); f.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
@@ -185,7 +186,7 @@ function musicTick() {
   const t = actx.currentTime;
   if (mus.mood !== mood || !mus.next || mus.next < t - 0.5) { mus.mood = mood; mus.next = t + 0.1; mus.step = 0; mus.bar = 0; }
   const inten = musicIntensity();
-  const stepDur = 60 / (mood.bpm * (inten >= 2 ? 1.08 : 1)) / 4;
+  const stepDur = 60 / (mood.bpm * (inten >= 2 ? 1.08 : 1)) / 4 * (1 + (mus.warp || 0) * 0.55);
   while (mus.next < t + 0.3) {
     const swing = mus.step % 2 ? mood.swing * stepDur : 0;
     playStep(mood, mus.next + swing, mus.step, mus.bar, inten, stepDur);

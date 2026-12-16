@@ -241,6 +241,7 @@ function onSnap(m) {
       else if (name === 'boostSound') boostSound(cars[a[0]] || cars[0]);
       else if (name === 'showCheer') showCheer(String(a[0]).slice(0, 4), null);
       else if (['burst', 'tone', 'noise', 'cheer', 'scream', 'wail', 'owl', 'crow', 'wind'].includes(name)) ({ burst, tone, noise, cheer, scream, wail, owl, crow, wind })[name](...a);
+      else if (name === 'tsu') tsunamiSync(...a); // Tsunami Beach wave timing (src/27-tsunami.js)
     } catch (e) {}
   }
   // car fields the HUD and sound read

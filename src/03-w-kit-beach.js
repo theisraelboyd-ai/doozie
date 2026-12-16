@@ -338,7 +338,15 @@ KITS.beach = function (def) {
 function beachTick(dt, t) {
   const B = BEACH;
   for (const g of B.gulls) {
-    if (g.flying) {
+    if (g.flee) {
+      // every gull takes off at once and heads inland, climbing (the wave's first clue)
+      const f = g.flee; f.t += dt;
+      const sp = Math.min(14, f.t * 9);
+      g.g.position.x += f.dx * sp * dt; g.g.position.z += f.dz * sp * dt; g.g.position.y += (f.t < 1.2 ? 7 : 2.5) * dt;
+      g.g.rotation.set(-0.25, Math.atan2(f.dx, f.dz), 0);
+      const flap = Math.sin(t * 16 + g.ph) * 0.7; g.wl.rotation.z = flap; g.wr.rotation.z = -flap;
+      g.g.visible = f.t < 25;
+    } else if (g.flying) {
       const a = t * g.spd + g.ph;
       g.g.position.set(g.home.x + Math.cos(a) * g.r, g.home.y + Math.sin(a * 2.3) * 1.5, g.home.z + Math.sin(a) * g.r);
       g.g.rotation.y = -a; g.g.rotation.z = -0.35;
@@ -350,7 +358,7 @@ function beachTick(dt, t) {
     }
   }
   for (const b of B.boats) { b.ph += dt; b.g.position.y = Math.max(b.floor + 0.3, B.water.position.y + Math.sin(b.ph * 1.3) * 0.18 - 0.1); b.g.rotation.z = Math.sin(b.ph) * 0.06; b.g.rotation.x = Math.sin(b.ph * 0.7) * 0.03; }
-  for (const b of B.balls) { b.m.position.y = b.y + Math.abs(Math.sin(t * 1.6 + b.ph)) * 0.25; b.m.rotation.y = t * 0.4 + b.ph; }
+  for (const b of B.balls) if (!b.swept) { b.m.position.y = b.y + Math.abs(Math.sin(t * 1.6 + b.ph)) * 0.25; b.m.rotation.y = t * 0.4 + b.ph; }
   if (B.beam) B.beam.rotation.y = t * 0.8;
 }
 window.__beach = BEACH; // for tests and the track preview tool
