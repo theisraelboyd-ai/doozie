@@ -2,8 +2,8 @@
 let last = performance.now(), wt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  let rdt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; wt += rdt;
-  devTick(); if (!devMenuOpen) pollPads(); fpsTick(rdt); soundTick(rdt);
+  let rdt = Math.max(0, Math.min(0.067, (now - last) / 1000)); last = now; wt += rdt; // under 15 fps the game slows rather than jumps
+  devTick(); if (!devMenuOpen) pollPads(); fpsTick(rdt); perfTick(rdt); soundTick(rdt);
   phonesTick(rdt); netHostTick();
   if (netClient && netClient.live) { if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; } netClientFrame(rdt); return; }
   if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; }

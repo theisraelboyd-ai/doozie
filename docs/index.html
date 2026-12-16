@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":50,"date":"2026-12-16","name":"Dev builds move to GitHub: theisraelboyd-ai.github.io/doozie/dev/ installs as its own full-screen app, with an Update button and a Full screen button"};
+const BUILD = {"n":51,"date":"2026-12-16","name":"Smoother on the big TV: draws at most 1080p, lowers detail by itself if a race drops under 45 fps, and warns (toast + dev tag) when the browser has graphics acceleration off"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4632,8 +4632,18 @@ function playHeight() {
   const portraitPad = document.body.classList.contains('touchplay') && window.innerHeight > window.innerWidth;
   return portraitPad ? Math.round(window.innerHeight * 0.75) : window.innerHeight;
 }
+// Render at most about 1080p and let the screen scale it up: a big 4K TV at full screen would
+// otherwise draw four times the pixels (bloom, depth blur and soft shadows on each) and crawl.
+// resScale is lowered by perfTick (src/13-fancy-graphics.js) when the frame rate drops.
+let resScale = 1;
+function renderPR(w, h) {
+  const g = typeof settings !== 'undefined' ? settings.gfx : 'fancy';
+  const base = g === 'fancy' ? Math.min(window.devicePixelRatio || 1, 1.25) : g === 'low' ? 0.7 : 1;
+  return Math.max(0.3, Math.min(base, 1920 / Math.max(1, w), 1080 / Math.max(1, h)) * resScale);
+}
 function resize() {
   const w = window.innerWidth, h = playHeight();
+  renderer.setPixelRatio(renderPR(w, h));
   canvas.style.height = h + 'px';
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -8567,7 +8577,6 @@ function applyGfx() {
   scene.fog.color.setHex(fancy ? sky.fancy : sky.simple); scene.background.setHex(fancy ? sky.fancy : sky.simple);
   scene.fog.near = sky.fogNear; scene.fog.far = sky.fogFar;
   const low = settings.gfx === 'low';
-  renderer.setPixelRatio(fancy ? Math.min(window.devicePixelRatio || 1, 1.25) : low ? 0.7 : 1);
   if (trackGroup) trackGroup.traverse(o => {
     if (o.userData.fancyOnly) o.visible = fancy;      // real lanterns etc: Fancy only
     if (o.userData.detail) o.visible = !low;         // fog banks: off in Low
@@ -8592,6 +8601,21 @@ function draw() {
   } else {
     sun.position.copy(camTarget).add(SUN_OFF); sun.target.position.copy(camTarget);
     renderer.render(scene, camera);
+  }
+}
+
+// ---------- Keep it smooth: if a race runs under ~45 fps, draw fewer pixels; still slow at the
+// lowest size on Fancy, switch to Simple and say so (V changes it back). Never in automated tests.
+let perfN = 0, perfT = 0, perfOff = !!navigator.webdriver || URLQ.has('noauto');
+function perfTick(rdt) {
+  if (perfOff || document.hidden || (state !== 'race' && state !== 'countdown')) { perfN = 0; perfT = 0; return; }
+  perfN++; perfT += rdt;
+  if (perfT < 2) return;
+  const fps = perfN / perfT; perfN = 0; perfT = 0;
+  if (fps < 45 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.15); resize(); }
+  else if (fps < 30 && settings.gfx === 'fancy') {
+    settings.gfx = 'simple'; applyGfx(); if (typeof buildMenu === 'function') buildMenu();
+    toast('Graphics: <b>Simple</b> to keep it smooth (press V to change)');
   }
 }
 
@@ -9331,8 +9355,8 @@ function camInputTick() {
 let last = performance.now(), wt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  let rdt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; wt += rdt;
-  devTick(); if (!devMenuOpen) pollPads(); fpsTick(rdt); soundTick(rdt);
+  let rdt = Math.max(0, Math.min(0.067, (now - last) / 1000)); last = now; wt += rdt; // under 15 fps the game slows rather than jumps
+  devTick(); if (!devMenuOpen) pollPads(); fpsTick(rdt); perfTick(rdt); soundTick(rdt);
   phonesTick(rdt); netHostTick();
   if (netClient && netClient.live) { if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; } netClientFrame(rdt); return; }
   if (toastT > 0) { toastT -= rdt; if (toastT <= 0) document.getElementById('toast').style.opacity = 0; }
@@ -11558,6 +11582,16 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 // server, a file on disk). ?dev forces dev on, ?live forces it off.
 const IS_DEV = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io' || /\/dev\//.test(location.pathname));
 
+// ----- Is the browser drawing on the graphics chip? Software WebGL (SwiftShader, llvmpipe, "Basic
+// Render Driver") runs the game at a crawl, so say so: on the dev tag, and once as a toast for anyone.
+const GPU_NAME = (() => {
+  try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }
+  catch (e) { return ''; }
+})();
+const GPU_SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(GPU_NAME);
+if (GPU_SOFTWARE && !navigator.webdriver) setTimeout(() => toast('⚠ This browser has <b>graphics acceleration off</b>, so the game will be slow.<br><small>Turn on "Use graphics acceleration" in the browser settings and restart it.</small>'), 1500);
+if (GPU_SOFTWARE && !navigator.webdriver) setTimeout(() => { toastT = 8; }, 1600);
+
 // ----- build number in the corner (dev only) -----
 if (IS_DEV) {
   const tag = document.createElement('div');
@@ -11573,7 +11607,7 @@ if (IS_DEV) {
     let ps = [];
     try { ps = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); }
     catch (e) { tag.textContent = `DEV B${BUILD.n} · 🎮 blocked (${e.name}) · ${BUILD.name}`; return; }
-    const t = `DEV B${BUILD.n} · 🎮 ${ps.length ? ps.length + ' controller' + (ps.length > 1 ? 's' : '') + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}${BUILD.name ? ' · ' + BUILD.name : ''}`;
+    const t = `DEV B${BUILD.n}${GPU_SOFTWARE ? ' · ⚠ NO GRAPHICS CHIP (slow)' : ''} · 🎮 ${ps.length ? ps.length + ' controller' + (ps.length > 1 ? 's' : '') + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}${BUILD.name ? ' · ' + BUILD.name : ''}`;
     if (tag.textContent !== t) tag.textContent = t;
   }, 1000);
 }

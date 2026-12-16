@@ -1,1 +1,1 @@
-{"n":50,"date":"2026-12-16","name":"Dev builds move to GitHub: theisraelboyd-ai.github.io/doozie/dev/ installs as its own full-screen app, with an Update button and a Full screen button"}
+{"n":51,"date":"2026-12-16","name":"Smoother on the big TV: draws at most 1080p, lowers detail by itself if a race drops under 45 fps, and warns (toast + dev tag) when the browser has graphics acceleration off"}

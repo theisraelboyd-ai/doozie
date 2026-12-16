@@ -5,6 +5,16 @@
 // server, a file on disk). ?dev forces dev on, ?live forces it off.
 const IS_DEV = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io' || /\/dev\//.test(location.pathname));
 
+// ----- Is the browser drawing on the graphics chip? Software WebGL (SwiftShader, llvmpipe, "Basic
+// Render Driver") runs the game at a crawl, so say so: on the dev tag, and once as a toast for anyone.
+const GPU_NAME = (() => {
+  try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); }
+  catch (e) { return ''; }
+})();
+const GPU_SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(GPU_NAME);
+if (GPU_SOFTWARE && !navigator.webdriver) setTimeout(() => toast('⚠ This browser has <b>graphics acceleration off</b>, so the game will be slow.<br><small>Turn on "Use graphics acceleration" in the browser settings and restart it.</small>'), 1500);
+if (GPU_SOFTWARE && !navigator.webdriver) setTimeout(() => { toastT = 8; }, 1600);
+
 // ----- build number in the corner (dev only) -----
 if (IS_DEV) {
   const tag = document.createElement('div');
@@ -20,7 +30,7 @@ if (IS_DEV) {
     let ps = [];
     try { ps = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); }
     catch (e) { tag.textContent = `DEV B${BUILD.n} · 🎮 blocked (${e.name}) · ${BUILD.name}`; return; }
-    const t = `DEV B${BUILD.n} · 🎮 ${ps.length ? ps.length + ' controller' + (ps.length > 1 ? 's' : '') + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}${BUILD.name ? ' · ' + BUILD.name : ''}`;
+    const t = `DEV B${BUILD.n}${GPU_SOFTWARE ? ' · ⚠ NO GRAPHICS CHIP (slow)' : ''} · 🎮 ${ps.length ? ps.length + ' controller' + (ps.length > 1 ? 's' : '') + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}${BUILD.name ? ' · ' + BUILD.name : ''}`;
     if (tag.textContent !== t) tag.textContent = t;
   }, 1000);
 }

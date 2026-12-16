@@ -14,8 +14,18 @@ function playHeight() {
   const portraitPad = document.body.classList.contains('touchplay') && window.innerHeight > window.innerWidth;
   return portraitPad ? Math.round(window.innerHeight * 0.75) : window.innerHeight;
 }
+// Render at most about 1080p and let the screen scale it up: a big 4K TV at full screen would
+// otherwise draw four times the pixels (bloom, depth blur and soft shadows on each) and crawl.
+// resScale is lowered by perfTick (src/13-fancy-graphics.js) when the frame rate drops.
+let resScale = 1;
+function renderPR(w, h) {
+  const g = typeof settings !== 'undefined' ? settings.gfx : 'fancy';
+  const base = g === 'fancy' ? Math.min(window.devicePixelRatio || 1, 1.25) : g === 'low' ? 0.7 : 1;
+  return Math.max(0.3, Math.min(base, 1920 / Math.max(1, w), 1080 / Math.max(1, h)) * resScale);
+}
 function resize() {
   const w = window.innerWidth, h = playHeight();
+  renderer.setPixelRatio(renderPR(w, h));
   canvas.style.height = h + 'px';
   renderer.setSize(w, h, false);
   camera.aspect = w / h;

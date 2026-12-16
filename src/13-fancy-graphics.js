@@ -35,7 +35,6 @@ function applyGfx() {
   scene.fog.color.setHex(fancy ? sky.fancy : sky.simple); scene.background.setHex(fancy ? sky.fancy : sky.simple);
   scene.fog.near = sky.fogNear; scene.fog.far = sky.fogFar;
   const low = settings.gfx === 'low';
-  renderer.setPixelRatio(fancy ? Math.min(window.devicePixelRatio || 1, 1.25) : low ? 0.7 : 1);
   if (trackGroup) trackGroup.traverse(o => {
     if (o.userData.fancyOnly) o.visible = fancy;      // real lanterns etc: Fancy only
     if (o.userData.detail) o.visible = !low;         // fog banks: off in Low
@@ -60,6 +59,21 @@ function draw() {
   } else {
     sun.position.copy(camTarget).add(SUN_OFF); sun.target.position.copy(camTarget);
     renderer.render(scene, camera);
+  }
+}
+
+// ---------- Keep it smooth: if a race runs under ~45 fps, draw fewer pixels; still slow at the
+// lowest size on Fancy, switch to Simple and say so (V changes it back). Never in automated tests.
+let perfN = 0, perfT = 0, perfOff = !!navigator.webdriver || URLQ.has('noauto');
+function perfTick(rdt) {
+  if (perfOff || document.hidden || (state !== 'race' && state !== 'countdown')) { perfN = 0; perfT = 0; return; }
+  perfN++; perfT += rdt;
+  if (perfT < 2) return;
+  const fps = perfN / perfT; perfN = 0; perfT = 0;
+  if (fps < 45 && resScale > 0.55) { resScale = Math.max(0.55, resScale - 0.15); resize(); }
+  else if (fps < 30 && settings.gfx === 'fancy') {
+    settings.gfx = 'simple'; applyGfx(); if (typeof buildMenu === 'function') buildMenu();
+    toast('Graphics: <b>Simple</b> to keep it smooth (press V to change)');
   }
 }
 
