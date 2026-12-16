@@ -1,53 +1,51 @@
 // ---------- Volcano Run (Quentin's camera showpiece) ----------
-// Two laps spiralling up the outside of the volcano, into the crater past the lava lake, and home
-// down the lava tube. On lap three the crater erupts: the tube floods, a ramp opens in the south
-// rim and you launch over the edge and plunge straight down the face, over the start straight on
-// a bridge, round the black-sand beach and back to the start. It settles, and every third lap it
-// blows again.
+// Quentin's pitch: on laps 1 and 2 you spiral up INSIDE the volcano to the centre at the top. On lap 3
+// it blows: you cross a bridge that rises out of the summit, jump over the rim and go straight down
+// the outside edge, then loop round the foot of the mountain and back in through the crater gate to
+// the start. It settles, and every third lap it blows again.
 //
-// How the route changes every third lap: the engine has one closed loop of samples (P[]), so this
-// track's loop is three laps long ("lapsPerLoop: 3"): lap 1 (tube), lap 2 (tube), lap 3 (plunge).
-// The parts the laps share (start straight, spiral, crater) are laid down three times on exactly
-// the same spot, and a car always follows its own copy because nearestIdx() only looks a few
-// samples either side of where the car already is. Laps are cut at def.lapStarts (19-modes).
-// Roads cross over and under each other the same way: the tube passes under the spiral, the plunge
-// crosses the spiral and flies over the start straight on a bridge.
+// So the whole three-lap cycle is ONE clean route with no forks: the track's loop of samples is three
+// laps long (lapsPerLoop: 3) and the laps are cut at def.lapStarts (19-modes):
+//   lap 1  start line outside the gate -> in through the crater wall -> first turn of the spiral
+//   lap 2  the upper turns of the spiral, tightening to the summit vent in the middle
+//   lap 3  the eruption: over the bridge, off the rim, down the outside, round the foot, back to the gate
+// The only crossing is the bridge, high over one ring of the spiral.
 //
-// Layout: the volcano is centred on (0, 0). The spiral starts at ground level due south and climbs
-// anticlockwise one and a half turns, from 180 m out to 72 m out and 60 m up, ending due north.
+// Layout: the volcano is centred on (0, 0). A terraced cone stands inside the crater, ringed by a lava
+// moat and the crater wall (rim 74 m up). The spiral climbs anticlockwise from the foot of the cone
+// (175 m out) to the summit (40 m out, 60 m up), 1.75 turns around a lava vent in the very middle.
 const VOLC = {
-  R0: 180, R1: 72, TURN: 540, PHI0: -90, TOP: 60, // the spiral: outer and inner radius, degrees turned, start angle, height at the top
-  RIM_R: 50, RIM_Y: 66,         // crater rim
-  FLOOR_R: 38, FLOOR_Y: 44,     // caldera floor
-  LAKE: { x: 12, z: -2, r: 14, y: 43.2 }, // the lava lake, beside the crater road
-  crater: { x: 12, y: 43.2, z: -2 }, // where lava bombs come from (18-weapons)
-  START_X: -100, ROW_Z: -180,   // start line on the straight along the south foot
-  MERGE_X: -160,                // where the tube and the beach loop join the straight (60 m before the line)
-  lapStarts: [0, 0, 0],         // sample fractions where laps 2 and 3 begin (filled in by volcanoLayout)
-  forkK: [0, 0, 0],             // sample index of the crater fork on each lap
-  legB: [0, 0],                 // sample range of the eruption leg (fork to merge), lap 3
-  side: null,                   // per sample: 'wallL', 'wallR', 'walls' or '' (edges that bounce instead of dropping you)
-  phase: 'calm', erupted: 0,    // set by 28-volcano.js
+  R0: 175, R1: 40, TURN: 630, TOP: 60, // the spiral: outer and inner radius, degrees turned, height at the top
+  GATE: -150,                    // bearing of the crater gate and the start of the spiral (degrees, x = cos, z = sin)
+  WALL_IN: 206, RIM_R: 240, RIM_Y: 74, FOOT_R: 370, // crater wall: inner foot, rim, outer foot
+  MOAT_Y: -3,                    // the lava moat round the foot of the cone, inside the crater wall
+  VENT_R: 18, VENT_Y: 56,        // the lava vent in the middle of the summit
+  crater: { x: 0, y: 56, z: 0 }, // where lava bombs and fountains come from (18-weapons)
+  lapStarts: [0, 0, 0],          // sample fractions where laps 2 and 3 begin (filled in by volcanoLayout)
+  bridgeK: [0, 0],               // sample range of the eruption bridge
+  side: null,                    // per sample: 'wallL', 'wallR', 'walls' or '' (edges that bounce instead of dropping you)
+  phase: 'calm', erupted: 0,     // set by 28-volcano.js
 };
 const volEase = u => u - Math.sin(2 * Math.PI * u) / (2 * Math.PI); // 0..1, flat at both ends, steepest mid-climb (2x average)
 function volSpiral(s) { // s = degrees along the spiral -> {x, z, y, r}
-  const u = s / VOLC.TURN, r = VOLC.R0 - (VOLC.R0 - VOLC.R1) * u, a = (VOLC.PHI0 + s) * Math.PI / 180;
+  const u = s / VOLC.TURN, r = VOLC.R0 - (VOLC.R0 - VOLC.R1) * u, a = (VOLC.GATE + s) * Math.PI / 180;
   return { x: r * Math.cos(a), z: r * Math.sin(a), y: VOLC.TOP * volEase(u), r };
 }
 
 // turtle pieces from a pose, same language as expandPath: ['S', len, opts] / ['L'|'R', deg, radius, opts]
+// opts.lin: height changes at a steady grade (no easing), so a steep piece after a flat one is a jump lip
 function volTurtle(pose, pieces, step = 2) {
   let { x, z, h, y } = pose, d = 0;
   const pts = [], segs = [];
   for (const s of pieces) {
     const o = (s[0] === 'S' ? s[2] : s[3]) || {};
     const len = s[0] === 'S' ? s[1] : Math.abs(s[1]) * Math.PI / 180 * s[2];
-    const turn = s[0] === 'S' ? 0 : (s[0] === 'L' ? 1 : -1) * s[1] * Math.PI / 180 / len;
+    const turn = s[0] === 'S' ? 0 : (s[0] === 'L' ? 1 : -1) * s[1] * Math.PI / 180 / Math.max(1e-6, len);
     const y0 = y, y1 = o.y === undefined ? y : o.y, n = Math.max(1, Math.ceil(len / step));
     for (let k = 1; k <= n; k++) {
       const ds = len / n, hm = h + turn * ds / 2;
       x += Math.cos(hm) * ds; z += Math.sin(hm) * ds; h += turn * ds; d += ds;
-      const u = k / n, e = u * u * (3 - 2 * u);
+      const u = k / n, e = o.lin ? u : u * u * (3 - 2 * u);
       pts.push([x, z, y0 + (y1 - y0) * e, d]);
     }
     y = y1;
@@ -56,116 +54,113 @@ function volTurtle(pose, pieces, step = 2) {
   return { pts, segs, end: { x, z, h, y }, length: d };
 }
 
-// The three-lap loop. Returns what expandPath returns ({ pts: [x, z, y, d], length, zones, sections })
-// plus where each lap starts; buildTrack resamples it evenly into N samples.
+// The three-lap loop. Returns what expandPath returns ({ pts: [x, z, y, d], length, zones, sections });
+// buildTrack resamples it evenly into N samples.
 function volcanoLayout(def) {
-  const out = [], segs = [], legMark = [];
-  let D = 0;
-  const add = (pts, sg, base) => {
-    for (const p of pts) out.push([p[0], p[1], p[2], base + p[3]]);
-    for (const s of sg) segs.push({ from: base + s.from, to: base + s.to, o: s.o });
-  };
-  // shared front: start line -> straight -> spiral -> crater notch -> past the lava lake -> fork
-  const front = () => {
-    const pts = [], sg = [];
-    let d = 0, px = VOLC.START_X, pz = VOLC.ROW_Z;
-    const push = (x, z, y) => { d += Math.hypot(x - px, z - pz); px = x; pz = z; pts.push([x, z, y, d]); };
-    const s0 = volSpiral(0);
-    for (let x = VOLC.START_X + 2; x < s0.x; x += 2) push(x, VOLC.ROW_Z, 0);
-    sg.push({ from: 0, to: d, o: { name: 'Start straight' } });
-    const climbFrom = d;
-    for (let s = 0; s <= VOLC.TURN + 1e-6; s += 0.75) { const p = volSpiral(s); push(p.x, p.z, p.y); }
-    // name the spiral in thirds for the camera: the foot, round the back, the top ring
-    const spiralLen = d - climbFrom;
-    sg.push({ from: climbFrom, to: climbFrom + spiralLen / 3, o: { name: 'The climb' } });
-    sg.push({ from: climbFrom + spiralLen / 3, to: climbFrom + spiralLen * 2 / 3, o: { name: 'Round the back' } });
-    sg.push({ from: climbFrom + spiralLen * 2 / 3, to: d, o: { name: 'Top ring' } });
-    const a = pts[pts.length - 2], b = pts[pts.length - 1];
-    const h0 = Math.atan2(b[1] - a[1], b[0] - a[0]), turn = ((1.5 * Math.PI - h0) * 180 / Math.PI + 720) % 360; // turn in to head due south
-    const t = volTurtle({ x: b[0], z: b[1], h: h0, y: b[2] }, [
-      ['L', turn, 22, { y: 58, name: 'Crater notch', narrow: true }],
-      ['S', 12, { y: 50 }],
-      ['S', 60, { y: 46, name: 'Lava lake' }],
-    ]);
-    for (const p of t.pts) pts.push([p[0], p[1], p[2], d + p[3]]);
-    for (const s of t.segs) sg.push({ from: d + s.from, to: d + s.to, o: s.o });
-    return { pts, sg, end: t.end, length: d + t.length };
-  };
-  // the two ways home from the fork, each ends heading east at the merge point on the start straight
-  const tube = [
-    ['R', 70, 40, { y: 37, name: 'Lava tube' }],
-    ['S', 130, { y: 2 }],
-    ['L', 160, 40, { y: 0, name: 'Tube mouth' }],
-  ];
-  const plunge = [
-    ['S', 16, { y: 54, name: 'Eruption ramp' }],
-    ['S', 70, { y: 47, name: 'The plunge' }],
-    ['S', 16],
-    ['S', 56, { y: 8 }],
-    ['S', 16, { name: 'Bridge' }],
-    ['S', 40, { y: 0 }],
-    ['R', 90, 40, { name: 'Black sand beach' }],
-    ['S', 100],
-    ['R', 90, 40],
-    ['S', 16],
-    ['R', 90, 40],
-  ];
-  const tail = () => { // merge point -> start line
-    const pts = [];
-    for (let x = VOLC.MERGE_X + 2, d = 2; x <= VOLC.START_X + 1e-6; x += 2, d += 2) pts.push([x, VOLC.ROW_Z, 0, d]);
-    return { pts, sg: [{ from: 0, to: VOLC.START_X - VOLC.MERGE_X, o: { name: 'Home straight' } }], length: VOLC.START_X - VOLC.MERGE_X };
-  };
-  const lapStartD = [];
-  for (let lap = 0; lap < 3; lap++) {
-    lapStartD.push(D);
-    const f = front();
-    add(f.pts, f.sg, D); D += f.length;
-    legMark.push({ forkD: D });
-    // the leg, then spread its closing gap along it so it meets the merge point exactly
-    const leg = volTurtle(f.end, lap < 2 ? tube : plunge);
-    const gx = VOLC.MERGE_X - leg.end.x, gz = VOLC.ROW_Z - leg.end.z;
-    for (const p of leg.pts) { const w = p[3] / leg.length; p[0] += gx * w; p[1] += gz * w; p[2] = Math.max(0, p[2] * (1 - w * w * w)); }
-    if (!volcanoLayout.quiet && (Math.hypot(gx, gz) > 8)) console.warn('Volcano Run: leg', lap, 'closing gap', gx.toFixed(1), gz.toFixed(1), 'fork', f.end.x.toFixed(1), f.end.z.toFixed(1), (f.end.h * 180 / Math.PI).toFixed(1));
-    add(leg.pts, leg.segs, D); D += leg.length;
-    legMark[lap].mergeD = D;
-    const t = tail();
-    add(t.pts, t.sg, D); D += t.length;
+  const pts = [], segs = [];
+  let d = 0, px = 0, pz = 0;
+  // the spiral, from the gate bearing at the foot of the cone up to the summit
+  const s0 = volSpiral(0); px = s0.x; pz = s0.z; pts.push([s0.x, s0.z, s0.y, 0]);
+  let lap2 = 0;
+  for (let s = 0.75; s <= VOLC.TURN + 1e-6; s += 0.75) {
+    const p = volSpiral(s); d += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; pts.push([p.x, p.z, p.y, d]);
+    if (!lap2 && s >= 170) lap2 = d; // lap 2 starts a third of a turn up, so laps 1 and 2 are about the same length
   }
-  out.pop(); // the last point is the start line again
-  const zones = [], sections = [];
-  for (const s of segs) if (s.o.narrow) zones.push({ type: 'narrow', from: s.from / D, to: s.to / D });
-  const named = segs.filter(s => s.o.name);
-  named.forEach((s, k) => sections.push({ name: s.o.name, from: s.from / D, to: (k + 1 < named.length ? named[k + 1].from : D) / D }));
-  def.lapStarts = lapStartD.map(d => d / D);
-  def.legMarks = legMark.map(m => ({ fork: m.forkD / D, merge: m.mergeD / D }));
-  return { pts: out, length: D, zones, sections };
+  const spiralLen = d;
+  segs.push({ from: 0, to: lap2, o: { name: 'The climb' } });
+  segs.push({ from: lap2, to: spiralLen * 0.82, o: { name: 'Upper rings' } });
+  segs.push({ from: spiralLen * 0.82, to: spiralLen, o: { name: 'Summit' } });
+  // lap 3: turn out from the summit, over the bridge, off the rim, down the outside, round the foot,
+  // back in through the gate. Its closing gap is spread over the run round the foot.
+  const a = pts[pts.length - 2], b = pts[pts.length - 1], hEnd = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const outB = Math.atan2(b[1], b[0]); // bearing of the summit point: the bridge runs straight out along it
+  const turnOut = (((hEnd - outB) * 180 / Math.PI) % 360 + 360) % 360; // right turn from the spiral's heading to straight out
+  const rimDist = VOLC.RIM_R - Math.hypot(b[0], b[1]) - 22;
+  const leg = [
+    ['R', turnOut, 18, { y: VOLC.TOP + 1, name: 'Eruption bridge' }],
+    ['S', rimDist, { y: VOLC.RIM_Y + 1 }],
+    ['S', 8, { y: VOLC.RIM_Y + 2.5, name: 'Over the rim' }], // the lip
+    ['S', 120, { y: 4, lin: true }],                          // straight down the outside edge (a jump off the lip)
+    ['S', 30, { y: 0 }],
+  ];
+  // round the foot: a quarter turn onto the foot road, an arc anticlockwise round the mountain, a left
+  // turn in through the crater gate, a straight through the wall and a right turn onto the spiral. The
+  // arc's sweep and the gate straight are solved so the loop closes (coarse search, then a fine one).
+  const foot = (sweep, gate) => [
+    ['L', 90, 50, { name: 'Round the foot' }],
+    ['L', sweep, VOLC.FOOT_R + 50],
+    ['L', 90, 40, { name: 'Crater gate' }],
+    ['S', gate],
+    ['R', 90, 40],
+  ];
+  const pose = { x: b[0], z: b[1], h: hEnd, y: b[2] };
+  const legEnd = volTurtle(pose, leg, 10).end;
+  let best = { e: 1e18, sw: 60, g: 150 };
+  const tryIt = (sw, g) => { const e = volTurtle(legEnd, foot(sw, g), 10).end, d = (e.x - s0.x) ** 2 + (e.z - s0.z) ** 2; if (d < best.e) best = { e: d, sw, g }; };
+  for (let sw = 5; sw <= 300; sw += 5) for (let g = 20; g <= 320; g += 10) tryIt(sw, g);
+  const c0 = best;
+  for (let sw = c0.sw - 5; sw <= c0.sw + 5; sw += 0.25) for (let g = c0.g - 10; g <= c0.g + 10; g += 0.5) tryIt(sw, g);
+  const t = volTurtle(pose, [...leg, ...foot(best.sw, best.g)]);
+  const footFrom = t.segs[leg.length - 1].to;
+  // close the gap: spread it over the run round the foot and in through the gate
+  const gx = s0.x - t.end.x, gz = s0.z - t.end.z;
+  if (!volcanoLayout.quiet && Math.hypot(gx, gz) > 25) console.warn('Volcano Run: closing gap', gx.toFixed(1), gz.toFixed(1));
+  for (const p of t.pts) if (p[3] > footFrom) { const w = (p[3] - footFrom) / (t.length - footFrom), e = w * w * (3 - 2 * w); p[0] += gx * e; p[1] += gz * e; }
+  t.pts.pop(); // the last point is the spiral start again
+  for (const p of t.pts) pts.push([p[0], p[1], p[2], spiralLen + p[3]]);
+  for (const s of t.segs) segs.push({ from: spiralLen + s.from, to: spiralLen + s.to, o: s.o });
+  const L = spiralLen + t.length;
+  // the start line: on the gate straight, outside the crater wall
+  const gateSeg = t.segs[leg.length + 2], startD = spiralLen + gateSeg.to + 10;
+  // rotate everything so distance 0 is the start line
+  const rot = v => ((v - startD) % L + L) % L;
+  const out = pts.map(p => [p[0], p[1], p[2], rot(p[3])]).sort((p, q) => p[3] - q[3]);
+  const named = segs.filter(s => s.o.name).map(s => ({ name: s.o.name, from: rot(s.from) })).sort((p, q) => p.from - q.from);
+  if (named[0].from > 1) named.unshift({ name: 'Crater gate', from: 0 });
+  const sections = named.map((s, k) => ({ name: s.name, from: s.from / L, to: (k + 1 < named.length ? named[k + 1].from : L) / L }));
+  def.lapStarts = [0, rot(lap2) / L, rot(spiralLen) / L];
+  def.bridge = [rot(spiralLen) / L, rot(spiralLen + t.segs[2].from) / L];
+  def.lip = rot(spiralLen + t.segs[2].to) / L;
+  return { pts: out, length: L, zones: [], sections };
 }
 
 TRACKS.push({
-  id: 'volcano', name: 'Volcano Run', theme: 'volcano', samples: 2700, lapsPerLoop: 3, expand: volcanoLayout,
+  id: 'volcano', name: 'Volcano Run', theme: 'volcano', samples: 1400, lapsPerLoop: 3, expand: volcanoLayout,
 });
-{ // plain points for track maps (vote screen): lap 1 plus the eruption leg
+{ // plain points for track maps (vote screen), every 20 m
   const t = TRACKS[TRACKS.length - 1]; volcanoLayout.quiet = true;
-  const ex = volcanoLayout(t), L = ex.length, a = t.lapStarts[1] * L, b0 = t.legMarks[2].fork * L, b1 = t.legMarks[2].merge * L;
-  volcanoLayout.quiet = false;
-  let last = -1e9; // a point every 20 m, like the other tracks
-  t.points = ex.pts.filter(p => (p[3] < a || (p[3] > b0 && p[3] < b1)) && p[3] - last >= 20 && (last = p[3], true)).map(p => [p[0], p[1], p[2]]);
+  const ex = volcanoLayout(t); volcanoLayout.quiet = false;
+  let last = -1e9;
+  t.points = ex.pts.filter(p => p[3] - last >= 20 && (last = p[3], true)).map(p => [p[0], p[1], p[2]]);
 }
 
 // ---------- Theme kit: Volcano Run ----------
-// Dark basalt terraces cut into a cone, a caldera with a lava lake, a slot-canyon lava tube with
-// rock arches over it, and a black-sand beach. Evening sky; the lava lights everything near it.
+// Inside the crater: a dark terraced cone with the road spiralling up it, a lava moat round its foot,
+// a lava vent at the summit, and the crater wall all round. Outside: ash slopes down to a black-sand
+// plain. Evening sky; the lava lights everything near it.
 function volBaseHeight(x, z) {
   const r = Math.hypot(x, z);
-  if (r <= VOLC.FLOOR_R) return VOLC.FLOOR_Y;
-  if (r <= VOLC.RIM_R) return VOLC.FLOOR_Y + (VOLC.RIM_Y - VOLC.FLOOR_Y) * smooth01((r - VOLC.FLOOR_R) / (VOLC.RIM_R - VOLC.FLOOR_R));
-  let phi = Math.atan2(z, x) * 180 / Math.PI - VOLC.PHI0; phi = ((phi % 360) + 360) % 360;
+  if (r <= VOLC.VENT_R) return VOLC.VENT_Y - 6;
+  // the crater wall and the outside of the mountain
+  if (r >= VOLC.WALL_IN) {
+    if (r <= VOLC.RIM_R) return VOLC.MOAT_Y + (VOLC.RIM_Y - VOLC.MOAT_Y) * smooth01((r - VOLC.WALL_IN) / (VOLC.RIM_R - VOLC.WALL_IN));
+    return Math.max(0, VOLC.RIM_Y * (1 - Math.pow(Math.min(1, (r - VOLC.RIM_R) / (VOLC.FOOT_R - VOLC.RIM_R)), 0.8)));
+  }
+  let phi = Math.atan2(z, x) * 180 / Math.PI - VOLC.GATE; phi = ((phi % 360) + 360) % 360;
   const rings = [];
   for (let s = phi; s <= VOLC.TURN; s += 360) rings.push(volSpiral(s)); // outer ring first
   const W = ROAD_W + SHOULDER;
-  // inside the innermost ring: the cone rises to the rim
+  if (!rings.length) return VOLC.MOAT_Y;
+  // between the outermost ring and the crater wall: a short steep bank down into the lava moat
+  const o = rings[0];
+  if (r > o.r + W) return o.y + (VOLC.MOAT_Y - o.y) * smooth01((r - o.r - W) / 5);
+  // inside the innermost ring: up a little, then down into the vent (at the summit) or up the cone
   const inner = rings[rings.length - 1];
-  if (r < inner.r - W) return inner.y + (VOLC.RIM_Y - inner.y) * smooth01((inner.r - W - r) / Math.max(1, inner.r - W - VOLC.RIM_R));
+  if (r < inner.r - W) {
+    const top = Math.max(inner.y + 3, VOLC.TOP + 3);
+    if (inner.r < 90) return VOLC.VENT_Y - 6 + (inner.y + 2 - VOLC.VENT_Y + 6) * smooth01((r - VOLC.VENT_R) / Math.max(1, inner.r - W - VOLC.VENT_R));
+    return inner.y + (top - inner.y) * smooth01((inner.r - W - r) / Math.max(1, inner.r - W - VOLC.R1 - W));
+  }
   for (let k = 0; k < rings.length; k++) {
     const g = rings[k];
     if (Math.abs(r - g.r) <= W) return g.y; // a ledge: the road and its verge
@@ -174,62 +169,54 @@ function volBaseHeight(x, z) {
       return g.y + (h.y - g.y) * smooth01((g.r - W - r) / (g.r - h.r - 2 * W));
     }
   }
-  // outside the outermost ring: down to the plain
-  const o = rings[0];
-  return Math.max(0, o.y - (r - o.r - W) * 0.9);
+  return o.y;
 }
 
-function volRibbon(k0, k1, inner, outer, y, colorFn, mat) { // a ribbon along samples k0..k1 (no wrap)
+function volRibbon(k0, k1, inner, outer, y, colorFn) { // a ribbon along samples k0..k1 (wraps past N)
   const pos = [], col = [], idx = [];
-  for (let k = k0, n = 0; k <= k1; k++, n++) {
-    const p = P[k], q = NRM[k], a = inner(k), b = outer(k);
+  for (let i = k0, n = 0; i <= k1; i++, n++) {
+    const k = ((i % N) + N) % N, p = P[k], q = NRM[k], a = inner(k), b = outer(k);
     pos.push(p.x + q.x * a, p.y + y, p.z + q.z * a, p.x + q.x * b, p.y + y, p.z + q.z * b);
     const c = colorFn(k, n); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
-    if (k < k1) { const j = n * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+    if (i < k1) { const j = n * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new T.Mesh(g, mat || new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.85, metalness: 0 }));
+  const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.85, metalness: 0 }));
   m.receiveShadow = true;
-  return addTo(m);
+  return m;
 }
 
 KITS.volcano = function (def) {
-  curTrack.fallText = 'fell off the volcano';
-  curTrack.sky = { fancy: 0x6d6f9c, simple: 0x7a7aa8, fogNear: 420, fogFar: 1300 };
-  const K = f => Math.round(f * N);
-  const lap1 = K(def.lapStarts[1]), forkC = K(def.legMarks[2].fork), mergeC = K(def.legMarks[2].merge);
+  curTrack.fallText = 'fell into the lava';
+  curTrack.sky = { fancy: 0x6d6f9c, simple: 0x7a7aa8, fogNear: 520, fogFar: 1500 };
+  const K = f => Math.round(f * N) % N;
   VOLC.lapStarts = def.lapStarts.slice();
-  VOLC.forkK = def.legMarks.map(m => K(m.fork));
-  VOLC.legB = [forkC, mergeC];
+  const br0 = K(def.bridge[0]), br1 = K(def.bridge[1]), br1u = br1 < br0 ? br1 + N : br1;
+  VOLC.bridgeK = [br0, br1];
   const secs = def.sections || [];
-  const inSec = (k, name) => { const f = k / N; return secs.some(s => s.name === name && f >= s.from && f < s.to); };
-  // which edges are walls (bounce) and which drop you off (knock-out). Left = towards the mountain on the spiral.
+  const inSec = (k, ...names) => { const f = k / N; return secs.some(s => names.includes(s.name) && f >= s.from && f < s.to); };
+  const bridgeIn = k => { const u = k < br0 ? k + N : k; return u >= br0 && u < br1u; };
+  // which edges are walls (bounce) and which drop you off (knock-out). Left = towards the middle on the spiral.
   VOLC.side = new Array(N).fill('');
   for (let k = 0; k < N; k++) {
-    if (inSec(k, 'The climb') || inSec(k, 'Round the back') || inSec(k, 'Top ring')) VOLC.side[k] = 'wallL';
-    else if (inSec(k, 'Crater notch') || inSec(k, 'Lava tube') || inSec(k, 'Tube mouth')) VOLC.side[k] = 'walls';
-    else if (inSec(k, 'Lava lake')) VOLC.side[k] = 'wallR'; // the lake is on the left: no wall
-  }
-  // the first 60 m of each leg: a wall on the side where the other leg branches off
-  for (let lap = 0; lap < 3; lap++) {
-    const f = VOLC.forkK[lap];
-    for (let k = f - Math.round(10 / SPACING); k < f + Math.round(60 / SPACING); k++) { const j = (k + N) % N; VOLC.side[j] = lap < 2 ? (VOLC.side[j] === 'walls' ? 'walls' : 'wallL') : 'wallR'; }
+    if (inSec(k, 'The climb', 'Upper rings', 'Summit')) VOLC.side[k] = 'wallL';
+    const r = Math.hypot(P[k].x, P[k].z);
+    if (inSec(k, 'Crater gate') && r > VOLC.WALL_IN - 12 && r < VOLC.RIM_R + 25) VOLC.side[k] = 'walls'; // the gate through the crater wall
   }
 
-  // ---- the ground: base cone, with every road cut or filled into it ----
-  const draw = [[0, lap1 - 1], [forkC, mergeC]]; // sample ranges drawn (lap 1 is the whole shared road + the tube)
-  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-  for (const p of P) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
-  const G = 3, x0 = minX - 90, z0 = minZ - 90, nx = Math.ceil((maxX - minX + 180) / G), nz = Math.ceil((maxZ - minZ + 180) / G);
+  // ---- the ground: base mountain, with the road cut or filled into it ----
+  const E = VOLC.FOOT_R + 120;
+  const G = 3, x0 = -E, z0 = -E, nx = Math.ceil(2 * E / G), nz = nx;
   const hs = new Float32Array((nx + 1) * (nz + 1)), foot = new Float32Array(hs.length).fill(1e9), blend = new Float32Array(hs.length).fill(1e9);
   for (let a = 0; a <= nz; a++) for (let b = 0; b <= nx; b++) hs[a * (nx + 1) + b] = volBaseHeight(x0 + b * G, z0 + a * G);
-  // stamp each road sample: under the road and verge the ground sits just below the road, then blends
-  // back to the mountain over MARGIN metres. Where roads overlap the lower one wins (bridges float).
+  // stamp each road sample (except the bridge, which floats): under the road and verge the ground sits just
+  // below the road, then blends back to the mountain over a few metres. Where roads overlap the lower one wins.
   const MARGIN = 5;
-  for (const [k0, k1] of draw) for (let k = k0; k <= k1; k++) {
+  for (let k = 0; k < N; k++) {
+    if (bridgeIn(k)) continue;
     const p = P[k], e = ROAD_W + SH[k], wall = VOLC.side[k] === 'walls' ? 1.5 : MARGIN, R = e + wall;
     const b0 = Math.max(0, Math.floor((p.x - R - x0) / G)), b1 = Math.min(nx, Math.ceil((p.x + R - x0) / G));
     const a0 = Math.max(0, Math.floor((p.z - R - z0) / G)), a1 = Math.min(nz, Math.ceil((p.z + R - z0) / G));
@@ -249,15 +236,15 @@ KITS.volcano = function (def) {
     return (hs[j] * (1 - u) + hs[j + 1] * u) * (1 - v) + (hs[j + nx + 1] * (1 - u) + hs[j + nx + 2] * u) * v;
   };
   const pos = [], col = [], idx = [], c = new T.Color();
-  const cAsh = new T.Color(0x4a4040), cRock = new T.Color(0x2b2424), cSand = new T.Color(0x2e2b2b), cHot = new T.Color(0x7a2a12), cMoss = new T.Color(0x46523a);
+  const cAsh = new T.Color(0x4a4040), cRock = new T.Color(0x2b2424), cSand = new T.Color(0x2e2b2b), cHot = new T.Color(0x8a2c10);
   for (let a = 0; a <= nz; a++) for (let b = 0; b <= nx; b++) {
     const j = a * (nx + 1) + b, h = hs[j], x = x0 + b * G, z = z0 + a * G;
     const hx = hs[a * (nx + 1) + Math.min(nx, b + 1)] - hs[a * (nx + 1) + Math.max(0, b - 1)];
     const hz = hs[Math.min(nz, a + 1) * (nx + 1) + b] - hs[Math.max(0, a - 1) * (nx + 1) + b];
     const steep = Math.hypot(hx, hz) / (2 * G), r = Math.hypot(x, z);
-    c.copy(h < 1 ? cSand : cAsh).lerp(cMoss, smooth01((h - 2) / 6) * (1 - smooth01((h - 30) / 10)) * 0.35);
-    c.lerp(cRock, smooth01((steep - 0.5) / 0.5));
-    if (r < VOLC.RIM_R + 6) c.lerp(cHot, 0.55 * (1 - smooth01((r - VOLC.FLOOR_R) / 18)));
+    c.copy(h < 1 && r > VOLC.RIM_R ? cSand : cAsh).lerp(cRock, smooth01((steep - 0.5) / 0.5));
+    if (r < VOLC.WALL_IN + 4 && h < 0) c.copy(cHot);                 // round the moat
+    if (r < VOLC.VENT_R + 14) c.lerp(cHot, 0.7 * (1 - smooth01((r - VOLC.VENT_R) / 14))); // round the vent
     pos.push(x, h, z); col.push(c.r, c.g, c.b);
     if (a < nz && b < nx) idx.push(j, j + nx + 1, j + 1, j + 1, j + nx + 1, j + nx + 2);
   }
@@ -267,35 +254,55 @@ KITS.volcano = function (def) {
   tg.setIndex(idx); tg.computeVertexNormals();
   const terrain = new T.Mesh(tg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   terrain.receiveShadow = true; addTo(terrain);
-  // black-sand plain and the sea beyond the mesh
   const plain = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x2a2727, roughness: 1 }));
   plain.rotation.x = -Math.PI / 2; plain.position.y = -0.6; addTo(plain);
-  waterNormal = makeWaterNormal(80);
-  const sea = new T.Mesh(new T.RingGeometry(380, 3000, 64, 1), new T.MeshStandardMaterial({ color: 0x1d3c5a, roughness: 0.1, metalness: 0.1, normalMap: waterNormal, normalScale: new T.Vector2(0.5, 0.5) }));
-  sea.rotation.x = -Math.PI / 2; sea.position.set(-60, -0.3, -60); sea.receiveShadow = true; addTo(sea);
 
-  // ---- the road: basalt tarmac, orange / black kerbs, drawn once for the shared parts ----
-  const cRoad = new T.Color(0x34302f), cVerge = new T.Color(0x5b4a40), cOrange = new T.Color(0xff6a1f), cBlack = new T.Color(0x151212), cLine = new T.Color(0xe9dccb);
-  const legMat = () => { const m = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); return m; };
-  for (const [k0, k1] of draw) {
-    const mat = k0 === forkC ? legMat : () => undefined;
-    volRibbon(k0, k1, k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, () => cVerge, mat());
-    volRibbon(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, () => cRoad, mat());
-    volRibbon(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, (k, i) => ((i >> 1) % 2 ? cOrange : cBlack), mat());
-    volRibbon(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, (k, i) => ((i >> 1) % 2 ? cOrange : cBlack), mat());
-    volRibbon(k0, k1, () => -0.2, () => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine), mat());
+  // ---- lava: the moat round the cone, the summit vent, glow lights ----
+  const lavaM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 1.6, roughness: 0.6 });
+  lavaM.userData.keep = true;
+  const moat = new T.Mesh(new T.RingGeometry(VOLC.R0 + 8, VOLC.WALL_IN + 8, 120, 1), lavaM);
+  moat.rotation.x = -Math.PI / 2; moat.position.y = VOLC.MOAT_Y + 1.4; moat.userData.dynamic = true; addTo(moat);
+  const vent = new T.Mesh(new T.CircleGeometry(VOLC.VENT_R + 3, 40), lavaM);
+  vent.rotation.x = -Math.PI / 2; vent.position.set(0, VOLC.VENT_Y - 4.5, 0); vent.userData.dynamic = true; addTo(vent);
+  const craterLight = new T.PointLight(0xff6a1f, 2500, 180, 1.6); craterLight.position.set(0, VOLC.VENT_Y + 10, 0); addTo(craterLight);
+  for (let n = 0; n < 4; n++) { // the moat lights the foot of the cone and the inside of the wall
+    const a = n * Math.PI / 2 + 0.4, l = new T.PointLight(0xff5a14, 1200, 120, 1.6);
+    l.position.set(Math.cos(a) * 205, 8, Math.sin(a) * 205); addTo(l);
   }
-  // bridge decks and piers wherever the road is well above the ground (spiral over the tube, plunge over the straight)
+
+  // ---- the road: basalt tarmac, orange / black kerbs ----
+  const cRoad = new T.Color(0x34302f), cVerge = new T.Color(0x5b4a40), cOrange = new T.Color(0xff6a1f), cBlack = new T.Color(0x151212), cLine = new T.Color(0xe9dccb);
+  const kerb = (k, i) => ((i >> 1) % 2 ? cOrange : cBlack);
+  const road = (k0, k1, grp) => {
+    grp.add(volRibbon(k0, k1, k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, () => cVerge));
+    grp.add(volRibbon(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, () => cRoad));
+    grp.add(volRibbon(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, kerb));
+    grp.add(volRibbon(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, kerb));
+    grp.add(volRibbon(k0, k1, () => -0.2, () => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine)));
+  };
+  // everything but the bridge is solid road; the bridge is its own group so it can rise out of the summit
+  const ground = new T.Group(); addTo(ground);
+  road(br1, br0 + N, ground);
+  const bridge = new T.Group(); bridge.userData.dynamic = true; addTo(bridge);
+  road(br0, br1u, bridge);
   const deckM = new T.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.9 });
-  for (const [k0, k1] of draw) for (let k = k0; k <= k1; k += 2) {
+  const pierM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
+  for (let i = br0; i <= br1u; i += 2) {
+    const k = i % N, p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = (ROAD_W + SH[k]) * 2;
+    const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.4, SPACING * 2 + 0.2); d.position.set(p.x, p.y - 1.1 - Math.abs(GRADE[k]) * SPACING, p.z); d.rotation.y = yaw; d.castShadow = true; bridge.add(d);
+    if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
+  }
+  VOLC.bridge = bridge;
+  // other bits of road well above the ground get a deck under them
+  for (let k = 0; k < N; k += 2) {
+    if (bridgeIn(k)) continue;
     const p = P[k], gy = VOLC.ground(p.x, p.z);
     if (p.y - gy < 3) continue;
-    const yaw = Math.atan2(TAN[k].x, TAN[k].z), w = (ROAD_W + SH[k]) * 2;
-    const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.2, SPACING * 2 + 0.2); d.position.set(p.x, p.y - 0.65, p.z); d.rotation.y = yaw; d.castShadow = d.receiveShadow = true; addTo(d);
+    const d = new T.Mesh(boxGeo, deckM); d.scale.set((ROAD_W + SH[k]) * 2, 1.2, SPACING * 2 + 0.2); d.position.set(p.x, p.y - 1 - Math.abs(GRADE[k]) * SPACING, p.z); d.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); addTo(d);
   }
-  // rock walls along the edges that bounce you (inner side of the spiral, the tube, the notch)
+  // low rock walls along the edges that bounce you (the cone side of the spiral, the gate)
   const wallM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
-  for (const [k0, k1] of draw) for (let k = k0; k <= k1; k += 3) {
+  for (let k = 0; k < N; k += 3) {
     const s = VOLC.side[k]; if (!s) continue;
     const yaw = Math.atan2(TAN[k].x, TAN[k].z);
     for (const sg of [1, -1]) {
@@ -304,56 +311,27 @@ KITS.volcano = function (def) {
       m.scale.set(1.4, 1.6, SPACING * 3 + 0.3); m.position.set(P[k].x + NRM[k].x * w, P[k].y + 0.6, P[k].z + NRM[k].z * w); m.rotation.y = yaw; m.castShadow = true; addTo(m);
     }
   }
-  // rock arches over the lava tube, so it reads as a tube from above without hiding the cars
-  const archM = new T.MeshStandardMaterial({ color: 0x1d1716, roughness: 1, flatShading: true });
-  for (let k = 0; k < lap1; k += Math.round(34 / SPACING)) {
-    if (!inSec(k, 'Lava tube')) continue;
-    const yaw = Math.atan2(TAN[k].x, TAN[k].z), gy = VOLC.ground(P[k].x + NRM[k].x * 20, P[k].z + NRM[k].z * 20);
-    if (gy - P[k].y < 5) continue;
-    const m = new T.Mesh(boxGeo, archM); m.scale.set((ROAD_W + SH[k]) * 2 + 6, 2.2, 3.5); m.position.set(P[k].x, P[k].y + 9, P[k].z); m.rotation.y = yaw; m.castShadow = true; addTo(m);
+  // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral
+  {
+    const k = K(def.lapStarts[1]), yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] + 1;
+    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 });
+    for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, 7, 1.2); m.position.copy(trackPoint(k, sg * w, 3.5)); addTo(m); }
+    const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
+    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw + Math.PI / 2; addTo(top);
   }
 
-  // ---- lava: the lake, glowing channels in the tube, the crater light ----
-  const lavaM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 1.6, roughness: 0.6 });
-  lavaM.userData.keep = true;
-  const lake = new T.Mesh(new T.CircleGeometry(VOLC.LAKE.r, 40), lavaM);
-  lake.rotation.x = -Math.PI / 2; lake.position.set(VOLC.LAKE.x, VOLC.LAKE.y, VOLC.LAKE.z); lake.userData.dynamic = true; addTo(lake);
-  const craterLight = new T.PointLight(0xff6a1f, 2500, 160, 1.6); craterLight.position.set(VOLC.LAKE.x, VOLC.FLOOR_Y + 14, VOLC.LAKE.z); addTo(craterLight);
-  for (let k = 0; k < lap1; k += 2) if (inSec(k, 'Lava tube')) for (const sg of [1, -1]) {
-    const w = sg * (ROAD_W + SH[k] - 0.8), m = new T.Mesh(boxGeo, lavaM);
-    m.scale.set(1.2, 0.1, SPACING * 2 + 0.1); m.position.set(P[k].x + NRM[k].x * w, P[k].y + 0.08, P[k].z + NRM[k].z * w); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); addTo(m);
-  }
-  const tubeLight = new T.PointLight(0xff5a14, 900, 90, 1.6);
-  { const k = Math.round((secs.find(s => s.name === 'Lava tube') || { from: 0 }).from * N) + Math.round(80 / SPACING); tubeLight.position.copy(trackPoint(k, 0, 6)); addTo(tubeLight); }
-
-  // ---- the gates at the fork: cooled rock blocks the ramp on normal laps, a lava flow plugs the tube on eruption laps ----
-  const gate = (k, lat, mat, w) => {
-    const g = new T.Group(); g.userData.dynamic = true;
-    const yaw = Math.atan2(TAN[k].x, TAN[k].z);
-    for (let n = 0; n < 5; n++) {
-      const m = new T.Mesh(new T.DodecahedronGeometry(2.2 + (n % 2) * 0.8), mat);
-      m.position.set((n - 2) * w / 4.5, 1.2, 0); m.castShadow = true; g.add(m);
-    }
-    g.position.copy(trackPoint(k, lat, 0)); g.rotation.y = yaw; addTo(g); return g;
-  };
-  const rockM = new T.MeshStandardMaterial({ color: 0x2a2220, roughness: 1, flatShading: true });
-  const plugM = new T.MeshStandardMaterial({ color: 0xff4d00, emissive: 0xff3300, emissiveIntensity: 1.8, roughness: 0.5, flatShading: true });
-  VOLC.rampGate = gate(forkC + Math.round(14 / SPACING), 0, rockM, 18);   // across the eruption ramp
-  VOLC.tubeGate = gate(VOLC.forkK[0] + Math.round(26 / SPACING), 0, plugM, 18); // across the tube entrance
-  VOLC.tubeGate.visible = false;
-
-  // ---- smoke column from the crater (grows before an eruption) ----
+  // ---- smoke column from the vent (grows before an eruption) ----
   const smokeTex = softTexture(70, 64, 62), smoke = [];
   for (let n = 0; n < 16; n++) {
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: smokeTex, transparent: true, opacity: 0.55, depthWrite: false }));
     m.userData.dynamic = true; m.userData.detail = true; addTo(m);
     smoke.push({ m, ph: n / 16 });
   }
-  VOLC.smoke = smoke; VOLC.lake = lake; VOLC.craterLight = craterLight; VOLC.lavaM = lavaM;
-  // scattered boulders on the plain and the lower slopes
+  VOLC.smoke = smoke; VOLC.lake = vent; VOLC.craterLight = craterLight; VOLC.lavaM = lavaM;
+  // scattered boulders on the plain and the outer slopes
   const boulderM = new T.MeshStandardMaterial({ color: 0x2f2928, roughness: 1, flatShading: true });
-  for (let n = 0; n < 120; n++) {
-    const x = minX - 60 + rnd() * (maxX - minX + 120), z = minZ - 60 + rnd() * (maxZ - minZ + 120);
+  for (let n = 0; n < 140; n++) {
+    const a = rnd() * 6.283, r = VOLC.RIM_R + 20 + rnd() * 260, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (minTrackDist(x, z) < ROAD_W + SHOULDER + 6) continue;
     const m = new T.Mesh(new T.DodecahedronGeometry(1 + rnd() * 2.5), boulderM);
     m.position.set(x, VOLC.ground(x, z) + 0.5, z); m.rotation.set(rnd() * 3, rnd() * 3, 0); m.castShadow = true; addTo(m);
