@@ -59,8 +59,9 @@ try {
     for (let k = 0; k < 4; k++) { me.h = Math.atan2(lead.pos.x - me.pos.x, lead.pos.z - me.pos.z); await new Promise(r => requestAnimationFrame(r)); }
     const held = W.lasers.filter(l => l.from === me.i);
     W.useItem(me);
+    const flying = W.lasers.filter(l => l.from === -1); // checked straight away: a close target can be hit next frame
     await new Promise(r => requestAnimationFrame(r));
-    return { me: me.i, held, flying: W.lasers.filter(l => l.from === -1), after: W.lasers.filter(l => l.from === me.i).length };
+    return { me: me.i, held, flying, after: W.lasers.filter(l => l.from === me.i).length };
   });
   if (lk.held.length === 1 && lk.held[0].beam) pass(`Holding a homing missile shows a red laser on a rival (car ${lk.held[0].to})`);
   else fail('No laser lock while holding the homing missile: ' + JSON.stringify(lk));
