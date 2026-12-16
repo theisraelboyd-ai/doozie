@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B48 · 2026-12-16 · Volcano Run redone to the pitch: spiral up inside the crater to the summit on laps 1 and 2; on lap 3 it erupts, a bridge rises out of the summit and you jump off the rim and race down the outside
 - B47 · 2026-12-16 · Camera shots for the Starport halo (Launch crest to Home climb), and ready for the new Volcano Run
 - B46 · 2026-12-16 · Starport Loop rebuilt as a rolling halo: an elliptical causeway inside a giant ring habitat in space, always climbing or dropping, with the land curving up into the sky
 - B45 · 2026-12-16 · One level at a time: dev.html?track=volcano (or beach, starport, test) drops straight into a race on that track, and the dev address updates itself to each new build without losing your place
