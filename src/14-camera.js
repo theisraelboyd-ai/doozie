@@ -27,6 +27,9 @@ TUNING.camera = {
   lean: 0.35,            // shifts the view ahead of the leader, per m/s of speed
   leanMax: 12,           // ...up to this many metres
   zoomMin: 32,           // closest it gets
+  railFollow: 2.2,       // camera track: how tightly the camera rides its track (glide speed)
+  railSlide: 3,          // camera track: how quickly its spot slides along with the pack
+  railMinHold: 1.5,      // camera track: shortest time on a zone before the next one can take over (s)
   zoomMax: 75,           // furthest it gets (a car that needs more is getting left behind)
   zoomMargin: 4,         // extra room around the pack
   leadRoom: 40,          // metres of road ahead of the leader that always stay on screen
@@ -153,6 +156,9 @@ TUNING_RANGES.camera = {
   sweepAngle: [0, 1.57, 0.01, 'Sweep: angle round to the side'],
   sweepPitch: [0.1, 1.2, 0.01, 'Sweep: tilt'],
   sweepFov: [35, 85, 1, 'Sweep: lens width'],
+  railFollow: [0.3, 8, 0.05, 'Camera track: how tightly it rides the track'],
+  railSlide: [0.3, 10, 0.1, 'Camera track: how quickly it slides with the pack'],
+  railMinHold: [0, 6, 0.1, 'Camera track: shortest zone (s)'],
   dirHold: [1, 12, 0.1, 'Director: hold each shot (s)'],
   dirMinHold: [0.3, 6, 0.1, 'Director: big moments cut in after (s)'],
   dirBlend: [0.1, 4, 0.05, 'Director: glide speed'],
@@ -256,8 +262,9 @@ const DIR_SHOTS = {
   mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
+  rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),                         // riding the track's own camera track (worked out in wantShot)
 };
-const DIR_NAMES = { mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { rail: 'Camera track', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -284,6 +291,163 @@ const CAM_CUES = {
   },
 };
 const WIDE_SHOTS = ['wide', 'sweep', 'crane', 'reveal'];
+
+// ---------- Camera track (rail) ----------
+// Each track can have its own camera track: a line of points the camera rides along, like a TV
+// dolly track beside the course. Every point (key) is pinned to a spot on the race line (f, 0..1
+// round the loop) and sits s metres to the left (+) / right (-) of the road, b metres behind (+)
+// or ahead (-) of that spot and h metres above the road there, with its own lens (fov).
+// As the pack moves round, the camera slides along the smooth curve through the keys (the pack's
+// spot picks where on the curve, like Cinemachine's auto-dolly) and always looks at the pack.
+// A key can instead start a zone that hands over to a Director shot ('wide', 'close', ...) or to
+// Director's own choice ('auto') until the next key. Framing still wins: if the cars don't fit
+// from the track, the camera backs off along its line of sight, and it never goes under the road.
+// Edit them on the TV with the camera track editor (src/32-cam-rail.js, dev builds: L3 or K).
+// Keys are saved on the device first; "Copy" gives the text to paste in here.
+const CAM_RAILS = {};
+// low on the sea side as the race starts, close through the hut alley, high and wide out over the bay,
+  // side-on jump, over the harbour corner, from the sea up the cliff road, the big sweep round the lighthouse
+  // (Quentin's favourite), then chase, crane on the hairpins and Crest reveal down to the beach
+CAM_RAILS.beach = [
+  { f: 0, s: -24.5, b: -44.7, h: 7, fov: 46 }, // Seafront promenade
+  { f: 0.0374, s: -19.3, b: -34.5, h: 14, fov: 50, shot: 'close' }, // Beach-hut alley
+  { f: 0.1052, s: -80.1, b: 20.7, h: 40, fov: 50 }, // Beach-hut alley
+  { f: 0.146, s: -87, b: -33.5, h: 42, fov: 50 }, // Round the bay
+  { f: 0.1873, s: -37.7, b: -67.1, h: 24, fov: 50, shot: 'jump' }, // Lifeguard cliff jump
+  { f: 0.2755, s: 59, b: -9.9, h: 45, fov: 50 }, // Harbour corner
+  { f: 0.3293, s: -41.5, b: -43.8, h: 14, fov: 50 }, // Cliff road
+  { f: 0.37, s: -45.9, b: -31.2, h: 13.8, fov: 50 }, // Cliff road
+  { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse
+  { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // Lighthouse
+  { f: 0.4515, s: -76.5, b: 31.7, h: 28, fov: 50 }, // Cliff top
+  { f: 0.5, s: -60, b: 23.3, h: 20.3, fov: 50 }, // Cliff top
+  { f: 0.53, s: -39.3, b: 19.5, h: 16.7, fov: 50, shot: 'chase' }, // Cliff top
+  { f: 0.7214, s: 23.4, b: 25.8, h: 28, fov: 50, shot: 'crane' }, // Cliff hairpins
+  { f: 0.8595, s: 19.9, b: 33.4, h: 32, fov: 50, shot: 'reveal' }, // Down to the beach
+];
+// chase off the grid, a camera inside the crater watching cars come through the gate, wide and high
+  // circling the climb and the upper rings (Whole mountain takes over as it builds), close on the summit,
+  // side-on along the eruption bridge, a camera at the foot watching cars jump the rim and come down the face, long sweep round the foot
+CAM_RAILS.volcano = [
+  { f: 0, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
+  { f: 0.08, s: -22.4, b: -116.8, h: 32, fov: 50 }, // Crater gate
+  { f: 0.137, s: 2.6, b: 16.3, h: 32, fov: 50 }, // Crater gate
+  { f: 0.17, s: -60, b: 25, h: 45, fov: 50 }, // The climb
+  { f: 0.25, s: -60, b: 25, h: 45, fov: 50 }, // The climb
+  { f: 0.329, s: -45, b: 30, h: 55, fov: 50 }, // Upper rings
+  { f: 0.43, s: -45, b: 30, h: 55, fov: 50 }, // Upper rings
+  { f: 0.537, s: 20, b: 25, h: 20, fov: 50, shot: 'close' }, // Upper rings
+  { f: 0.625, s: 40, b: 0, h: 6, fov: 55 }, // Eruption bridge
+  { f: 0.7, s: 40, b: -5, h: 6, fov: 55 }, // Eruption bridge
+  { f: 0.716, s: 8.8, b: -180.1, h: -68.1, fov: 50 }, // Over the rim
+  { f: 0.78, s: 8.7, b: -23.7, h: 7, fov: 50 }, // Over the rim
+  { f: 0.82, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
+  { f: 0.93, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
+  { f: 0.9702, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
+];
+// wide on the grid, high behind as the hauler crosses, low behind through the shuttles and the mothership dive
+  // (looking up at it), crane round the warps, Crest reveal on the second run, side-on and high over the deck jumps,
+  // low behind for planetfall, close on the last dive
+CAM_RAILS.starport = [
+  { f: 0, s: -20, b: 40, h: 25, fov: 50, shot: 'wide' }, // Launch
+  { f: 0.0157, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
+  { f: 0.094, s: -20, b: 32, h: 12, fov: 58 }, // Hauler drop
+  { f: 0.205, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.38, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.4092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Warp turn
+  { f: 0.4685, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
+  { f: 0.563, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
+  { f: 0.673, s: -10, b: 40, h: 10, fov: 60 }, // Deck jumps
+  { f: 0.799, s: -10, b: 30, h: 12, fov: 50, shot: 'close' }, // Last dive
+  { f: 0.9092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Home warp
+];
+// a trackside camera at the end of the long straight, one at the top of the steep climb watching cars come up,
+  // the old section cues in between, side-on down the back straight
+CAM_RAILS.test = [
+  { f: 0, s: -28, b: -205, h: 7, fov: 48 }, // Long straight
+  { f: 0.07, s: -28, b: -18.1, h: 7, fov: 48 }, // Long straight
+  { f: 0.0899, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Fast sweeper
+  { f: 0.1733, s: 15, b: 30, h: 22, fov: 50, shot: 'close' }, // S-bend
+  { f: 0.2294, s: 15.8, b: -190.4, h: 44, fov: 46 }, // Steep climb
+  { f: 0.2931, s: 16.6, b: -19.6, h: 28, fov: 50, shot: 'crane' }, // Hilltop hairpin
+  { f: 0.3213, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Steep descent
+  { f: 0.385, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Flat hairpin
+  { f: 0.4132, s: 15, b: 30, h: 22, fov: 50, shot: 'wide' }, // Switchback climb
+  { f: 0.4581, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Switchback 1
+  { f: 0.5595, s: 15, b: 30, h: 22, fov: 50, shot: 'flyby' }, // Narrow ridge
+  { f: 0.6119, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Ridge corner
+  { f: 0.6879, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Crest
+  { f: 0.7103, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Dip
+  { f: 0.7788, s: -30, b: 10, h: 14, fov: 52 }, // Back straight
+  { f: 0.9, s: -30, b: 10, h: 14, fov: 52 }, // Back straight
+  { f: 0.9229, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Final corner
+];
+const CAM_RAILS_KEY = 'doozie-cam-rails';
+let camSavedRails = {};
+try { camSavedRails = JSON.parse(localStorage.getItem(CAM_RAILS_KEY) || '{}') || {}; } catch (e) {}
+const camRailNow = { on: false, fov: 50, pos: new T.Vector3(), key: -1, mode: '' };
+let camRailU = -1;
+// the keys for the track being raced (saved on this device first), sorted round the loop
+function camRailKeys(id) {
+  id = id || (curTrack && curTrack.id);
+  const k = (id && (camSavedRails[id] || CAM_RAILS[id])) || null;
+  if (!k || !k.length) return null;
+  if (!k._sorted) { k.sort((a, b) => a.f - b.f); Object.defineProperty(k, '_sorted', { value: true, writable: true, enumerable: false }); }
+  return k;
+}
+function camRailDirty(keys) { if (keys) keys._sorted = false; }
+// the race line at a fraction of the loop: point, forward and left (smoothly between samples)
+const camRlP = new T.Vector3(), camRlT = new T.Vector3(), camRlL = new T.Vector3();
+function camRaceLine(f) {
+  const x = (((f % 1) + 1) % 1) * N, i0 = Math.floor(x) % N, i1 = (i0 + 1) % N, t = x - Math.floor(x);
+  const a = P[i0], b = P[i1];
+  camRlP.set(a.x + (b.x - a.x) * t, (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t, a.z + (b.z - a.z) * t);
+  camRlT.set(TAN[i0].x + (TAN[i1].x - TAN[i0].x) * t, 0, TAN[i0].z + (TAN[i1].z - TAN[i0].z) * t).normalize();
+  camRlL.set(-camRlT.z, 0, camRlT.x); // left of the direction of travel
+  return camRlP;
+}
+function camKeyWorld(k, out) {
+  camRaceLine(k.f);
+  return out.set(camRlP.x + camRlL.x * k.s - camRlT.x * k.b, camRlP.y + k.h, camRlP.z + camRlL.z * k.s - camRlT.z * k.b);
+}
+// the opposite: a key at fraction f that puts the camera at world point w
+function camKeyFromWorld(f, w, fov) {
+  camRaceLine(f);
+  const dx = w.x - camRlP.x, dz = w.z - camRlP.z;
+  return { f: +f.toFixed(4), s: +(dx * camRlL.x + dz * camRlL.z).toFixed(1), b: +(-(dx * camRlT.x + dz * camRlT.z)).toFixed(1), h: +(w.y - camRlP.y).toFixed(1), fov: Math.round(fov || 50) };
+}
+const camRw = [new T.Vector3(), new T.Vector3(), new T.Vector3(), new T.Vector3()];
+// where on the camera track the camera is when the pack is at u: a smooth curve through the keys
+function camRailAt(keys, u, out) {
+  const n = keys.length;
+  u = ((u % 1) + 1) % 1;
+  let i = n - 1;
+  for (let k = 0; k < n; k++) if (keys[k].f <= u) i = k;
+  const key = (j) => keys[((j % n) + n) % n];
+  const span = (j) => { const a = key(j).f, b = key(j + 1).f; let d = b - a; if (d <= 0) d += 1; return n === 1 ? 1 : d; };
+  const h1 = span(i), t = n === 1 ? 0 : ((u - key(i).f + 1) % 1) / h1;
+  camKeyWorld(key(i - 1), camRw[0]); camKeyWorld(key(i), camRw[1]); camKeyWorld(key(i + 1), camRw[2]); camKeyWorld(key(i + 2), camRw[3]);
+  const h0 = span(i - 1), h2 = span(i + 1);
+  // Catmull-Rom for uneven spacing (Hermite with tangents scaled to this stretch)
+  const t2 = t * t, t3 = t2 * t;
+  const a0 = 2 * t3 - 3 * t2 + 1, a1 = t3 - 2 * t2 + t, a2 = -2 * t3 + 3 * t2, a3 = t3 - t2;
+  const m1 = h1 / (h0 + h1), m2 = h1 / (h1 + h2);
+  // no loops: a short hop (or two keys on the same spot: a camera standing still) gets gentle tangents
+  const chord = camRw[1].distanceTo(camRw[2]);
+  const g1 = Math.min(1, chord / Math.max(1e-3, camRw[2].distanceTo(camRw[0]) * m1));
+  const g2 = Math.min(1, chord / Math.max(1e-3, camRw[3].distanceTo(camRw[1]) * m2));
+  for (const ax of ['x', 'y', 'z']) {
+    const p1 = camRw[1][ax], p2 = camRw[2][ax];
+    const d1 = (p2 - camRw[0][ax]) * m1 * g1, d2 = (camRw[3][ax] - p1) * m2 * g2;
+    out[ax] = a0 * p1 + a1 * d1 + a2 * p2 + a3 * d2;
+  }
+  const sm = t * t * (3 - 2 * t);
+  return { i, t, fov: key(i).fov + (key(i + 1).fov - key(i).fov) * sm, mode: key(i).shot || 'rail' };
+}
+function camRailMode(f) {
+  const keys = camRailKeys(); if (!keys) return null;
+  return camRailAt(keys, f, camRw[0]).mode;
+}
 function camCue(f) {
   if (!curTrack || !curTrack.sections) return null;
   // Quentin's own picks (saved on this device with "Use my picks") win over the built-in cues
@@ -308,8 +472,11 @@ function dirPick(rd, alive, danger, f) {
   // Volcano Run: as the eruption builds, pull right out to show the whole mountain
   const vol = curTrack && curTrack.id === 'volcano' && window.__volcano;
   if (vol && vol.phase === 'building') { if (camDir.shot !== 'mountain') go('mountain'); return; }
+  // the track's camera track: ride it, or the zone's shot, as the keys say
+  const rm = camRailMode(f);
+  if (rm === 'rail') { if (camDir.shot !== 'rail' && (camDir.t > CT.railMinHold || !camDir.shot)) go('rail'); return; }
   // the track's own cue for this section: switch as soon as the short hold allows, then keep it
-  const cue = camCue(f);
+  const cue = rm ? (rm === 'auto' ? { shot: '' } : { shot: rm }) : camCue(f);
   if (cue && cue.shot) {
     if (cue.shot !== camDir.shot && (canCut || !camDir.shot)) go(cue.shot, cue.shot === 'crane' || cue.shot === 'wide' || cue.shot === 'jump' ? keepSide() : 0);
     return;
@@ -353,6 +520,19 @@ function wantShot(style, rd, speedK, dt, info) {
     dirPick(rd, info.alive, info.danger, info.f || 0);
     if (camPick.shot) { if (camDir.shot !== camPick.shot) { camDir.shot = camPick.shot; camDir.t = 0; } camPickRecord(info.f || 0, dt); }
     const sh = DIR_SHOTS[camDir.shot]();
+    // (a spot far from the leader is a mistake, or the cars were just moved: fly a plain shot instead)
+    const rv = camRailNow.pos, lp = camRailNow.lead || camTarget, rd2 = Math.max(Math.hypot(camTarget.x - rv.x, camTarget.z - rv.z), Math.hypot(lp.x - rv.x, lp.z - rv.z));
+    if (camDir.shot === 'rail' && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
+      // face the pack from the camera track's spot: the angle round, the tilt and the distance follow from it
+      const v = camRailNow.pos, dx = camTarget.x - v.x, dy = camTarget.y - v.y, dz = camTarget.z - v.z, d = Math.hypot(dx, dy, dz) || 1;
+      s.yawOff = wrapAng(Math.atan2(dx, dz) - camRoadYaw); s.pitch = Math.asin(clamp(-dy / d, -1, 1)); s.fov = camRailNow.fov;
+      s.zoomMin = d / Math.max(0.2, CT.closeness); s.rail = true;
+      // the cars are too spread to frame from the track's spot: rise up over them (a high view fits more)
+      const over = clamp((camStretch - 0.85) / 0.4, 0, 1);
+      if (over > 0) { s.pitch += (Math.max(s.pitch, 1.05) - s.pitch) * over; s.zoomMin += (CT.zoomMin - s.zoomMin) * over; }
+      s.pitch += camOcc; s.pitch = clamp(s.pitch, CT.minPitch, CT.maxPitch);
+      return s;
+    }
     s.yawOff = camDir.side * sh.yaw; s.pitch = sh.pitch; s.fov = sh.fov;
     s.zoomMin = sh.zoomMin || Math.min(CT.zoomMin, 22 + info.alive * 5); // fewer cars left -> closer
     s.bias = sh.bias || 0;
@@ -387,11 +567,16 @@ function steerCamera(dt, leadIdx, leadSpeed, info) {
   const d = style === 'director';
   const quick = d && camDir.shot === 'hurry' ? 2.5 : 1; // the hurry-up shot has to get there in time
   // eased glides: a spring with momentum, so every move starts gently and settles gently
-  const wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick;
+  let wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick;
+  // riding the camera track: follow it tightly (easing in over the first second and a half)
+  if (shot.rail) { const k = Math.min(1, camDir.t / 1.5); wy += (CT.railFollow - wy) * k; wp += (CT.railFollow - wp) * k; }
+  camRailNow.riding = !!shot.rail;
+  if (shot.rail && camRailNow.cut) { camYawOff = shot.yawOff; camPitch = shot.pitch; camYawOffV = camPitchV = 0; camZoomMin = shot.zoomMin; }
+  camRailNow.cut = false;
   camYawOffV += (wy * wy * wrapAng(shot.yawOff - camYawOff) - 2 * wy * camYawOffV) * dt; camYawOff = wrapAng(camYawOff + camYawOffV * dt);
   const up = shot.pitch > camPitch + 0.15 ? 1.6 : 1; // rising to a higher shot is safe, so do it a bit quicker
   camPitchV += (wp * wp * up * up * (shot.pitch - camPitch) - 2 * wp * up * camPitchV) * dt; camPitch += camPitchV * dt;
-  camZoomMin += (shot.zoomMin - camZoomMin) * ease(0.8, dt);
+  camZoomMin += (shot.zoomMin - camZoomMin) * ease(shot.rail ? CT.railFollow * Math.min(1, camDir.t / 1.5 + 0.3) : 0.8, dt);
   camAimBias += (shot.bias - camAimBias) * ease(1.5, dt);
   camYaw = wrapAng(camRoadYaw + camYawOff);
   camSwing = Math.abs(wrapAng(camYaw - camPrevYaw)) / Math.max(dt, 1e-4); camPrevYaw = camYaw;
@@ -482,6 +667,8 @@ function updateCamera(dt) {
   if (camFocus) {
     // slow orbit round the car in focus (winner, knock-outs)
     want.copy(camFocus.pos); dist = state === 'matchEnd' ? 20 : 24; wantY = camGroundY(camFocus.idx);
+    // the car to show is far away (it was moved, or the camera was over the other side): cut straight to it
+    if (Math.hypot(camTarget.x - want.x, camTarget.z - want.z) > 150) { camTarget.set(want.x, wantY, want.z); camDist = dist; camRigOn = false; }
     camT += dt;
     if (settings.cam !== 'classic') { camYaw = wrapAng(camYaw + dt * 0.35); camPitch += (0.6 - camPitch) * ease(1, dt); }
     camRoadYaw = camYaw; camYawOff = 0; camYawOffV = 0; camPitchV = 0; camPrevYaw = camYaw;
@@ -509,6 +696,19 @@ function updateCamera(dt) {
     else if (alive.length > 1) for (const c of alive) { const n = nearestOnTrack(c.pos.x, c.pos.z); if (n.d > ROAD_W + (SH[n.i] || SHOULDER) + CT.splitOff) off++; }
     camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 0.7, dt);
     const leadSpeed = lead.vel.length();
+    // the camera track's spot for the pack's place on the loop (slides smoothly, wraps round)
+    const rk = settings.cam === 'director' && camRailKeys();
+    if (rk) {
+      // the leader's place on the loop (if its place is stale, e.g. it was just put somewhere, find it again)
+      const lp = P[((lead.idx % N) + N) % N];
+      const u = (Math.hypot(lp.x - lead.pos.x, lp.z - lead.pos.z) > 40 ? nearestOnTrack(lead.pos.x, lead.pos.z).i : lead.idx) / N; camRailNow.lead = lead.pos;
+      let du = u - camRailU; du -= Math.round(du);
+      // a new round or a car put somewhere else: jump straight there (a cut), no slide across the map
+      if (camRailU < 0 || camRailNow.track !== curTrack.id || Math.abs(du) * SPACING * N > 80) { camRailU = u; camRailNow.cut = true; }
+      else camRailU = (camRailU + du * ease(CT.railSlide, dt) + 1) % 1;
+      const r = camRailAt(rk, camRailU, camRailNow.pos);
+      camRailNow.on = true; camRailNow.fov = r.fov; camRailNow.key = r.i; camRailNow.mode = r.mode; camRailNow.track = curTrack.id;
+    } else { camRailNow.on = false; camRailU = -1; }
     fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger, f: lead.idx / N }) || 50;
     // aim: centre of the pack, pulled towards the leader (or the last car), leaning along the road
     const fx = Math.sin(camRoadYaw), fz = Math.cos(camRoadYaw);
@@ -552,7 +752,7 @@ function updateCamera(dt) {
   camTarget.lerp(want, k);
   camTarget.y = y0 + (wantY - y0) * ease(CT.groundSpring, dt);
   // pull out fast (never lose a car), settle back in slowly
-  camDist += (dist - camDist) * ease(dist > camDist ? CT.zoomOutSpring : CT.zoomSpring, dt);
+  camDist += (dist - camDist) * ease(dist > camDist ? CT.zoomOutSpring : (camRailNow.riding ? Math.max(CT.zoomSpring, CT.railFollow) : CT.zoomSpring), dt);
   setFov(fov, dt);
   placeCamera(camDist, dt);
 }

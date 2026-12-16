@@ -1,0 +1,117 @@
+// Camera track test: every track's built-in camera track is sound, the editor opens mid-race (K),
+// freezes the race, adds and moves a key, saves it on the device, and Director then rides the
+// saved track with every car still on screen.
+//   node tests/cam-rail.mjs
+import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
+
+const site = await startSite(), browser = await launch();
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
+// a pretend controller, so the editor's pad buttons can be pressed
+await page.addInitScript(() => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { id: 'Test pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 };
+  navigator.getGamepads = () => [pad, null, null, null];
+  window.__padSet = (i, v) => { buttons[i] = { pressed: v > 0.5, touched: v > 0, value: v }; };
+  window.__padAxis = (i, v) => { pad.axes[i] = v; };
+});
+const tap = async b => { await page.evaluate(b => window.__padSet(b, 1), b); await page.waitForTimeout(250); await page.evaluate(b => window.__padSet(b, 0), b); await page.waitForTimeout(250); };
+const start = t => page.evaluate(t => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.cam = 'director'; s.settings.track = t; s.settings.mode = 'knockout'; s.settings.weapons = false; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, t);
+try {
+  await page.goto(site.url);
+  await waitFor(page, () => window.__shunt && window.__camRail, null, 30000, 'game never loaded');
+  // built-in camera tracks: keys in order, inside the loop, sensible numbers
+  const bad = await page.evaluate(() => {
+    const out = [];
+    for (const [id, keys] of Object.entries(window.__camRail.rails)) {
+      if (!keys.length) out.push(id + ': no keys');
+      for (const k of keys) {
+        if (!(k.f >= 0 && k.f < 1)) out.push(`${id}: key at ${k.f} is off the loop`);
+        if (![k.s, k.b, k.h, k.fov].every(Number.isFinite)) out.push(`${id}: key at ${k.f} has a missing number`);
+        if (k.fov < 20 || k.fov > 100) out.push(`${id}: key at ${k.f} has an odd lens ${k.fov}`);
+      }
+    }
+    return { out, n: Object.keys(window.__camRail.rails).length };
+  });
+  if (!bad.out.length && bad.n >= 3) pass(`${bad.n} tracks have a built-in camera track, all keys sound`); else fail('Built-in camera tracks: ' + bad.out.join('; '));
+
+  await start('beach');
+  await waitFor(page, () => window.__shunt.state === 'race', null, 30000, 'race never started on Tsunami Beach');
+  await page.waitForTimeout(1500);
+  const riding = await page.evaluate(() => window.__camRail.now.on);
+  if (riding) pass('Director follows Tsunami Beach\'s camera track'); else fail('Director is not using the camera track');
+
+  // K opens the editor: the race freezes and the panel shows
+  await page.keyboard.press('KeyK');
+  await waitFor(page, () => window.__camRail.ed.open, null, 5000, 'K did not open the camera track editor');
+  const t0 = await page.evaluate(() => window.__shunt.raceT);
+  await page.waitForTimeout(1000);
+  const frozen = await page.evaluate(t0 => ({ st: window.__shunt.state, same: window.__shunt.raceT === t0, panel: !!document.getElementById('camEd') && document.getElementById('camEd').style.display !== 'none' }), t0);
+  if (frozen.st === 'paused' && frozen.same && frozen.panel) pass('K opens the camera track editor and the race freezes'); else fail('Editor open: ' + JSON.stringify(frozen));
+
+  // slide along, add a key, change what it does, move it; the camera follows
+  const edit = await page.evaluate(async () => {
+    const R = window.__camRail, ed = R.ed, s = window.__shunt;
+    ed.u = 0.6; ed.grab = null;
+    await new Promise(r => setTimeout(r, 300));
+    const n0 = ed.keys.length;
+    R.addKey();
+    const n1 = ed.keys.length;
+    const k = ed.keys.find(q => Math.abs(q.f - 0.6) < 0.001);
+    R.mode(1); // Camera track -> Wide
+    const shot = k && k.shot;
+    R.mode(-1); // back to Camera track
+    const before = s.camera.position.clone();
+    R.nudge(-20, 0, 15, 0); // further out to the side and higher
+    await new Promise(r => setTimeout(r, 400));
+    const moved = s.camera.position.distanceTo(before);
+    return { n0, n1, shot, back: k && k.shot, moved: +moved.toFixed(1), s: k && k.s, h: k && k.h };
+  });
+  if (edit.n1 === edit.n0 + 1 && edit.shot === 'wide' && edit.back === 'rail' && edit.moved > 5) pass(`A key added, switched to a Wide zone and back, and moving it moved the camera ${edit.moved} m`);
+  else fail('Editing: ' + JSON.stringify(edit));
+
+  // whole-track view and the copy text
+  const view = await page.evaluate(async () => {
+    const R = window.__camRail, s = window.__shunt; R.ed.overview = true;
+    await new Promise(r => setTimeout(r, 400));
+    const y = s.camera.position.y; R.ed.overview = false;
+    return { y: Math.round(y), text: R.text() };
+  });
+  if (view.y > 150 && /CAM_RAILS\.beach = \[/.test(view.text)) pass(`Whole-track view (${view.y} m up) and the copy text for Claude work`); else fail('View/copy: ' + JSON.stringify(view).slice(0, 300));
+
+  // Escape saves and the race carries on, riding the saved track
+  await page.keyboard.press('Escape');
+  await waitFor(page, () => !window.__camRail.ed.open && window.__shunt.state === 'race', null, 5000, 'Escape did not close the editor');
+  const saved = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('doozie-cam-rails') || '{}'); return s.beach ? s.beach.length : 0; });
+  if (saved >= 2) pass(`Closing saves the camera track on this TV (${saved} keys) and the race carries on`); else fail('Not saved: ' + saved);
+
+  // the same on a controller: L3 opens, the left stick slides along, A adds a key, B saves and carries on
+  await tap(10);
+  await waitFor(page, () => window.__camRail.ed.open, null, 5000, 'L3 did not open the camera track editor');
+  const u0 = await page.evaluate(() => window.__camRail.ed.u);
+  await page.evaluate(() => window.__padAxis(0, 1)); await page.waitForTimeout(1200); await page.evaluate(() => window.__padAxis(0, 0));
+  const pad = await page.evaluate(() => ({ u: window.__camRail.ed.u, n: window.__camRail.ed.keys.length }));
+  await tap(0);
+  const n2 = await page.evaluate(() => window.__camRail.ed.keys.length);
+  await tap(1);
+  await waitFor(page, () => !window.__camRail.ed.open && window.__shunt.state === 'race', null, 5000, 'B did not close the editor');
+  const moved = Math.round((((pad.u - u0) % 1) + 1) % 1 * 1870);
+  if (moved > 20 && n2 === pad.n + 1) pass(`On a controller: L3 opens, the stick slides ${moved} m along, A adds a key, B carries on racing`); else fail('Controller: ' + JSON.stringify({ u0, pad, n2 }));
+
+  // race on it: every car stays on screen
+  const run = await page.evaluate(async () => {
+    const s = window.__shunt, t0 = s.raceT; let worst = 0, n = 0;
+    while (s.raceT - t0 < 25 && s.state === 'race') {
+      await new Promise(r => requestAnimationFrame(r));
+      for (const o of s.cars) o.off = Math.min(o.off || 0, -60);
+      for (const c of s.cars.filter(c => c.alive && !c.falling)) { const v = c.mesh.group.position.clone().project(s.camera); worst = Math.max(worst, Math.abs(v.x), Math.abs(v.y)); }
+      n++;
+    }
+    return { worst: +worst.toFixed(2), n, rail: window.__camRail.now.on };
+  });
+  if (run.rail && run.worst < 1) pass(`25 s of racing on the saved camera track, every car on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
+
+  if (errors.length) fail('Console errors: ' + errors.join(' | ')); else pass('No console errors');
+} catch (e) { fail(e.message); }
+await browser.close(); site.close();
+done('Camera track test');
