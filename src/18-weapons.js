@@ -344,7 +344,7 @@ TUNING_RANGES.lava = {
 };
 let lavaT = 0, lavaForce = false;
 function volcState() { return typeof VOLC !== 'undefined' && VOLC ? VOLC : window.__volcano || null; } // Volcano Run's state (src/28-volcano.js)
-function lavaActive() { const v = volcState(); return lavaForce || (!!v && v.phase === 'erupting'); }
+function lavaActive() { const v = volcState(); return lavaForce || (!!v && v.phase === 'erupting' && v.bombs !== false); } // Volcano Run turns bombs off with VOLC.bombs = false (TUNING.volcano.bombs)
 function craterPos() { const v = volcState(), c = v && v.crater; return c ? { x: c.x, y: c.y, z: c.z } : { x: 12, y: 43, z: -2 }; }
 function updateLava(dt) {
   if (!lavaActive() || state !== 'race') { lavaT = 0.5; return; }

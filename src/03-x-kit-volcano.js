@@ -26,6 +26,7 @@ const VOLC = {
   side: null,                    // per sample: 'wallL', 'wallR', 'walls' or '' (edges that bounce instead of dropping you)
   phase: 'calm', erupted: 0,     // set by 28-volcano.js
 };
+const turnOutDeg = def => def.turnOut || 90;
 const volEase = u => u - Math.sin(2 * Math.PI * u) / (2 * Math.PI); // 0..1, flat at both ends, steepest mid-climb (2x average)
 function volSpiral(s) { // s = degrees along the spiral -> {x, z, y, r}
   const u = s / VOLC.TURN, r = VOLC.R0 - (VOLC.R0 - VOLC.R1) * u, a = (VOLC.GATE + s) * Math.PI / 180;
@@ -76,8 +77,9 @@ function volcanoLayout(def) {
   const outB = Math.atan2(b[1], b[0]); // bearing of the summit point: the bridge runs straight out along it
   const turnOut = (((hEnd - outB) * 180 / Math.PI) % 360 + 360) % 360; // right turn from the spiral's heading to straight out
   const rimDist = VOLC.RIM_R - Math.hypot(b[0], b[1]) - 22;
+  def.turnOut = turnOut;
   const leg = [
-    ['R', turnOut, 18, { y: VOLC.TOP + 1, name: 'Eruption bridge' }],
+    ['R', turnOut, 24, { y: VOLC.TOP + 1, name: 'Eruption bridge' }],
     ['S', rimDist, { y: VOLC.RIM_Y + 1 }],
     ['S', 8, { y: VOLC.RIM_Y + 2.5, name: 'Over the rim' }], // the lip
     ['S', 120, { y: 4, lin: true }],                          // straight down the outside edge (a jump off the lip)
@@ -154,12 +156,13 @@ function volBaseHeight(x, z) {
   // between the outermost ring and the crater wall: a short steep bank down into the lava moat
   const o = rings[0];
   if (r > o.r + W) return o.y + (VOLC.MOAT_Y - o.y) * smooth01((r - o.r - W) / 5);
-  // inside the innermost ring: up a little, then down into the vent (at the summit) or up the cone
+  // inside the innermost ring: up to a flat summit plateau just BELOW the summit road (Quentin, B48: the
+  // old dome buried the road at the top so you couldn't see the turn), then down into the vent
   const inner = rings[rings.length - 1];
   if (r < inner.r - W) {
-    const top = Math.max(inner.y + 3, VOLC.TOP + 3);
-    if (inner.r < 90) return VOLC.VENT_Y - 6 + (inner.y + 2 - VOLC.VENT_Y + 6) * smooth01((r - VOLC.VENT_R) / Math.max(1, inner.r - W - VOLC.VENT_R));
-    return inner.y + (top - inner.y) * smooth01((inner.r - W - r) / Math.max(1, inner.r - W - VOLC.R1 - W));
+    const plateau = VOLC.TOP - 1.5;
+    if (r < VOLC.VENT_R + 6) return VOLC.VENT_Y - 6 + (plateau - VOLC.VENT_Y + 6) * smooth01((r - VOLC.VENT_R) / 6);
+    return Math.min(plateau, inner.y + (plateau - inner.y) * smooth01((inner.r - W - r) / Math.max(1, inner.r - W - (VOLC.R1 + W))));
   }
   for (let k = 0; k < rings.length; k++) {
     const g = rings[k];
@@ -293,6 +296,44 @@ KITS.volcano = function (def) {
     if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
   }
   VOLC.bridge = bridge;
+  // glowing chevron boards round the outside of the summit turn, so the turn onto the bridge reads from the camera
+  {
+    const chevTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const g = cv.getContext('2d');
+      g.fillStyle = '#1b1212'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ffb347';
+      for (let n = 0; n < 3; n++) { const x = 14 + n * 36; g.beginPath(); g.moveTo(x, 8); g.lineTo(x + 22, 32); g.lineTo(x, 56); g.lineTo(x + 12, 56); g.lineTo(x + 34, 32); g.lineTo(x + 12, 8); g.fill(); }
+      const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return t; })();
+    const chevM = new T.MeshStandardMaterial({ map: chevTex, emissive: 0xffffff, emissiveMap: chevTex, emissiveIntensity: 0.9, side: T.DoubleSide });
+    const turnEnd = Math.round(24 * (turnOutDeg(def)) * Math.PI / 180 / SPACING);
+    for (let n = 0; n < 5; n++) {
+      const i = br0 + Math.round((n + 0.5) / 5 * turnEnd), k = i % N, w = ROAD_W + SH[k] + 1.5;
+      const m = new T.Mesh(new T.PlaneGeometry(5, 2.5), chevM); m.position.copy(trackPoint(k, w, 2.2));
+      m.rotation.y = Math.atan2(NRM[k].x, NRM[k].z); bridge.add(m);
+      const post = new T.Mesh(boxGeo, pierM); post.scale.set(0.4, 2.2, 0.4); post.position.copy(trackPoint(k, w, 0.9)); bridge.add(post);
+    }
+  }
+  // ---- the eruption's lava spills: on the eruption lap two streams pour down the mountain and pool
+  // across half the road on the run round the foot (inner half on the first, outer half on the second),
+  // so you pick your line. Driving through one bogs you down and spits sparks (28-volcano.js), no knock-out.
+  VOLC.spills = [];
+  {
+    const sec = secs.find(x => x.name === 'Round the foot');
+    const spillM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 2, roughness: 0.5 });
+    spillM.userData.keep = true;
+    [[0.35, 1], [0.7, -1]].forEach(([at, side]) => {
+      const k = K(sec.from + (sec.to - sec.from) * at), g = new T.Group(); g.userData.dynamic = true;
+      // the pool across half the road
+      const pool = new T.Mesh(boxGeo, spillM); pool.scale.set(ROAD_W + 1, 0.25, 16);
+      pool.position.copy(trackPoint(k, side * (ROAD_W + 1) / 2, 0.1)); pool.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); g.add(pool);
+      // the stream from the rim down to the road (straight down the slope, towards the road edge)
+      const a = Math.atan2(P[k].z, P[k].x), r1 = Math.hypot(P[k].x, P[k].z), r0 = VOLC.RIM_R + 4;
+      for (let r = r0; r < r1 - ROAD_W; r += 4) {
+        const x = Math.cos(a) * r, z = Math.sin(a) * r, seg = new T.Mesh(boxGeo, spillM);
+        seg.scale.set(3.2, 0.5, 4.4); seg.position.set(x, VOLC.ground(x, z) + 0.2, z); seg.rotation.y = -a + Math.PI / 2; g.add(seg);
+      }
+      g.visible = false; addTo(g);
+      VOLC.spills.push({ k, side, g, len: Math.round(8 / SPACING) });
+    });
+  }
   // other bits of road well above the ground get a deck under them
   for (let k = 0; k < N; k += 2) {
     if (bridgeIn(k)) continue;

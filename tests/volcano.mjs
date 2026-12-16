@@ -27,7 +27,7 @@ try {
   const r = await page.evaluate(async (wantShots) => {
     const s = window.__shunt, v = window.__volcano, t = v.track(), V = t.VOLC, [b0, b1] = V.bridgeK;
     const seen = [], pics = [];
-    let falls = 0, onBridge = false, riseAtBridge = null, lapShown = 0, air = 0;
+    let falls = 0, onBridge = false, riseAtBridge = null, lapShown = 0, air = 0, bombs = 0, spilled = 0;
     const was = new Map(), g0 = s.raceT;
     while (s.state === 'race' && s.raceT - g0 < 240) {
       for (const c of s.cars) {
@@ -36,15 +36,17 @@ try {
         if (!c.active) continue;
         if (c.idx >= b0 && c.idx < b1) { onBridge = true; if (riseAtBridge === null) riseAtBridge = v.rise; }
         air = Math.max(air, c.y || 0);
+        for (const sp of V.spills || []) if (v.rise > 0.5 && Math.abs(c.idx - sp.k) <= sp.len) spilled++;
       }
+      if (window.__weapons && window.__weapons.lavaBombs) bombs = Math.max(bombs, window.__weapons.lavaBombs.length);
       const lead = s.cars.filter(c => c.active).sort((a, b) => b.prog - a.prog)[0];
       lapShown = Math.max(lapShown, window.__modes.lapOf(lead));
       if (seen[seen.length - 1] !== v.phase) seen.push(v.phase);
       const near = k => Math.abs(lead.idx - k) < 3 && !pics.some(p => Math.abs(p.k - lead.idx) < 30);
-      if (wantShots && (near(V.bridgeK[0] - 150) || near(V.bridgeK[0] + 60) || near(V.bridgeK[1]) || near(V.bridgeK[1] + 25) || near(Math.round(V.lapStarts[1] * t.N) - 40))) pics.push({ k: lead.idx, url: s.renderer.domElement.toDataURL('image/jpeg', 0.8) });
+      if (wantShots && (near(V.bridgeK[0] - 150) || near(V.bridgeK[0] + 60) || near(V.bridgeK[1]) || near(V.bridgeK[1] + 25) || near(((V.spills || [])[0] || {}).k - 12) || near(Math.round(V.lapStarts[1] * t.N) - 40))) pics.push({ k: lead.idx, url: s.renderer.domElement.toDataURL('image/jpeg', 0.8) });
       await new Promise(r => requestAnimationFrame(r));
     }
-    return { phases: seen, falls, onBridge, riseAtBridge, air: +air.toFixed(1), lapShown, state: s.state, game: Math.round(s.raceT - g0), pics };
+    return { phases: seen, bombs, spilled, falls, onBridge, riseAtBridge, air: +air.toFixed(1), lapShown, state: s.state, game: Math.round(s.raceT - g0), pics };
   }, !!shots);
   const brief = JSON.stringify({ ...r, pics: r.pics.length });
   if (r.phases.join() === 'calm,building,erupting,calm' || r.phases.join() === 'calm,building,erupting') pass(`It builds on lap 2 and erupts at the summit (${r.phases.join(' → ')})`);
@@ -52,6 +54,8 @@ try {
   if (r.onBridge && r.riseAtBridge > 0.95) pass('The bridge has risen when the cars reach it, and they cross it');
   else fail('Bridge: ' + brief);
   if (r.air > 1.5) pass(`They jump off the rim (${r.air} m in the air)`); else fail('No jump off the rim: ' + brief);
+  if (r.bombs === 0) pass('No lava bombs during the eruption (Quentin: far too many)'); else fail(`${r.bombs} lava bombs flew`);
+  if (r.spilled > 0) pass('The lava spills are out on the run round the foot and the cars drive past them'); else fail('No car went past a lava spill: ' + brief);
   if (r.falls <= 1) pass(`They get round without falling off (${r.falls} falls)`);
   else fail(`${r.falls} falls off: ` + brief);
   if (r.state !== 'race' && r.lapShown === 3) pass(`The lap race ends after lap 3 (${r.game} s of game time)`);

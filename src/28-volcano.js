@@ -7,7 +7,7 @@
 //             summit and everyone goes over it, off the rim and down the outside (all of lap 3)
 //   calm      once the leader is back at the start; three laps later it blows again, bigger
 // window.__volcano = { phase, lap (1-3 within the cycle), erupted (count), heat (0..1), build (0..1),
-// crater } for the camera, sound, weapons and guest lanes.
+// crater, bombs } for the camera, sound, weapons and guest lanes.
 TUNING.volcano = {
   buildFrom: 0.3,    // the column starts to build this far round lap 2 (0 = the lap 2 arch)
   warnAt: 180,       // the eruption goes off when the leader is this many metres from the summit (the bridge rises then)
@@ -15,9 +15,11 @@ TUNING.volcano = {
   skyHeat: 0.75,     // how red the sky goes during an eruption (0 = not at all)
   fountains: 1,      // lava fountain particles (x normal)
   rumble: 1,         // pad rumble and ground shake while it builds and blows (x normal)
+  spillTop: 0.45,    // top speed while you're in a lava spill on the run round the foot (x normal)
+  bombs: 0,          // 1 = the weapons lane's lava bombs rain down while it erupts. Quentin (B48): far too many, so off; the spills replace them
 };
 TUNING_RANGES.volcano = {
-  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'],
+  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0 };
@@ -69,6 +71,8 @@ function volcanoTick(dt, t) {
   const blow0 = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (blow0 ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
   if (VOLC.bridge) { const e = volc.rise * volc.rise * (3 - 2 * volc.rise); VOLC.bridge.position.y = -75 * (1 - e) + (blow0 && volc.rise < 1 ? Math.sin(t * 40) * 0.3 : 0); VOLC.bridge.visible = volc.rise > 0.01; }
+  VOLC.bombs = volc.bombs = V.bombs >= 1;
+  if (VOLC.spills) for (const sp of VOLC.spills) { sp.g.visible = volc.rise > 0.5; if (sp.g.visible) sp.g.children[0].scale.y = 0.2 + 0.05 * Math.sin(t * 6 + sp.k); }
   const blow = blow0, bigger = 1 + Math.min(2, VOLC.erupted) * 0.35; // each eruption a bit bigger
   volc.heat += ((blow ? 1 : volc.phase === 'building' ? 0.25 * volc.build : 0) - volc.heat) * Math.min(1, dt * (blow ? 1.5 : 0.4));
   // sky and fog redden with the heat
@@ -115,6 +119,16 @@ edgeCheck = function (car, dt) {
   if (!curTrack || curTrack.id !== 'volcano' || !VOLC.side) return volBaseEdgeCheck(car, dt);
   const k = car.idx, side = VOLC.side[k];
   const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, edge = ROAD_W + SH[k];
+  // in a lava spill (eruption lap, the run round the foot): bogged down, sparks, a shudder
+  if (VOLC.spills && volc.rise > 0.5) for (const sp of VOLC.spills) {
+    let dk = k - sp.k; if (dk > N / 2) dk -= N; if (dk < -N / 2) dk += N;
+    if (Math.abs(dk) <= sp.len && lat * sp.side > -1 && Math.abs(lat) < ROAD_W + 1.5) {
+      const sp2 = Math.hypot(car.vel.x, car.vel.y), cap = TUNING.feel.topSpeed * TUNING.volcano.spillTop;
+      if (sp2 > cap) { const f = Math.max(cap / sp2, 1 - 4 * dt); car.vel.x *= f; car.vel.y *= f; }
+      if (Math.random() < dt * 12) burst(car.pos.x, (car.gy || P[k].y) + 0.6, car.pos.z, Math.random() < 0.5 ? 0xffd166 : 0xff4d00, 3, 6, 6, 0.5);
+      if (car.human && Math.random() < dt * 3) rumble(car, 0.3, 0.5, 150);
+    }
+  }
   const wall = Math.abs(lat) > edge && (side === 'walls' || (side === 'wallL' && lat > 0) || (side === 'wallR' && lat < 0));
   if (!wall) return volBaseEdgeCheck(car, dt);
   const s = Math.sign(lat), push = Math.abs(lat) - edge;
