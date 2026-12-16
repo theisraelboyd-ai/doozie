@@ -323,14 +323,85 @@ function rivalInCone(car, dir, range, cosLimit) {
   }
   return best;
 }
-const shotGeo = { missile: new T.ConeGeometry(0.45, 2.2, 8).rotateX(Math.PI / 2), shell: new T.SphereGeometry(0.55, 10, 8), bullet: new T.BoxGeometry(0.18, 0.18, 1.1), drum: new T.CylinderGeometry(0.9, 0.9, 1.6, 12).rotateZ(Math.PI / 2) };
+const shotGeo = { missile: new T.ConeGeometry(0.45, 2.2, 8).rotateX(Math.PI / 2), shell: new T.SphereGeometry(0.55, 10, 8), bullet: new T.BoxGeometry(0.18, 0.18, 1.1), drum: new T.CylinderGeometry(0.9, 0.9, 1.6, 12).rotateZ(Math.PI / 2), lava: new T.IcosahedronGeometry(1.3, 1) };
 const shotMat = {
   missile: new T.MeshStandardMaterial({ color: 0xe0e0e0, emissive: 0xff3d00, emissiveIntensity: 1.2 }),
   homing: new T.MeshStandardMaterial({ color: 0xffcdd2, emissive: 0xff1744, emissiveIntensity: 1.6 }),
   shell: new T.MeshStandardMaterial({ color: 0x37474f, emissive: 0xff6d00, emissiveIntensity: 0.8 }),
   bullet: new T.MeshBasicMaterial({ color: new T.Color(3, 2.6, 1) }),
   drum: new T.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5, metalness: 0.4 }),
+  lava: new T.MeshStandardMaterial({ color: 0x3e2723, emissive: 0xff5722, emissiveIntensity: 1.6, roughness: 0.9, flatShading: true }),
 };
+
+// ----- Volcano Run: lava bombs while the volcano erupts -----
+// Bombs arc out of the crater onto the road just ahead of a car, with a red target showing where.
+// Some don't burst on landing: they roll downhill (maybe onto the road below) and burst on whoever they hit.
+TUNING.lava = { every: 1.6, flight: 1.7, radius: 7, power: 20, roll: 0.4, maxLive: 4 };
+TUNING_RANGES.lava = {
+  every: [0.3, 6, 0.1, 'Lava bomb every (s)'], flight: [0.8, 3, 0.1, 'Lava bomb flight time (s)'],
+  radius: [3, 14, 0.5, 'Lava bomb blast radius'], power: [5, 50, 1, 'Lava bomb power'],
+  roll: [0, 1, 0.05, 'Share of lava bombs that roll downhill'], maxLive: [1, 10, 1, 'Most lava bombs at once'],
+};
+let lavaT = 0, lavaForce = false;
+function volcState() { return typeof VOLC !== 'undefined' && VOLC ? VOLC : window.__volcano || null; } // Volcano Run's state (src/28-volcano.js)
+function lavaActive() { const v = volcState(); return lavaForce || (!!v && v.phase === 'erupting'); }
+function craterPos() { const v = volcState(), c = v && v.crater; return c ? { x: c.x, y: c.y, z: c.z } : { x: 12, y: 43, z: -2 }; }
+function updateLava(dt) {
+  if (!lavaActive() || state !== 'race') { lavaT = 0.5; return; }
+  const L = TUNING.lava;
+  lavaT -= dt;
+  if (lavaT > 0 || shots.filter(q => q.kind === 'lava').length >= L.maxLive) return;
+  lavaT = L.every * (0.6 + Math.random() * 0.8);
+  const live = activeCars().filter(c => c.alive && !c.falling); if (!live.length) return;
+  const c = live[Math.floor(Math.random() * live.length)];
+  const lead = 0.8 + Math.random() * 0.9; // aim where they'll be, give or take
+  const tx = c.pos.x + c.vel.x * lead + (Math.random() - 0.5) * 6, tz = c.pos.z + c.vel.y * lead + (Math.random() - 0.5) * 6;
+  const cr = craterPos(), ty = groundAt(tx, tz, c.idx);
+  const m = netMark(new T.Mesh(shotGeo.lava, shotMat.lava), 'shot:lava'); m.position.set(cr.x, cr.y, cr.z); scene.add(m);
+  const sh = { kind: 'lava', m, owner: null, t: 0, life: 99, sx: cr.x, sy: cr.y, sz: cr.z, tx, ty, tz, dur: L.flight, lift: 1.3, idx: c.idx, pos: m.position, vx: 0, vz: 0, speed: 0 };
+  if (typeof makeTargetMesh === 'function') {
+    sh.ring = netMark(makeTargetMesh(false), 'tgt'); sh.fill = netMark(makeTargetMesh(true), 'tgtfill');
+    for (const q of [sh.ring, sh.fill]) { q.position.set(tx, ty + 0.12, tz); scene.add(q); }
+    sh.ring.scale.setScalar(L.radius); sh.fill.scale.setScalar(0.01);
+  }
+  shots.push(sh);
+  wsfx('sky.rocket', { x: cr.x, z: cr.z }, 0.6, () => noise(0.5, 0.2, 300));
+}
+// one lava bomb's frame; returns true when it's finished
+function stepLava(s, dt) {
+  const L = TUNING.lava;
+  s.m.rotation.x += dt * 3; s.m.rotation.z += dt * 2;
+  if (Math.random() < 0.8) burst(s.m.position.x, s.m.position.y, s.m.position.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 1, 0.6);
+  if (!s.rolling) {
+    const f2 = Math.min(1, s.t / s.dur), apex = 14 + Math.hypot(s.tx - s.sx, s.tz - s.sz) * 0.15;
+    s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty + 1.3 - s.sy) * f2 + Math.sin(f2 * Math.PI) * apex, s.sz + (s.tz - s.sz) * f2);
+    if (s.fill) s.fill.scale.setScalar(Math.max(0.01, L.radius * f2));
+    if (s.ring) s.ring.visible = f2 < 0.75 || Math.sin(s.t * 40) > 0;
+    if (f2 < 1) return false;
+    for (const q of [s.ring, s.fill]) if (q) scene.remove(q);
+    s.ring = s.fill = null;
+    if (Math.random() < L.roll) { // it lands with a thud and starts to roll downhill
+      s.rolling = true; s.rollT = 0; s.vx = 0; s.vz = 0;
+      burst(s.tx, s.ty + 0.5, s.tz, 0xff6d00, 10, 6, 4, 0.5); wsfx('explode', { x: s.tx, z: s.tz }, 0.3, () => tone(80, 0.25, 'sine', 0.12, -30));
+      if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.15);
+      return false;
+    }
+    blast(s.tx, s.tz, L.radius, L.power, 0xff3d00, s.ty);
+    return true;
+  }
+  // rolling: speed up down the steepest slope, burst on a car or after a few seconds
+  s.rollT += dt;
+  const x = s.m.position.x, z = s.m.position.z, h = groundAt(x, z, s.idx);
+  const gx = groundAt(x + 1, z, s.idx) - groundAt(x - 1, z, s.idx), gz = groundAt(x, z + 1, s.idx) - groundAt(x, z - 1, s.idx);
+  s.vx += -gx * 18 * dt; s.vz += -gz * 18 * dt;
+  const sp = Math.hypot(s.vx, s.vz); if (sp > 30) { s.vx *= 30 / sp; s.vz *= 30 / sp; }
+  s.m.position.x += s.vx * dt; s.m.position.z += s.vz * dt;
+  s.idx = nearestIdx(s, false);
+  s.m.position.y = groundAt(s.m.position.x, s.m.position.z, s.idx) + 1.3;
+  const hit = cars.some(o => o.active && o.alive && !o.falling && Math.hypot(o.pos.x - s.m.position.x, o.pos.z - s.m.position.z) < 2.6);
+  if (hit || s.rollT > 3.5) { blast(s.m.position.x, s.m.position.z, L.radius, L.power, 0xff3d00, s.m.position.y - 1.3); return true; }
+  return false;
+}
 function addShot(kind, car, extra) {
   const m = netMark(new T.Mesh(shotGeo[kind === 'homing' ? 'missile' : kind], shotMat[kind]), 'shot:' + kind); m.castShadow = true;
   const f = fwd(car), back = kind === 'drum' ? -1 : 1;
@@ -483,11 +554,13 @@ function updateWeapons(dt, now) {
       }
     }
   }
+  updateLava(dt);
   // moving shots
   for (let k = shots.length - 1; k >= 0; k--) {
     const s = shots[k]; s.t += dt;
     let done = s.t > s.life, hitCar = null;
-    if (s.kind === 'shell') { // lobbed: arc to the target spot
+    if (s.kind === 'lava') done = stepLava(s, dt);
+    else if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
       if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz); }
       if (s.fill) s.fill.scale.setScalar(Math.max(0.01, 9 * f2));
@@ -573,6 +646,7 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
   get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },
   get lasers() { return [...lasers].filter(g => g.parent).map(g => ({ from: g.userData.lz.from ? g.userData.lz.from.i : -1, to: g.userData.lz.to.i, beam: !!g.userData.beam })); },
   get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
+  lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
   blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
   get shotList() { return shots.map(q => ({ kind: q.kind, x: q.m.position.x, y: q.m.position.y, z: q.m.position.z })); },

@@ -130,6 +130,21 @@ try {
   });
   if (at.during && at.during.flame && !at.after) pass('The flamethrower shows a jet of fire while it runs, and it goes away after');
   else fail('Flame jet wrong: ' + JSON.stringify(at));
+
+  // 8) lava bombs (Volcano Run eruption; forced on here): they arc in, show a target, and some roll downhill
+  const lv = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt;
+    W.lava(true);
+    let seen = 0, targets = 0, rolled = 0; const t0 = s.raceT;
+    while (s.raceT - t0 < 8 && s.state === 'race') {
+      await new Promise(r => requestAnimationFrame(r));
+      seen = Math.max(seen, W.lavaBombs.length); targets = Math.max(targets, W.targets.length);
+      if (W.lavaBombs.some(b => b.rolling)) rolled++;
+    }
+    W.lava(false);
+    return { seen, targets, rolled };
+  });
+  if (lv.seen >= 1) pass(`Lava bombs fly while the volcano erupts (up to ${lv.seen} at once)`); else fail('No lava bombs: ' + JSON.stringify(lv));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
