@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":44,"date":"2026-12-16","name":"Controller choice on the player cards: click a car to cycle Keyboard, Controller, Computer, Empty; a Controller car waits for someone to press A"};
+const BUILD = {"n":45,"date":"2026-12-16","name":"One level at a time: dev.html?track=volcano (or beach, starport, test) drops straight into a race on that track, and the dev address updates itself to each new build without losing your place"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -11684,7 +11684,7 @@ function devSaveForReload() { try { sessionStorage.setItem(DEV_RESUME_KEY, JSON.
 function devResume() {
   let snap = null;
   try { snap = JSON.parse(sessionStorage.getItem(DEV_RESUME_KEY)); sessionStorage.removeItem(DEV_RESUME_KEY); } catch (e) {}
-  if (!snap || Date.now() - snap.at > 60000 || URLQ.has('join') || URLQ.has('room')) return;
+  if (!snap || Date.now() - snap.at > 60000 || URLQ.has('join') || URLQ.has('room')) return devQuickStart();
   Object.assign(settings, snap.settings);
   buildMenu();
   if (!snap.racing) { toast(`Reloaded · build B${BUILD.n}`); return; }
@@ -11703,7 +11703,42 @@ function devResume() {
   bigMsg('', ''); updateHud(true);
   toast(`Reloaded · build B${BUILD.n} · back where you were`);
 }
+// ?track=<id> (e.g. dev.html?track=volcano): go straight into a race on that track. Car 1 is a
+// controller (the first pad to press A takes it), the rest are computer cars.
+function devQuickStart() {
+  const id = URLQ.get('track');
+  if (!id || URLQ.has('join') || URLQ.has('room') || state !== 'menu') return;
+  if (!TRACKS.some(t => t.id === id)) { toast(`No track called "${id}" (try ${TRACKS.map(t => t.id).join(', ')})`); return; }
+  settings.track = id;
+  settings.slots = ['pad', 'cpu', 'cpu', 'cpu']; settings.padOf = [null, null, null, null];
+  const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [], p = ps.find(q => q && q.connected);
+  if (p) settings.padOf[0] = p.index;
+  buildMenu(); startMatch();
+  toast(`${(TRACKS.find(t => t.id === id) || {}).name} · build B${BUILD.n}${p ? '' : ' · press A on a controller to drive RED'}`);
+}
 setTimeout(devResume, 0);
+
+// Auto-update on the dev address: every 20 s ask GitHub for the newest dev build. When there is
+// one, remember the race and open the new build in its place (same track, cars where they were).
+// The browser revalidates its cached answer each time, and GitHub doesn't count unchanged (304) answers against its hourly limit.
+const DEV_SHA = (location.pathname.match(/\/([0-9a-f]{40})\//) || [])[1];
+if (IS_DEV && DEV_SHA && /githack\.com$/.test(location.hostname)) {
+  const check = async () => {
+    try {
+      // 'no-cache' makes the browser revalidate with its own If-None-Match, so no CORS preflight is needed
+      const r = await fetch('https://api.github.com/repos/theisraelboyd-ai/doozie/commits/dev', { cache: 'no-cache', headers: { Accept: 'application/vnd.github.sha' } });
+      if (!r.ok) return;
+      const sha = (await r.text()).trim();
+      if (!/^[0-9a-f]{40}$/.test(sha) || sha === DEV_SHA) return;
+      if (state === 'paused' && document.getElementById('devMenu').style.display === 'flex') return; // not mid-menu
+      devSaveForReload();
+      try { sessionStorage.setItem('doozie-dev-updated', String(BUILD.n)); } catch (e) {}
+      location.replace(location.href.replace(DEV_SHA, sha));
+    } catch (e) {}
+  };
+  setInterval(check, 20000); setTimeout(check, 5000);
+}
+try { const was = sessionStorage.getItem('doozie-dev-updated'); if (was) { sessionStorage.removeItem('doozie-dev-updated'); setTimeout(() => toast(`New build: B${BUILD.n} loaded (was B${was})`), 600); } } catch (e) {}
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
 
