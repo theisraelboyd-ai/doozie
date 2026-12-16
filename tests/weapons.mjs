@@ -145,6 +145,28 @@ try {
     return { seen, targets, rolled };
   });
   if (lv.seen >= 1) pass(`Lava bombs fly while the volcano erupts (up to ${lv.seen} at once)`); else fail('No lava bombs: ' + JSON.stringify(lv));
+
+  // 10) pickups are the weapons themselves: everyday ones on the road, good ones off the racing line,
+  //     each spot always the same weapon; drive through one with empty hands and you get exactly that
+  const pu = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, list = W.pickups;
+    const plain = new Set(['oil', 'mine', 'drum', 'shield', 'gun']);
+    const goodOk = list.filter(p => p.good).every(p => !plain.has(p.item)), plainOk = list.filter(p => !p.good).every(p => plain.has(p.item));
+    // take one: park an empty-handed car on it
+    const c = s.cars.filter(q => q.active && q.alive && !q.falling).sort((a, b) => b.prog - a.prog)[0], spot = W.crateObjs().find(q => q.item && q.m.visible && !q.gold);
+    c.item = null; c.ammo = 0;
+    const t0 = s.raceT; let got = null;
+    while (s.raceT - t0 < 1 && !got) { c.pos.x = spot.x; c.pos.z = spot.z; c.idx = spot.k; c.vel.set(0, 0); c.y = 0; c.vy = 0; for (const o of s.cars) o.off = Math.min(o.off, -60); await new Promise(r => requestAnimationFrame(r)); if (c.item) got = c.item; }
+    // a car already holding something drives straight through the next one
+    const spot2 = W.crateObjs().find(q => q.item && q.m.visible && q !== spot);
+    const t1 = s.raceT; c.holdT = 99;
+    while (s.raceT - t1 < 0.4) { c.pos.x = spot2.x; c.pos.z = spot2.z; c.idx = spot2.k; c.vel.set(0, 0); c.y = 0; c.vy = 0; for (const o of s.cars) o.off = Math.min(o.off, -60); await new Promise(r => requestAnimationFrame(r)); }
+    return { st: s.state, cy: W.carY(c), sy: spot.y, falling: c.falling, alive: c.alive, n: list.length, good: list.filter(p => p.good).length, goodOk, plainOk, want: spot.item, got, keptItem: c.item === got, spot2Still: spot2.m.visible };
+  });
+  if (pu.n >= 12 && pu.good >= 2 && pu.goodOk && pu.plainOk) pass(`${pu.n} weapon pickups: ${pu.good} good ones off the racing line, everyday ones on the road`);
+  else fail('Pickup layout: ' + JSON.stringify(pu));
+  if (pu.got === pu.want) pass(`Driving through a ${pu.want} pickup gives you a ${pu.got}`); else fail('Wrong item from a pickup: ' + JSON.stringify(pu));
+  if (pu.keptItem && pu.spot2Still) pass('A car already holding a weapon leaves the next pickup for someone else'); else fail('Full-handed car took a pickup: ' + JSON.stringify(pu));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
