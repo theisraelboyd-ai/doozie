@@ -25,7 +25,7 @@ function respawnCar(car, why) {
   rumble(car, 0.8, 0.8, 300);
   if (!car.falling && !car.lost) { burst(car.pos.x, 1, car.pos.z, car.color.hex, 16, 8, 7, 0.8); car.mesh.group.visible = false; }
   if (car.lost) burst(car.pos.x, 1.5, car.pos.z, (curTrack.lostColors || [0x2e7d32])[0], 18, 8, 8, 1);
-  tone(300, 0.3, 'square', 0.08, -200);
+  koSound(car, 0.7);
   toast(`<b style="color:${car.color.css}">${car.color.name}</b> ${why}! Back in a moment…`);
 }
 function respawnPoint() {
@@ -43,7 +43,7 @@ function finishRespawn(car) {
   car.alive = true; car.falling = false; car.lost = false; car.off = 0; car.warn = 0;
   car.ghostT = GHOST_T;
   car.mesh.group.visible = car.mesh.ring.visible = true; car.mesh.group.rotation.set(0, car.h, 0);
-  burst(car.pos.x, 1, car.pos.z, 0xffffff, 14, 6, 6, 0.6); tone(660, 0.12, 'triangle', 0.08, 300);
+  burst(car.pos.x, 1, car.pos.z, 0xffffff, 14, 6, 6, 0.6); sfx('respawn', car);
 }
 
 // ----- Lap Race -----
@@ -71,7 +71,7 @@ function lapsTick() {
     const lap = lapOf(c);
     if (lap > c.lapShown) {
       c.lapShown = lap;
-      if (lap === LAPS && !finalLapSaid) { finalLapSaid = true; bigMsg('FINAL LAP!', `<span style="color:${c.color.css}">${c.color.name}</span> leads`); setTimeout(() => { if (state === 'race') bigMsg('', ''); }, 1500); tone(988, 0.15, 'square', 0.1); setTimeout(() => tone(1318, 0.25, 'square', 0.1), 150); }
+      if (lap === LAPS && !finalLapSaid) { finalLapSaid = true; bigMsg('FINAL LAP!', `<span style="color:${c.color.css}">${c.color.name}</span> leads`); setTimeout(() => { if (state === 'race') bigMsg('', ''); }, 1500); sfx('final.lap'); }
     }
   }
 }
@@ -101,12 +101,12 @@ function dropFlag(car) {
   // fall to the road where the holder was (kept on the tarmac so it can be reached)
   const k = car.idx, lat = Math.max(-ROAD_W + 1.5, Math.min(ROAD_W - 1.5, (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z));
   placeFlag(k, lat);
-  burst(flag.x, 2, flag.z, 0xffffff, 12, 6, 7, 0.6); noise(0.2, 0.2, 1500);
+  burst(flag.x, 2, flag.z, 0xffffff, 12, 6, 7, 0.6); sfx('scrape', { x: flag.x, z: flag.z }, 0.6);
 }
 function grabFlag(car, stolen) {
   flag.holder = car; flag.cd = 1.0;
   rumble(car, 0.5, 0.5, 200);
-  tone(stolen ? 520 : 784, 0.12, 'square', 0.1, stolen ? 300 : 400);
+  sfx(stolen ? 'flag.steal' : 'flag.grab', car);
   toast(`<b style="color:${car.color.css}">${car.color.name}</b> ${stolen ? 'stole' : 'grabbed'} the flag!`);
 }
 function flagBump(A, B) {
@@ -182,7 +182,7 @@ function endTeamRound() {
   state = 'roundEnd'; stateT = 3.2; slowT = 1.0;
   survivor.alive = true;
   burst(survivor.pos.x, 2, survivor.pos.z, 0xffffff, 30, 10, 14, 1.4);
-  [523, 659, 784, 1046].forEach((f, k) => setTimeout(() => tone(f, 0.18, 'square', 0.09), k * 110));
+  sfx('round.win');
   cheer(1);
   bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> wins the round!`,
     `<span style="color:${TEAMS[0].css}">HOT ${teamPts[0]}</span> &nbsp; <span style="color:${TEAMS[1].css}">COOL ${teamPts[1]}</span>`);
@@ -194,7 +194,7 @@ function endTeamMatch(champ) {
   bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> are the CHAMPIONS!`,
     `${names} · ${teamPts[w]} to ${teamPts[1 - w]}` +
     '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
-  [523, 659, 784, 1046, 784, 1046].forEach((f, k) => setTimeout(() => tone(f, 0.22, 'triangle', 0.12), k * 160));
+  sfx('match.win');
   cheer(1.6);
 }
 window.__modes = { flag, get teamPts() { return teamPts; }, lapOf };

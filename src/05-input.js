@@ -20,7 +20,7 @@ function joinPad(index) {
   const s = settings.slots.findIndex(t => !slotTaken(t));
   if (s < 0) { toast('All four cars are taken'); return; }
   settings.slots[s] = 'pad'; settings.padOf[s] = index;
-  audio(); tone(520, 0.08, 'square', 0.08); setTimeout(() => tone(780, 0.1, 'square', 0.08), 90);
+  audio(); sfx('ui.join');
   toast(`Controller ${index + 1} is <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
   rumblePad(index, 0.6, 0.6, 180);
   buildMenu();
@@ -28,7 +28,7 @@ function joinPad(index) {
 function leavePad(index) {
   const s = padSlot(index); if (s < 0) return;
   settings.slots[s] = 'cpu'; settings.padOf[s] = null;
-  tone(400, 0.1, 'square', 0.06); toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b> left`); buildMenu();
+  sfx('ui.leave'); toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b> left`); buildMenu();
 }
 function rumblePad(index, strong, weak, ms) {
   const p = getPad(index); const a = p && p.vibrationActuator;

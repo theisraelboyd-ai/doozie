@@ -85,7 +85,7 @@ function carVerticalTick(car, dt) {
   if (car.y <= 0) {
     const hit = gv - car.vy;
     car.y = 0; car.vy = gv; car.air = false; car.load = 1;
-    if (car.alive && hit > 4) { noise(0.08, Math.min(0.3, 0.06 + hit / 60), 400); rumble(car, Math.min(1, hit / 25), 0.4, 120); }
+    if (car.alive && hit > 4) { sfx('land', car, Math.min(1, hit / 20)); rumble(car, Math.min(1, hit / 25), 0.4, 120); }
   }
 }
 
@@ -224,7 +224,7 @@ function collide() {
       if (-rv > 6) {
         const rs = Math.min(1, -rv / 25); rumble(A, rs, rs * 0.6, 120); rumble(B, rs, rs * 0.6, 120);
         burst((A.pos.x + B.pos.x) / 2, 1, (A.pos.z + B.pos.z) / 2, 0xffeb3b, Math.min(16, Math.round(-rv)), 8, 5, 0.4);
-        if (bumpCd <= 0) { noise(0.15, Math.min(0.35, -rv / 60), 600); bumpCd = 0.08; }
+        sfx('bump', { x: (A.pos.x + B.pos.x) / 2, z: (A.pos.z + B.pos.z) / 2 }, Math.min(1, -rv / 25));
       }
     }
   }

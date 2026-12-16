@@ -1,208 +1,185 @@
-// ---------- Sound: mixer, engines, skids, boost, crowd, and music the game writes itself ----------
+// ---------- Sound (Sound lane): mixer, engines, tyres, crowd, and the Tsunami Beach wave roar ----------
+// Music lives in 20-t-music.js; the named effects kit (sfx) and the mixer graph in 06-audio.js.
 function applySoundSetting() {
   if (!actx) return;
-  const t = actx.currentTime;
+  const t = actx.currentTime, S = TUNING.sound;
   sfxBus.gain.setTargetAtTime(settings.sound === 'off' ? 0 : 1, t, 0.05);
-  musicBus.gain.setTargetAtTime(settings.sound === 'all' ? musicLevel() : 0, t, 0.3);
+  musicBus.gain.setTargetAtTime(settings.sound === 'all' ? musicLevel() * S.music : 0, t, 0.3);
+  // paused: the music goes muffled, as if through a wall
+  if (typeof musicMuffle === 'function') musicMuffle();
 }
-function musicLevel() { return state === 'paused' ? 0.08 : state === 'menu' ? 0.4 : 0.26; }
-
-let noiseBuf = null;
-function getNoise() {
-  if (!noiseBuf) {
-    const len = actx.sampleRate * 2; noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
-    const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  }
-  return noiseBuf;
-}
-function panNode(dest) {
-  if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.connect(dest); return p; }
-  const g = actx.createGain(); g.connect(dest); g.pan = { value: 0, setTargetAtTime() {} }; return g;
+function musicLevel() { return state === 'paused' ? 0.3 : state === 'menu' ? 0.42 : 0.3; }
+let sndMixKey = '';
+function sndMixTick() { // keeps the mixer in step with the sliders (Feel Lab / dev menu)
+  const S = TUNING.sound, key = [S.master, S.music, S.reverb, S.sfx].join();
+  if (key === sndMixKey) return; sndMixKey = key;
+  const t = actx.currentTime; masterBus.gain.setTargetAtTime(S.master, t, 0.05); verbSend.gain.setTargetAtTime(S.reverb, t, 0.05); applySoundSetting();
 }
 
-// ----- engines: one voice per car, pitch follows speed, panned by where the car is on screen -----
-const ENGINE_BASE = { classic: 52, racer: 78, buggy: 96, monster: 34, van: 44 };
+// ----- engines: one voice per car -----
+// Each car type has its own character: how deep it idles, how far it revs, how lumpy the firing is,
+// how much grit, and where its exhaust "body" resonates.
+const ENGINE_KIT = {
+  classic: { base: 42, span: 2.4, am: 0.32, drive: 2.6, body: 420, harm: [0, 1, 0.9, 0.25, 0.6, 0.15, 0.3, 0.1, 0.15], whine: 0, vol: 1 },      // V8 burble
+  racer:   { base: 64, span: 3.0, am: 0.1, drive: 3.2, body: 950, harm: [0, 1, 0.5, 0.45, 0.3, 0.35, 0.2, 0.25, 0.15, 0.15], whine: 0.025, vol: 0.9 }, // high scream
+  buggy:   { base: 78, span: 2.5, am: 0.24, drive: 4.5, body: 1400, harm: [0, 1, 0.2, 0.8, 0.1, 0.6, 0.1, 0.45, 0.1, 0.3], whine: 0, vol: 0.85 }, // raspy buzz
+  monster: { base: 29, span: 2.0, am: 0.45, drive: 2.2, body: 260, harm: [0, 1, 1, 0.5, 0.7, 0.3, 0.3], whine: 0.035, vol: 1.15 },                 // big lumpy blower
+  van:     { base: 36, span: 1.9, am: 0.3, drive: 3.6, body: 520, harm: [0, 1, 0.6, 0.6, 0.5, 0.4, 0.35, 0.3, 0.25], whine: 0, vol: 0.95, clatter: 1 }, // diesel clatter
+};
+const GEAR_EDGES = [0, 0.2, 0.4, 0.62, 0.86, 9];
+const engineWaves = new Map();
+function engineWave(type) {
+  const kit = ENGINE_KIT[type] || ENGINE_KIT.classic; let w = engineWaves.get(type);
+  if (!w || w.ctx !== actx) { const h = kit.harm, re = new Float32Array(h.length), im = Float32Array.from(h); w = { ctx: actx, wave: actx.createPeriodicWave(re, im) }; engineWaves.set(type, w); }
+  return w.wave;
+}
 const engines = new Map();
 function makeEngine(c) {
-  const out = panNode(sfxBus), g = actx.createGain(); g.gain.value = 0; g.connect(out);
-  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 2; lp.connect(g);
-  const o1 = actx.createOscillator(), o2 = actx.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = -1200 + 7;
-  o1.connect(lp); o2.connect(lp); o1.start(); o2.start();
-  // skid: looped noise through a band-pass, faded in when the car slides
-  const sk = actx.createBufferSource(); sk.buffer = getNoise(); sk.loop = true;
-  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 1.4;
-  const sg = actx.createGain(); sg.gain.value = 0; sk.connect(bp); bp.connect(sg); sg.connect(out); sk.start();
-  return { out, g, lp, o1, o2, sk, sg, type: null };
+  const kit = ENGINE_KIT[c.type] || ENGINE_KIT.classic;
+  const out = panNode(sfxBus), vol = aG(out, 0);
+  const body = aF('peaking', kit.body, 1.6, vol); body.gain.value = 6;
+  const lp = aF('lowpass', 600, 1.2, body);
+  const shaper = aShape(kit.drive, lp);
+  const am = aG(shaper, 1 - kit.am);
+  const o1 = actx.createOscillator(); o1.setPeriodicWave(engineWave(c.type)); o1.connect(am);
+  const o2 = actx.createOscillator(); o2.type = 'sawtooth'; o2.detune.value = 6; o2.connect(aG(am, 0.45));
+  // uneven firing: the loudness wobbles at a quarter of the firing rate
+  const lfo = actx.createOscillator(), lfoD = aG(am.gain, kit.am); lfo.connect(lfoD);
+  // intake / exhaust breath
+  const nz = actx.createBufferSource(); nz.buffer = getNoise(); nz.loop = true;
+  const inBp = aF('bandpass', 800, 1.2, null), inG = aG(vol, 0); nz.connect(inBp); inBp.connect(inG);
+  // supercharger / gearbox whine
+  const wh = actx.createOscillator(); wh.type = 'sine'; const whG = aG(vol, 0); wh.connect(whG);
+  // tyres: squeal (two ringing bands) and rolling/gravel noise, both after the engine's volume
+  const sq1 = aF('bandpass', 1700, 7, null), sq2 = aF('bandpass', 2900, 9, null), sqG = aG(out, 0);
+  nz.connect(sq1); nz.connect(sq2); sq1.connect(sqG); sq2.connect(aG(sqG, 0.7));
+  const rl = aF('lowpass', 500, 0.7, null), rlG = aG(out, 0); nz.connect(rl); rl.connect(rlG);
+  const t = actx.currentTime; for (const o of [o1, o2, lfo, wh, nz]) o.start(t);
+  return { out, vol, lp, o1, o2, lfo, wh, whG, nz, inBp, inG, sq1, sq2, sqG, rl, rlG, kit, type: c.type, gear: 0, rpm: 0.1, shiftT: 0, lastSp: 0, thr: 0, popT: 0 };
 }
 function stopEngines() {
-  for (const e of engines.values()) { try { e.o1.stop(); e.o2.stop(); e.sk.stop(); e.out.disconnect(); } catch (err) {} }
+  for (const e of engines.values()) { try { for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(); e.out.disconnect(); } catch (err) {} }
   engines.clear();
 }
-const sndV = new T.Vector3();
-function engineTick() {
-  const racing = state === 'countdown' || state === 'race' || state === 'roundEnd' || state === 'matchEnd';
+// remember what the driver is asking for, so the engine can bark on the gas and burble off it
+const sndBaseDriveCar = driveCar;
+driveCar = function (car, inp, dt) { car.sndThr = inp ? inp.thr || 0 : 0; return sndBaseDriveCar.apply(this, arguments); };
+function engineTick(dt) {
+  const racing = state === 'countdown' || state === 'race' || state === 'roundEnd' || state === 'matchEnd' || state === 'paused';
   if (!racing) { if (engines.size) stopEngines(); return; }
-  const t = actx.currentTime;
+  const t = actx.currentTime, S = TUNING.sound, paused = state === 'paused';
   for (const c of cars) {
-    if (!c.active) continue;
-    let e = engines.get(c); if (!e) { e = makeEngine(c); engines.set(c, e); }
-    const on = (c.alive || c === lastWinner) && !c.falling && c.mesh.group.visible;
-    const sp = c.vel.length(), k = Math.min(1.4, sp / MAXV);
-    // fake gear changes: pitch climbs then drops back as speed passes each band
-    const band = 0.28, gear = Math.min(3, Math.floor(k / band)), inGear = (k - gear * band) / band;
-    const base = ENGINE_BASE[c.type] || 52;
-    const f = base * (1 + gear * 0.35 + inGear * 0.9);
-    e.o1.frequency.setTargetAtTime(f, t, 0.05); e.o2.frequency.setTargetAtTime(f, t, 0.05);
-    e.lp.frequency.setTargetAtTime(300 + k * 1400, t, 0.08);
-    const vol = on ? (c.human ? 0.05 : 0.03) * (0.45 + k * 0.7) : 0;
-    e.g.gain.setTargetAtTime(vol, t, 0.06);
-    sndV.set(c.pos.x, 1, c.pos.z).project(camera);
-    e.out.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, sndV.x * 0.8)), t, 0.1);
+    let e = engines.get(c);
+    if (!c.active) { if (e) { try { for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(); e.out.disconnect(); } catch (err) {} engines.delete(c); } continue; }
+    if (!e || e.type !== c.type) { if (e) { try { e.out.disconnect(); } catch (err) {} } e = makeEngine(c); engines.set(c, e); }
+    const kit = e.kit, on = !paused && (c.alive || c === lastWinner) && !c.falling && c.mesh.group.visible;
+    const sp = c.vel.length(), k = Math.min(1.4, sp / (MAXV || 34));
+    // throttle: the host knows the input; a joined screen guesses from the speed change
+    let thr = c.sndThr;
+    if (thr == null || netClient) { const acc = (sp - e.lastSp) / Math.max(0.001, dt); thr = acc > 1.5 ? 1 : acc < -6 ? -1 : sp > 3 ? 0.4 : 0; }
+    e.lastSp = sp;
+    // gears: rpm climbs through each band, then drops back with a short dip on the shift
+    let g = 0; while (k >= GEAR_EDGES[g + 1]) g++;
+    const lo = GEAR_EDGES[g], hi = GEAR_EDGES[g + 1] > 5 ? 1.5 : GEAR_EDGES[g + 1];
+    if (g > e.gear && state === 'race') e.shiftT = 0.11;
+    e.gear = g; e.shiftT = Math.max(0, e.shiftT - dt);
+    let rpm = 0.1 + 0.9 * Math.min(1.15, (k - lo) / (hi - lo)) * (g === 0 ? 1 : 0.75) + (g ? 0.25 : 0);
+    if (state === 'countdown') rpm = 0.1 + (c.human ? 0.12 * Math.abs(Math.sin(performance.now() / 260 + c.i)) : 0); // impatient revs on the grid
+    if (c.air || (c.y || 0) > 0.4) rpm = Math.min(1.2, rpm + 0.35); // wheels spin free in the air
+    if (c.spin > 0) rpm = Math.min(1.2, rpm + 0.25);
+    e.rpm += (rpm - e.rpm) * Math.min(1, dt * 14);
+    const load = thr > 0 ? 1 : thr < 0 ? 0.25 : 0.4;
+    e.thr += (load - e.thr) * Math.min(1, dt * 10);
+    // lift off at high revs: a couple of exhaust pops (your own car only, so the room isn't a firework show)
+    e.popT -= dt;
+    if (c.human && on && !netClient && thr <= 0 && e.prevThr > 0 && e.rpm > 0.75 && e.popT <= 0) {
+      e.popT = 1.2; const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) setTimeout(() => sfx('backfire', c, 0.5 + Math.random() * 0.5), 40 + i * (60 + Math.random() * 70));
+    }
+    e.prevThr = thr;
+    const f = kit.base * (1 + kit.span * e.rpm) * (e.shiftT > 0 ? 0.93 : 1);
+    e.o1.frequency.setTargetAtTime(f, t, 0.03); e.o2.frequency.setTargetAtTime(f * 0.5, t, 0.03);
+    e.lfo.frequency.setTargetAtTime(f * 0.25, t, 0.03); e.wh.frequency.setTargetAtTime(f * 7.3, t, 0.05);
+    e.lp.frequency.setTargetAtTime((350 + 2800 * e.rpm * (0.35 + 0.65 * e.thr)) * (e.shiftT > 0 ? 0.55 : 1), t, 0.04);
+    e.inBp.frequency.setTargetAtTime(f * 9, t, 0.05);
+    const pl = sndPlace(c), mine = c.human ? 1 : 0.5;
+    const v = on ? 0.085 * kit.vol * mine * pl.gain * S.engines * (0.4 + 0.4 * e.thr + 0.25 * e.rpm) * (e.shiftT > 0 ? 0.55 : 1) : 0;
+    e.vol.gain.setTargetAtTime(v, t, 0.04);
+    e.inG.gain.setTargetAtTime(on ? 0.5 * e.thr * e.rpm * mine : 0, t, 0.06);
+    e.whG.gain.setTargetAtTime(on ? kit.whine * e.rpm * e.rpm * 6 * mine : 0, t, 0.08);
+    e.out.pan.setTargetAtTime(pl.pan, t, 0.08);
+    // tyres: squeal when sliding on tarmac, gravel/sand spray off it, a soft roll always
     const rx = -Math.cos(c.h), rz = Math.sin(c.h), slide = Math.abs(c.vel.x * rx + c.vel.y * rz);
-    e.sg.gain.setTargetAtTime(on && c.y <= 0.05 && slide > 7 ? Math.min(0.06, (slide - 7) * 0.008) : 0, t, 0.05);
+    const ground = on && !c.air && (c.y || 0) <= 0.08;
+    let offroad = false;
+    if (ground && P[c.idx] && NRM[c.idx]) { const lat = (c.pos.x - P[c.idx].x) * NRM[c.idx].x + (c.pos.z - P[c.idx].z) * NRM[c.idx].z; offroad = Math.abs(lat) > ROAD_W + 0.3 || MUD[c.idx] > 0.5; }
+    const braking = thr < 0 && sp > 14 && !c.reversing;
+    let sq = 0;
+    if (ground && !offroad) sq = Math.min(0.11, Math.max(slide > 6 ? (slide - 6) * 0.012 : 0, braking ? 0.025 : 0, c.spin > 0 ? 0.09 : 0));
+    e.sqG.gain.setTargetAtTime(sq * pl.gain * S.skids * (c.human ? 1 : 0.65), t, 0.04);
+    if (sq) { const wob = 1 + 0.06 * Math.sin(performance.now() / 70 + c.i * 2); e.sq1.frequency.setTargetAtTime(1500 * wob + slide * 12, t, 0.05); e.sq2.frequency.setTargetAtTime(2700 * wob + slide * 18, t, 0.05); }
+    const roll = ground ? (offroad ? 0.06 + 0.012 * slide : 0.012) * Math.min(1, k) : 0;
+    e.rlG.gain.setTargetAtTime(roll * pl.gain * mine * S.skids, t, 0.06);
+    e.rl.frequency.setTargetAtTime(offroad ? 900 : 380, t, 0.1);
   }
 }
-function boostSound(car) {
-  if (!actx) return;
-  const t = actx.currentTime, s = actx.createBufferSource(); s.buffer = getNoise();
-  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
-  bp.frequency.setValueAtTime(400, t); bp.frequency.exponentialRampToValueAtTime(3500, t + 0.35); bp.frequency.exponentialRampToValueAtTime(800, t + 0.7);
-  const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(car.human ? 0.16 : 0.07, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-  sndV.set(car.pos.x, 1, car.pos.z).project(camera);
-  const p = panNode(sfxBus); p.pan.value = Math.max(-0.9, Math.min(0.9, sndV.x * 0.8));
-  s.connect(bp); bp.connect(g); g.connect(p); s.start(t); s.stop(t + 0.75);
-  if (car.human) tone(180, 0.3, 'sawtooth', 0.04, 300);
-}
-// crowd: several bands of noise swelling and falling at slightly different rates
+function boostSound(car) { if (actx) sfx('boost', car, car.human ? 1 : 0.55); }
+
+// crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {
-  if (!actx) return;
-  const t = actx.currentTime, dur = 2.2 * size;
-  for (const [f, q, v] of [[700, 0.8, 0.09], [1400, 1.2, 0.07], [2600, 1.5, 0.04]]) {
-    const s = actx.createBufferSource(); s.buffer = getNoise(); s.loop = true;
-    const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
-    const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t);
+  if (!actx || settings.sound === 'off') return;
+  const t = actx.currentTime, dur = 2.4 * size, o = aG(sfxBus, TUNING.sound.sfx);
+  for (const [f, q, v] of [[600, 0.8, 0.08], [1300, 1.2, 0.065], [2600, 1.5, 0.035]]) {
+    const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(v * size, t + 0.25); g.gain.setValueAtTime(v * size, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = 5 + Math.random() * 4; lg.gain.value = v * 0.4; lfo.connect(lg); lg.connect(g.gain);
-    s.connect(bp); bp.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
+    aLfo(4 + Math.random() * 4, t, dur, g.gain, v * 0.35);
+    aN(t, dur, aF('bandpass', f, q, g));
   }
-  // a few whistles
-  for (let k = 0; k < 3 * size; k++) {
-    const st = t + 0.2 + Math.random() * dur * 0.5, o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine';
-    o.frequency.setValueAtTime(1800 + Math.random() * 600, st); o.frequency.linearRampToValueAtTime(2600 + Math.random() * 500, st + 0.25);
-    g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.025, st + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, st + 0.35);
-    o.connect(g); g.connect(sfxBus); o.start(st); o.stop(st + 0.4);
+  for (let k = 0; k < 3 * size; k++) { // whistles
+    const st = t + 0.2 + Math.random() * dur * 0.5, g = aEnv(aG(o), st, 0.04, 0.025, 0.3), w = aO('sine', 1800 + Math.random() * 600, st, 0.4, g);
+    w.frequency.linearRampToValueAtTime(2600 + Math.random() * 500, st + 0.25);
+  }
+  for (let k = 0; k < 40 * size; k++) { // applause
+    const st = t + Math.random() * dur * 0.8; aN(st, 0.02, aF('bandpass', 1000 + Math.random() * 1500, 1.5, aEnv(aG(o), st, 0.001, 0.05 + Math.random() * 0.04, 0.018)));
   }
 }
 
-// ----- music: a small sequencer that writes a loop per track mood -----
-// chords are semitone offsets from the key; a mood sets tempo, scale, instruments and how busy the drums are
-const MOODS = {
-  bright: { bpm: 132, key: 48, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], lead: 'square', bass: 'square', pad: 0.5, swing: 0, scale: [0, 2, 4, 7, 9] },
-  folk: { bpm: 116, key: 50, chords: [[0, 3, 7], [-2, 2, 5], [0, 3, 7], [-5, -2, 2]], lead: 'triangle', bass: 'triangle', pad: 0.95, swing: 0.12, scale: [0, 2, 3, 5, 7, 9, 10] },
-  // Tsunami Beach: a bouncy ice-cream-van tune (music-box lead, swing). The wave warps it (mus.warp)
-  seaside: { bpm: 124, key: 53, chords: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], lead: 'sine', bass: 'triangle', pad: 0.7, swing: 0.16, scale: [0, 2, 4, 7, 9, 12],
-    // the van's chime: two bars, semitones above the key (null = rest), played all race long
-    jingle: [0, null, 4, null, 7, null, 4, null, 9, null, 7, null, 4, null, 2, null, 0, null, 4, null, 7, null, 12, null, 11, null, 9, null, 7, null, null, null] },
-  spooky: { bpm: 92, key: 45, chords: [[0, 3, 7], [-4, 0, 3], [5, 8, 12], [-1, 3, 6]], lead: 'sine', bass: 'sawtooth', pad: 1, swing: 0, scale: [0, 2, 3, 5, 7, 8, 11] },
-};
-const THEME_MOOD = { harbour: 'bright', forest: 'folk', haunted: 'spooky', beach: 'seaside' };
-const midi = n => 440 * Math.pow(2, (n - 69) / 12);
-const mus = { next: 0, step: 0, bar: 0, mood: null, intensity: 0 };
-function songRand(bar, step, salt) { // repeats every 8 bars so tunes are catchy
-  let h = ((bar % 8) * 131 + step * 17 + salt * 7919) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function musicIntensity() {
-  if (state === 'menu' || state === 'paused') return 0;
-  if (state !== 'race') return 1;
-  const alive = activeCars().filter(c => c.alive && !c.falling).length;
-  if (settings.mode === 'laps' && typeof finalLapSaid !== 'undefined' && finalLapSaid) return 2;
-  if (settings.mode === 'flag' && flag.holder && flag.holder.flagT > FLAG_WIN - 6) return 2;
-  if (settings.mode === 'knockout' && alive === 2 && activeCars().length > 2) return 2;
-  return 1;
-}
-function voice(type, freq, t, dur, vol, cutoff = 2400, attack = 0.008) {
-  const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
-  if (mus.warp) freq *= 1 - mus.warp * 0.09 * (1 + 0.5 * Math.sin(t * 2.3)); // Tsunami Beach: the tune sags and wobbles before the wave
-  o.type = type; o.frequency.setValueAtTime(freq, t); f.type = 'lowpass'; f.frequency.value = cutoff;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(f); f.connect(g); g.connect(musicBus); o.start(t); o.stop(t + dur + 0.05);
-  return o;
-}
-function drum(kind, t, vol = 1) {
-  if (kind === 'kick') {
-    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    g.gain.setValueAtTime(0.55 * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.22); return;
-  }
-  const s = actx.createBufferSource(); s.buffer = getNoise();
-  const f = actx.createBiquadFilter(), g = actx.createGain();
-  const hat = kind === 'hat', len = hat ? 0.035 : kind === 'shaker' ? 0.06 : 0.14;
-  f.type = hat || kind === 'shaker' ? 'highpass' : 'bandpass'; f.frequency.value = hat ? 7500 : kind === 'shaker' ? 5000 : 1800;
-  g.gain.setValueAtTime((hat ? 0.07 : kind === 'shaker' ? 0.05 : 0.22) * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  s.connect(f); f.connect(g); g.connect(musicBus); s.start(t, Math.random()); s.stop(t + len + 0.01);
-  if (kind === 'snare') voice('triangle', 190, t, 0.08, 0.08 * vol, 3000, 0.002);
-  if (kind === 'tom') voice('sine', 95, t, 0.3, 0.25 * vol, 600, 0.004);
-}
-function playStep(m, t, step, bar, inten, stepDur) {
-  const ch = m.chords[bar % m.chords.length], root = m.key + ch[0];
-  const spooky = m === MOODS.spooky;
-  // pad: one long chord per bar
-  if (step === 0) for (const n of ch) {
-    voice(spooky ? 'sawtooth' : 'triangle', midi(m.key + 12 + n), t, stepDur * 16, 0.028 * m.pad * (inten === 0 ? 2 : 1), spooky ? 700 : 1500, stepDur * 3);
-    if (spooky) voice('sawtooth', midi(m.key + 12 + n) * 1.004, t, stepDur * 16, 0.02, 600, stepDur * 4);
-  }
-  // bass
-  const bassHit = spooky ? step % 8 === 0 : m === MOODS.folk ? step % 4 === 0 : step % 2 === 0;
-  if ((inten > 0 || step % 8 === 0) && bassHit) voice(m.bass, midi(root - 12 + (!spooky && step % 8 === 6 ? 7 : 0)), t, stepDur * (spooky ? 7 : 1.7), spooky ? 0.09 : 0.11, spooky ? 500 : 900);
-  // arpeggio
-  if (step % 2 === 0) {
-    const n = ch[(step / 2) % 3] + 24 + (step >= 8 && !spooky ? 12 : 0);
-    voice(spooky ? 'sine' : 'square', midi(m.key + n), t, stepDur * 1.2, spooky ? 0.035 : 0.022, spooky ? 1800 : 2200);
-  }
-  // the ice-cream van chime (seaside mood)
-  if (m.jingle && inten > 0) { const n = m.jingle[(bar % 2) * 16 + step]; if (n != null) voice('sine', midi(m.key + 24 + n), t, stepDur * 1.6, 0.04, 4000, 0.004); }
-  // lead melody, only when things get tense
-  if (inten >= 2 && songRand(bar, step, 3) < (spooky ? 0.3 : 0.45)) {
-    const deg = m.scale[Math.floor(songRand(bar, step, 9) * m.scale.length)];
-    const o = voice(m.lead, midi(m.key + 24 + deg), t, stepDur * 1.8, 0.045, 3200);
-    if (spooky) { const l = actx.createOscillator(), lg = actx.createGain(); l.frequency.value = 6; lg.gain.value = 6; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + stepDur * 2); }
-  }
-  // drums
-  if (inten > 0) {
-    if (spooky) {
-      if (step === 0 || step === 10) drum('tom', t);
-      if (inten >= 2 && step % 4 === 2) drum('hat', t, 0.7);
-      if (step === 8 && songRand(bar, 0, 5) < 0.5) drum('snare', t, 0.5);
-    } else {
-      if (step % 8 === 0 || (inten >= 2 && step % 8 === 6)) drum('kick', t);
-      if (step % 8 === 4) drum('snare', t);
-      if (m === MOODS.folk) { if (step % 2 === 1) drum('shaker', t); }
-      else if (step % 2 === 0 || inten >= 2) drum('hat', t, step % 4 === 2 ? 1 : 0.6);
-    }
-  }
-}
-function musicTick() {
-  if (settings.sound !== 'all') { mus.next = 0; return; }
-  const mood = MOODS[THEME_MOOD[curTrack && curTrack.theme] || 'bright'];
+// ----- Tsunami Beach: the sea roar that builds as the wave comes in (reads the wave's clock, src/27-tsunami.js) -----
+let waveRoar = null;
+function waveRoarTick() {
+  const T_ = window.__tsu && window.__tsu.tsu, beach = curTrack && curTrack.theme === 'beach';
+  const rel = beach && T_ && T_.on && (state === 'race' || state === 'roundEnd') ? T_.rel : -1e9;
+  const live = rel > -16 && rel < 6;
+  if (!live) { if (waveRoar) { const w = waveRoar; waveRoar = null; w.g.gain.setTargetAtTime(0, actx.currentTime, 0.4); setTimeout(() => { try { w.src.forEach(s => s.stop()); } catch (e) {} }, 2500); } return; }
   const t = actx.currentTime;
-  if (mus.mood !== mood || !mus.next || mus.next < t - 0.5) { mus.mood = mood; mus.next = t + 0.1; mus.step = 0; mus.bar = 0; }
-  const inten = musicIntensity();
-  const stepDur = 60 / (mood.bpm * (inten >= 2 ? 1.08 : 1)) / 4 * (1 + (mus.warp || 0) * 0.55);
-  while (mus.next < t + 0.3) {
-    const swing = mus.step % 2 ? mood.swing * stepDur : 0;
-    playStep(mood, mus.next + swing, mus.step, mus.bar, inten, stepDur);
-    mus.next += stepDur; mus.step++;
-    if (mus.step >= 16) { mus.step = 0; mus.bar++; }
+  if (!waveRoar) {
+    const g = aG(sfxBus, 0), lo = aF('lowpass', 150, 0.9, g), hiG = aG(g, 0), hi = aF('bandpass', 900, 0.6, hiG);
+    const n1 = actx.createBufferSource(); n1.buffer = getNoise(); n1.loop = true; n1.playbackRate.value = 0.5; n1.connect(lo);
+    const n2 = actx.createBufferSource(); n2.buffer = getNoise(); n2.loop = true; n2.connect(hi);
+    const sub = actx.createOscillator(); sub.frequency.value = 34; const subG = aG(g, 0); sub.connect(subG);
+    for (const s of [n1, n2, sub]) s.start(t);
+    waveRoar = { g, lo, hiG, hi, subG, src: [n1, n2, sub] };
   }
+  // k: 0 far out → 1 on top of you, then it fades as the water runs through
+  const k = rel < 0 ? Math.pow(Math.max(0, (rel + 16) / 16), 2.2) : Math.max(0, 1 - rel / 6);
+  const w = waveRoar;
+  w.g.gain.setTargetAtTime(0.75 * k * TUNING.sound.sfx, t, 0.15);
+  w.lo.frequency.setTargetAtTime(110 + 420 * k, t, 0.2);
+  w.hiG.gain.setTargetAtTime(k > 0.45 ? (k - 0.45) * 0.55 : 0, t, 0.2); // foam hiss as the lip curls
+  w.hi.frequency.setTargetAtTime(700 + 1400 * k, t, 0.2);
+  w.subG.gain.setTargetAtTime(0.35 * k, t, 0.2);
 }
-let lastSoundState = '';
+
+let lastSoundState = '', soundLastT = 0;
 function soundTick() {
   if (!actx || actx.state !== 'running') return;
+  const now = performance.now(), dt = Math.min(0.1, soundLastT ? (now - soundLastT) / 1000 : 0.016); soundLastT = now;
   if (state !== lastSoundState) { lastSoundState = state; applySoundSetting(); }
-  engineTick();
+  sndMixTick();
+  engineTick(dt);
+  waveRoarTick();
 }
-// music runs on its own timer so a slow frame never makes it stutter
-setInterval(() => { if (actx && actx.state === 'running') musicTick(); }, 60);
-window.__sound = { engines, mus, cheer, get ctx() { return actx; }, get master() { return masterBus; } };
+window.__sound = { start: () => audio(), engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
 // phones: stop all sound the moment the page is hidden or closed, carry on when it comes back
 function pauseAudioForHidden() { if (actx && actx.state === 'running') actx.suspend().catch(() => {}); }
 document.addEventListener('visibilitychange', () => {

@@ -84,13 +84,13 @@ function knockOut(car, why) {
     const lc = curTrack.lostColors || [0x2e7d32, 0x8bc34a];
     burst(car.pos.x, 1.5, car.pos.z, lc[0], 26, 9, 9, 1.1); burst(car.pos.x, 2, car.pos.z, lc[1], 14, 6, 10, 0.9);
     if (curTrack.theme === 'haunted') scream(0.09);
-    else { tone(520, 0.12, 'square', 0.1, 600); setTimeout(() => noise(0.35, 0.2, 2500), 60); }
+    else koSound(car);
   } else if (car.falling) {
-    noise(0.5, 0.3, 1200);
+    koSound(car);
     burst(car.pos.x, -0.5, car.pos.z, 0xe3f2fd, 26, 7, 10, 1);
   } else {
     burst(car.pos.x, 1, car.pos.z, car.color.hex, 20, 9, 8, 1);
-    tone(300, 0.4, 'square', 0.1, -220);
+    koSound(car);
   }
   if (remaining >= 1 && TUNING.ko.slowmo > 0) { slowT = TUNING.ko.slowmo; }
   toast(`<b style="color:${car.color.css}">${car.color.name}</b> ${why}!`);
@@ -117,7 +117,7 @@ function endRound(modeRanking) {
   state = 'roundEnd'; stateT = 3.2; slowT = 1.0;
   winner.alive = true;
   burst(winner.pos.x, 2, winner.pos.z, 0xffffff, 30, 10, 14, 1.4);
-  [523, 659, 784, 1046].forEach((f, k) => setTimeout(() => tone(f, 0.18, 'square', 0.09), k * 110));
+  sfx('round.win');
   const sub = ranking.map(c => {
     const d = deltas.get(c);
     return `<span style="color:${c.color.css}">${c.color.name} ${d > 0 ? '+' + d : d < 0 ? d : '0'}</span>`;
@@ -134,6 +134,6 @@ function endMatch(champ) {
   bigMsg(`<span style="color:${champ.color.css}">${champ.color.name}</span> is the CHAMPION!`,
     order.map((c, k) => `<span style="color:${c.color.css}">${k + 1}. ${c.color.name} ${c.points}</span>`).join(' &nbsp; ') +
     '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
-  [523, 659, 784, 1046, 784, 1046].forEach((f, k) => setTimeout(() => tone(f, 0.22, 'triangle', 0.12), k * 160));
+  sfx('match.win');
   cheer(1.6);
 }

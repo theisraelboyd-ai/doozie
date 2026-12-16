@@ -56,7 +56,7 @@ function cycleCar(i, dir) {
   const k = CAR_ORDER.indexOf(settings.carOf[i]);
   settings.carOf[i] = CAR_ORDER[(k + dir + CAR_ORDER.length) % CAR_ORDER.length];
   if (settings.carOf[i] !== 'random') setCarType(cars[i], settings.carOf[i]);
-  tone(520 + 60 * CAR_ORDER.indexOf(settings.carOf[i]), 0.06, 'square', 0.05);
+  sfx('ui.move');
   buildMenu();
 }
 const TRACK_BLURB = {
@@ -83,7 +83,7 @@ function buildMenu() {
       <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob ? ' ' + (settings.padOf[i] + 1) : ''}</div>
       <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? 'B to leave' : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
     d.onclick = e => {
-      audio(); tone(660, 0.05, 'square', 0.06);
+      audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
       if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
       if (dir) { cycleCar(i, dir); return; }
@@ -129,8 +129,8 @@ function cycleTrack(dir = 1) {
 }
 document.getElementById('btnCreatures').onclick = () => { const o = ['off', 'own', 'anywhere']; settings.creatures = o[(o.indexOf(settings.creatures) + 1) % 3]; buildMenu(); };
 document.getElementById('btnWeapons').onclick = () => { settings.weapons = !settings.weapons; buildMenu(); };
-document.getElementById('btnSound').onclick = () => { audio(); settings.sound = SOUND_ORDER[(SOUND_ORDER.indexOf(settings.sound) + 1) % 3]; applySoundSetting(); try { localStorage.setItem('doozie-sound', settings.sound); } catch (e) {} tone(660, 0.05, 'square', 0.06); buildMenu(); };
-function cycleMode(dir = 1) { if (netClient) return; audio(); tone(660, 0.05, 'square', 0.06); settings.mode = MODE_ORDER[(MODE_ORDER.indexOf(settings.mode) + dir + MODE_ORDER.length) % MODE_ORDER.length]; buildMenu(); }
+document.getElementById('btnSound').onclick = () => { audio(); settings.sound = SOUND_ORDER[(SOUND_ORDER.indexOf(settings.sound) + 1) % 3]; applySoundSetting(); try { localStorage.setItem('doozie-sound', settings.sound); } catch (e) {} audio(); sfx('ui.select'); buildMenu(); };
+function cycleMode(dir = 1) { if (netClient) return; audio(); sfx('ui.move'); settings.mode = MODE_ORDER[(MODE_ORDER.indexOf(settings.mode) + dir + MODE_ORDER.length) % MODE_ORDER.length]; buildMenu(); }
 document.getElementById('btnMode').onclick = () => cycleMode(1);
 document.getElementById('modeNext').onclick = () => cycleMode(1);
 document.getElementById('modePrev').onclick = () => cycleMode(-1);
