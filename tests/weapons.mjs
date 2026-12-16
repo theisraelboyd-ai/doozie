@@ -47,6 +47,37 @@ try {
   const m = await page.evaluate(() => { const W = window.__weapons; const q = W.shotList.find(s => s.kind === 'missile'); return q && { ...q, g: W.groundAt(q.x, q.z) }; });
   if (m && m.y - m.g > 0.3 && m.y - m.g < 3) pass(`A missile flies just above the road on a hill (${(m.y - m.g).toFixed(1)} m above it)`);
   else fail('Missile not riding the road: ' + JSON.stringify(m));
+
+  // 3) homing missile: a red laser lock on a rival ahead while you hold it, a reticle on them while it flies
+  await waitFor(page, () => { const s = window.__shunt, al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog); return al.length >= 2; }, null, 20000, 'not enough cars');
+  const lk = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt;
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
+    const lead = al[0], me = al[1];
+    // point "me" straight at the leader so it's in the lock cone
+    me.h = Math.atan2(lead.pos.x - me.pos.x, lead.pos.z - me.pos.z); me.item = null; me.holdT = 99; W.giveItem(me, 'homing'); me.holdT = 99;
+    for (let k = 0; k < 4; k++) { me.h = Math.atan2(lead.pos.x - me.pos.x, lead.pos.z - me.pos.z); await new Promise(r => requestAnimationFrame(r)); }
+    const held = W.lasers.filter(l => l.from === me.i);
+    W.useItem(me);
+    await new Promise(r => requestAnimationFrame(r));
+    return { me: me.i, held, flying: W.lasers.filter(l => l.from === -1), after: W.lasers.filter(l => l.from === me.i).length };
+  });
+  if (lk.held.length === 1 && lk.held[0].beam) pass(`Holding a homing missile shows a red laser on a rival (car ${lk.held[0].to})`);
+  else fail('No laser lock while holding the homing missile: ' + JSON.stringify(lk));
+  if (lk.flying.length >= 1 && lk.after === 0) pass('Once fired, the laser goes and the target gets a red reticle');
+  else fail('Reticle/laser wrong after firing: ' + JSON.stringify(lk));
+
+  // 4) mortar: a red target fills up on the road where the shell will land
+  const mt = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
+    c.item = null; W.giveItem(c, 'mortar'); W.useItem(c);
+    const a = W.targets.slice(-1)[0];
+    const t0 = s.raceT; while (s.raceT - t0 < 0.6) await new Promise(r => requestAnimationFrame(r));
+    const b = W.targets.slice(-1)[0];
+    return { a, b };
+  });
+  if (mt.a && mt.b && mt.b.fill > mt.a.fill) pass(`A mortar shows a target on the road that fills as the shell falls (${mt.a.fill.toFixed(1)} → ${mt.b.fill.toFixed(1)})`);
+  else fail('Mortar target missing: ' + JSON.stringify(mt));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
