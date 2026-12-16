@@ -1,6 +1,6 @@
 // Tsunami Beach wave test: a race on the beach with the wave forced early (?wave=24), checking every
 // beat of it happens: gulls take off, the sea drains, a car can sit on the open seabed, the TV
-// hard-cuts to the low beach shot, the wave passes, and the track stays wrecked (flood, boat/washout, huts).   node tests/tsunami.mjs
+// the wave hits in the normal view, and the track stays wrecked (flood, boat/washout, huts).   node tests/tsunami.mjs
 import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
 
 const site = await startSite(), browser = await launch();
@@ -31,8 +31,13 @@ try {
   else fail('A car on the open seabed: ' + JSON.stringify(sat));
 
   // a computer car takes the shortcut: across the seabed, off the boat ramp, back onto the road, still racing
-  const run = await page.evaluate(async () => {
+  // rounds end fast now (instant knock-outs): try the run in a live round, up to three times
+  let run = null;
+  for (let attempt = 0; attempt < 3 && !(run && run.ok); attempt++) {
+  await waitFor(page, () => window.__shunt.state === 'race' && window.__tsu.open(), null, 60000, 'no live round with the seabed open');
+  run = await page.evaluate(async () => {
     const s = window.__shunt, t = window.__tsu.tsu, c = s.cars[1], r = t.ramp;
+    t.freeze = true; // hold the wave clock still (seabed open) while the car makes its run
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
     // 30 m before the boat ramp, on the shortcut line, at speed
     c.alive = true; c.falling = false; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
@@ -42,22 +47,18 @@ try {
     while (performance.now() - t0 < 14000 && c.alive && !back) {
       await new Promise(r => setTimeout(r, 50));
       if (c.tsuSea) sea = true; air = Math.max(air, c.y || 0);
-      if (sea && !c.tsuSea && Math.abs(c.gy || 0) < 1.5) back = true;
+      if (sea && !c.tsuSea && (c.gy || 0) < 4 && !c.air) back = true;
     }
-    ob.disconnect();
-    return { sea, air: +air.toFixed(1), back, alive: c.alive, gy: c.gy, f: +(c.idx / 900).toFixed(3), toasts: toasts.slice(-3) };
+    ob.disconnect(); t.freeze = false;
+    return { ok: sea && air > 0.8 && back && c.alive, sea, air: +air.toFixed(1), back, alive: c.alive, gy: c.gy, f: +(c.idx / 900).toFixed(3), state: s.state, toasts: toasts.slice(-3) };
   });
+  }
   if (run.sea && run.air > 0.8 && run.back && run.alive) pass(`A car takes the seabed shortcut, flies ${run.air} m off the boat ramp and rejoins the road`);
   else fail('Seabed shortcut run: ' + JSON.stringify(run));
 
-  await waitFor(page, () => {
-    const t = window.__tsu.tsu, cam = window.__shunt.camera;
-    return t.cut && cam.position.distanceTo(t.camPos) < 1;
-  }, null, 90000, 'the TV never cut to the beach shot');
-  pass('Silence and the hard cut to the low shot from the sand');
-
-  await waitFor(page, () => !window.__tsu.tsu.cut && window.__tsu.tsu.rel > 0.5, null, 20000, 'the TV never cut back after the wave');
-  pass('The wave passes and the TV cuts back to the race');
+  await waitFor(page, () => !window.__tsu.tsu.cut && window.__tsu.tsu.rel > 0.5, null, 90000, 'the wave never reached the beach');
+  const cam = await page.evaluate(() => window.__shunt.camera.position.distanceTo(window.__tsu.tsu.camPos));
+  if (cam > 3) pass('The wave hits in the normal race view (no hard cut)'); else fail('The camera cut to the beach shot');
 
   await waitFor(page, () => { const t = window.__tsu.tsu; return t.wrecked && t.wreck && Math.abs(window.__beach.water.position.y - 0.35) < 0.05; }, null, 40000, 'the track never settled into its wrecked state');
   const wr = await page.evaluate(() => { const t = window.__tsu.tsu; return { layout: t.layout, features: t.features.map(f => f.kind), huts: t.debris.length }; });

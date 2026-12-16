@@ -18,6 +18,7 @@ TUNING.tsunami = {
   clueLead: 22,    // gulls take off and the tune sags this long before the hit
   drainLead: 15,   // the sea starts pulling out
   drainTime: 5,    // how long the sea takes to drain from the bay
+  hardCut: 0,      // 1 = silence and a hard cut to a low shot from the sand as it hits. Quentin (B26): off, the wave just hits in the normal view
   cutLead: 1.7,    // the silent hard cut starts this long before the wave reaches the camera
   cutAfter: 0.6,   // ...and cuts back this long after
   speed: 30,       // how fast the wave rolls in, m/s (Quentin, B22: a more gradual approach)
@@ -36,7 +37,7 @@ TUNING_RANGES.tsunami = {
   windowFrom: [5, 300, 1, 'Wave: earliest hit (s into a match)'], windowTo: [5, 400, 1, 'Wave: latest hit (s into a match)'],
   clueLead: [5, 40, 0.5, 'Wave: clues this long before'], drainLead: [3, 30, 0.5, 'Wave: sea pulls out this long before'],
   drainTime: [1, 15, 0.5, 'Wave: seconds to drain the bay'], cutLead: [0.5, 4, 0.1, 'Wave: hard cut lead (s)'],
-  cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
+  cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], hardCut: [0, 1, 1, 'Wave: silent hard cut (1 = on)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
   height: [6, 30, 0.5, 'Wave: height'], seabedTop: [0.6, 1.4, 0.01, 'Seabed: top speed (x normal)'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
   floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
 };
@@ -234,7 +235,7 @@ function tsunamiTick(dt) {
     if ((f >= tsu.trigFrom && f <= tsu.trigTo) || tsu.hold > C.holdMax) tsu.go = true;
     else { tsu.rel = tsu.mt - tsu.at; return; }
   }
-  if (state === 'race' || tsu.mt - tsu.at >= -C.cutLead) tsu.mt += dt;
+  if (!tsu.freeze && (state === 'race' || tsu.mt - tsu.at >= -C.cutLead)) tsu.mt += dt; // freeze: tests hold the clock still
   tsu.rel = tsu.mt - tsu.at;
   const rel = tsu.rel;
   if (rel < -C.clueLead - 1) return;
@@ -246,15 +247,15 @@ function tsunamiTick(dt) {
     tsu.told = true;
     if (typeof chopperRiders === 'function') for (const p of chopperRiders()) phoneSend(p, { t: 'msg', text: '🌊 Look out to sea… something BIG is coming in!' });
   }
-  // a low roar that builds as the wave comes in, until the silence
-  if (rel > -11 && rel < -C.cutLead) { tsu.rumbleT = (tsu.rumbleT || 0) - dt; if (tsu.rumbleT <= 0) { tsu.rumbleT = 0.7; const k = smooth01((rel + 11) / (11 - C.cutLead)); noise(1.1, 0.03 + 0.3 * k, 140 + 160 * k); for (const c of activeCars()) if (c.human && k > 0.5) rumble(c, k * 0.4, k * 0.3, 300); } }
+  // a low roar that builds as the wave comes in (until the silence, if the hard cut is on)
+  if (rel > -11 && rel < (C.hardCut ? -C.cutLead : 0)) { tsu.rumbleT = (tsu.rumbleT || 0) - dt; if (tsu.rumbleT <= 0) { tsu.rumbleT = 0.7; const k = smooth01((rel + 11) / (11 - (C.hardCut ? C.cutLead : 0))); noise(1.1, 0.03 + 0.3 * k, 140 + 160 * k); for (const c of activeCars()) if (c.human && k > 0.5) rumble(c, k * 0.4, k * 0.3, 300); } }
   // silence, then the roar
-  if (rel >= -C.cutLead && rel < C.cutAfter) {
+  if (C.hardCut && rel >= -C.cutLead && rel < C.cutAfter) {
     if (!tsu.cut) { tsu.cut = true; if (masterBus) { tsu.masterWas = masterBus.gain.value || 1.6; masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(0, actx.currentTime); } }
   }
   if (rel >= 0 && !tsu.roared) {
     tsu.roared = true;
-    if (masterBus) { masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(tsu.masterWas, actx.currentTime); }
+    if (masterBus && tsu.cut) { masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(tsu.masterWas, actx.currentTime); }
     noise(2.8, 0.7, 260); noise(1.4, 0.45, 1800); tone(48, 2.2, 'sawtooth', 0.25, -18);
     for (const c of activeCars()) if (c.human) rumble(c, 1, 1, 1100);
   }
@@ -262,6 +263,8 @@ function tsunamiTick(dt) {
     tsu.cut = false;
     if (masterBus && !tsu.roared) masterBus.gain.setValueAtTime(tsu.masterWas, actx.currentTime);
   }
+  // the wave itself makes the beach roar while it runs over it
+  if (rel >= 0 && rel < 3.5 && !C.hardCut && Math.random() < dt * 2) noise(1, 0.25, 300);
   // the hits, as the front passes each car
   const front = tsuFront(rel);
   if (front > -40 && front < 200 && state === 'race') {
@@ -487,7 +490,7 @@ updateCamera = function (dt) {
   for (const c of cars) if (c.alive) c.off = -5;
 };
 
-window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
+window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
 window.__tsuP = k => ({ x: P[k].x, y: P[k].y, z: P[k].z, tx: TAN[k].x, tz: TAN[k].z, nx: NRM[k].x, nz: NRM[k].z }); // for the preview script
 // dev builds: Shift+W starts the wave sequence now
 addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW' && tsu.on && tsu.rel < -TUNING.tsunami.clueLead) window.__tsu.now(); });

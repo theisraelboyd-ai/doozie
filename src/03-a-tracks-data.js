@@ -93,8 +93,8 @@ TRACKS.push({
   path: [
     ['S', 70, { name: 'Seafront promenade' }],
     ['L', 40, 110, { name: 'Beach-hut alley' }], ['S', 50], ['R', 80, 110, { name: 'Round the bay' }],
-    ['S', 45, { y: 7, name: 'Lifeguard cliff jump' }], ['S', 3, { y: 0 }], ['S', 10], ['L', 40, 110],
-    ['S', 60, { name: 'Harbour corner' }], ['L', 90, 45],
+    ['S', 45, { y: 7, name: 'Lifeguard cliff jump' }], ['S', 3, { y: 0 }], ['S', 40], ['L', 40, 110],
+    ['S', 30, { name: 'Harbour corner' }], ['L', 90, 45],
     ['S', 150, { y: 20, name: 'Cliff road' }], ['L', 90, 50, { name: 'Lighthouse' }],
     ['S', 200, { y: 24, name: 'Cliff top' }], ['S', 242, { y: 22 }], ['L', 90, 40],
     ['S', 60, { y: 16, name: 'Cliff hairpins' }], ['R', 180, 22], ['S', 60, { y: 8 }], ['L', 180, 22],
