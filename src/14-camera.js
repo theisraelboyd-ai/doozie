@@ -70,13 +70,13 @@ TUNING.camera = {
   dirBlend: 0.65,        // how quickly it glides to a new angle (lower = smoother, slower)
   dirStraightHold: 15,   // on long straights, seconds before it changes shot just for variety
   sideHold: 7,           // seconds before Chase / Sweep / Director may swap sides of the road
+  dirSideHold: 16,      // Director: seconds before it swaps sides of the road
   roadSmooth: 1.2,       // how gently it reacts to what the road is doing (lower = calmer)
   dirTiltBlend: 0.65,    // how quickly it glides to a new tilt
   dangerWarn: 0.35,      // how near the edge the last car is before the "hurry up" shot (0..1)
   hurryTime: 2.4,        // longest the "hurry up" shot lasts
-  hurryRest: 6,          // seconds before it may do it again
-  hurryPitch: 0.13,      // tilt of the "hurry up" shot (very low)
-  hurryClose: 14,        // how close it gets to the last car
+  hurryRest: 15,         // seconds before it may do it again
+  hurryPitch: 0.26,      // tilt of the "hurry up" shot (very low)
   dirFlyPitch: 0.16,     // low fly-by tilt
   dirFlyAngle: 1.35,     // low fly-by angle round to the side
   dirGroundPitch: 0.12,  // ground-level chase up climbs
@@ -151,12 +151,12 @@ TUNING_RANGES.camera = {
   dirTiltBlend: [0.1, 4, 0.05, 'Director: tilt glide speed'],
   dirStraightHold: [2, 40, 0.5, 'Director: change for variety after (s)'],
   sideHold: [1, 30, 0.5, 'Swap sides of the road at most every (s)'],
+  dirSideHold: [2, 60, 1, 'Director: swap sides at most every (s)'],
   roadSmooth: [0.2, 5, 0.1, 'Calm reaction to the road'],
   dangerWarn: [0, 1, 0.05, 'Hurry-up shot: how near the edge'],
   hurryTime: [0.5, 6, 0.1, 'Hurry-up shot: longest (s)'],
   hurryRest: [1, 30, 0.5, 'Hurry-up shot: rest between (s)'],
   hurryPitch: [0.05, 0.8, 0.01, 'Hurry-up shot: tilt'],
-  hurryClose: [4, 40, 1, 'Hurry-up shot: closest'],
   dirFlyPitch: [0.05, 0.8, 0.01, 'Fly-by: tilt'],
   dirFlyAngle: [0.5, 1.57, 0.01, 'Fly-by: angle'],
   dirGroundPitch: [0.05, 0.8, 0.01, 'Ground chase: tilt'],
@@ -234,35 +234,39 @@ const DIR_SHOTS = {
   crane:  () => ({ yaw: 0.6, pitch: CT.dirCranePitch, fov: 50 }),                         // high over a hairpin
   reveal: () => ({ yaw: 0.25, pitch: CT.dirRevealPitch, fov: 52 }),                       // high over a crest, the drop below
   duel:   () => ({ yaw: 1.45, pitch: 0.24, fov: 56, zoomMin: CT.duelClose }),            // last two, tight and low
-  hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 68, zoomMin: CT.hurryClose, bias: 0.85 }), // low behind the last car
+  hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
 };
 const DIR_NAMES = { chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 function dirPick(rd, alive, danger) {
   const can = camDir.t > CT.dirHold, canCut = camDir.t > CT.dirMinHold;
   const go = (name, side) => { if (camDir.shot !== name || (side && side !== camDir.side)) { camDir.shot = name; camDir.t = 0; if (side && side !== camDir.side) { camDir.side = side; camSideT = 0; } } };
-  // the last car is about to go out: get down behind it and hurry it up
+  const keepSide = () => camSideT > CT.dirSideHold ? -camDir.side : camDir.side;
+  // Duel is only for the last two: straight in when it's down to two, straight out otherwise
+  if (alive === 2 && camDir.shot !== 'duel' && camDir.shot !== 'hurry') return go('duel', camDir.side);
+  if (alive !== 2 && camDir.shot === 'duel') { camDir.t = CT.dirHold + 1; camDir.shot = ''; }
+  // the last car is about to go out: a low look from behind the pack (the leader stays framed)
   if (camDir.shot === 'hurry') { if (camDir.t < CT.hurryTime && danger > 0) return; camDir.hurryRest = CT.hurryRest; }
-  if (danger > CT.dangerWarn && camDir.hurryRest <= 0 && canCut && alive > 1) return go('hurry');
-  const feature = rd.hairpin > 0.4 ? 'crane' : Math.max(rd.crest, rd.drop) > 0.55 ? 'reveal' : rd.climb > 0.5 ? 'ground' : '';
-  // change only for a reason: a new road feature after the short hold, or variety after a long one
-  if (feature && feature !== camDir.shot && canCut) { /* fall through */ }
-  else if (!can) return;
-  else if (!feature && camDir.t < CT.dirStraightHold && ['sweep', 'flyby', 'chase', 'duel'].includes(camDir.shot)) return;
-  const outside = -rd.turnDir;
-  if (feature === 'crane') return go('crane', camSideT > CT.sideHold ? outside : camDir.side);
-  if (feature) return go(feature);
-  if (alive === 2) return go('duel', -camDir.side);
-  // straights and easy bends: vary it, alternate sides
-  const order = ['sweep', 'flyby', 'chase', 'sweep', 'flyby'];
+  if (danger > CT.dangerWarn && camDir.hurryRest <= 0 && canCut && alive > 2) return go('hurry');
+  const feature = rd.hairpin > 0.5 ? 'crane' : Math.max(rd.crest, rd.drop) > 0.5 ? 'reveal' : rd.climb > 0.6 ? 'ground' : '';
+  // change only for a reason. Crest reveal (the favourite) may cut in after the short hold;
+  // everything else waits for the full hold, and straights wait longer still
+  if (camDir.shot && !(feature === 'reveal' && camDir.shot !== 'reveal' && canCut)) {
+    if (!can) return;
+    if (feature === camDir.shot) return;
+    if (!feature && camDir.t < CT.dirStraightHold && ['sweep', 'flyby', 'chase', 'duel', 'ground'].includes(camDir.shot)) return;
+  }
+  if (alive === 2) return go('duel', keepSide());
+  if (feature) return go(feature, feature === 'crane' ? keepSide() : 0);
+  const order = ['sweep', 'chase', 'flyby'];
   camDir.straightN = (camDir.straightN + 1) % order.length;
-  go(order[camDir.straightN], camSideT > CT.sideHold ? (rd.bend > 0.25 ? outside : -camDir.side) : camDir.side);
+  go(order[camDir.straightN], keepSide());
 }
 
 // The shot each style wants: angle round from behind (yawOff), tilt (pitch), lens (fov)
 function wantShot(style, rd, speedK, dt, info) {
   // swap to the outside of a real bend, but not more often than sideHold (no flip-flopping)
-  if ((rd.bend > 0.5 || rd.hairpin > 0.3) && -rd.turnDir !== camSide && camSideT > CT.sideHold) { camSide = -rd.turnDir; camSideT = 0; }
+  if (style !== 'director' && (rd.bend > 0.5 || rd.hairpin > 0.3) && -rd.turnDir !== camSide && camSideT > CT.sideHold) { camSide = -rd.turnDir; camSideT = 0; }
   const s = { yawOff: 0, pitch: 0.85, fov: 50, zoomMin: CT.zoomMin, bias: 0 };
   if (style === 'chase') {
     s.pitch = CT.chasePitch - rd.climb * CT.chaseClimbLook + Math.max(rd.drop, rd.crest) * CT.chaseDropLook + rd.hairpin * 0.25;
@@ -273,6 +277,9 @@ function wantShot(style, rd, speedK, dt, info) {
     s.yawOff = camSide * CT.sweepAngle * (1 - rd.hairpin * 0.5);
     s.fov = CT.sweepFov;
   } else if (style === 'director') {
+    // a new round (more cars than before): start fresh
+    if (info.alive > (camDir.alive || 0)) { camDir.shot = ''; camDir.t = 0; }
+    camDir.alive = info.alive;
     camDir.t += dt; camDir.hurryRest -= dt;
     dirPick(rd, info.alive, info.danger);
     const sh = DIR_SHOTS[camDir.shot]();
@@ -420,7 +427,8 @@ function updateCamera(dt) {
       c._camAir = c.air; c._camVy = c.vy;
     }
     // danger: the last car is near the edge, or the pack is stretched so far the camera is nearly at full zoom
-    if (alive.length > 1) danger = Math.max(last.warn || 0, Math.min(1, (last.off || 0) / 1.2), clamp((camStretch - 0.7) / 0.3, 0, 1));
+    // danger: the last car is actually at the edge of the screen (its warning is showing)
+    if (alive.length > 1) danger = Math.max(last.warn || 0, Math.min(1, (last.off || 0) / 1.2));
     camAir += (air - camAir) * ease(air ? 3 : 1.2, dt);
     const leadSpeed = lead.vel.length();
     fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger }) || 50;
