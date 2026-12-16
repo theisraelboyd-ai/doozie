@@ -328,7 +328,7 @@
     <p>Stay on screen! Fall behind the camera or get shunted off the edge and you're out. Last car left wins the round (+2), second gets +1, first out loses 1.</p>
     <p>Drive through <b>?</b> crates to grab a weapon and press FIRE to use it. Everyone has a boost.</p>
     <p><b>Keyboard:</b> Red W A S D, boost Q, fire E · Blue arrows, boost Right Shift, fire / · Green I J K L, boost U, fire O · Gold T F G H, boost R, fire Y.</p>
-    <p><b>Controllers:</b> stick or D-pad steers, RT or A accelerates, LT or B brakes, X or RB fires, Y or LB boosts, START pauses.</p>
+    <p><b>Controllers:</b> stick or D-pad steers, right trigger (RT) accelerates, left trigger (LT) brakes and reverses, A fires your weapon, X boosts, START pauses. (B also brakes, RB also fires, LB also boosts.)</p>
     <p><b>Mouse rockets:</b> anyone can click the track to fire a rocket; click near a car and it locks on.</p>
     <p><b>Phones:</b> scan the code to drive or to watch and mess with the players. <b>Laptops:</b> press Join a game and type the room code.</p>
     <p><b>Keys:</b> Esc pause · V graphics · C camera · N frame rate · B / Z call Bigfoot / the Ghost car.</p>
@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":51,"date":"2026-12-16","name":"Smoother on the big TV: draws at most 1080p, lowers detail by itself if a race drops under 45 fps, and warns (toast + dev tag) when the browser has graphics acceleration off"};
+const BUILD = {"n":52,"date":"2026-12-16","name":"New pad layout: right trigger goes, left trigger brakes and reverses, A fires, X boosts (B, RB and LB still work too)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7338,6 +7338,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 
 // ----- Gamepads -----
 const padPrev = {}; // gamepad index -> previous pressed buttons
+let padEndSeen = '', padEndAt = 0; // when the results screen appeared (A-to-restart grace)
 function getPad(i) { const ps = navigator.getGamepads ? navigator.getGamepads() : []; const p = ps && ps[i]; return p && p.connected ? p : null; }
 function btn(p, i) { const b = p.buttons[i]; return b ? (typeof b === 'object' ? b.value : b) : 0; }
 function pressed(p, i) { const b = p.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
@@ -7374,6 +7375,7 @@ function rumble(car, strong, weak, ms) {
 function pollPads() {
   if (netClient) return; // a joined laptop's controller drives its car on the host instead
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  if (state !== 'matchEnd') padEndSeen = '';
   for (let i = 0; i < (ps ? ps.length : 0); i++) {
     const p = ps[i]; if (!p || !p.connected) continue;
     const prev = padPrev[i] || [];
@@ -7390,7 +7392,10 @@ function pollPads() {
       if (s >= 0 && (hit(5) || hit(15))) cycleCar(s, 1);
       if (s >= 0 && (hit(4) || hit(14))) cycleCar(s, -1);
     } else if (state === 'matchEnd') {
-      if (hit(0) || hit(9)) { startMatch(); }
+      // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
+      // A only restarts after a 2 s grace; START works straight away
+      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); }
+      if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
       if (hit(9)) togglePause();
@@ -7409,11 +7414,13 @@ function humanInput(car) {
       const ax = p.axes[0] || 0;
       if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
       if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
-      let gas = Math.max(btn(p, 7), pressed(p, 0) ? 1 : 0), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
+      // Quentin's layout (12-16): RT gas and LT brake/reverse (both analogue), A fires, X boosts.
+      // B still brakes and RB/LB still fire/boost as spares.
+      let gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
       if (p.mapping !== 'standard') { const ay = p.axes[1] || 0; if (ay < -0.5) gas = Math.max(gas, 1); if (ay > 0.5) brk = Math.max(brk, 1); }
       thr = gas - brk;
-      fire = pressed(p, 2) || pressed(p, 5);   // X or RB
-      boost = pressed(p, 3) || pressed(p, 4);  // Y or LB
+      fire = pressed(p, 0) || pressed(p, 5);   // A or RB
+      boost = pressed(p, 2) || pressed(p, 4);  // X or LB
     }
   } else if (settings.slots[car.i] === 'phone' || settings.slots[car.i] === 'net') {
     const p = phoneForSlot(car.i);
@@ -11453,9 +11460,9 @@ function readClientInput() {
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
     if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
-    const gas = Math.max(btn(p, 7), pressed(p, 0) ? 1 : 0), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
+    const gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0); // same layout as 05-input: RT gas, LT/B brake, A fire, X boost
     if (gas || brk) thr = gas - brk;
-    fire = fire || pressed(p, 2) || pressed(p, 5); boost = boost || pressed(p, 3) || pressed(p, 4);
+    fire = fire || pressed(p, 0) || pressed(p, 5); boost = boost || pressed(p, 2) || pressed(p, 4);
     break;
   }
   if (IS_TOUCH) { if (touchInput.st) st = touchInput.st; if (touchInput.thr) thr = touchInput.thr; boost = boost || touchInput.boost; fire = fire || touchInput.fire; }
@@ -14278,8 +14285,8 @@ if (URLQ.has('autotest')) setTimeout(feelAutotestShow, 300);
 // saved presets and a ghost of your last lap. Open it from the lobby: ?lab, Ctrl+Shift+L,
 // or hold LB + RB and press X on a pad. Start/Esc pauses; B or M on the pause screen leaves.
 //
-// Pad: stick steers, RT or A gas, LT or B brake, Y or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
-//      RB next preset, X old/new driving model, click a stick to restart the lap.
+// Pad: stick steers, RT gas, LT or B brake, X or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
+//      RB next preset, Y old/new driving model, click a stick to restart the lap.
 // Keys: W A S D drive, Q boost, arrows pick and change, 1 2 3 4 presets, X model, R restart,
 //       G ghost on/off, 0 back to the build's own values, K copy your changes.
 
@@ -14371,7 +14378,7 @@ function feelPanel(full) {
       <div class="fl-live" id="flLive"></div>
       <div class="fl-sub">Preset: <b>${(FEEL_PRESETS[feelLab.preset] || { name: 'My setup' }).name}</b> · ${nCh ? `<b style="color:#ffd54f">${nCh} value${nCh > 1 ? 's' : ''} changed</b>` : 'build values'}</div>
       <div class="fl-btns">${FEEL_PRESETS.map((p, i) => `<button data-p="${i}" class="${feelLab.preset === i ? 'on' : ''}">${i + 1} ${p.name.replace('Build default', 'Default')}</button>`).join('')}<button data-p="${FEEL_PRESETS.length}" class="${feelLab.preset === FEEL_PRESETS.length ? 'on' : ''}">5 Mine</button></div>
-      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">X ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
+      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">Y / X key ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
       <div class="fl-rows">`;
     let sec = '';
     rows.forEach((row, i) => {
@@ -14380,7 +14387,7 @@ function feelPanel(full) {
       html += `<div class="fl-row${i === feelLab.sel ? ' sel' : ''}${v !== d ? ' ch' : ''}" data-i="${i}"><span class="fl-l">${label}</span><span class="fl-v">${feelFmt(v, st)}</span>
         <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-i="${i}"></div>`;
     });
-    html += `</div><div class="fl-help">▲▼ pick · ◀▶ change · RB preset · X model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
+    html += `</div><div class="fl-help">RT gas · LT brake · X boost · ▲▼ pick · ◀▶ change · RB preset · Y model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
     el.innerHTML = html;
     el.querySelectorAll('input[type=range]').forEach(inp => {
       inp.oninput = () => { const row = rows[+inp.dataset.i]; TUNING[row.s][row.k] = +inp.value; feelLab.sel = +inp.dataset.i; feelSaveTweaks(); feelPanel(true); };
@@ -14491,8 +14498,8 @@ function feelLabInput(dt) {
     feelLab.padPrev[i] = now;
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st += Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
-    thr += Math.max(btn(p, 7), now[0] ? 1 : 0) - Math.max(btn(p, 6), now[1] ? 1 : 0);
-    if (now[3] || now[4]) boost = true;
+    thr += btn(p, 7) - Math.max(btn(p, 6), now[1] ? 1 : 0);
+    if (now[2] || now[4]) boost = true;
     if (devMenuOpen) continue;
     if (hit(12)) { feelLab.sel--; feelPanel(true); }
     if (hit(13)) { feelLab.sel++; feelPanel(true); }
@@ -14502,7 +14509,7 @@ function feelLabInput(dt) {
     const held = now[14] ? -1 : now[15] ? 1 : 0;
     if (held && (prev[14] || prev[15])) { feelLab.rep += dt; if (feelLab.rep > 0.35) { feelLab.rep -= 0.07; feelNudge(held); } } else feelLab.rep = 0;
     if (hit(5)) feelApplyPreset((feelLab.preset + 1) % (FEEL_PRESETS.length + (feelMinePreset() ? 1 : 0)));
-    if (hit(2)) feelAction('model');
+    if (hit(3)) feelAction('model');
     if (hit(10) || hit(11)) feelLabRestart(feelSolo.car);
   }
   thr += (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
