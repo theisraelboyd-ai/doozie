@@ -19,52 +19,89 @@ const ITEMS = {
 const ROLL = {
   front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1 },
   back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3 },
+  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2 }, // gold crates, whoever you are
 };
+// Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
 const CRATE_SPOTS = [0.08, 0.25, 0.42, 0.58, 0.75, 0.92];
+// How hits feel. Read live; sliders in the Feel Lab / dev menu.
+TUNING.weapons = {
+  shake: 0.55,     // camera thump from a big blast near the action, metres
+  flash: 1,        // size of the white flash ball (0 = off)
+  ring: 1,         // size of the shockwave ring on the ground (0 = off)
+  scorch: 9,       // seconds a scorch mark stays on the road (0 = off)
+};
+TUNING_RANGES.weapons = {
+  shake: [0, 2, 0.05, 'Blast camera thump'],
+  flash: [0, 2, 0.05, 'Blast flash size'],
+  ring: [0, 2, 0.05, 'Blast shockwave ring size'],
+  scorch: [0, 30, 1, 'Scorch mark time (s)'],
+};
+// Sound: the sound lane's sfx(name, at, strength) when it's there, else the old beeps
+function wsfx(name, at, k, fallback) {
+  if (typeof sfx === 'function') { try { sfx(name, at, k); return; } catch (e) {} }
+  if (fallback) fallback();
+}
+// road height under any point (shots, oil, mines and explosions sit on hills, not at sea level)
+function groundAt(x, z, hint) {
+  if (typeof groundYAt !== 'function' || !HGT.length) return 0;
+  const probe = { pos: { x, z }, idx: hint == null ? 0 : hint };
+  const k = nearestIdx(probe, hint == null);
+  return groundYAt(x, z, k);
+}
 let crates = [], crateTrack = null;
 const shots = [];    // moving things: missiles, shells, bullets, drums
 const hazards = [];  // things on the ground: oil, mines
-const crateTex = (() => {
+function makeCrateTex(c1, c2, edge, mark) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const c = cv.getContext('2d');
-  const g = c.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, '#ffd54f'); g.addColorStop(1, '#ff8f00');
-  c.fillStyle = g; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#5d4037'; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118);
+  const g = c.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128); c.strokeStyle = edge; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118);
   c.fillStyle = '#fff'; c.font = 'bold 86px Arial Black, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.lineWidth = 8; c.strokeStyle = '#5d4037'; c.strokeText('?', 64, 70); c.fillText('?', 64, 70);
+  c.lineWidth = 8; c.strokeStyle = edge; c.strokeText(mark, 64, 70); c.fillText(mark, 64, 70);
   const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return t;
-})();
+}
+const crateTex = makeCrateTex('#ffd54f', '#ff8f00', '#5d4037', '?');
 const crateGeo = new T.BoxGeometry(1.8, 1.8, 1.8);
 const crateMat = new T.MeshStandardMaterial({ map: crateTex, emissive: 0xffa000, emissiveIntensity: 0.35, roughness: 0.5 });
+// gold crates: one at the very edge of the road on the outside of a bend. Riskier line, and always a big weapon.
+const goldMat = new T.MeshStandardMaterial({ map: makeCrateTex('#fff8e1', '#ffc400', '#8d6e00', '★'), emissive: 0xffd740, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.5 });
+const goldGeo = new T.BoxGeometry(2.3, 2.3, 2.3);
 
 function setupCrates() {
   for (const c of crates) scene.remove(c.m);
   crates = [];
-  for (const f of CRATE_SPOTS) {
-    const i = Math.floor(f * N);
-    for (const lat of [-4.2, 0, 4.2]) {
-      const m = new T.Mesh(crateGeo, crateMat); m.castShadow = true;
-      const p = trackPoint(i, lat, 1.4); m.position.copy(p); scene.add(m);
-      crates.push({ m, x: p.x, z: p.z, y: p.y, gone: 0, ph: Math.random() * 6 }); // y: the crate's height, on hills too
+  // Rows take turns: a full row of three, then a "choose your line" row with two crates on the inside
+  // of the bend and a gold crate right at the outside edge.
+  (curTrack.crates || CRATE_SPOTS).forEach((f, r) => {
+    const i = Math.floor(f * N), k = ((i % N) + N) % N, a = P[(k + 20) % N];
+    const bend = (a.x - P[k].x) * NRM[k].x + (a.z - P[k].z) * NRM[k].z; // > 0: the road bends towards +lat
+    const inside = bend >= 0 ? 1 : -1;
+    const row = r % 2 === 0 ? [[-4.2], [0], [4.2]] : [[1.5 * inside], [4.6 * inside], [-6.6 * inside, 'gold']];
+    for (const [lat, kind] of row) {
+      const gold = kind === 'gold', m = new T.Mesh(gold ? goldGeo : crateGeo, gold ? goldMat : crateMat); m.castShadow = true;
+      const p = trackPoint(i, lat, gold ? 1.7 : 1.4); m.position.copy(p); scene.add(m);
+      crates.push({ m, x: p.x, z: p.z, y: p.y, gold, gone: 0, grow: 1, ph: Math.random() * 6 }); // y: the crate's height, on hills too
     }
-  }
+  });
   crateTrack = curTrack.id;
 }
 function resetWeapons() {
   if (crateTrack !== curTrack.id) setupCrates();
   for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; }
-  for (const s of shots) scene.remove(s.m);
+  for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
   for (const h of hazards) scene.remove(h.m);
-  shots.length = 0; hazards.length = 0;
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  shots.length = 0; hazards.length = 0; clearWeaponFx();
+  for (const p of pops) scene.remove(p.sp); pops.length = 0;
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
   const alive = activeCars().filter(c => c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
   return { r: Math.max(0, alive.indexOf(car)), n: alive.length };
 }
-function rollItem(car) {
+function rollItem(car, gold) {
   const { r, n } = rankOf(car), k = n > 1 ? r / (n - 1) : 0;
-  const keys = Object.keys(ITEMS), w = keys.map(id => ROLL.front[id] * (1 - k) + ROLL.back[id] * k + 0.01);
+  const keys = Object.keys(ITEMS), w = keys.map(id => gold ? ROLL.gold[id] + 0.001 : ROLL.front[id] * (1 - k) + ROLL.back[id] * k + 0.01);
   let x = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < keys.length; i++) { x -= w[i]; if (x <= 0) return keys[i]; }
   return keys[0];
@@ -74,8 +111,41 @@ function giveItem(car, id) {
   // computer drivers hold a new item for a moment: firing the instant they hit a crate row caught the
   // whole pack (Quentin, 12-16: "boxes sometimes cause all players to spin out")
   car.holdT = car.human ? 0 : 1.5 + Math.random() * 2.5;
-  if (car.human) tone(1040, 0.08, 'square', 0.06);
+  wsfx('pickup', car, 1, () => { if (car.human) tone(1040, 0.08, 'square', 0.06); });
+  showPop(car, id);
   phoneItem(car);
+}
+// what you got pops up over your car, big enough to read on the TV, then floats off
+const popTexCache = {};
+function popTex(id) {
+  if (popTexCache[id]) return popTexCache[id];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(64, 64, 58, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 8; c.strokeStyle = '#263238'; c.stroke();
+  c.font = '72px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(ITEMS[id] ? ITEMS[id].icon : '?', 64, 70);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return (popTexCache[id] = t);
+}
+function makePopSprite(id) {
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: popTex(id), transparent: true, depthTest: false, depthWrite: false }));
+  sp.renderOrder = 10; sp.scale.setScalar(0.01); return sp;
+}
+const pops = [];
+function showPop(car, id) {
+  if (!ITEMS[id] || !car.mesh) return;
+  for (const p of pops) if (p.car === car) p.t = Math.max(p.t, 1.2); // an old pop for this car hurries off
+  const sp = netMark(makePopSprite(id), 'pop:' + id); scene.add(sp);
+  pops.push({ car, sp, t: 0 });
+}
+function updatePops(dt) {
+  for (let k = pops.length - 1; k >= 0; k--) {
+    const p = pops[k]; p.t += dt;
+    const g = p.car.mesh.group.position, t = p.t;
+    const s = t < 0.18 ? 4.2 * (t / 0.18) : t < 0.3 ? 4.2 - 0.8 * ((t - 0.18) / 0.12) : t < 1.3 ? 3.4 : 3.4 * Math.max(0, 1 - (t - 1.3) / 0.35);
+    p.sp.scale.setScalar(Math.max(0.01, s));
+    p.sp.position.set(g.x, g.y + 4.2 + Math.max(0, t - 1.0) * 3, g.z);
+    if (t > 1.65) { scene.remove(p.sp); pops.splice(k, 1); }
+  }
 }
 
 // ----- shared effects -----
@@ -94,9 +164,16 @@ function shove(car, nx, nz, power, up = 0, spin = 0) {
   if (spin) car.spin = Math.max(car.spin, spin);
   rumble(car, Math.min(1, power / 25), 0.8, 250);
 }
-function blast(x, z, R, power, color = 0xff6f00) {
-  burst(x, 1, z, color, 22, 11, 11, 0.8); burst(x, 1, z, 0xffeb3b, 12, 8, 9, 0.5); burst(x, 1, z, 0x616161, 8, 4, 5, 1.1);
-  noise(0.45, 0.4, 500); tone(110, 0.35, 'square', 0.09, -70);
+function blast(x, z, R, power, color = 0xff6f00, y) {
+  if (y == null) y = groundAt(x, z);
+  boomFx(x, y, z, R, color);
+  burst(x, y + 1, z, color, 22, 11, 11, 0.8); burst(x, y + 1, z, 0xffeb3b, 12, 8, 9, 0.5); burst(x, y + 1, z, 0x616161, 8, 4, 5, 1.1);
+  wsfx(R >= 9 ? 'explode.big' : 'explode', { x, z }, Math.min(1, R / 10), () => { noise(0.45, 0.4, 500); tone(110, 0.35, 'square', 0.09, -70); tone(55, 0.6, 'sine', 0.22, -20); });
+  // camera thump: biggest when the blast is near the middle of the action
+  if (typeof camShake !== 'undefined' && typeof camTarget !== 'undefined') {
+    const d = Math.hypot(x - camTarget.x, z - camTarget.z), near = Math.max(0, 1 - d / 60);
+    camShake = Math.max(camShake, TUNING.weapons.shake * Math.min(1.4, R / 8) * (0.35 + 0.65 * near));
+  }
   for (const c of cars) {
     if (!c.active || !c.alive || c.falling) continue;
     const dx = c.pos.x - x, dz = c.pos.z - z, d = Math.hypot(dx, dz);
@@ -105,8 +182,102 @@ function blast(x, z, R, power, color = 0xff6f00) {
     shove(c, nx, nz, 8 + power * s, 5 + 8 * s, 0.25 + 0.4 * s);
   }
 }
+// ----- explosion look: a white flash, a shockwave ring racing over the road, a scorch mark left behind -----
+// boomFx is sent to joined laptops too (21-net.js), so everyone sees the same bang.
+const fxList = [];
+const fxGeo = { ball: new T.SphereGeometry(1, 16, 12), ring: new T.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2), disc: new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2) };
+function fxMesh(kind, color, opacity, blending) {
+  let f = fxList.find(q => !q.live && q.kind === kind);
+  if (!f) {
+    const mat = kind === 'scorch'
+      ? new T.MeshBasicMaterial({ color: 0x1a1410, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      : new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+    f = { kind, m: new T.Mesh(kind === 'flash' ? fxGeo.ball : kind === 'ring' ? fxGeo.ring : fxGeo.disc, mat), live: false };
+    f.m.renderOrder = kind === 'scorch' ? 1 : 5; scene.add(f.m); fxList.push(f);
+  }
+  f.live = true; f.t = 0; f.m.visible = true; f.m.material.color.setHex(color); f.m.material.opacity = opacity;
+  return f;
+}
+function boomFx(x, y, z, R, color = 0xff6f00) {
+  const W = TUNING.weapons;
+  if (W.flash > 0) { const f = fxMesh('flash', 0xfff6d0, 1); f.m.position.set(x, y + 1.2, z); f.R = R * 0.55 * W.flash; f.life = 0.18; f.m.scale.setScalar(0.1); }
+  if (W.flash > 0) { const f = fxMesh('flash', color, 0.9); f.m.position.set(x, y + 1, z); f.R = R * 0.4 * W.flash; f.life = 0.42; f.m.scale.setScalar(0.1); }
+  if (W.ring > 0) { const f = fxMesh('ring', 0xfff3c4, 0.85); f.m.position.set(x, y + 0.25, z); f.R = R * 1.15 * W.ring; f.life = 0.38; f.m.scale.setScalar(0.5); }
+  if (W.scorch > 0 && fxList.filter(q => q.live && q.kind === 'scorch').length < 24) {
+    const f = fxMesh('scorch', 0x1a1410, 0.6); f.m.position.set(x, y + 0.06, z); f.m.rotation.y = Math.random() * 6; f.m.scale.setScalar(R * 0.38); f.R = R; f.life = W.scorch;
+  }
+}
+function updateWeaponFx(dt) {
+  updateLasers(dt);
+  for (const f of fxList) {
+    if (!f.live) continue;
+    f.t += dt; const u = f.t / f.life;
+    if (u >= 1) { f.live = false; f.m.visible = false; continue; }
+    if (f.kind === 'flash') { const e = 1 - Math.pow(1 - u, 3); f.m.scale.setScalar(0.1 + f.R * e); f.m.material.opacity = (1 - u) * (1 - u); }
+    else if (f.kind === 'ring') { const e = 1 - Math.pow(1 - u, 2); f.m.scale.setScalar(0.5 + f.R * e); f.m.material.opacity = 0.85 * (1 - u); }
+    else f.m.material.opacity = 0.6 * Math.min(1, (f.life - f.t) / 2.5);
+  }
+}
+function clearWeaponFx() { for (const f of fxList) { f.live = false; f.m.visible = false; } for (const l of lasers) { scene.remove(l); } lasers.clear(); }
+
+// ----- homing missile lock: a red laser from the holder to the car it's locked on, and a spinning
+// red reticle on that car. Everyone can see who's about to be hit. Net recipe 'laser:i:j' / 'lock:j'
+// (cars by index), so joined laptops draw the same thing from their own car positions.
+const lasers = new Set();
+const laserMat = new T.MeshBasicMaterial({ color: 0xff1030, transparent: true, opacity: 0.9, depthWrite: false });
+const laserGeo = new T.BoxGeometry(0.22, 0.22, 1).translate(0, 0, 0.5);
+const reticleGeo = (() => { // four red corner arcs
+  const parts = [];
+  for (let q = 0; q < 4; q++) parts.push(new T.RingGeometry(2.9, 3.6, 6, 1, q * Math.PI / 2 + 0.25, Math.PI / 2 - 0.5));
+  return { parts };
+})();
+function makeLaserObj(recipe) {
+  const [kind, a, b] = recipe.split(':');
+  const g = new T.Group();
+  const from = kind === 'laser' ? cars[+a] : null, to = cars[kind === 'laser' ? +b : +a];
+  if (from) { const beam = new T.Mesh(laserGeo, laserMat); beam.renderOrder = 6; g.add(beam); g.userData.beam = beam; }
+  const ret = new T.Group();
+  for (const p of reticleGeo.parts) ret.add(new T.Mesh(p, new T.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.9, depthWrite: false, side: T.DoubleSide })));
+  ret.rotation.x = -Math.PI / 2; const piv = new T.Group(); piv.add(ret); g.add(piv); g.userData.ret = piv;
+  g.userData.lz = { from, to, t: 0, fast: kind === 'lock' };
+  lasers.add(g);
+  return g;
+}
+const lzA = new T.Vector3(), lzB = new T.Vector3();
+function updateLasers(dt) {
+  for (const g of lasers) {
+    if (!g.parent) { lasers.delete(g); continue; }
+    const L = g.userData.lz; L.t += dt;
+    g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(1); // net sync may move the holder group: keep it at the origin
+    const to = L.to && L.to.mesh.group; if (!to) continue;
+    lzB.copy(to.position); lzB.y += 0.9;
+    const piv = g.userData.ret, pulse = 1 + 0.18 * Math.sin(L.t * (L.fast ? 26 : 12));
+    piv.position.set(lzB.x, (L.to.gy || 0) + 0.3, lzB.z); piv.rotation.y = L.t * (L.fast ? 5 : 2); piv.scale.setScalar(pulse);
+    const beam = g.userData.beam;
+    if (beam && L.from) {
+      lzA.copy(L.from.mesh.group.position); lzA.y += 1.1;
+      beam.position.copy(lzA); beam.lookAt(lzB); beam.scale.set(1, 1, lzA.distanceTo(lzB));
+      laserMat.opacity = 0.75 + 0.25 * Math.random();
+    }
+  }
+}
+function lockOn(car, tgt) { // host: show (or move, or drop) car's laser
+  if (car.lockTgt === tgt && (!tgt || car.laser)) return;
+  if (car.laser) { scene.remove(car.laser); car.laser = null; }
+  car.lockTgt = tgt || null;
+  if (tgt) {
+    const r = 'laser:' + car.i + ':' + tgt.i;
+    car.laser = netMark(makeLaserObj(r), r); scene.add(car.laser);
+    wsfx('homing.lock', tgt, 0.7, () => tone(1600, 0.06, 'square', 0.04));
+    rumble(tgt, 0.1, 0.4, 120);
+  }
+}
 function fwd(car) { return { x: Math.sin(car.h), z: Math.cos(car.h) }; }
 function aliveOthers(car) { return activeCars().filter(o => o !== car && o.alive && !o.falling && !(o.ghostT > 0) && !sameTeam(o, car)); }
+function inCone(car, o, range, cosLimit) {
+  const f = fwd(car), dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz);
+  return d < range && d > 0.1 && (dx * f.x + dz * f.z) / d >= cosLimit;
+}
 // nearest rival in a cone ahead (dir = 1) or behind (dir = -1)
 function rivalInCone(car, dir, range, cosLimit) {
   const f = fwd(car); let best = null, bd = range;
@@ -129,9 +300,10 @@ const shotMat = {
 function addShot(kind, car, extra) {
   const m = netMark(new T.Mesh(shotGeo[kind === 'homing' ? 'missile' : kind], shotMat[kind]), 'shot:' + kind); m.castShadow = true;
   const f = fwd(car), back = kind === 'drum' ? -1 : 1;
-  m.position.set(car.pos.x + f.x * 3 * back, kind === 'drum' ? 0.9 : 1.1, car.pos.z + f.z * 3 * back);
+  const lift = kind === 'drum' ? 0.9 : 1.1, sx = car.pos.x + f.x * 3 * back, sz = car.pos.z + f.z * 3 * back;
+  m.position.set(sx, groundAt(sx, sz, car.idx) + lift, sz);
   scene.add(m);
-  const s = { kind, m, owner: car, t: 0, vx: f.x, vz: f.z, ...extra };
+  const s = { kind, m, owner: car, t: 0, vx: f.x, vz: f.z, lift, idx: car.idx, pos: m.position, ...extra };
   shots.push(s); return s;
 }
 function makeHazardMesh(kind) {
@@ -143,7 +315,7 @@ function makeHazardMesh(kind) {
 function dropHazard(kind, car) {
   const f = fwd(car), x = car.pos.x - f.x * 3.2, z = car.pos.z - f.z * 3.2;
   const m = netMark(makeHazardMesh(kind), 'haz:' + kind);
-  m.position.set(x, kind === 'oil' ? 0.08 : 0.18, z);
+  m.position.set(x, groundAt(x, z, car.idx) + (kind === 'oil' ? 0.08 : 0.18), z);
   scene.add(m);
   hazards.push({ kind, m, x, z, t: 0, owner: car, life: kind === 'oil' ? 22 : 30, armed: kind === 'oil' ? 0 : 1.0 });
 }
@@ -156,13 +328,27 @@ function useItem(car) {
     case 'oil': dropHazard('oil', car); noise(0.3, 0.15, 900); break;
     case 'mine': dropHazard('mine', car); tone(500, 0.08, 'square', 0.05); break;
     case 'missile': addShot('missile', car, { speed: 70, life: 2.2 }); tone(700, 0.4, 'sawtooth', 0.06, -300); break;
-    case 'homing': addShot('homing', car, { speed: 55, life: 3.5, target: rivalInCone(car, 1, 90, 0.2) || aliveOthers(car).sort((a, b) => b.prog - a.prog)[0] }); tone(900, 0.5, 'sawtooth', 0.06, -500); break;
+    case 'homing': {
+      const target = car.lockTgt || rivalInCone(car, 1, 90, 0.2) || aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
+      const sh = addShot('homing', car, { speed: 55, life: 3.5, target });
+      if (target) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); rumble(target, 0.3, 0.6, 300); }
+      lockOn(car, null);
+      wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500)); break;
+    }
     case 'gun': car.gunT = 0.9; break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
       const tgt = rivalInCone(car, 1, 70, 0.3);
       const tx = tgt ? tgt.pos.x + tgt.vel.x * 0.8 : car.pos.x + f.x * 35, tz = tgt ? tgt.pos.z + tgt.vel.y * 0.8 : car.pos.z + f.z * 35;
-      addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.1, life: 1.1 }); tone(300, 0.3, 'square', 0.07, 200); break;
+      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.3, life: 1.3 });
+      // a red target where it will land, filling up as the shell comes down (same look as the chopper bombs)
+      if (typeof makeTargetMesh === 'function') {
+        const ty = groundAt(tx, tz) + 0.12;
+        sh.ring = netMark(makeTargetMesh(false), 'tgt'); sh.fill = netMark(makeTargetMesh(true), 'tgtfill');
+        for (const m of [sh.ring, sh.fill]) { m.position.set(tx, ty, tz); scene.add(m); }
+        sh.ring.scale.setScalar(9); sh.fill.scale.setScalar(0.01);
+      }
+      wsfx('fire.shell', car, 1, () => tone(300, 0.3, 'square', 0.07, 200)); break;
     }
     case 'drum': addShot('drum', car, { speed: -6, life: 7, vx: -f.x, vz: -f.z }); tone(200, 0.2, 'square', 0.05); break;
     case 'shock':
@@ -185,18 +371,26 @@ function updateWeapons(dt, now) {
   if (!settings.weapons) return;
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
-    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) c.m.visible = true; continue; }
-    c.ph += dt; c.m.rotation.y += dt * 1.6; c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
+    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; } continue; }
+    c.ph += dt; c.m.rotation.y += dt * (c.gold ? 2.6 : 1.6); c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
+    if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 3); const u = c.grow; c.m.scale.setScalar(Math.max(0.01, 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) - (1 - u) * (1 - u))); } // pops back in with a bounce
+    else if (c.m.scale.x !== 1) c.m.scale.setScalar(1);
+    if (c.gold && Math.random() < dt * 6) burst(c.x + (Math.random() - 0.5) * 2, c.m.position.y + 1, c.z + (Math.random() - 0.5) * 2, 0xfff59d, 1, 1.5, 2, 0.5);
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
       if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < 2.3) {
-        c.gone = 4; c.m.visible = false; burst(c.x, 1.4, c.z, 0xffb300, 12, 6, 6, 0.5);
-        if (!car.item) giveItem(car, rollItem(car));
+        const cy = c.m.position.y;
+        c.gone = c.gold ? 9 : 4; c.m.visible = false;
+        // the crate bursts into planks
+        burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9);
+        if (!car.item) giveItem(car, rollItem(car, c.gold));
+        else wsfx('pickup', car, 0.3);
         break;
       }
     }
   }
+  updatePops(dt);
   // car states
   for (const car of cars) {
     if (!car.active) continue;
@@ -205,7 +399,12 @@ function updateWeapons(dt, now) {
     if (car.slip > 0) car.slip -= dt;
     if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.6) burst(car.pos.x, 0.8, car.pos.z, 0xff5722, 1, 2, 2, 0.4); }
     if (car.burn > 0) { car.burn -= dt; if (Math.random() < 0.5) burst(car.pos.x, 1.4, car.pos.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 3, 0.6); }
-    if (!car.alive || car.falling) { car.gunT = car.flameT = 0; continue; }
+    if (!car.alive || car.falling) { car.gunT = car.flameT = 0; if (car.laser) lockOn(car, null); continue; }
+    if (car.item === 'homing') { // lock on to a rival ahead; keep the lock a bit wider than it takes, so it doesn't flicker
+      const keep = car.lockTgt && car.lockTgt.alive && !car.lockTgt.falling && inCone(car, car.lockTgt, 110, 0) ? car.lockTgt : null;
+      lockOn(car, keep || rivalInCone(car, 1, 90, 0.35));
+    }
+    else if (car.laser) lockOn(car, null);
     const f = fwd(car);
     if (car.gunT > 0) { // machine gun: a stream of tracer rounds
       car.gunT -= dt; car.gunAcc = (car.gunAcc || 0) + dt;
@@ -227,8 +426,11 @@ function updateWeapons(dt, now) {
     let done = s.t > s.life, hitCar = null;
     if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
-      s.m.position.set(s.sx + (s.tx - s.sx) * f2, 1 + Math.sin(f2 * Math.PI) * 18, s.sz + (s.tz - s.sz) * f2);
-      if (f2 >= 1) { blast(s.tx, s.tz, 9, 18); done = true; }
+      if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz); }
+      if (s.fill) s.fill.scale.setScalar(Math.max(0.01, 9 * f2));
+      if (s.ring) s.ring.visible = f2 < 0.7 || Math.sin(s.t * 40) > 0; // flashes just before it lands
+      s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * 18, s.sz + (s.tz - s.sz) * f2);
+      if (f2 >= 1) { blast(s.tx, s.tz, 9, 18, undefined, s.ty); done = true; }
     } else {
       if (s.kind === 'homing' && s.target && s.target.alive && !s.target.falling) {
         const dx = s.target.pos.x - s.m.position.x, dz = s.target.pos.z - s.m.position.z, d = Math.hypot(dx, dz) || 1;
@@ -238,6 +440,7 @@ function updateWeapons(dt, now) {
       if (s.kind === 'drum') { s.m.rotation.x += dt * 4; s.speed *= Math.exp(-0.3 * dt); s.m.rotation.y = Math.atan2(s.vx, s.vz); }
       const sp = Math.abs(s.speed);
       s.m.position.x += s.vx * sp * dt; s.m.position.z += s.vz * sp * dt;
+      if (HGT.length) { s.idx = nearestIdx(s, false); s.m.position.y = groundYAt(s.m.position.x, s.m.position.z, s.idx) + s.lift; } // ride the hills
       if (s.kind !== 'drum') s.m.rotation.y = Math.atan2(s.vx, s.vz);
       if (s.kind !== 'bullet' && Math.random() < 0.7) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xbdbdbd, 1, 1, 0, 0.35);
       for (const o of cars) {
@@ -247,10 +450,11 @@ function updateWeapons(dt, now) {
       if (hitCar) {
         done = true;
         if (s.kind === 'bullet') { if (!shielded(hitCar)) { hitCar.vel.x += s.vx * 3.5; hitCar.vel.y += s.vz * 3.5; hitCar.vel.multiplyScalar(0.97); burst(s.m.position.x, 1.1, s.m.position.z, 0xffeb3b, 3, 4, 2, 0.25); } }
-        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : 7, s.kind === 'drum' ? 22 : 18);
-      } else if (done && s.kind === 'drum') blast(s.m.position.x, s.m.position.z, 10, 20);
+        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : 7, s.kind === 'drum' ? 22 : 18, undefined, s.m.position.y - s.lift);
+      } else if (done && s.kind === 'drum') blast(s.m.position.x, s.m.position.z, 10, 20, undefined, s.m.position.y - s.lift);
     }
-    if (done) { scene.remove(s.m); shots.splice(k, 1); }
+    if (s.kind === 'homing' && s.lock && s.target && (!s.target.alive || s.target.falling)) { scene.remove(s.lock); s.lock = null; }
+    if (done) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); shots.splice(k, 1); }
   }
   // ground hazards
   for (let k = hazards.length - 1; k >= 0; k--) {
@@ -261,7 +465,7 @@ function updateWeapons(dt, now) {
       if (!o.active || !o.alive || o.falling || done) continue;
       const d = Math.hypot(o.pos.x - h.x, o.pos.z - h.z);
       if (h.kind === 'oil' && d < 3.2 && o.slip <= 0 && !(o === h.owner && h.t < 1.5)) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
-      if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22); done = true; }
+      if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22, undefined, h.m.position.y - 0.18); done = true; }
     }
     if (h.kind === 'oil') h.m.material.opacity = Math.min(0.85, (h.life - h.t) / 3);
     if (done) { scene.remove(h.m); hazards.splice(k, 1); }
@@ -288,4 +492,10 @@ function phoneItem(car) {
   if (settings.slots[car.i] !== 'phone') return;
   const p = phoneForSlot(car.i); if (p) phoneSend(p, { t: 'item', icon: car.item ? ITEMS[car.item].icon : '', ammo: car.ammo, name: car.item ? ITEMS[car.item].name : '' });
 }
-window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1)]); }, get shots() { return shots.length; }, get hazards() { return hazards.length; } };
+window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1), c.gold ? 1 : 0]); }, crateObjs: () => crates,
+  get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },
+  get lasers() { return [...lasers].filter(g => g.parent).map(g => ({ from: g.userData.lz.from ? g.userData.lz.from.i : -1, to: g.userData.lz.to.i, beam: !!g.userData.beam })); },
+  get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
+  blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
+  get shotList() { return shots.map(q => ({ kind: q.kind, x: q.m.position.x, y: q.m.position.y, z: q.m.position.z })); },
+  get hazardList() { return hazards.map(h => ({ kind: h.kind, x: h.x, y: h.m.position.y, z: h.z })); } };

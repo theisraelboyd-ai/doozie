@@ -4,6 +4,9 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B34 · 2026-12-16 · Crates: what you grab pops up big over your car, crates pop back with a bounce, and every other crate row has a glowing gold crate on the outside edge that always gives a big weapon
+- B33 · 2026-12-16 · Homing missile shows a red laser lock and a spinning red reticle on its target; the mortar shows a red target on the road that fills as the shell falls
+- B32 · 2026-12-16 · Explosions hit harder: white flash, shockwave ring over the road, scorch marks and a camera thump; missiles, oil, mines and blasts now sit on hills
 - B31 · 2026-12-16 · Split shot locks onto the seabed shortcut: while cars are on the sand the camera frames the middle of the shortcut
 - B30 · 2026-12-16 · Tsunami Beach: the seabed shortcut is a straight line across the sand with a river the boat ramp jumps; the trench by the cliff jump is now a sand bank with a slipway back up to the road
 - B29 · 2026-12-16 · Split shot: when cars split between the sand shortcut and the road, the camera goes high and wide and aims at the middle of everyone
