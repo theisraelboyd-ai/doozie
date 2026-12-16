@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B40 · 2026-12-16 · Fast shots no longer pass through cars when the frame rate dips
 - B39 · 2026-12-16 · Starport Loop: the jump ramps are launch pads, so a car that was bumped or spun just before a gap still flies it
 - B38 · 2026-12-16 · New music and sound: every track has its own tune (the beach van tune warps then turns stormy after the wave), new engines, tyre squeal, crunchy knock-outs with a crowd 'ooh', boosts, countdown and win fanfares
 - B37 · 2026-12-16 · Volcano Run: spiral up the volcano and home down the lava tube; every third lap it erupts, lava bombs rain from the crater and you plunge down the outside

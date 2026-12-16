@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":39,"date":"2026-12-16","name":"Starport Loop: the jump ramps are launch pads, so a car that was bumped or spun just before a gap still flies it"};
+const BUILD = {"n":40,"date":"2026-12-16","name":"Fast shots no longer pass through cars when the frame rate dips"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9886,13 +9886,17 @@ function updateWeapons(dt, now) {
         s.beep = (s.beep || 0) - dt; if (s.beep <= 0) { s.beep = gap; tone(left < 1.5 ? 1500 : 1100, 0.05, 'square', 0.04); }
       }
       const sp = Math.abs(s.speed);
+      const px0 = s.m.position.x, pz0 = s.m.position.z;
       s.m.position.x += s.vx * sp * dt; s.m.position.z += s.vz * sp * dt;
       if (HGT.length) { s.idx = nearestIdx(s, false); s.m.position.y = groundYAt(s.m.position.x, s.m.position.z, s.idx) + s.lift; } // ride the hills
       if (s.kind !== 'drum') s.m.rotation.y = Math.atan2(s.vx, s.vz);
       if (s.kind !== 'bullet' && Math.random() < 0.7) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xbdbdbd, 1, 1, 0, 0.35);
       for (const o of cars) {
         if (!o.active || !o.alive || o.falling || (o === s.owner && s.t < 0.5)) continue;
-        if (Math.hypot(o.pos.x - s.m.position.x, o.pos.z - s.m.position.z) < (s.kind === 'drum' ? 2.4 : 2.0)) { hitCar = o; break; }
+        // swept test along this frame's path: a fast bullet on a slow frame moves further than a car is wide
+        const sx = s.m.position.x - px0, sz = s.m.position.z - pz0, L2 = sx * sx + sz * sz;
+        const u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((o.pos.x - px0) * sx + (o.pos.z - pz0) * sz) / L2)) : 1;
+        if (Math.hypot(o.pos.x - (px0 + sx * u), o.pos.z - (pz0 + sz * u)) < (s.kind === 'drum' ? 2.4 : 2.0)) { hitCar = o; s.m.position.x = px0 + sx * u; s.m.position.z = pz0 + sz * u; break; }
       }
       if (hitCar) {
         done = true;
