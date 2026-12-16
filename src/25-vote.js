@@ -9,7 +9,7 @@
 const VOTE_ASKED_KEY = 'doozie-vote-asked';
 const VOTE_FACES = [['1 bored', '😴', 'Bored'], ['2 meh', '😐', 'Meh'], ['3 okay', '🙂', 'Okay'], ['4 fun', '😄', 'Fun'], ['5 buzzing', '🤩', 'Buzzing!']];
 const VOTE_CONFUSING = [['menu', '📋', 'The menu'], ['camera', '🎥', 'The camera'], ['weapons', '💣', 'Weapons'], ['controls', '🎮', 'The controls'], ['nothing', '✅', 'Nothing!']];
-const VOTE_THEME = { harbour: ['#0f3a5a', '#7fd3ff'], forest: ['#18361f', '#a5e07a'], haunted: ['#2a1838', '#d9a6ff'] };
+const VOTE_THEME = { harbour: ['#0f3a5a', '#7fd3ff'], forest: ['#18361f', '#a5e07a'], haunted: ['#2a1838', '#d9a6ff'], beach: ['#0d7ea6', '#ffe066'] };
 let voteRun = null, voteLastState = state, voteCarPicCache = null, voteWaitT = 0;
 
 function voteLocalPhones() { return [...phones.values()].filter(p => p.conn && !p.net && p.role); }

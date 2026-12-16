@@ -198,6 +198,22 @@ function mergeStatic(root) {
   return victims.length;
 }
 
+// a tiling ripple normal map for water (animated by animateWorld through the global waterNormal)
+function makeWaterNormal(repeat) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const cx = cv.getContext('2d'), img = cx.createImageData(S, S), TAU = Math.PI * 2;
+  const waves = [[3, 1, 0.0, 1], [1, 4, 1.3, 0.8], [5, -2, 2.1, 0.5], [-2, 6, 0.7, 0.4], [7, 3, 4.0, 0.3]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let dx = 0, dy = 0;
+    for (const [a, b, ph, amp] of waves) { const c = Math.cos(TAU * (a * x + b * y) / S + ph) * amp; dx += c * a; dy += c * b; }
+    const nx = -dx * 0.06, ny = -dy * 0.06, l = Math.hypot(nx, ny, 1), k = (y * S + x) * 4;
+    img.data[k] = (nx / l * 0.5 + 0.5) * 255; img.data[k + 1] = (ny / l * 0.5 + 0.5) * 255; img.data[k + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[k + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+  const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat); t.colorSpace = T.NoColorSpace;
+  return t;
+}
+
 // ---------- Theme kits ----------
 const KITS = {};
 
@@ -213,20 +229,7 @@ KITS.harbour = function (def) {
   ribbon(k => -0.25, k => 0.25, 0.05, (k, i) => ((i >> 3) % 2 ? cRoad : cWhite));
   skirts(4, 0x6b5a45);
   // water with a moving ripple normal map
-  waterNormal = (() => {
-    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const cx = cv.getContext('2d'), img = cx.createImageData(S, S), TAU = Math.PI * 2;
-    const waves = [[3, 1, 0.0, 1], [1, 4, 1.3, 0.8], [5, -2, 2.1, 0.5], [-2, 6, 0.7, 0.4], [7, 3, 4.0, 0.3]];
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      let dx = 0, dy = 0;
-      for (const [a, b, ph, amp] of waves) { const c = Math.cos(TAU * (a * x + b * y) / S + ph) * amp; dx += c * a; dy += c * b; }
-      const nx = -dx * 0.06, ny = -dy * 0.06, l = Math.hypot(nx, ny, 1), k = (y * S + x) * 4;
-      img.data[k] = (nx / l * 0.5 + 0.5) * 255; img.data[k + 1] = (ny / l * 0.5 + 0.5) * 255; img.data[k + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[k + 3] = 255;
-    }
-    cx.putImageData(img, 0, 0);
-    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(60, 60); t.colorSpace = T.NoColorSpace;
-    return t;
-  })();
+  waterNormal = makeWaterNormal(60);
   const water = new T.Mesh(new T.PlaneGeometry(1400, 1400, 1, 1), new T.MeshStandardMaterial({ color: 0x1b6aa0, roughness: 0.08, metalness: 0.05, normalMap: waterNormal, normalScale: new T.Vector2(0.5, 0.5) }));
   water.receiveShadow = true; water.rotation.x = -Math.PI / 2; water.position.y = -1.4; addTo(water);
   // containers, cranes and boats, kept clear of the track

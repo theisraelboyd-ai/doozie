@@ -27,7 +27,7 @@ const settings = {
   cam: 'director', // director | chase | sweep | high | classic (see 14-camera.js)
   weapons: true, // item crates and weapons
   creatures: 'own', // off | own (each creature roams its home track) | anywhere
-  track: 'test', // a TRACKS id, or 'random'
+  track: 'beach', // a TRACKS id, or 'random'
 };
 const SKILL_NAMES = ['Easy', 'Normal', 'Hard'];
 const SKILL_SPEED = [0.84, 0.93, 1.0];

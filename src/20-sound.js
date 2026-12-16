@@ -99,9 +99,13 @@ function cheer(size = 1) {
 const MOODS = {
   bright: { bpm: 132, key: 48, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], lead: 'square', bass: 'square', pad: 0.5, swing: 0, scale: [0, 2, 4, 7, 9] },
   folk: { bpm: 116, key: 50, chords: [[0, 3, 7], [-2, 2, 5], [0, 3, 7], [-5, -2, 2]], lead: 'triangle', bass: 'triangle', pad: 0.95, swing: 0.12, scale: [0, 2, 3, 5, 7, 9, 10] },
+  // Tsunami Beach: a bouncy ice-cream-van tune (music-box lead, swing). The wave warps it (mus.warp)
+  seaside: { bpm: 124, key: 53, chords: [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], lead: 'sine', bass: 'triangle', pad: 0.7, swing: 0.16, scale: [0, 2, 4, 7, 9, 12],
+    // the van's chime: two bars, semitones above the key (null = rest), played all race long
+    jingle: [0, null, 4, null, 7, null, 4, null, 9, null, 7, null, 4, null, 2, null, 0, null, 4, null, 7, null, 12, null, 11, null, 9, null, 7, null, null, null] },
   spooky: { bpm: 92, key: 45, chords: [[0, 3, 7], [-4, 0, 3], [5, 8, 12], [-1, 3, 6]], lead: 'sine', bass: 'sawtooth', pad: 1, swing: 0, scale: [0, 2, 3, 5, 7, 8, 11] },
 };
-const THEME_MOOD = { harbour: 'bright', forest: 'folk', haunted: 'spooky' };
+const THEME_MOOD = { harbour: 'bright', forest: 'folk', haunted: 'spooky', beach: 'seaside' };
 const midi = n => 440 * Math.pow(2, (n - 69) / 12);
 const mus = { next: 0, step: 0, bar: 0, mood: null, intensity: 0 };
 function songRand(bar, step, salt) { // repeats every 8 bars so tunes are catchy
@@ -153,6 +157,8 @@ function playStep(m, t, step, bar, inten, stepDur) {
     const n = ch[(step / 2) % 3] + 24 + (step >= 8 && !spooky ? 12 : 0);
     voice(spooky ? 'sine' : 'square', midi(m.key + n), t, stepDur * 1.2, spooky ? 0.035 : 0.022, spooky ? 1800 : 2200);
   }
+  // the ice-cream van chime (seaside mood)
+  if (m.jingle && inten > 0) { const n = m.jingle[(bar % 2) * 16 + step]; if (n != null) voice('sine', midi(m.key + 24 + n), t, stepDur * 1.6, 0.04, 4000, 0.004); }
   // lead melody, only when things get tense
   if (inten >= 2 && songRand(bar, step, 3) < (spooky ? 0.3 : 0.45)) {
     const deg = m.scale[Math.floor(songRand(bar, step, 9) * m.scale.length)];
