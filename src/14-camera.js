@@ -85,6 +85,8 @@ TUNING.camera = {
   wideDist: 62,          // how far back the long wide shot sits
   widePitch: 0.75,       // and its tilt
   closeDist: 22,         // how close the close-up gets
+  mountainDist: 110,     // Volcano: how far it pulls out to show the whole mountain as the eruption builds
+  mountainPitch: 0.62,
   splitPitch: 1.0,       // Split shot (cars on a shortcut and on the road): tilt
   splitDist: 55,         // ...and how far back at least
   splitOff: 4,           // a car this many metres past the verge counts as off the road
@@ -171,6 +173,8 @@ TUNING_RANGES.camera = {
   wideDist: [30, 100, 1, 'Wide shot: distance'],
   widePitch: [0.3, 1.3, 0.01, 'Wide shot: tilt'],
   closeDist: [10, 50, 1, 'Close-up: distance'],
+  mountainDist: [50, 200, 1, 'Whole mountain: distance'],
+  mountainPitch: [0.3, 1.3, 0.01, 'Whole mountain: tilt'],
   splitPitch: [0.4, 1.4, 0.01, 'Split shot: tilt'],
   splitDist: [25, 100, 1, 'Split shot: distance'],
   splitOff: [0, 20, 0.5, 'Split shot: off-road distance'],
@@ -249,10 +253,11 @@ const DIR_SHOTS = {
   wide:   () => ({ yaw: 0.95, pitch: CT.widePitch, fov: 48, zoomMin: CT.wideDist }),        // long, wide, high: the whole scene
   close:  () => ({ yaw: 0.6, pitch: 0.3, fov: 58, zoomMin: CT.closeDist }),              // tight and low on the pack
   jump:   () => ({ yaw: 1.4, pitch: 0.24, fov: 62 }),                                     // side on and low at a jump
+  mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
 };
-const DIR_NAMES = { split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -261,6 +266,12 @@ const CAM_CUES = {
   beach: {
     'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard cliff jump': 'jump',
     'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
+  },
+  volcano: { // design sheet: wide circling on the climb, low through the notch, close in the tube,
+             // side-on at the launch, high over the plunge, long sweep out to sea at the beach
+    'Start straight': 'chase', 'The climb': 'wide', 'Top ring': 'crane', 'Crater notch': 'ground',
+    'Lava lake': 'sweep', 'Lava tube': 'close', 'Tube mouth': 'close', 'Eruption ramp': 'jump',
+    'The plunge': 'reveal', 'Bridge': 'flyby', 'Black sand beach': 'wide', 'Home straight': 'chase',
   },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
@@ -289,6 +300,9 @@ function dirPick(rd, alive, danger, f) {
   // cars split between a shortcut and the road: go high and wide over the middle, hold it till they rejoin
   if (camSplit > 0.5) { if (camDir.shot !== 'split') go('split'); return; }
   if (camDir.shot === 'split' && camSplit > 0.05) return;
+  // Volcano Run: as the eruption builds, pull right out to show the whole mountain
+  const vol = curTrack && curTrack.id === 'volcano' && window.__volcano;
+  if (vol && vol.phase === 'building') { if (camDir.shot !== 'mountain') go('mountain'); return; }
   // the track's own cue for this section: switch as soon as the short hold allows, then keep it
   const cue = camCue(f);
   if (cue && cue.shot) {
@@ -521,7 +535,7 @@ function updateCamera(dt) {
     const aim = tmpV.clone().copy(camTarget);
     const needD = frameDistance(camPts, aim) + CT.zoomMargin;
     camStretch = needD / CT.zoomMax;
-    dist = clamp(needD, camZoomMin * CT.closeness, CT.zoomMax * CT.closeness * (1 + camSplit * 0.3)); // a split may spread wider
+    dist = clamp(needD, camZoomMin * CT.closeness, Math.max(camZoomMin, CT.zoomMax * (1 + camSplit * 0.3)) * CT.closeness); // a split may spread wider; a set wide shot may go past the usual limit
     // safety net: if the flying camera has let a car near the edge, pull back hard
     let worst = 0;
     for (const p of camPts) { tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
