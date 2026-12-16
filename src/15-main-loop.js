@@ -116,4 +116,4 @@ function animateWorld(dt) {
 camTarget.copy(P[0]);
 applyGfx();
 requestAnimationFrame(frame);
-window.__shunt = { screen: (x, z) => { const v = new T.Vector3(x, 0.5, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, cars, settings, startMatch, knock: i => knockOut(cars[i], 'was zapped'), get state() { return state; }, renderer, scene, camera, buildTrack };
+window.__shunt = { screen: (x, z) => { const v = new T.Vector3(x, 0.5, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, cars, settings, startMatch, knock: i => knockOut(cars[i], 'was zapped'), get state() { return state; }, get raceT() { return raceT; }, renderer, scene, camera, buildTrack };
