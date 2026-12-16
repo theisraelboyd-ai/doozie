@@ -109,6 +109,8 @@ function buildTrack(id) {
       P.push(new T.Vector3(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, a[1] + (b[1] - a[1]) * u));
     }
     SPACING = L / N;
+    // a track can set its own road heights from the finished layout (Starport Loop rides the curve of a ring)
+    if (def.height) def.height(P, L);
   } else {
     // [x, z] or [x, z, height] points through a smooth closed curve
     const curve = new T.CatmullRomCurve3(def.points.map(p => new T.Vector3(p[0], p[2] || 0, p[1])), true, 'centripetal');

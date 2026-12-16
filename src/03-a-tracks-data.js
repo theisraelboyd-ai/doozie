@@ -102,29 +102,49 @@ TRACKS.push({
   ],
 });
 
-// Starport Loop (Quentin's space track): a plain oval of floating road platforms in space, with a
-// jump at every gap. Ships cross the track all the time (src/28-starport.js): a cargo hauler sails
-// through the Hauler crossing gap (land on its deck and ride it), a shuttle swarm zips across the
-// Shuttle lane, and a mothership hangs over the middle dropping weapon crates. Low gravity.
-//   gaps: [section name, metres into it, gap length] — each gap has a kicker ramp just before it
+// Starport Loop (Quentin's space track, reworked 2026-12-16): "a continuous fall and rise on an
+// elliptical path on a giant halo" (think of a ring habitat: land on the inside of a vast spinning ring
+// that curves up into the sky). The road is an elliptical causeway on the ring's inner face: the
+// ring's own curve lifts both ends of the ellipse ~30 m, and rolling hills on top keep you always
+// dropping or climbing. Jumps at the gaps in the causeway; ships cross the track all the time
+// (src/28-starport.js): a cargo hauler glides through the Hauler valley gap (land on its deck and ride
+// it), a shuttle swarm zips across Shuttle valley, a mothership hangs over the middle dropping crates.
+//   gaps: [section name, metres into it, gap length]: each gap has a kicker ramp just before it
+// An ellipse (semi-axes a along x, b along z) as turtle arcs of 5 degrees each, starting at the middle of
+// its south side heading +x, turning left. names: [[metres along the lap, section name]].
+function ellipsePath(a, b, names) {
+  const n = 72, tOf = f => Math.atan2(a * Math.sin(f), b * Math.cos(f)), out = [];
+  let d = 0, ni = 0;
+  for (let i = 0; i < n; i++) {
+    let t1 = tOf(i * 2 * Math.PI / n), t2 = tOf((i + 1) * 2 * Math.PI / n);
+    while (t2 < t1) t2 += 2 * Math.PI;
+    let len = 0; for (let j = 0; j < 40; j++) { const t = t1 + (t2 - t1) * (j + 0.5) / 40; len += Math.hypot(a * Math.cos(t), b * Math.sin(t)) * (t2 - t1) / 40; }
+    const o = {};
+    if (ni < names.length && names[ni][0] <= d + len / 2) o.name = names[ni++][1];
+    out.push(['L', 360 / n, len / (2 * Math.PI / n), o]);
+    d += len;
+  }
+  return out;
+}
+const HALO = { R: 1600, causeway: 12, roll: 6, rolls: 4 }; // ring radius, road height over the land, rolling hills (m, per lap)
 TRACKS.push({
   id: 'starport', name: 'Starport Loop', theme: 'starport',
-  path: [
-    ['S', 80, { name: 'Launch pad' }],
-    ['S', 120, { name: 'First jump' }],
-    ['S', 100, { name: 'Hauler crossing' }],
-    ['L', 90, 60, { name: 'Ring bend' }],
-    ['S', 70, { name: 'Shuttle lane' }],
-    ['L', 90, 60, { name: 'Dock bend' }],
-    ['S', 80, { name: 'Back straight' }],
-    ['S', 140, { name: 'Mothership run' }],
-    ['S', 80, { name: 'Beacon straight' }],
-    ['L', 90, 60, { name: 'Far bend' }],
-    ['S', 70, { name: 'Tug corner' }],
-    ['L', 90, 60, { name: 'Home bend' }],
-  ],
-  crates: [0.08, 0.25, 0.42, 0.58, 0.75, 0.92], // crate rows (weapons lane reads this), clear of every ramp and gap
-  gaps: [['First jump', 60, 13], ['Hauler crossing', 50, 14], ['Shuttle lane', 22, 12], ['Back straight', 45, 13], ['Mothership run', 95, 15], ['Tug corner', 30, 12]],
+  path: ellipsePath(310, 175, [
+    [0, 'Launch crest'], [40, 'Launch drop'], [150, 'Hauler valley'], [260, 'East climb'], [330, 'East halo bend'],
+    [470, 'East drop'], [580, 'Shuttle valley'], [680, 'North climb'], [760, 'Top crest'], [790, 'Sky drop'],
+    [920, 'North valley'], [1040, 'West climb'], [1110, 'West halo bend'], [1250, 'West drop'], [1345, 'Mothership valley'], [1440, 'Home climb'],
+  ]),
+  // road heights: the ring floor curves up away from the middle (along x), plus rolling hills
+  height(P, L) {
+    let cx = 0; for (const p of P) cx += p.x; cx /= P.length;
+    P.forEach((p, i) => {
+      const dx = p.x - cx, floor = HALO.R - Math.sqrt(HALO.R * HALO.R - dx * dx);
+      p.y = floor + HALO.roll * Math.cos(2 * Math.PI * HALO.rolls * i / P.length);
+    });
+    HALO.cx = cx;
+  },
+  crates: [0.08, 0.3, 0.45, 0.58, 0.72, 0.95], // crate rows (weapons lane reads this), clear of every ramp and gap
+  gaps: [['Launch drop', 20, 13], ['Hauler valley', 37, 14], ['East drop', 75, 12], ['Sky drop', 15, 13], ['North valley', 45, 12], ['Mothership valley', 35, 13]],
 });
 
 // path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen

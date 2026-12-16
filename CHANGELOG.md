@@ -4,6 +4,8 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B46 · 2026-12-16 · Starport Loop rebuilt as a rolling halo: an elliptical causeway inside a giant ring habitat in space, always climbing or dropping, with the land curving up into the sky
+- B45 · 2026-12-16 · One level at a time: dev.html?track=volcano (or beach, starport, test) drops straight into a race on that track, and the dev address updates itself to each new build without losing your place
 - B44 · 2026-12-16 · Controller choice on the player cards: click a car to cycle Keyboard, Controller, Computer, Empty; a Controller car waits for someone to press A
 - B43 · 2026-12-16 · Controller check: the red dev tag shows how many controllers the browser can see
 - B42 · 2026-12-16 · Spectators smash Tsunami Beach: the mouse gunner and chopper riders can smash beach huts (crates inside), blow up the boat ramp and topple the lighthouse across the road
