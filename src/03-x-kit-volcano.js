@@ -20,6 +20,7 @@ const VOLC = {
   RIM_R: 50, RIM_Y: 66,         // crater rim
   FLOOR_R: 38, FLOOR_Y: 44,     // caldera floor
   LAKE: { x: 12, z: -2, r: 14, y: 43.2 }, // the lava lake, beside the crater road
+  crater: { x: 12, y: 43.2, z: -2 }, // where lava bombs come from (18-weapons)
   START_X: -100, ROW_Z: -180,   // start line on the straight along the south foot
   MERGE_X: -160,                // where the tube and the beach loop join the straight (60 m before the line)
   lapStarts: [0, 0, 0],         // sample fractions where laps 2 and 3 begin (filled in by volcanoLayout)
@@ -147,7 +148,8 @@ TRACKS.push({
   const t = TRACKS[TRACKS.length - 1]; volcanoLayout.quiet = true;
   const ex = volcanoLayout(t), L = ex.length, a = t.lapStarts[1] * L, b0 = t.legMarks[2].fork * L, b1 = t.legMarks[2].merge * L;
   volcanoLayout.quiet = false;
-  t.points = ex.pts.filter((p, i) => i % 10 === 0 && (p[3] < a || (p[3] > b0 && p[3] < b1))).map(p => [p[0], p[1], p[2]]);
+  let last = -1e9; // a point every 20 m, like the other tracks
+  t.points = ex.pts.filter(p => (p[3] < a || (p[3] > b0 && p[3] < b1)) && p[3] - last >= 20 && (last = p[3], true)).map(p => [p[0], p[1], p[2]]);
 }
 
 // ---------- Theme kit: Volcano Run ----------
