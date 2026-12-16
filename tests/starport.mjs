@@ -1,5 +1,5 @@
-// Starport Loop test: a four-computer race in space, checking the bones of the track work:
-// crates fall from the mothership, a fast car flies a gap and lands, a slow car drops into space,
+// Starport Loop test: a four-computer race round the halo, checking the bones of the track work:
+// crates fall from the mothership, a fast car flies a gap and lands, a slow car falls off the halo,
 // the cargo hauler's deck carries a car, the shuttle swarm shoves one, and computer cars get round.
 //   node tests/starport.mjs
 import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
@@ -43,7 +43,7 @@ try {
   });
   if (jump.ok) pass(`A fast car flies the first gap (${jump.top} m up) and lands ${jump.s} m past the lip`); else fail('Fast jump: ' + JSON.stringify(jump));
 
-  // a crawling car drops into the gap and drifts off into space
+  // a crawling car drops into the gap and falls off the halo
   const slow = await page.evaluate(async () => {
     const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
     H.place(c, g.x + g.tx * 0.5, g.z + g.tz * 0.5, Math.atan2(g.tx, g.tz), 6); // just past the lip (the ramp itself is a launch pad)
@@ -51,7 +51,7 @@ try {
     await H.wait(3, () => { if (!c.falling) c.vel.set(g.tx * 6, g.tz * 6); said = toast.textContent; if (c.falling) return false; });
     return { ok: c.falling && !c.alive, said };
   });
-  if (slow.ok) pass(`A car too slow for the gap drops into space ("${slow.said}")`); else fail('Slow jump: ' + JSON.stringify(slow));
+  if (slow.ok) pass(`A car too slow for the gap falls off the halo ("${slow.said}")`); else fail('Slow jump: ' + JSON.stringify(slow));
   await page.evaluate(() => window.__shunt.state === 'race' || null);
 
   // the cargo hauler: when its deck is in the gap, a car on it rides along without falling
@@ -85,8 +85,8 @@ try {
   });
   if (swarm.ok) pass(`The shuttle swarm shoves a car sideways at ${swarm.sideways} m/s`); else fail('Shuttle swarm: ' + JSON.stringify(swarm));
 
-  // computer cars get round: a fresh race, 60 s of game time, count laps and who fell in the gaps.
-  // Weapons off for this one: a missile mid-jump knocks cars into space (that's the game), and a round
+  // computer cars get round: a fresh race, 80 s of game time, count laps and who fell in the gaps.
+  // Weapons off for this one: a missile mid-jump knocks cars off the halo (that's the game), and a round
   // that ends early leaves the leader short of a lap (B35: flaky on software graphics)
   await start(false);
   await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'second race never started');
@@ -95,11 +95,11 @@ try {
     window.__sp.sp.lost.length = 0; const H = window.__h, s = window.__shunt, toast = document.getElementById('toast'), said = new Set();
     const ob = new MutationObserver(() => said.add(toast.textContent)); ob.observe(toast, { childList: true, subtree: true, characterData: true });
     let best = 0, flew = 0;
-    await H.wait(60, () => { for (const c of s.cars) { if (c.active && c.alive) best = Math.max(best, c.prog / 900); if (c.air && (c.y || 0) > 1) flew++; } });
+    await H.wait(80, () => { for (const c of s.cars) { if (c.active && c.alive) best = Math.max(best, c.prog / 900); if (c.air && (c.y || 0) > 1) flew++; } });
     ob.disconnect();
-    return { lost: window.__sp.sp.lost, best: +best.toFixed(2), flew, said: [...said].filter(t => /space/.test(t)).length, state: s.state };
+    return { lost: window.__sp.sp.lost, best: +best.toFixed(2), flew, said: [...said].filter(t => /halo/.test(t)).length, state: s.state };
   });
-  if (laps.best >= 1) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 60 s of game time, ${laps.said} drifted off into space ${JSON.stringify(laps.lost)}`);
+  if (laps.best >= 1) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 80 s of game time, ${laps.said} fell off the halo ${JSON.stringify(laps.lost)}`);
   else fail('Computer cars: ' + JSON.stringify(laps));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
