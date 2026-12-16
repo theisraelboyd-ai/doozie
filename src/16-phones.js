@@ -19,7 +19,7 @@ function seatPhone(p) {
   if (s < 0) { phoneSend(p, { t: 'full' }); return; }
   settings.slots[s] = p.net ? 'net' : 'phone'; settings.padOf[s] = null; p.slot = s; p.role = 'player';
   sayHello(p);
-  audio(); tone(520, 0.08, 'square', 0.08); setTimeout(() => tone(780, 0.1, 'square', 0.08), 90); setJoinPanelCount();
+  audio(); sfx('ui.join'); setJoinPanelCount();
   toast(`${p.net ? (p.name ? '<b>' + p.name + '</b>' : 'A player') + ' joined –' : 'A phone is'} driving <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
   buildMenu();
 }
@@ -53,7 +53,7 @@ function onPhoneMessage(p, m) {
     else {
       if (!phoneWaiting.includes(p)) phoneWaiting.push(p);
       phoneSend(p, { t: 'wait' });
-      if (p.net) { phoneSend(p, netLobbyMsg()); netSendSetup(p); toast(`<b>${p.name || 'A player'}</b> is waiting – they'll join the next match`); tone(660, 0.1, 'triangle', 0.08); setJoinPanelCount(); }
+      if (p.net) { phoneSend(p, netLobbyMsg()); netSendSetup(p); toast(`<b>${p.name || 'A player'}</b> is waiting – they'll join the next match`); sfx('ui.select'); setJoinPanelCount(); }
     }
   } else if (m.t === 'in') {
     p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost; p.inp.fire = !!m.fire;
@@ -239,7 +239,7 @@ function viewerPower(p, k) {
     const back = alive.reduce((a, b) => (b.prog < a.prog ? b : a));
     back.vel.x += Math.sin(back.h) * 22; back.vel.y += Math.cos(back.h) * 22;
     burst(back.pos.x, 1, back.pos.z, 0xb388ff, 18, 6, 4, 0.6);
-    tone(300, 0.4, 'sawtooth', 0.07, 500); rumble(back, 0.3, 0.6, 200);
+    sfx('boost', back, 0.8); rumble(back, 0.3, 0.6, 200);
     toast(`${who} boosted <b style="color:${back.color.css}">${back.color.name}</b>!`);
   }
   p.cd[k] = now + POWER_CD[k];

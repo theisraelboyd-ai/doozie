@@ -248,7 +248,7 @@ function tsunamiTick(dt) {
     if (typeof chopperRiders === 'function') for (const p of chopperRiders()) phoneSend(p, { t: 'msg', text: '🌊 Look out to sea… something BIG is coming in!' });
   }
   // a low roar that builds as the wave comes in (until the silence, if the hard cut is on)
-  if (rel > -11 && rel < (C.hardCut ? -C.cutLead : 0)) { tsu.rumbleT = (tsu.rumbleT || 0) - dt; if (tsu.rumbleT <= 0) { tsu.rumbleT = 0.7; const k = smooth01((rel + 11) / (11 - (C.hardCut ? C.cutLead : 0))); noise(1.1, 0.03 + 0.3 * k, 140 + 160 * k); for (const c of activeCars()) if (c.human && k > 0.5) rumble(c, k * 0.4, k * 0.3, 300); } }
+  if (rel > -11 && rel < (C.hardCut ? -C.cutLead : 0)) { tsu.rumbleT = (tsu.rumbleT || 0) - dt; if (tsu.rumbleT <= 0) { tsu.rumbleT = 0.7; const k = smooth01((rel + 11) / (11 - (C.hardCut ? C.cutLead : 0))); for (const c of activeCars()) if (c.human && k > 0.5) rumble(c, k * 0.4, k * 0.3, 300); } }
   // silence, then the roar
   if (C.hardCut && rel >= -C.cutLead && rel < C.cutAfter) {
     if (!tsu.cut) { tsu.cut = true; if (masterBus) { tsu.masterWas = masterBus.gain.value || 1.6; masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(0, actx.currentTime); } }
@@ -256,7 +256,7 @@ function tsunamiTick(dt) {
   if (rel >= 0 && !tsu.roared) {
     tsu.roared = true;
     if (masterBus && tsu.cut) { masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(tsu.masterWas, actx.currentTime); }
-    noise(2.8, 0.7, 260); noise(1.4, 0.45, 1800); tone(48, 2.2, 'sawtooth', 0.25, -18);
+    sfx('tsunami.hit'); // the build-up roar itself is waveRoarTick in 20-sound.js
     for (const c of activeCars()) if (c.human) rumble(c, 1, 1, 1100);
   }
   if (rel >= C.cutAfter && tsu.cut) {
@@ -264,7 +264,6 @@ function tsunamiTick(dt) {
     if (masterBus && !tsu.roared) masterBus.gain.setValueAtTime(tsu.masterWas, actx.currentTime);
   }
   // the wave itself makes the beach roar while it runs over it
-  if (rel >= 0 && rel < 3.5 && !C.hardCut && Math.random() < dt * 2) noise(1, 0.25, 300);
   // the hits, as the front passes each car
   const front = tsuFront(rel);
   if (front > -40 && front < 200 && state === 'race') {

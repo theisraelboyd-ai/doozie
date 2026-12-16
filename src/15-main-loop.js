@@ -21,8 +21,8 @@ function frame(now) {
     const before = Math.ceil(stateT / 0.8);
     stateT -= rdt;
     const after = Math.ceil(stateT / 0.8);
-    if (after !== before && after > 0) { bigMsg(String(after), roundNo === 1 ? MODE_TAGS[settings.mode] : ''); tone(440, 0.15, 'square', 0.1); }
-    if (stateT <= 0) { state = 'race'; bigMsg('GO!', ''); tone(880, 0.3, 'square', 0.12); setTimeout(() => { if (state === 'race') bigMsg('', ''); }, 700); }
+    if (after !== before && after > 0) { bigMsg(String(after), roundNo === 1 ? MODE_TAGS[settings.mode] : ''); sfx('count.tick'); }
+    if (stateT <= 0) { state = 'race'; bigMsg('GO!', ''); sfx('count.go'); setTimeout(() => { if (state === 'race') bigMsg('', ''); }, 700); }
   }
 
   const racing = state === 'race' || state === 'roundEnd' || state === 'matchEnd';
