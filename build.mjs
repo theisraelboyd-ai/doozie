@@ -23,4 +23,6 @@ const html = readFileSync('index.template.html', 'utf8')
   .replace('<script>/*GAME*/</script>', () => `<script>${game}</script>`);
 mkdirSync('docs', { recursive: true });
 writeFileSync('docs/index.html', html);
+// the dev copy asks for this to see when a newer build is out
+writeFileSync('docs/build.json', JSON.stringify(BUILD) + '\n');
 console.log(`Built docs/index.html (${(html.length / 1024).toFixed(0)} KB) from ${src.length} source files · build B${BUILD.n}: ${BUILD.name}`);

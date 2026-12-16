@@ -3,7 +3,7 @@
 
 // Dev builds are anything that isn't the live game's address (the dev mirror, the K16's local
 // server, a file on disk). ?dev forces dev on, ?live forces it off.
-const IS_DEV = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io');
+const IS_DEV = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io' || /\/dev\//.test(location.pathname));
 
 // ----- build number in the corner (dev only) -----
 if (IS_DEV) {
@@ -78,6 +78,7 @@ devEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-item
 document.body.appendChild(devEl);
 // other lanes' tools, opened from the dev menu (each closes the menu first)
 const DEV_ACTIONS = [
+  { kind: 'act', icon: '⟳', label: 'Load the newest build', sub: 'keeps your race', ok: () => IS_DEV, run: () => { devNewer ? devLoadNewest() : devCheckNewer().then(() => devNewer ? devLoadNewest() : toast(`B${BUILD.n} is the newest build`)); } },
   { kind: 'act', icon: '🗳️', label: 'Ask Jo now', sub: "today's questions on her phone", ok: () => typeof voteStart === 'function', run: () => voteStart() },
   { kind: 'act', icon: '🧪', label: 'Feel Lab', sub: 'practice track and live tuning', ok: () => typeof feelOpenLab === 'function', run: () => feelOpenLab() },
 ];
@@ -229,26 +230,52 @@ function devQuickStart() {
 }
 setTimeout(devResume, 0);
 
-// Auto-update on the dev address: every 20 s ask GitHub for the newest dev build. When there is
-// one, remember the race and open the new build in its place (same track, cars where they were).
-// The browser revalidates its cached answer each time, and GitHub doesn't count unchanged (304) answers against its hourly limit.
+// Updates on dev builds: every 20 s look for a newer dev build. On GitHub Pages (/doozie/dev/) and the
+// local dev server that's build.json next to the page; on an old githack link it's GitHub's API.
+// A newer build loads by itself unless a race is on; mid-race the Update button lights up instead.
+// Either way the race is remembered and comes back where it was.
 const DEV_SHA = (location.pathname.match(/\/([0-9a-f]{40})\//) || [])[1];
-if (IS_DEV && DEV_SHA && /githack\.com$/.test(location.hostname)) {
-  const check = async () => {
-    try {
-      // 'no-cache' makes the browser revalidate with its own If-None-Match, so no CORS preflight is needed
-      const r = await fetch('https://api.github.com/repos/theisraelboyd-ai/doozie/commits/dev', { cache: 'no-cache', headers: { Accept: 'application/vnd.github.sha' } });
-      if (!r.ok) return;
-      const sha = (await r.text()).trim();
-      if (!/^[0-9a-f]{40}$/.test(sha) || sha === DEV_SHA) return;
-      if (state === 'paused' && document.getElementById('devMenu').style.display === 'flex') return; // not mid-menu
-      devSaveForReload();
-      try { sessionStorage.setItem('doozie-dev-updated', String(BUILD.n)); } catch (e) {}
-      location.replace(location.href.replace(DEV_SHA, sha));
-    } catch (e) {}
-  };
-  setInterval(check, 20000); setTimeout(check, 5000);
+let devNewer = null; // { n } or { sha }
+function devLoadNewest() {
+  devSaveForReload();
+  try { sessionStorage.setItem('doozie-dev-updated', String(BUILD.n)); } catch (e) {}
+  if (devNewer && devNewer.sha && DEV_SHA) location.replace(location.href.replace(DEV_SHA, devNewer.sha));
+  else location.reload();
 }
+async function devCheckNewer() {
+  try {
+    if (DEV_SHA && /githack\.com$/.test(location.hostname)) {
+      // 'no-cache' makes the browser revalidate with its own If-None-Match: no CORS preflight, and unchanged answers don't count against GitHub's limit
+      const r = await fetch('https://api.github.com/repos/theisraelboyd-ai/doozie/commits/dev', { cache: 'no-cache', headers: { Accept: 'application/vnd.github.sha' } });
+      const sha = r.ok ? (await r.text()).trim() : '';
+      if (/^[0-9a-f]{40}$/.test(sha) && sha !== DEV_SHA) devNewer = { sha };
+    } else if (location.protocol.startsWith('http')) {
+      const r = await fetch('build.json?t=' + Date.now(), { cache: 'no-store' });
+      const b = r.ok ? await r.json() : null;
+      if (b && b.n > BUILD.n) devNewer = { n: b.n, name: b.name };
+    }
+  } catch (e) {}
+  devBar();
+  const racing = state === 'race' || state === 'countdown' || state === 'lab' || devMenuOpen;
+  if (devNewer && !racing) devLoadNewest();
+}
+// two small buttons under the build tag: Update and Full screen
+let devBarEl = null;
+function devBar() {
+  if (!IS_DEV) return;
+  if (!devBarEl) {
+    devBarEl = document.createElement('div');
+    devBarEl.style.cssText = 'position:fixed;left:8px;top:30px;z-index:40;display:flex;gap:6px';
+    const mk = (id, txt, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = txt; b.style.cssText = 'font:700 12px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.75);border:1px solid rgba(255,255,255,.45);border-radius:6px;padding:3px 9px;cursor:pointer'; b.addEventListener('click', e => { e.stopPropagation(); fn(); b.blur(); }); devBarEl.appendChild(b); return b; };
+    mk('devUpdate', '⟳ Update', () => { if (devNewer) devLoadNewest(); else { toast('Checking for a newer build…'); devCheckNewer().then(() => { if (!devNewer) toast(`B${BUILD.n} is the newest build`); else devLoadNewest(); }); } });
+    mk('devFull', '⛶ Full screen', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Press F11 for full screen')); });
+    document.body.appendChild(devBarEl);
+  }
+  const u = document.getElementById('devUpdate');
+  const t = devNewer ? `⟳ Load ${devNewer.n ? 'B' + devNewer.n : 'the new build'}` : '⟳ Update';
+  if (u.textContent !== t) { u.textContent = t; u.style.background = devNewer ? '#2e7d32' : 'rgba(10,20,40,.75)'; }
+}
+if (IS_DEV) { devBar(); setInterval(devCheckNewer, 20000); setTimeout(devCheckNewer, 4000); }
 try { const was = sessionStorage.getItem('doozie-dev-updated'); if (was) { sessionStorage.removeItem('doozie-dev-updated'); setTimeout(() => toast(`New build: B${BUILD.n} loaded (was B${was})`), 600); } } catch (e) {}
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
