@@ -7,8 +7,8 @@ import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib
 const site = await startSite(), browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
-const start = async () => {
-  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'starport'; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); });
+const start = async (weapons = true) => {
+  await page.evaluate(weapons => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'starport'; s.settings.mode = 'knockout'; s.settings.weapons = weapons; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, weapons);
 };
 // page helpers: game-time waits, keep everyone safe from off-screen knock-outs, put a car on a gap
 const helpers = () => {
@@ -46,7 +46,7 @@ try {
   // a crawling car drops into the gap and drifts off into space
   const slow = await page.evaluate(async () => {
     const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
-    H.place(c, g.x - g.tx * 4, g.z - g.tz * 4, Math.atan2(g.tx, g.tz), 6);
+    H.place(c, g.x + g.tx * 0.5, g.z + g.tz * 0.5, Math.atan2(g.tx, g.tz), 6); // just past the lip (the ramp itself is a launch pad)
     const toast = document.getElementById('toast'); let said = '';
     await H.wait(3, () => { if (!c.falling) c.vel.set(g.tx * 6, g.tz * 6); said = toast.textContent; if (c.falling) return false; });
     return { ok: c.falling && !c.alive, said };
@@ -85,12 +85,14 @@ try {
   });
   if (swarm.ok) pass(`The shuttle swarm shoves a car sideways at ${swarm.sideways} m/s`); else fail('Shuttle swarm: ' + JSON.stringify(swarm));
 
-  // computer cars get round: a fresh race, 60 s of game time, count laps and who fell in the gaps
-  await start();
+  // computer cars get round: a fresh race, 60 s of game time, count laps and who fell in the gaps.
+  // Weapons off for this one: a missile mid-jump knocks cars into space (that's the game), and a round
+  // that ends early leaves the leader short of a lap (B35: flaky on software graphics)
+  await start(false);
   await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'second race never started');
   await page.evaluate(helpers);
   const laps = await page.evaluate(async () => {
-    const H = window.__h, s = window.__shunt, toast = document.getElementById('toast'), said = new Set();
+    window.__sp.sp.lost.length = 0; const H = window.__h, s = window.__shunt, toast = document.getElementById('toast'), said = new Set();
     const ob = new MutationObserver(() => said.add(toast.textContent)); ob.observe(toast, { childList: true, subtree: true, characterData: true });
     let best = 0, flew = 0;
     await H.wait(60, () => { for (const c of s.cars) { if (c.active && c.alive) best = Math.max(best, c.prog / 900); if (c.air && (c.y || 0) > 1) flew++; } });
