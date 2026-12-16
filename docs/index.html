@@ -106,6 +106,9 @@
   .lb-bar { position: fixed; left: 18px; bottom: 16px; display: flex; gap: 10px; }
   .lb-btn { font: inherit; font-size: 14px; font-weight: 800; padding: 9px 16px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: rgba(10,20,35,.7); color: #fff; cursor: pointer; }
   .lb-btn:hover { border-color: #ffca28; color: #ffca28; }
+  /* the controller's highlight (src/11b-pad-menu.js) */
+  .padfocus { outline: 4px solid #ffca28 !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(255,202,40,.25), 0 0 30px rgba(255,202,40,.55) !important; }
+  .slot.padfocus { transform: translateY(-4px); border-color: var(--c); }
   #btnLeave { display: none; } body.netclient #btnLeave { display: inline-block; } body.netclient #btnJoin, body.netclient #phoneJoin { display: none; }
   #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; max-width: 92vw; z-index: 40; background: rgba(10,18,30,.97); border-left: 2px solid rgba(255,255,255,.12); padding: 16px 18px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
   #drawer.open { transform: none; }
@@ -301,7 +304,7 @@
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
   <button id="go">START</button>
-  <div class="lb-hint" id="lbHint">Controllers: press <b>A</b> to join (or click a car to set it to Controller) · <b>LB / RB</b> change car · <b>START</b> to begin</div>
+  <div class="lb-hint" id="lbHint">Controllers: <b>A</b> to join · <b>D-pad / stick</b> move · <b>A</b> select · <b>LB / RB</b> change car, track or mode · <b>START</b> to begin</div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">&#9881; Settings</button>
     <button class="lb-btn" id="btnJoin">&#128279; Join a game</button>
@@ -344,7 +347,7 @@
     <div id="joinStatus"></div>
   </div>
 </div>
-<div id="pause"><h1 style="font-size:72px">PAUSED</h1><div class="tag">Esc or START to carry on · M or B for menu</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
+<div id="pause"><h1 style="font-size:72px">PAUSED</h1><div class="tag">Esc or START to carry on · M or B for menu · D-pad and A pick a button</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
 <div id="touchpad"></div>
 <button id="tpPause">II</button>
 <div id="rotate">Turn your phone sideways ↻</div>
@@ -4322,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":53,"date":"2026-12-16","name":"Starport Loop draws its giant ring far more cheaply: same look, about 1,200 objects down to 8 batches"};
+const BUILD = {"n":54,"date":"2026-12-16","name":"Menus work from the pad: D-pad or stick moves a yellow highlight round the lobby, settings and pause screen; A presses it, LB/RB change car, track or mode, B closes settings"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7394,12 +7397,10 @@ function pollPads() {
     if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
     if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
     if (state === 'menu') {
-      if (hit(0)) { if (padSlot(i) < 0) joinPad(i); }
+      // moving round the lobby, A to press, LB/RB to change things: src/11b-pad-menu.js
+      if (padMenu(i, p, now, hit)) continue;
       if (hit(1) || hit(8)) leavePad(i);
       if (hit(9)) startMatch();
-      const s = padSlot(i);
-      if (s >= 0 && (hit(5) || hit(15))) cycleCar(s, 1);
-      if (s >= 0 && (hit(4) || hit(14))) cycleCar(s, -1);
     } else if (state === 'matchEnd') {
       // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
       // A only restarts after a 2 s grace; START works straight away
@@ -7407,6 +7408,7 @@ function pollPads() {
       if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
+      padMenu(i, p, now, hit);
       if (hit(9)) togglePause();
       if (hit(1) || hit(8)) toMenu();
     } else if (hit(9)) togglePause();
@@ -8338,7 +8340,7 @@ function buildMenu() {
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : ''}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : ''}</div>
       <div class="st-blurb">${ct.blurb}</div>
       <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</div>
-      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'B to leave · click to change') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
+      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'B to leave · A or click to change') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : ''}</div>`;
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
@@ -8450,6 +8452,99 @@ function onKey(code) {
   if (code === 'Escape' || code === 'KeyP') { togglePause(); return; }
   if (state === 'paused' && code === 'KeyM') toMenu();
 }
+
+// ===== src/11b-pad-menu.js =====
+// ---------- Pad menus: drive the lobby, the settings drawer and the pause screen from a controller ----------
+// Any connected pad: D-pad or left stick moves a yellow highlight, A presses the highlighted thing
+// (on a player card it cycles Controller -> Computer -> Empty -> Keyboard, like a click),
+// LB / RB change the highlighted card's car, or step the highlighted track / mode / setting back and forth.
+// B closes the drawer; with nothing open, B in the lobby leaves your car (as before).
+// A pad that hasn't joined yet joins with its first A, then A selects like everyone else's.
+const padNav = { key: null, held: {}, rep: {}, on: false }; // key = what's highlighted ('slot:2', '#go', ...)
+
+function padNavItems() {
+  const vis = el => el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+  const dr = document.getElementById('drawer');
+  if (state === 'paused') return [...document.querySelectorAll('#pause .bigbtns button')].filter(vis).map(el => ({ key: 'pause:' + el.dataset.act, el }));
+  if (dr.classList.contains('open')) return [...dr.querySelectorAll('button.opt, #drClose, details.dr-help > summary')].filter(vis).map(el => ({ key: el.id ? '#' + el.id : 'help', el }));
+  const items = [...document.querySelectorAll('#slots > .slot')].map((el, i) => ({ key: 'slot:' + i, el }));
+  for (const id of ['pickTrack', 'pickMode', 'go', 'btnSettings', 'btnJoin', 'btnLeave', 'btnTouch']) { const el = document.getElementById(id); if (vis(el)) items.push({ key: '#' + id, el }); }
+  return items.filter(it => vis(it.el));
+}
+function padNavShow(items) {
+  items = items || padNavItems();
+  let cur = items.find(it => it.key === padNav.key);
+  if (!cur && items.length) { cur = items[0]; padNav.key = cur.key; }
+  for (const el of document.querySelectorAll('.padfocus')) if (!cur || el !== cur.el) el.classList.remove('padfocus');
+  if (cur) cur.el.classList.add('padfocus');
+  return cur;
+}
+// move to the nearest item in that direction, by where things are on screen
+function padNavMove(dx, dy) {
+  const items = padNavItems(), cur = padNavShow(items); if (!cur) return;
+  const r0 = cur.el.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+  let best = null, bestS = Infinity;
+  for (const it of items) {
+    if (it === cur) continue;
+    const r = it.el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const along = (x - x0) * dx + (y - y0) * dy, side = Math.abs((x - x0) * dy) + Math.abs((y - y0) * dx);
+    if (along <= 4) continue;
+    const s = along + side * 2.5;
+    if (s < bestS) { bestS = s; best = it; }
+  }
+  if (!best) return;
+  padNav.key = best.key; padNavShow(items);
+  best.el.scrollIntoView && best.el.scrollIntoView({ block: 'nearest' });
+  audio(); sfx('ui.move');
+}
+// LB / RB (dir -1 / +1) on the highlighted item
+function padNavStep(dir, ownSlot) {
+  const k = padNav.key || '';
+  if (k.startsWith('slot:')) { const i = +k.slice(5); if (settings.slots[i] !== 'off') { audio(); sfx('ui.toggle'); cycleCar(i, dir); } return; }
+  if (k === '#pickTrack') { audio(); cycleTrack(dir); return; }
+  if (k === '#pickMode') { cycleMode(dir); return; }
+  if (k.startsWith('#btn') && document.getElementById('drawer').classList.contains('open')) { document.getElementById(k.slice(1)).click(); return; }
+  if (ownSlot >= 0) cycleCar(ownSlot, dir); // anywhere else: your own car, as before
+}
+function padNavPress() {
+  const cur = padNavShow(); if (!cur) return;
+  const k = cur.key;
+  if (k === '#pickTrack') { audio(); cycleTrack(1); return; }
+  if (k === '#pickMode') { cycleMode(1); return; }
+  if (k === '#btnSettings') { cur.el.click(); padNav.key = '#btnTarget'; padNavShow(); return; }
+  if (k === '#drClose') { cur.el.click(); padNav.key = '#btnSettings'; padNavShow(); return; }
+  if (k === 'help') { cur.el.parentElement.open = !cur.el.parentElement.open; return; }
+  if (k.startsWith('pause:')) { audio(); sfx('ui.select'); const a = k.slice(6); padNav.key = null; if (a === 'menu') { toMenu(); padNav.key = '#go'; } else togglePause(); return; }
+  cur.el.click();
+  padNavShow();
+}
+// called by pollPads for each pad while the lobby or pause screen is up. Returns true when it used B.
+function padMenu(i, p, now, hit) {
+  if (netClient || (typeof devMenuOpen !== 'undefined' && devMenuOpen)) return false;
+  if (document.getElementById('joinDlg').style.display === 'flex') return false; // typing a room code needs a keyboard
+  // directions: d-pad presses, or the stick pushed past halfway; hold to repeat
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, t = performance.now();
+  const dirs = { u: now[12] || ay < -0.55, d: now[13] || ay > 0.55, l: now[14] || ax < -0.55, r: now[15] || ax > 0.55 };
+  const held = padNav.held[i] || (padNav.held[i] = {}), rep = padNav.rep[i] || (padNav.rep[i] = {});
+  for (const [d, on] of Object.entries(dirs)) {
+    if (on && !held[d]) { rep[d] = t + 380; go(d); }
+    else if (on && t > rep[d]) { rep[d] = t + 140; go(d); }
+    held[d] = on;
+  }
+  function go(d) { padNavMove(d === 'l' ? -1 : d === 'r' ? 1 : 0, d === 'u' ? -1 : d === 'd' ? 1 : 0); }
+  if (now.some(Boolean)) padNav.on = true;
+  const own = padSlot(i);
+  if (state === 'menu') {
+    if (hit(4)) padNavStep(-1, own);
+    if (hit(5)) padNavStep(1, own);
+    if (hit(0)) { if (own < 0) joinPad(i); else padNavPress(); }
+  } else if (hit(0)) padNavPress();
+  if (hit(1) && document.getElementById('drawer').classList.contains('open')) { document.getElementById('drClose').click(); padNav.key = '#btnSettings'; padNavShow(); return true; }
+  if (padNav.on) padNavShow(); // the lobby rebuilds its cards, so put the highlight back
+  return false;
+}
+// mouse users don't need the pad highlight; it comes back with the next pad move
+window.addEventListener('mousemove', () => { padNav.on = false; for (const el of document.querySelectorAll('.padfocus')) el.classList.remove('padfocus'); });
 
 // ===== src/12-mouse-rocket-launcher.js =====
 // ---------- Mouse rocket launcher ----------
