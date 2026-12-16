@@ -104,6 +104,7 @@ function frame(now) {
   }
   updateGun(dt);
   updateParts(dt);
+  updateWeaponFx(dt);
   animateWorld(rdt);
   hudT -= rdt; if (hudT <= 0) { hudT = 0.1; updateHud(false); }
   draw();
