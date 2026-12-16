@@ -252,7 +252,7 @@ const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // tracks or sections just use the planner below.
 const CAM_CUES = {
   beach: {
-    'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard tower jump': 'jump',
+    'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard cliff jump': 'jump',
     'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
   },
   test: {
