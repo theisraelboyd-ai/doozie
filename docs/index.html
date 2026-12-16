@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":38,"date":"2026-12-16","name":"New music and sound: every track has its own tune (the beach van tune warps then turns stormy after the wave), new engines, tyre squeal, crunchy knock-outs with a crowd 'ooh', boosts, countdown and win fanfares"};
+const BUILD = {"n":39,"date":"2026-12-16","name":"Starport Loop: the jump ramps are launch pads, so a car that was bumped or spun just before a gap still flies it"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -12611,13 +12611,14 @@ TUNING.starport = {
   swarmShove: 13,    // how hard a shuttle shoves a car sideways, m/s
   swarmWarn: 1.8,    // seconds of flashing blue lights before a swarm
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
+  launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
 };
 TUNING_RANGES.starport = {
   gravity: [4, 30, 0.5, 'Starport: gravity (jumps)'], haulerSpeed: [6, 50, 1, 'Starport: cargo hauler speed'],
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -12761,6 +12762,16 @@ driveCar = function (car, inp, dt) {
   F.gravity = TUNING.starport.gravity;
   try { spBaseDriveCar(car, inp, dt); } finally { F.gravity = was; }
   car.spDeck = false;
+  // launch pads: a car on a kicker ramp, pointing forwards, is boosted up to launchMin along the road, so a
+  // computer car that was spun or bumped just before a gap still makes it (B35: they crawled into the First jump)
+  const lm = TUNING.starport.launchMin;
+  if (lm > 0 && !car.air && car.alive) {
+    const kh = spGapAt(car.pos.x, car.pos.z, car.idx);
+    if (kh && kh.s <= 0 && Math.sin(car.h) * kh.g.tx + Math.cos(car.h) * kh.g.tz > 0.6) {
+      const f = car.vel.x * kh.g.tx + car.vel.y * kh.g.tz;
+      if (f < lm) { const add = Math.min(lm - f, 60 * dt); car.vel.x += kh.g.tx * add; car.vel.y += kh.g.tz * add; car.spBoost = true; }
+    }
+  }
   const h = STARPORT.hauler;
   if (h && !car.air && h.v) {
     const hit = spGapAt(car.pos.x, car.pos.z, car.idx);
@@ -12776,7 +12787,9 @@ driveCar = function (car, inp, dt) {
 const spBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (spOn() && car.spDeck) return;
+  const was = car.falling;
   spBaseEdgeCheck(car, dt);
+  if (spOn() && car.falling && !was) { const f = car.idx / N, sec = (curTrack.sections || []).find(x => f >= x.from && f < x.to); sp.lost.push({ edge: sec ? sec.name : '?', air: !!car.air, speed: +Math.hypot(car.vel.x, car.vel.y).toFixed(1) }); }
 };
 // for the camera lane: the gaps (where cars fly) and where the hauler is. null off this track.
 function starportJumps() {
