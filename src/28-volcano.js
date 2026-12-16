@@ -23,6 +23,7 @@ const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, cool: 0, fountainT: 0, 
 window.__volcano = volc;
 volc.track = () => ({ P, N, SPACING, VOLC, SH }); // for tests and tools
 volc.def = () => curTrack;
+volc.crater = VOLC.crater; // where lava bombs launch from (18-weapons)
 const volSky = new T.Color(), volRed = new T.Color(0x9a2c12);
 
 function volcanoLeader() {
