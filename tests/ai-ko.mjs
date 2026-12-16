@@ -8,8 +8,8 @@ import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib
 const site = await startSite(), browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
-const start = async () => {
-  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'test'; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); });
+const start = async (opt = { weapons: true, slots: ['ai', 'ai', 'ai', 'ai'] }) => {
+  await page.evaluate(o => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'test'; s.settings.mode = 'knockout'; s.settings.weapons = o.weapons; s.settings.slots = o.slots; s.startMatch(); }, opt);
   await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'race never started');
   await page.waitForTimeout(4000);
 };
@@ -23,20 +23,24 @@ try {
 
   // 1) spun car: face it backwards while it is still rolling forwards, at full speed.
   //    A fresh race for each try; a try that the round ends under (a car fell off) is run again.
+  //    Only two cars and no weapons, and the other car is held still once the spun car is clear of it:
+  //    with a full pack, oil, mines and rams shoved the spun car about and the check failed at random.
   let spun;
   for (let tryNo = 0; tryNo < 3; tryNo++) {
-    if (tryNo) await start();
+    await start({ weapons: false, slots: ['ai', 'ai', 'off', 'off'] });
     spun = await page.evaluate(async () => {
     const s = window.__shunt, cars = s.cars.filter(c => c.active && c.alive);
     const c = cars.sort((a, b) => b.prog - a.prog)[0]; // the leader, so the camera stays on it
-    // wait (up to 20 s of game time) for a gap, so the pack behind doesn't shove the spun car backwards
+    // wait (up to 10 s of game time) for a gap, so the other car doesn't shove the spun car backwards
     const gap = () => Math.min(...s.cars.filter(o => o !== c && o.active && o.alive).map(o => Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z)));
     const w0 = s.raceT;
     while (gap() < 15 && s.raceT - w0 < 10 && s.state === 'race') { for (const o of s.cars) o.off = Math.min(o.off, -60); await new Promise(r => requestAnimationFrame(r)); }
+    const others = s.cars.filter(o => o !== c), park = others.map(o => ({ o, x: o.pos.x, z: o.pos.z, h: o.h }));
     c.h += Math.PI; const p0 = c.prog, g0 = s.raceT;
     let worst = 0, okFor = 0, last = s.raceT;
     while (s.raceT - g0 < 8 && s.state === 'race') { // 8 s of game time
       for (const o of s.cars) o.off = Math.min(o.off, -60); // nobody gets knocked out during this check
+      for (const p of park) { p.o.pos.x = p.x; p.o.pos.z = p.z; p.o.h = p.h; p.o.vel.set(0, 0); } // the other car waits
       await new Promise(r => requestAnimationFrame(r));
       const gdt = s.raceT - last; last = s.raceT;
       const vf = c.vel.x * Math.sin(c.h) + c.vel.y * Math.cos(c.h);

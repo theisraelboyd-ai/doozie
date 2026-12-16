@@ -46,7 +46,8 @@ function voteCarPics() {
   return pics;
 }
 function voteTrackSvg(t) {
-  const pts = t.points, xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  // at most ~60 points a map: every track map goes to the phone in one message, which drops past ~16 KB
+  const every = Math.ceil(t.points.length / 60), pts = t.points.filter((p, i) => i % every === 0), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const W = 120, H = 80, pad = 10, s = Math.min((W - pad * 2) / (maxX - minX || 1), (H - pad * 2) / (maxZ - minZ || 1));
   const ox = (W - (maxX - minX) * s) / 2, oz = (H - (maxZ - minZ) * s) / 2;
