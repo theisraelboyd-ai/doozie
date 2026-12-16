@@ -98,6 +98,7 @@ function resetWeapons() {
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0; clearWeaponFx();
   for (const p of pops) scene.remove(p.sp); pops.length = 0;
+  for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); c.bumpT = 0; }
   for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
@@ -267,6 +268,33 @@ function updateLasers(dt) {
     }
   }
 }
+// ----- things stuck to a car while a weapon runs: the flamethrower's jet of fire, the ram's glowing plough -----
+// Net recipe 'att:flame' / 'att:ram'; the host moves them, joined laptops just copy.
+const attGeo = {
+  flame: new T.ConeGeometry(1.5, 9, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, -4.5 - 2.2), // points backwards from the tail
+  flameCore: new T.ConeGeometry(0.7, 6, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, -3 - 2.2),
+  ram: (() => { const g = new T.CylinderGeometry(0, 2.6, 1.6, 3, 1).rotateX(Math.PI / 2).rotateZ(Math.PI); g.scale(1, 0.55, 1); return g.translate(0, 0, 3.1); })(),
+};
+function makeAttObj(kind) {
+  const g = new T.Group();
+  if (kind === 'flame') {
+    g.add(new T.Mesh(attGeo.flame, new T.MeshBasicMaterial({ color: 0xff5a00, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })));
+    g.add(new T.Mesh(attGeo.flameCore, new T.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })));
+  } else {
+    g.add(new T.Mesh(attGeo.ram, new T.MeshStandardMaterial({ color: 0xff7043, emissive: 0xff3d00, emissiveIntensity: 1.2, transparent: true, opacity: 0.85, flatShading: true })));
+  }
+  return g;
+}
+function attach(car, kind, on) {
+  const key = 'att_' + kind;
+  if (on && !car[key]) { car[key] = netMark(makeAttObj(kind), 'att:' + kind); scene.add(car[key]); }
+  if (!on && car[key]) { scene.remove(car[key]); car[key] = null; }
+  const m = car[key]; if (!m) return;
+  const g = car.mesh.group; m.position.copy(g.position); m.position.y += 0.9; m.rotation.set(0, car.h, 0);
+  if (kind === 'flame') m.scale.setScalar(0.85 + Math.random() * 0.3); // flicker
+  else m.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 40));
+}
+function carY(car) { return car.mesh && car.mesh.group ? car.mesh.group.position.y : (car.gy || 0) + (car.y || 0); }
 function lockOn(car, tgt) { // host: show (or move, or drop) car's laser
   if (car.lockTgt === tgt && (!tgt || car.laser)) return;
   if (car.laser) { scene.remove(car.laser); car.laser = null; }
@@ -362,7 +390,7 @@ function useItem(car) {
       for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 16 && d > 0.1) shove(o, dx / d, dz / d, 26 * (1 - d / 20), 3, 0.2); }
       break;
     case 'shield':
-      car.shield = 10;
+      car.shield = 8;
       if (!car.shieldMesh) { car.shieldMesh = netMark(new T.Mesh(new T.SphereGeometry(2.9, 20, 14), new T.MeshBasicMaterial({ color: 0x80d8ff, transparent: true, opacity: 0.22, depthWrite: false })), 'shield'); scene.add(car.shieldMesh); }
       car.shieldMesh.visible = true; tone(880, 0.3, 'triangle', 0.07, 300); break;
     case 'ram': car.ram = 3.5; car.vel.x += f.x * 18; car.vel.y += f.z * 18; tone(150, 0.6, 'sawtooth', 0.09, 300); break;
@@ -401,10 +429,27 @@ function updateWeapons(dt, now) {
   for (const car of cars) {
     if (!car.active) continue;
     if (car.holdT > 0) car.holdT -= dt;
-    if (car.shield > 0) { car.shield -= dt; if (car.shieldMesh) { car.shieldMesh.position.set(car.pos.x, car.y + 1.1, car.pos.z); car.shieldMesh.material.opacity = 0.18 + Math.sin(now * 8) * 0.06; if (car.shield <= 0 || !car.alive) car.shieldMesh.visible = false; } }
+    const cy = carY(car);
+    if (car.shield > 0) {
+      car.shield -= dt;
+      if (car.shieldMesh) {
+        car.shieldMesh.position.set(car.pos.x, cy + 1.1, car.pos.z);
+        // blinks in its last two seconds so you know it's about to go
+        car.shieldMesh.material.opacity = car.shield < 2 ? (Math.sin(now * 30) > 0 ? 0.3 : 0.05) : 0.18 + Math.sin(now * 8) * 0.06;
+        if (car.shield <= 0 || !car.alive) car.shieldMesh.visible = false;
+      }
+      // the bubble bats away anyone who touches it
+      if (car.alive && !car.falling) for (const o of aliveOthers(car)) {
+        const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz);
+        if (d < 3.6 && d > 0.1 && !(o.bumpT > 0)) { o.bumpT = 0.4; shove(o, dx / d, dz / d, 12, 2, 0.1); burst(car.pos.x + dx / 2, cy + 1, car.pos.z + dz / 2, 0x80d8ff, 6, 5, 2, 0.3); wsfx('shield.pop', o, 0.4, () => tone(1400, 0.08, 'triangle', 0.05, -400)); }
+      }
+    }
+    if (car.bumpT > 0) car.bumpT -= dt;
     if (car.slip > 0) car.slip -= dt;
-    if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.6) burst(car.pos.x, 0.8, car.pos.z, 0xff5722, 1, 2, 2, 0.4); }
-    if (car.burn > 0) { car.burn -= dt; if (Math.random() < 0.5) burst(car.pos.x, 1.4, car.pos.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 3, 0.6); }
+    if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.8) burst(car.pos.x, cy + 0.8, car.pos.z, Math.random() < 0.5 ? 0xff5722 : 0xffffff, 1, 3, 1, 0.3); }
+    attach(car, 'ram', car.ram > 0 && car.alive && !car.falling);
+    if (car.burn > 0) { car.burn -= dt; if (Math.random() < 0.7) burst(car.pos.x, cy + 1.4, car.pos.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 3, 0.6); }
+    attach(car, 'flame', car.flameT > 0 && car.alive && !car.falling);
     if (!car.alive || car.falling) { car.gunT = car.flameT = 0; if (car.laser) lockOn(car, null); continue; }
     if (car.item === 'homing') { // lock on to a rival ahead; keep the lock a bit wider than it takes, so it doesn't flicker
       const keep = car.lockTgt && car.lockTgt.alive && !car.lockTgt.falling && inCone(car, car.lockTgt, 110, 0) ? car.lockTgt : null;
@@ -430,7 +475,7 @@ function updateWeapons(dt, now) {
     }
     if (car.flameT > 0) { // flamethrower: a cone of fire behind the car
       car.flameT -= dt;
-      for (let k = 0; k < 3; k++) burst(car.pos.x - f.x * (3 + Math.random() * 7), 0.9, car.pos.z - f.z * (3 + Math.random() * 7), Math.random() < 0.6 ? 0xff6d00 : 0xffd54f, 1, 3, 1, 0.35);
+      for (let k = 0; k < 3; k++) burst(car.pos.x - f.x * (3 + Math.random() * 9), cy + 0.9, car.pos.z - f.z * (3 + Math.random() * 9), Math.random() < 0.6 ? 0xff6d00 : 0xffd54f, 1, 3, 2, 0.35);
       if (Math.random() < 0.3) noise(0.08, 0.08, 1500);
       for (const o of aliveOthers(car)) {
         const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz);
@@ -455,7 +500,13 @@ function updateWeapons(dt, now) {
         const turn = Math.min(1, dt * 3.2); s.vx += (dx / d - s.vx) * turn; s.vz += (dz / d - s.vz) * turn;
         const l = Math.hypot(s.vx, s.vz) || 1; s.vx /= l; s.vz /= l;
       }
-      if (s.kind === 'drum') { s.m.rotation.x += dt * 4; s.speed *= Math.exp(-0.3 * dt); s.m.rotation.y = Math.atan2(s.vx, s.vz); }
+      if (s.kind === 'drum') {
+        s.m.rotation.x += dt * 4; s.speed *= Math.exp(-0.3 * dt); s.m.rotation.y = Math.atan2(s.vx, s.vz);
+        // a fizzing fuse, and beeps that speed up as it gets close to going off
+        if (Math.random() < 0.7) burst(s.m.position.x, s.m.position.y + 1, s.m.position.z, Math.random() < 0.5 ? 0xffeb3b : 0xffffff, 1, 2.5, 3, 0.25);
+        const left = s.life - s.t, gap = left < 1.5 ? 0.12 : left < 3 ? 0.3 : 0.6;
+        s.beep = (s.beep || 0) - dt; if (s.beep <= 0) { s.beep = gap; tone(left < 1.5 ? 1500 : 1100, 0.05, 'square', 0.04); }
+      }
       const sp = Math.abs(s.speed);
       s.m.position.x += s.vx * sp * dt; s.m.position.z += s.vz * sp * dt;
       if (HGT.length) { s.idx = nearestIdx(s, false); s.m.position.y = groundYAt(s.m.position.x, s.m.position.z, s.idx) + s.lift; } // ride the hills
@@ -521,6 +572,7 @@ function phoneItem(car) {
 window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1), c.gold ? 1 : 0]); }, crateObjs: () => crates,
   get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },
   get lasers() { return [...lasers].filter(g => g.parent).map(g => ({ from: g.userData.lz.from ? g.userData.lz.from.i : -1, to: g.userData.lz.to.i, beam: !!g.userData.beam })); },
+  get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
   blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
   get shotList() { return shots.map(q => ({ kind: q.kind, x: q.m.position.x, y: q.m.position.y, z: q.m.position.z })); },

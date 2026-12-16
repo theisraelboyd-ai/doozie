@@ -109,6 +109,19 @@ try {
     return { hits: me.gunHits || 0, d: Math.hypot(tg.pos.x - me.pos.x, tg.pos.z - me.pos.z) };
   });
   if (gn.hits >= 3 || gn.d > 40) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds (${gn.d.toFixed(0)} m away)`); else fail('Machine gun misses: ' + JSON.stringify(gn));
+
+  // 9) flamethrower shows a jet of fire and the ram a glowing plough while they run, gone afterwards
+  const at = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
+    c.item = null; W.giveItem(c, 'flame'); W.useItem(c);
+    await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+    const during = W.attached.find(a => a.car === c.i);
+    const t0 = s.raceT; while (s.raceT - t0 < 1.8) await new Promise(r => requestAnimationFrame(r));
+    const after = W.attached.find(a => a.car === c.i && a.flame);
+    return { during, after: !!after };
+  });
+  if (at.during && at.during.flame && !at.after) pass('The flamethrower shows a jet of fire while it runs, and it goes away after');
+  else fail('Flame jet wrong: ' + JSON.stringify(at));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
