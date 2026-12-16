@@ -1,9 +1,11 @@
 // ---------- Theme kit: Starport Loop ----------
-// A plain oval of floating road platforms in deep space, broken by gaps. Before every gap a kicker
-// ramp throws you over it; miss and you drift off into space. A huge planet turns far below, stars
-// all round, station modules float about, and ships cross the track (the ships move in
-// src/28-starport.js; they are built here so they belong to the track and go when it is rebuilt).
-//   Ground under the road comes from the road itself (P.y = 0 everywhere) plus starportGround below:
+// An elliptical causeway on the inner face of a giant spinning ring habitat (an original take on the
+// ring worlds of space films and novels): fields, lakes and towns below, the ring curving up into the
+// sky ahead and behind, its rim walls either side, space beyond. The road rides the ring's curve and
+// rolling hills (heights from the track's height() in 03-a-tracks-data.js), broken by gaps. Before every
+// gap a kicker ramp throws you over it; miss and you fall off the halo. Ships cross the track (they move
+// in src/28-starport.js; they are built here so they belong to the track and go when it is rebuilt).
+//   Ground under the road comes from the road itself plus starportGround below:
 //   the kicker ramps, the empty gaps (the ground falls away steeply, so cars fly), and the cargo
 //   hauler's deck when it is sailing through its gap.
 const STARPORT = {
@@ -17,7 +19,7 @@ const STARPORT = {
   beacons: [],     // flashing posts at the gap lips: { m, gap }
   warn: [],        // amber hauler warning lights: { m }
   swarmWarn: [],   // shuttle lane warning lights: { m }
-  stars: null, planet: null, ring: null, rocks: [],
+  stars: null, planet: null, ring: null, rocks: [], floorY: null,
 };
 // local coordinates of a point relative to a gap's lip: s metres along the road (+ = past the lip), lat metres to the left
 function spLocal(g, x, z) { const dx = x - g.x, dz = z - g.z; return [dx * g.tx + dz * g.tz, dx * g.nx + dz * g.nz]; }
@@ -38,27 +40,35 @@ function spGapAt(x, z, k) {
   }
   return null;
 }
+// the road's own height at (x, z) near sample k (what groundYAt gives without this track's hook)
+function spRoadY(x, z, k) {
+  k = ((Math.round(k) % N) + N) % N;
+  const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
+  const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
+  return p.y + (q.y - p.y) * u;
+}
 function starportGround(x, z, k) {
   const hit = spGapAt(x, z, k); if (!hit) return null;
-  const { g, s, lat } = hit, L = STARPORT.lip;
-  if (s <= 0) return L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
-  if (spDeckAt(g, lat)) return 0;                              // on the hauler's deck, flush with the road
+  const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
+  if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
+  if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
   // nothing there: the ground falls away steeply from the lip and climbs back to the far edge, so cars
   // fly the gap (a smooth fall, never a step, so the physics never mistakes it for a teleport)
   // (only 6 m deep: a car is lost once it drops 1 m below the road, and the off-screen check looks at the ground under a car)
-  return Math.max(-6, L - 5 * s, -5 * (g.len - s));
+  return base + Math.max(-6, L - 5 * s, -5 * (g.len - s));
 }
 
 KITS.starport = function (def) {
-  curTrack.fallText = 'drifted off into space';
-  curTrack.night = true; // headlights on
-  curTrack.sky = { fancy: 0x04050d, simple: 0x070a18, fogNear: 420, fogFar: 1100 };
+  curTrack.fallText = 'fell off the halo';
+  curTrack.sky = { fancy: 0x050818, simple: 0x0a1028, fogNear: 1400, fogFar: 4800 }; // deep space; the ring itself ignores fog
+  // the ring arcs up kilometres overhead: see much further than usual on this track (28-starport.js puts it back elsewhere)
+  camera.far = 5200; camera.updateProjectionMatrix();
   const S = STARPORT;
   S.gaps = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null;
   const edgeW = k => ROAD_W + SH[k];
   const secAt = (name, m) => { const s = (def.sections || []).find(x => x.name === name) || { from: 0 }; return s.from * def.length + m; };
   const kOf = d => ((Math.round(d / SPACING) % N) + N) % N;
-  const mat = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.3, emissive: c, emissiveIntensity: 0.22, ...o }); // a little self-light: space is dark
+  const mat = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.3, emissive: c, emissiveIntensity: 0.08, ...o });
   const glow = (c, o = {}) => new T.MeshBasicMaterial({ color: c, ...o });
   const mesh = (geo, m, x, y, z, parent) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; (parent || trackGroup).add(o); return o; };
 
@@ -99,7 +109,7 @@ KITS.starport = function (def) {
   const deckM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.6, metalness: 0.2, emissive: 0x1a2440, emissiveIntensity: 1 });
   const sideM = new T.MeshStandardMaterial({ color: 0x1c2133, side: T.DoubleSide, roughness: 0.7, metalness: 0.4 });
   const edgeGlow = glow(0x3ee6ff, { side: T.DoubleSide }), lipGlow = glow(0xff4fa0, { side: T.DoubleSide });
-  const THICK = 1.6;
+  const THICK = 2.2;
   for (const r of runs) {
     strip(r, k => at(k, -edgeW(k), 0), k => at(k, edgeW(k), 0), deckM, (k, i) => ((i >> 3) % 2 ? cDeck : cDeck2));
     strip(r, k => at(k, -ROAD_W, 0.03), k => at(k, ROAD_W, 0.03), deckM, () => cRoad);
@@ -125,7 +135,7 @@ KITS.starport = function (def) {
   // ---- kicker ramps and gap lips ----
   const kickM = mat(0x58607a), chevM = glow(0xffd23f), blackM = mat(0x15161c);
   for (const g of S.gaps) {
-    const f = new T.Group(); f.position.set(g.x, P[g.k0].y, g.z); f.rotation.y = Math.atan2(g.tx, g.tz); addTo(f); // local +z = along the road, +x = right
+    const f = new T.Group(); f.position.set(g.x, P[g.k0].y, g.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[g.k0]), Math.atan2(g.tx, g.tz), 0); addTo(f); // local +z = along the road, +x = right
     const W = 2 * edgeW(g.k0), K = S.kick, L = S.lip, tilt = Math.atan(L / K);
     const ramp = new T.Mesh(boxGeo, kickM); ramp.scale.set(W, 0.4, K / Math.cos(tilt)); ramp.position.set(0, L / 2 - 0.2, -K / 2); ramp.rotation.x = -tilt; ramp.castShadow = ramp.receiveShadow = true; f.add(ramp);
     for (let c = 0; c < 4; c++) for (const s of [-1, 1]) { // yellow chevrons pointing over the gap
@@ -135,7 +145,7 @@ KITS.starport = function (def) {
     const face = new T.Mesh(boxGeo, blackM); face.scale.set(W, L + THICK, 0.5); face.position.set(0, (L - THICK) / 2, -0.25); f.add(face);
     const lip = new T.Mesh(boxGeo, lipGlow); lip.scale.set(W, 0.18, 0.5); lip.position.set(0, L + 0.02, -0.25); f.add(lip);
     // far edge glow, so you can see where to land
-    const far = new T.Group(); far.position.set(g.x + g.tx * g.len, 0, g.z + g.tz * g.len); far.rotation.y = f.rotation.y; addTo(far);
+    const far = new T.Group(); far.position.set(g.x + g.tx * g.len, P[g.kEnd].y, g.z + g.tz * g.len); far.rotation.order = 'YXZ'; far.rotation.set(-Math.atan(GRADE[g.kEnd]), f.rotation.y, 0); addTo(far);
     const fl = new T.Mesh(boxGeo, lipGlow); fl.scale.set(W, 0.12, 0.6); fl.position.set(0, 0.06, 0.3); far.add(fl);
     // flashing beacon posts at the lip
     for (const s of [-1, 1]) {
@@ -147,7 +157,7 @@ KITS.starport = function (def) {
   }
 
   // ---- the cargo hauler, sailing through the Hauler crossing gap ----
-  const hg = S.gaps.find(g => g.name === 'Hauler crossing') || S.gaps[0];
+  const hg = S.gaps.find(g => g.name === 'Hauler valley') || S.gaps[0];
   if (hg) {
     const half = 26, wide = hg.len + 3; // deck: 52 m long (across the road), as wide as the gap plus a little
     const g = new T.Group(); g.userData.dynamic = true; addTo(g);
@@ -171,14 +181,15 @@ KITS.starport = function (def) {
     // amber warning lights on both platforms either side of the hauler gap
     for (const sAlong of [-S.kick - 3, hg.len + 3]) for (const s of [-1, 1]) {
       const lat = s * (ROAD_W + SHOULDER + 1.2), x = hg.x + hg.tx * sAlong + hg.nx * lat, z = hg.z + hg.tz * sAlong + hg.nz * lat;
-      mesh(new T.CylinderGeometry(0.3, 0.3, 3, 8), mat(0x9aa3bd), x, 1.5, z);
-      const b = mesh(new T.SphereGeometry(0.7, 12, 8), glow(0x553300), x, 3.4, z); b.userData.dynamic = true; b.castShadow = false; S.warn.push({ m: b });
+      const y0 = spRoadY(x, z, hg.k0);
+      mesh(new T.CylinderGeometry(0.3, 0.3, 3, 8), mat(0x9aa3bd), x, y0 + 1.5, z);
+      const b = mesh(new T.SphereGeometry(0.7, 12, 8), glow(0x553300), x, y0 + 3.4, z); b.userData.dynamic = true; b.castShadow = false; S.warn.push({ m: b });
     }
   }
 
   // ---- the shuttle swarm crosses the Shuttle lane, after its gap ----
   {
-    const k = kOf(secAt('Shuttle lane', 52));
+    const k = kOf(secAt('Shuttle valley', 25));
     S.shuttleAt = { k, x: P[k].x, z: P[k].z, nx: NRM[k].x, nz: NRM[k].z, tx: TAN[k].x, tz: TAN[k].z };
     const bodyM = mat(0xdfe3ee, { metalness: 0.5 }), finM = mat(0xff4fa0), jetM = glow(0x9fe8ff, { transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false });
     for (let n = 0; n < 4; n++) {
@@ -190,8 +201,9 @@ KITS.starport = function (def) {
     }
     for (const s of [-1, 1]) for (const along of [-6, 6]) {
       const lat = s * (ROAD_W + SHOULDER + 1.2), x = P[k].x + NRM[k].x * lat + TAN[k].x * along, z = P[k].z + NRM[k].z * lat + TAN[k].z * along;
-      mesh(new T.CylinderGeometry(0.3, 0.3, 3, 8), mat(0x9aa3bd), x, 1.5, z);
-      const b = mesh(new T.SphereGeometry(0.6, 12, 8), glow(0x112233), x, 3.3, z); b.userData.dynamic = true; b.castShadow = false; S.swarmWarn.push({ m: b });
+      const y0 = P[k].y;
+      mesh(new T.CylinderGeometry(0.3, 0.3, 3, 8), mat(0x9aa3bd), x, y0 + 1.5, z);
+      const b = mesh(new T.SphereGeometry(0.6, 12, 8), glow(0x112233), x, y0 + 3.3, z); b.userData.dynamic = true; b.castShadow = false; S.swarmWarn.push({ m: b });
     }
   }
 
@@ -207,63 +219,90 @@ KITS.starport = function (def) {
       const l = new T.Mesh(new T.SphereGeometry(1.4, 10, 6), glow(a % 2 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(Math.sin(a * Math.PI / 4) * 66, -1, Math.cos(a * Math.PI / 4) * 66); g.add(l); }
     const bay = new T.Mesh(new T.CircleGeometry(12, 24), glow(0xffd23f, { side: T.DoubleSide })); bay.rotation.x = Math.PI / 2; bay.position.y = -5.1; g.add(bay);
     const beam = new T.Mesh(new T.CylinderGeometry(10, 16, 60, 24, 1, true), glow(0xffd23f, { transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = -35; g.add(beam);
-    g.position.set(cx, 75, cz);
-    S.mother = { g, bay, beam, home: { x: cx, z: cz }, y: 75 };
+    let peak = 0; for (const p of P) peak = Math.max(peak, p.y);
+    g.position.set(cx, peak + 70, cz);
+    S.mother = { g, bay, beam, home: { x: cx, z: cz }, y: peak + 70 };
   }
 
-  // ---- space: stars, the planet below, a ring station, floating modules, rocks ----
+  // ---- the halo: a vast ring habitat, land on its inside face, curving up into the sky ----
   {
-    const n = 1400, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new T.Color();
+    const H = HALO, cx = H.cx, cz = S.mother.home.z, R = H.R, W = 1500, cy = R - H.causeway; // land under the start line is 12 m below the road
+    const floorY = (x, z) => cy - Math.sqrt(Math.max(0, R * R - (x - cx) * (x - cx)));
+    S.floorY = floorY;
+    // land: fields, woods, lakes, towns and roads, painted on a tile repeated round the ring
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
+    const c = cv.getContext('2d'), greens = ['#5f9e4a', '#77b35a', '#4d8a3f', '#8fbf62', '#a9c56e', '#6aa84f'];
+    c.fillStyle = '#5f9e4a'; c.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 260; i++) { c.fillStyle = greens[Math.floor(rnd() * greens.length)]; c.fillRect(rnd() * 1024, rnd() * 1024, 30 + rnd() * 120, 20 + rnd() * 90); }
+    for (let i = 0; i < 70; i++) { c.fillStyle = 'rgba(40,80,40,.8)'; c.beginPath(); c.arc(rnd() * 1024, rnd() * 1024, 10 + rnd() * 40, 0, 6.3); c.fill(); }
+    for (let i = 0; i < 9; i++) { c.fillStyle = '#2f7fb8'; c.beginPath(); c.ellipse(rnd() * 1024, rnd() * 1024, 30 + rnd() * 90, 20 + rnd() * 50, rnd() * 3, 0, 6.3); c.fill(); }
+    c.strokeStyle = '#2a6fa8'; c.lineWidth = 10; c.beginPath(); c.moveTo(0, 300); for (let x = 0; x <= 1024; x += 64) c.lineTo(x, 300 + Math.sin(x / 90) * 60); c.stroke(); // a river
+    for (let i = 0; i < 14; i++) { const x = rnd() * 1024, y = rnd() * 1024; for (let b = 0; b < 40; b++) { c.fillStyle = rnd() < 0.5 ? '#d9d4c8' : '#b8b2a6'; c.fillRect(x + (rnd() - 0.5) * 90, y + (rnd() - 0.5) * 90, 6 + rnd() * 10, 6 + rnd() * 10); } }
+    c.strokeStyle = 'rgba(220,210,190,.7)'; c.lineWidth = 3; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(rnd() * 1024, 0); c.lineTo(rnd() * 1024, 1024); c.stroke(); }
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(36, 2); tex.anisotropy = 8;
+    const land = new T.Mesh(new T.CylinderGeometry(R, R, W, 360, 1, true), new T.MeshStandardMaterial({ map: tex, side: T.BackSide, roughness: 0.95, fog: false }));
+    land.rotation.x = Math.PI / 2; land.position.set(cx, cy, cz); land.receiveShadow = true; addTo(land);
+    // rim walls either side (they hold the air in), with lights along their tops
+    const rimM = new T.MeshStandardMaterial({ color: 0xb4bccf, metalness: 0.3, roughness: 0.5, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
+    for (const sz of [-1, 1]) {
+      const rim = new T.Mesh(new T.RingGeometry(R - 220, R + 30, 360, 1), rimM); rim.position.set(cx, cy, cz + sz * W / 2); addTo(rim);
+      const lights = new T.Mesh(new T.RingGeometry(R - 222, R - 214, 360, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lights.position.set(cx, cy, cz + sz * (W / 2 - 1)); addTo(lights);
+    }
+    // the outer hull and spokes to a hub at the middle of the ring, outside the rims
+    const hull = new T.Mesh(new T.CylinderGeometry(R + 30, R + 30, W + 40, 180, 1, true), new T.MeshStandardMaterial({ color: 0x3b4152, metalness: 0.7, roughness: 0.5, fog: false }));
+    hull.rotation.x = Math.PI / 2; hull.position.set(cx, cy, cz); addTo(hull);
+    const hub = new T.Mesh(new T.CylinderGeometry(70, 70, W + 400, 24), new T.MeshStandardMaterial({ color: 0x9aa3bd, metalness: 0.6, roughness: 0.4, fog: false }));
+    hub.rotation.x = Math.PI / 2; hub.position.set(cx, cy, cz); addTo(hub);
+    for (const sz of [-1, 1]) for (let a = 0; a < 6; a++) {
+      const sp = new T.Mesh(boxGeo, rimM); sp.scale.set(22, R, 22); const ang = a * Math.PI / 3 + Math.PI / 6;
+      sp.position.set(cx + Math.sin(ang) * R / 2, cy - Math.cos(ang) * R / 2, cz + sz * (W / 2 + 120)); sp.rotation.z = ang; addTo(sp);
+    }
+    S.ring = { land, hub };
+    // towns and woods down on the land near the track (kept clear of the causeway)
+    const houseM = mat(0xe9e2d4, { metalness: 0, roughness: 0.8 }), roofM = mat(0xc0573a, { metalness: 0, roughness: 0.8 }), towerM = mat(0xcfd6e6, { metalness: 0.4 });
+    const treeM = new T.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 1, flatShading: true }), trees = [];
+    for (let n = 0; n < 900; n++) {
+      const x = cx + (rnd() - 0.5) * 1100, z = cz + (rnd() - 0.5) * 900;
+      if (minTrackDist(x, z) < 24) continue;
+      const y = floorY(x, z);
+      const r = rnd();
+      if (r < 0.12) { const h = 5 + rnd() * 6; mesh(boxGeo, houseM, x, y + h / 2, z).scale.set(8 + rnd() * 6, h, 8 + rnd() * 6); mesh(new T.ConeGeometry(7, 3, 4), roofM, x, y + h + 1.5, z).rotation.y = Math.PI / 4; }
+      else if (r < 0.135 && minTrackDist(x, z) > 70) { const h = 18 + rnd() * 30; mesh(new T.CylinderGeometry(5, 7, h, 8), towerM, x, y + h / 2, z); mesh(new T.SphereGeometry(1.2, 8, 6), glow(0xff4fa0), x, y + h + 1, z); }
+      else trees.push([x, y, z, 3 + rnd() * 5]);
+    }
+    const ti = new T.InstancedMesh(new T.ConeGeometry(1, 1, 6), treeM, trees.length), d = new T.Object3D();
+    trees.forEach(([x, y, z, h], n) => { d.position.set(x, y + h / 2, z); d.scale.set(h * 0.4, h, h * 0.4); d.updateMatrix(); ti.setMatrixAt(n, d.matrix); });
+    ti.castShadow = ti.receiveShadow = true; addTo(ti);
+    // pylons holding the causeway up off the land
+    const pyM = mat(0xaab2c8, { metalness: 0.4 });
+    for (let k = 0; k < N; k += 9) {
+      if (hole[k]) continue;
+      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), f = floorY(p.x, p.z), top = P[k].y - THICK; if (top - f > 0.5) mesh(new T.CylinderGeometry(1.1, 1.6, top - f, 8), pyM, p.x, (top + f) / 2, p.z); }
+    }
+  }
+  // stars (far out, following the camera) and a planet, seen past the rims
+  {
+    const n = 1600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new T.Color();
     for (let i = 0; i < n; i++) {
       const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      pos[i * 3] = Math.cos(a) * r * 900; pos[i * 3 + 1] = u * 900; pos[i * 3 + 2] = Math.sin(a) * r * 900;
+      pos[i * 3] = Math.cos(a) * r * 5000; pos[i * 3 + 1] = u * 5000; pos[i * 3 + 2] = Math.sin(a) * r * 5000;
       c.setHSL(0.55 + rnd() * 0.15, 0.5, 0.6 + rnd() * 0.4); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
     S.stars = new T.Points(g, new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
-    S.stars.userData.dynamic = true; S.stars.frustumCulled = false; addTo(S.stars);
-  }
-  {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
-    const cx = cv.getContext('2d'), bands = ['#2f6f9f', '#3d86b8', '#2a5d86', '#5aa7c9', '#244d73', '#6fc0d8', '#2f6f9f', '#1e4566'];
-    for (let y = 0; y < 256; y += 8) { cx.fillStyle = bands[(y / 8 + Math.floor(Math.sin(y * 0.13) * 2 + 2)) % bands.length]; cx.fillRect(0, y, 512, 8 + Math.sin(y) * 3); }
-    for (let i = 0; i < 40; i++) { cx.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.12})`; cx.beginPath(); cx.ellipse(Math.random() * 512, Math.random() * 256, 20 + Math.random() * 60, 3 + Math.random() * 6, 0, 0, 6.3); cx.fill(); }
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
-    const m = S.mother.home;
-    S.planet = new T.Mesh(new T.SphereGeometry(520, 48, 32), new T.MeshBasicMaterial({ map: tex, fog: false }));
-    S.planet.position.set(m.x + 380, -900, m.z - 520); S.planet.rotation.set(1.25, 0, 0.35); S.planet.userData.dynamic = true; addTo(S.planet);
-    const halo = new T.Mesh(new T.SphereGeometry(540, 48, 32), new T.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.12, side: T.BackSide, fog: false, blending: T.AdditiveBlending, depthWrite: false }));
-    halo.position.copy(S.planet.position); addTo(halo);
-    // a big ring station turning slowly off the far side of the loop
-    const ring = new T.Group(); ring.userData.dynamic = true; addTo(ring);
-    const tor = new T.Mesh(new T.TorusGeometry(110, 7, 10, 64), mat(0x8a93ad, { metalness: 0.6 })); ring.add(tor);
-    for (let a = 0; a < 6; a++) { const sp = new T.Mesh(boxGeo, mat(0x4b5165)); sp.scale.set(2, 220, 2); sp.rotation.z = a * Math.PI / 6; ring.add(sp); }
-    for (let a = 0; a < 24; a++) { const w = new T.Mesh(boxGeo, glow(a % 3 ? 0xfff2b0 : 0x3ee6ff)); w.scale.set(3, 2, 15); w.position.set(Math.cos(a * Math.PI / 12) * 110, Math.sin(a * Math.PI / 12) * 110, 0); ring.add(w); }
-    const hub = new T.Mesh(new T.SphereGeometry(14, 16, 12), mat(0x9aa3bd, { metalness: 0.5 })); ring.add(hub);
-    ring.position.set(m.x - 120, 40, m.z + 420); ring.rotation.y = 0.5;
-    S.ring = ring;
-  }
-  // floating station modules and rocks, kept clear of the road
-  const modM = mat(0xb9c0d4, { metalness: 0.5 }), panelM = mat(0x1d3a7a, { metalness: 0.7, roughness: 0.3 }), rockM = new T.MeshStandardMaterial({ color: 0x6d6a73, roughness: 1, flatShading: true });
-  for (let n = 0; n < 40; n++) {
-    const x = S.mother.home.x + (rnd() - 0.5) * 700, z = S.mother.home.z + (rnd() - 0.5) * 520;
-    if (minTrackDist(x, z) < 40) continue;
-    const y = -30 + rnd() * 60;
-    if (rnd() < 0.45) {
-      const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = rnd() * 6; addTo(g);
-      const c = new T.Mesh(new T.CylinderGeometry(4, 4, 14, 12), modM); c.rotation.z = Math.PI / 2; c.castShadow = true; g.add(c);
-      for (const s of [-1, 1]) { const p = new T.Mesh(boxGeo, panelM); p.scale.set(3, 0.3, 18); p.position.set(s * 4, 0, 0); g.add(p); const q = new T.Mesh(boxGeo, panelM); q.scale.set(10, 0.3, 6); q.position.set(s * 13, 0, 0); g.add(q); }
-      const l = new T.Mesh(new T.SphereGeometry(0.8, 8, 6), glow(rnd() < 0.5 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(0, 4.5, 0); g.add(l);
-    } else {
-      const r = new T.Mesh(new T.DodecahedronGeometry(3 + rnd() * 9), rockM); r.position.set(x, y, z); r.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); r.castShadow = true; r.userData.dynamic = true; addTo(r);
-      S.rocks.push({ m: r, sx: (rnd() - 0.5) * 0.3, sy: (rnd() - 0.5) * 0.3 });
-    }
+    S.stars.userData.dynamic = true; S.stars.frustumCulled = false; S.stars.scale.setScalar(0.98); addTo(S.stars);
+    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 256;
+    const px = pc.getContext('2d'), bands = ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'];
+    for (let y = 0; y < 256; y += 8) { px.fillStyle = bands[(y / 8 + Math.floor(Math.sin(y * 0.13) * 2 + 2)) % bands.length]; px.fillRect(0, y, 512, 8 + Math.sin(y) * 3); }
+    const ptex = new T.CanvasTexture(pc); ptex.colorSpace = T.SRGBColorSpace;
+    S.planet = new T.Mesh(new T.SphereGeometry(900, 48, 32), new T.MeshBasicMaterial({ map: ptex, fog: false }));
+    S.planet.position.set(HALO.cx + 900, 1200, S.mother.home.z - 3600); S.planet.rotation.set(0.3, 0, 0.35); S.planet.userData.dynamic = true; addTo(S.planet);
   }
   // a sign on the launch pad
   const wk = Math.round(14 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);
-  for (const o of [-1.6, 1.6]) mesh(boxGeo, mat(0x9aa3bd), wp.x + TAN[wk].x * o, 1.4, wp.z + TAN[wk].z * o).scale.set(0.25, 2.8, 0.25);
+  for (const o of [-1.6, 1.6]) mesh(boxGeo, mat(0x9aa3bd), wp.x + TAN[wk].x * o, P[wk].y + 1.4, wp.z + TAN[wk].z * o).scale.set(0.25, 2.8, 0.25);
   const ws = new T.Mesh(new T.PlaneGeometry(4.6, 2.9), new T.MeshBasicMaterial({ map: signTexture(['STARPORT', 'LOOP'], '#ff4fa0', '#10132a'), side: T.DoubleSide }));
-  ws.position.set(wp.x, 3.6, wp.z); ws.rotation.y = Math.atan2(TAN[wk].x, TAN[wk].z) + Math.PI / 2; addTo(ws);
+  ws.position.set(wp.x, P[wk].y + 3.6, wp.z); ws.rotation.y = Math.atan2(TAN[wk].x, TAN[wk].z) + Math.PI / 2; addTo(ws);
 
   themeTick = (dt, t) => starportTick(dt, t);
 };

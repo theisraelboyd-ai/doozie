@@ -2,7 +2,7 @@
 // The track itself (platforms, kicker ramps, gaps, the ships' meshes) is built in 03-x-kit-starport.js.
 // This file makes it move:
 //   low gravity   every jump is long and floaty (TUNING.starport.gravity instead of the normal one)
-//   the gaps      miss a jump (drop below the road over a gap) and you drift off into space
+//   the gaps      miss a jump (drop below the road over a gap) and you fall off the halo
 //   cargo hauler  sails across the track through the Hauler crossing gap, back and forth. Its deck is
 //                 flush with the road: land on it and it carries you sideways; stay on too long and it
 //                 carries you off the road. Amber lights flash and it hums before it arrives.
@@ -32,7 +32,7 @@ TUNING_RANGES.starport = {
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
 const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
-if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Floating road in space · a jump at every gap, ships crossing, low gravity';
+if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'A causeway round a giant ring in space · always climbing or dropping, a jump at every gap, ships crossing';
 
 function starportTick(dt, t) {
   const S = STARPORT, C = TUNING.starport;
@@ -40,7 +40,6 @@ function starportTick(dt, t) {
   // ---- scenery ----
   if (S.stars) S.stars.position.copy(camera.position);
   if (S.planet) S.planet.rotation.y += dt * 0.01;
-  if (S.ring) S.ring.rotation.z += dt * 0.05;
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
 
@@ -55,7 +54,8 @@ function starportTick(dt, t) {
     }
     h.on = true;
     const g = h.gap, mid = g.len / 2;
-    h.g.position.set(g.x + g.tx * mid + g.nx * h.u, P[g.k0].y, g.z + g.tz * mid + g.nz * h.u);
+    const hx = g.x + g.tx * mid, hz = g.z + g.tz * mid;
+    h.g.position.set(hx + g.nx * h.u, spRoadY(hx, hz, g.k0), hz + g.nz * h.u);
     h.g.rotation.y = Math.atan2(g.nx * sp.haulerDir, g.nz * sp.haulerDir); // bow first
     // seconds until the bow reaches the road (Infinity if it's leaving or parked)
     const toRoad = h.v === 0 ? (sp.haulerWait > 0 ? sp.haulerWait + (U - h.half - road) / C.haulerSpeed : Infinity)
@@ -120,15 +120,15 @@ function starportTick(dt, t) {
       if (!c.alive || c.falling) continue;
       const hit = spGapAt(c.pos.x, c.pos.z, c.idx);
       if (!hit || hit.s <= 0 || spDeckAt(hit.g, hit.lat)) continue;
-      if ((c.gy || 0) + (c.y || 0) < P[hit.g.k0].y - 1) {
+      if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
         c.falling = true; c.vy = Math.min(c.vy || 0, -1);
         spSfx('space.fall', c);
         sp.lost.push({ gap: hit.g.name, speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: !!c.spDeck });
-        knockOut(c, 'drifted off into space');
+        knockOut(c, 'fell off the halo');
       }
     }
   }
-  // lost cars drift away slowly, still spinning (the main loop pulls them down at normal gravity)
+  // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
 
@@ -199,6 +199,13 @@ edgeCheck = function (car, dt) {
   const was = car.falling;
   spBaseEdgeCheck(car, dt);
   if (spOn() && car.falling && !was) { const f = car.idx / N, sec = (curTrack.sections || []).find(x => f >= x.from && f < x.to); sp.lost.push({ edge: sec ? sec.name : '?', air: !!car.air, speed: +Math.hypot(car.vel.x, car.vel.y).toFixed(1) }); }
+};
+// the ring arcs up kilometres overhead, so this track draws much further than the rest (set in its kit);
+// every other track goes back to the normal view distance
+const spBaseBuildTrack = buildTrack;
+buildTrack = function (id) {
+  spBaseBuildTrack(id);
+  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); }
 };
 // for the camera lane: the gaps (where cars fly) and where the hauler is. null off this track.
 function starportJumps() {
