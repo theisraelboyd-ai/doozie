@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":25,"date":"2026-12-16","name":"Shot picker: the 🎬 button opens a row of camera shots (keys 1-9 on the TV); your picks are recorded per part of the track, and 'Use my picks' makes them Director's cues"};
+const BUILD = {"n":26,"date":"2026-12-16","name":"Tsunami Beach: the seabed shortcut has its own boat-ramp jump and pays off, no more launches into the sky or unfair knock-outs on it, and the wave swells up gradually with a building roar"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -10436,13 +10436,14 @@ TUNING.tsunami = {
   drainTime: 5,    // how long the sea takes to drain from the bay
   cutLead: 1.7,    // the silent hard cut starts this long before the wave reaches the camera
   cutAfter: 0.6,   // ...and cuts back this long after
-  speed: 42,       // how fast the wave rolls in, m/s
+  speed: 30,       // how fast the wave rolls in, m/s (Quentin, B22: a more gradual approach)
   height: 22,      // wave height above the drained sea, metres (the crest towers ~12 m over the beach road)
   shove: 15,       // how hard the wave throws cars on the low road, m/s
   safeHeight: 6,   // road higher than this (the cliffs) is safe
   floodY: 0.35,    // after the wave the low beach road stays under this much water for the rest of the match
   floodTop: 0.72,  // top speed in the flood (x normal)
   floodGrip: 0.4,  // tyre grip in the flood (x normal): it slides
+  seabedTop: 1.1,  // top speed on the open seabed (x normal road top speed): hard wet sand, the shortcut has to pay
   devRepeat: 30,   // dev builds only (Quentin tests on his phone, no keyboard): the wave comes 20-40 s into a match and again this long after each wreck; 0 = off
   holdMax: 70,     // longest the clues wait for the pack to come down to the beach, seconds
   debrisMass: 0.6, // how much a loose beach hut resists being barged (0 = paper, 1 = a car)
@@ -10452,7 +10453,7 @@ TUNING_RANGES.tsunami = {
   clueLead: [5, 40, 0.5, 'Wave: clues this long before'], drainLead: [3, 30, 0.5, 'Wave: sea pulls out this long before'],
   drainTime: [1, 15, 0.5, 'Wave: seconds to drain the bay'], cutLead: [0.5, 4, 0.1, 'Wave: hard cut lead (s)'],
   cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
-  height: [6, 30, 0.5, 'Wave: height'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
+  height: [6, 30, 0.5, 'Wave: height'], seabedTop: [0.6, 1.4, 0.01, 'Seabed: top speed (x normal)'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
   floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
 };
 const tsu = {
@@ -10514,7 +10515,7 @@ function tsunamiReset() {
   tsu.camPos.set(tsu.origin.x, BEACH.groundH(tsu.origin.x, tsu.origin.z) + 0.6, tsu.origin.z);
   tsu.camLook.set(tsu.origin.x - tsu.dir.x * 60, tsu.camPos.y + 13, tsu.origin.z - tsu.dir.z * 60);
   tsu.home = trackPoint(Math.round(tsu.bayTo * N) % N, 0); // where greedy computer cars aim across the seabed
-  if (!tsu.wave || !tsu.wave.parent) { tsu.wave = tsunamiWaveMesh(); trackGroup.add(tsu.wave); }
+  if (!tsu.wave || !tsu.wave.parent) { tsu.wave = tsunamiWaveMesh(); trackGroup.add(tsu.wave); tsuBuildRamp(); }
   tsu.wave.rotation.y = Math.atan2(tsu.dir.x, tsu.dir.z);
   tsu.wave.scale.set(2400, C.height, 1);
   tsu.wave.visible = false;
@@ -10531,6 +10532,40 @@ function tsunamiReset() {
 // how far the wave front has come: metres past the camera point, along the way it travels
 const tsuFront = rel => rel * TUNING.tsunami.speed;
 const tsuAlong = (x, z) => (x - tsu.origin.x) * tsu.dir.x + (z - tsu.origin.z) * tsu.dir.z;
+// the boat ramp on the seabed: a stranded fishing boat lying along the shortcut, so the bait has its own jump
+const RAMP_LEN = 9, RAMP_H = 2.6, RAMP_HALF = 5;
+function tsuRampAt(x, z) {
+  const r = tsu.ramp; if (!r) return 0;
+  const dx = x - r.x, dz = z - r.z, s = dx * r.dx + dz * r.dz, l = -dx * r.dz + dz * r.dx;
+  if (Math.abs(l) > RAMP_HALF || s < 0 || s > RAMP_LEN + 1) return 0;
+  return s < RAMP_LEN ? RAMP_H * s / RAMP_LEN : RAMP_H * (1 - (s - RAMP_LEN));
+}
+function tsuBuildRamp() {
+  // along the straight line from the start of the bay to where the shortcut rejoins, about 40% of the way
+  const a = trackPoint(Math.round((tsu.bayFrom + 0.015) * N) % N, 0), b = tsu.home;
+  let dx = b.x - a.x, dz = b.z - a.z; const L = Math.hypot(dx, dz); dx /= L; dz /= L;
+  const x = a.x + dx * L * 0.4, z = a.z + dz * L * 0.4, y = BEACH.groundH(x, z);
+  tsu.ramp = { x, z, dx, dz };
+  const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = Math.atan2(dx, dz); trackGroup.add(g); // local +z along the shortcut
+  const mat = c => new T.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true });
+  const tilt = Math.atan(RAMP_H / RAMP_LEN);
+  const part = (geo, m, px, py, pz, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(geo, m); o.position.set(px, py, pz); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  part(boxGeo, mat(0x2e7d5b), 0, RAMP_H / 2, RAMP_LEN / 2, -tilt).scale.set(RAMP_HALF * 2, 0.35, RAMP_LEN / Math.cos(tilt)); // the hull you drive up
+  for (const lx of [-3, 0, 3]) part(boxGeo, mat(0xf5f0e0), lx, RAMP_H / 2 + 0.2, RAMP_LEN / 2, -tilt).scale.set(0.3, 0.08, RAMP_LEN * 0.9);
+  part(boxGeo, mat(0x1b4d38), 0, RAMP_H / 2, RAMP_LEN + 0.5, 0.2).scale.set(RAMP_HALF * 2, RAMP_H, 1);
+  const bow = part(new T.ConeGeometry(3, 4, 4), mat(0x2e7d5b), RAMP_HALF + 1.8, 0.8, RAMP_LEN / 2, 0, 0, -Math.PI / 2); bow.scale.set(1, 1, 0.35);
+  part(boxGeo, mat(0x8d6e63), -RAMP_HALF - 3, 0.3, RAMP_LEN * 0.4, 0, 0.5, 0).scale.set(0.25, 0.25, 8); // its mast, lying on the sand
+  for (const sx of [-1, 1]) part(new T.ConeGeometry(0.5, 1.4, 4), mat(0xff7043), sx * (RAMP_HALF + 0.3), RAMP_H + 0.3, RAMP_LEN, 0, 0, 0); // orange marker buoys on the lip
+  g.userData.dynamic = true; tsu.rampMesh = g;
+  // keep the bay's little boats off the shortcut line
+  for (const bt of BEACH.boats) {
+    const ox = bt.x - a.x, oz = bt.z - a.z, along = ox * dx + oz * dz, side = -ox * dz + oz * dx;
+    if (along > -10 && along < L + 10 && Math.abs(side) < 16) {
+      const push = (side < 0 ? -1 : 1) * (16 - Math.abs(side));
+      bt.x += -dz * push; bt.z += dx * push; bt.g.position.x = bt.x; bt.g.position.z = bt.z; bt.floor = BEACH.groundH(bt.x, bt.z);
+    }
+  }
+}
 // is the seabed open to drive on?
 const tsuSeabedOpen = () => tsu.on && BEACH.water.position.y < BEACH.bayFloor - 0.4 && !tsu.wrecked;
 // is this point on the bay's sea side, past the road edge?
@@ -10543,7 +10578,9 @@ function tsunamiGround(x, z, k) {
   if (tsu.wreck) { const w = wreckGround(x, z, k); if (w !== null) return w; }
   if (!tsuSeabedOpen() || !tsuOnSeabed(x, z, k)) return null;
   const lat = (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, e = -lat - (ROAD_W + SH[k]);
-  return BEACH.groundH(x, z) + 0.7 * Math.max(0, 1 - e / 5); // ease off the verge onto the sand
+  const ramp = tsuRampAt(x, z);
+  if (HGT[k] > 1.2) return Math.min(BEACH.groundH(x, z), BEACH.bayFloor + 0.3) + ramp; // beside the raised road: the flat bay floor up to its wall
+  return BEACH.groundH(x, z) + 0.7 * Math.max(0, 1 - e / 5) + ramp; // ease off the verge onto the sand
 }
 
 // the visual state for a given rel (host and viewers alike)
@@ -10561,8 +10598,8 @@ function tsunamiLook(rel, dt) {
   if (typeof mus !== 'undefined') mus.warp = rel >= -C.clueLead && rel < C.cutAfter ? smooth01((rel + C.clueLead) / Math.max(1, C.clueLead - C.cutLead)) : 0;
   // sea level: drain, then the flood behind the wave, then back to normal
   let sea = B.seaY;
-  if (rel >= -C.drainLead && rel < 2) sea = B.seaY + (TSU_OUT - B.seaY) * smooth01((rel + C.drainLead) / C.drainTime);
-  else if (rel >= 2) sea = rel < 5 ? 0.9 : 0.9 + (TUNING.tsunami.floodY - 0.9) * smooth01((rel - 5) / 6);
+  if (rel >= -C.drainLead && rel < -0.3) sea = B.seaY + (TSU_OUT - B.seaY) * smooth01((rel + C.drainLead) / C.drainTime);
+  else if (rel >= -0.3) sea = rel < 5 ? TSU_OUT + (0.9 - TSU_OUT) * smooth01((rel + 0.3) / 3) : 0.9 + (TUNING.tsunami.floodY - 0.9) * smooth01((rel - 5) / 6); // the flood follows the wave in
   B.water.position.y = sea;
   B.water.material.opacity = rel >= 2 ? 0.86 + (0.5 - 0.86) * smooth01((rel - 3) / 6) : 0.86;
   // the wreck appears as the wave runs up the land (hidden in its spray)
@@ -10570,11 +10607,12 @@ function tsunamiLook(rel, dt) {
   // the wave: visible from out at sea until it has rolled up the land and sunk away
   const front = tsuFront(rel), w = tsu.wave;
   if (w) {
-    w.visible = rel > -C.drainLead + 2 && front < 160;
+    w.visible = rel > -C.drainLead && front < 280;
     if (w.visible) {
-      const sink = smooth01((front - 30) / 130); // loses height as it runs up the land
-      w.position.set(tsu.origin.x + tsu.dir.x * front, TSU_OUT + 0.5 - sink * 2, tsu.origin.z + tsu.dir.z * front);
-      w.scale.y = C.height * (1 - sink * 0.85);
+      // it swells up out of the sea far out (no popping in), then loses height as it runs up the land and sinks into the flood
+      const grow = smooth01((rel + C.drainLead) / 9), sink = smooth01((front - 20) / 240);
+      w.position.set(tsu.origin.x + tsu.dir.x * front, TSU_OUT + 0.5 - sink * 4, tsu.origin.z + tsu.dir.z * front);
+      w.scale.y = Math.max(0.3, C.height * (0.06 + 0.94 * grow) * (1 - sink * 0.92));
       // spray where the front meets the beach
       // spray off the crest in front of the hard-cut camera
       if (tsu.cut) for (let k = 0; k < 3; k++) {
@@ -10624,6 +10662,8 @@ function tsunamiTick(dt) {
     tsu.told = true;
     if (typeof chopperRiders === 'function') for (const p of chopperRiders()) phoneSend(p, { t: 'msg', text: '🌊 Look out to sea… something BIG is coming in!' });
   }
+  // a low roar that builds as the wave comes in, until the silence
+  if (rel > -11 && rel < -C.cutLead) { tsu.rumbleT = (tsu.rumbleT || 0) - dt; if (tsu.rumbleT <= 0) { tsu.rumbleT = 0.7; const k = smooth01((rel + 11) / (11 - C.cutLead)); noise(1.1, 0.03 + 0.3 * k, 140 + 160 * k); for (const c of activeCars()) if (c.human && k > 0.5) rumble(c, k * 0.4, k * 0.3, 300); } }
   // silence, then the roar
   if (rel >= -C.cutLead && rel < C.cutAfter) {
     if (!tsu.cut) { tsu.cut = true; if (masterBus) { tsu.masterWas = masterBus.gain.value || 1.6; masterBus.gain.cancelScheduledValues(actx.currentTime); masterBus.gain.setValueAtTime(0, actx.currentTime); } }
@@ -10811,7 +10851,19 @@ beachTick = function (dt, t) { tsuBaseBeachTick(dt, t); tsunamiTick(dt); tsunami
 // off the road on the open seabed is allowed (no "went for a paddle")
 const tsuBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
-  if (tsuSeabedOpen() && tsuOnSeabed(car.pos.x, car.pos.z, car.idx)) return;
+  const open = tsuSeabedOpen();
+  if (open && car.tsuSea) {
+    // (Quentin, B22: coming off the seabed onto the raised cliff-jump road launched cars into the sky)
+    // where the road beside the seabed is raised, its sea side is a wall: slide along it, rejoin where the road is low
+    const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, wall = -(ROAD_W + SH[k] + 8);
+    if (HGT[k] > 1.2 && lat > wall) {
+      car.pos.x += NRM[k].x * (wall - lat); car.pos.z += NRM[k].z * (wall - lat);
+      const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
+      if (vn > 0) { car.vel.x -= NRM[k].x * vn * 1.3; car.vel.y -= NRM[k].z * vn * 1.3; if (vn > 6) { noise(0.12, 0.15, 500); rumble(car, 0.4, 0.3, 100); } }
+    }
+  }
+  car.tsuSea = open && tsuOnSeabed(car.pos.x, car.pos.z, car.idx);
+  if (car.tsuSea) return;
   tsuBaseEdgeCheck(car, dt);
 };
 // hard wet sand: full speed on the open seabed (normally off-road is slow), so the bait is worth taking
@@ -10819,9 +10871,9 @@ const tsuBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
   if (tsu.wrecked && !car.air && (car.gy || 0) < TUNING.tsunami.floodY - 0.05 && !tsuInGap(car)) return floodDrive(car, inp, dt);
   if (!(tsuSeabedOpen() && tsuOnSeabed(car.pos.x, car.pos.z, car.idx))) return tsuBaseDriveCar(car, inp, dt);
-  const F = TUNING.feel, was = F.vergeTop;
-  F.vergeTop = F.topSpeed;
-  try { tsuBaseDriveCar(car, inp, dt); } finally { F.vergeTop = was; }
+  const F = TUNING.feel, was = [F.vergeTop, F.topSpeed];
+  F.topSpeed *= TUNING.tsunami.seabedTop; F.vergeTop = F.topSpeed;
+  try { tsuBaseDriveCar(car, inp, dt); } finally { [F.vergeTop, F.topSpeed] = was; }
 };
 // greedy computer cars cut straight across the open seabed
 const tsuBaseAiTarget = modeAiTarget;
@@ -10836,6 +10888,8 @@ modeAiTarget = function (car) {
 const tsuBaseUpdateCamera = updateCamera;
 updateCamera = function (dt) {
   tsuBaseUpdateCamera(dt);
+  // (Quentin, B22: cars on the seabed were knocked out as left behind) the shortcut is a fair line: no off-screen knock-outs on it
+  if (!netClient) for (const c of cars) if (c.alive && c.tsuSea) c.off = Math.min(c.off || 0, -0.3);
   if (!tsu.cut || netClient) return;
   const rel = tsu.rel, C = TUNING.tsunami;
   camera.position.copy(tsu.camPos);
