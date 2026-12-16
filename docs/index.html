@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":54,"date":"2026-12-16","name":"Menus work from the pad: D-pad or stick moves a yellow highlight round the lobby, settings and pause screen; A presses it, LB/RB change car, track or mode, B closes settings"};
+const BUILD = {"n":55,"date":"2026-12-16","name":"Rockets, chopper bombs and car weapons land on the real road on hills, ramps and Volcano Run's upper levels, and only hit cars on that level"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8551,7 +8551,7 @@ window.addEventListener('mousemove', () => { padNav.on = false; for (const el of
 const GUN_CD = 0.9, BLAST_R = 8.5, LOCK_R = 7;
 const gun = { hits: 0, cd: 0, mouse: new T.Vector2(0, 0), has: false, aim: new T.Vector3(), lock: null };
 const rockets = [];
-const ray = new T.Raycaster();
+const ray = new T.Raycaster(), aimV = new T.Vector3();
 const ground = new T.Plane(new T.Vector3(0, 1, 0), -0.5);
 const cross = new T.Group();
 const crossMat = new T.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide });
@@ -8577,13 +8577,27 @@ canvas.addEventListener('touchstart', e => {
 
 function aimUpdate() {
   ray.setFromCamera(gun.mouse, camera);
-  const hit = ray.ray.intersectPlane(ground, gun.aim);
+  // where the mouse points on the real road surface: hills, ramps, bridges and spiral levels included
+  const hit = rayGround(ray.ray.origin, ray.ray.direction, gun.aim) || ray.ray.intersectPlane(ground, gun.aim);
   if (!hit) return false;
   gun.lock = null; let best = LOCK_R;
   for (const c of cars) {
-    if (!c.active || !c.alive || c.falling) continue;
+    if (!c.active || !c.alive || c.falling || !sameLevel(c, gun.aim.y, 5)) continue;
     const d = Math.hypot(c.pos.x - gun.aim.x, c.pos.z - gun.aim.z);
     if (d < best) { best = d; gun.lock = c; }
+  }
+  // nothing under the crosshair on the ground: lock on to a car that's under it on screen instead
+  // (pointing at a car's roof puts the ground hit behind it, worst on hills seen from low down)
+  if (!gun.lock) {
+    let bs = 0.09;
+    for (const c of cars) {
+      if (!c.active || !c.alive || c.falling) continue;
+      aimV.set(c.pos.x, carY(c) + 0.5, c.pos.z).project(camera);
+      if (aimV.z > 1) continue;
+      const d = Math.hypot((aimV.x - gun.mouse.x) * camera.aspect, aimV.y - gun.mouse.y);
+      if (d < bs) { bs = d; gun.lock = c; }
+    }
+    if (gun.lock) gun.aim.set(gun.lock.pos.x, carY(gun.lock) - (gun.lock.y || 0), gun.lock.pos.z);
   }
   return true;
 }
@@ -8598,20 +8612,24 @@ function spawnRocket(target, point, byGun, color = 0xab47bc, glow = 0xd500f9, du
   const m = netMark(new T.Mesh(rocketGeo, new T.MeshStandardMaterial({ color, emissive: glow, emissiveIntensity: 2.5 })), 'rocket:' + color + ':' + glow);
   const start = camera.position.clone().add(new T.Vector3((Math.random() - 0.5) * 20, 10, 0));
   m.position.copy(start); scene.add(m);
-  rockets.push({ m, target, point: point || (target ? target.pos.clone() : camTarget.clone()), t: 0, dur, byGun });
+  if (!point) { point = target ? target.pos.clone() : camTarget.clone(); point.y = target ? carY(target) - (target.y || 0) : groundAt(point.x, point.z); }
+  rockets.push({ m, target, point, t: 0, dur, byGun });
   tone(900, 0.5, 'sawtooth', 0.06, -600);
 }
 const rTmp = new T.Vector3();
-function explode(x, z, byGun = true) {
-  burst(x, 1, z, 0xff6f00, 24, 12, 12, 0.8);
-  burst(x, 1, z, 0xffeb3b, 16, 9, 10, 0.6);
-  burst(x, 1, z, 0x616161, 10, 5, 6, 1.2);
+// y: the ground height where it lands (worked out if left out); only cars on that level are hit
+function explode(x, z, byGun = true, y) {
+  if (y == null) y = groundAt(x, z);
+  if (typeof boomFx === 'function') boomFx(x, y, z, BLAST_R, 0xff6f00);
+  burst(x, y + 1, z, 0xff6f00, 24, 12, 12, 0.8);
+  burst(x, y + 1, z, 0xffeb3b, 16, 9, 10, 0.6);
+  burst(x, y + 1, z, 0x616161, 10, 5, 6, 1.2);
   noise(0.5, 0.45, 500); tone(110, 0.4, 'square', 0.1, -70);
   let hitNames = [];
   for (const c of cars) {
     if (!c.active || !c.alive || c.falling) continue;
     const dx = c.pos.x - x, dz = c.pos.z - z, d = Math.hypot(dx, dz);
-    if (d > BLAST_R) continue;
+    if (d > BLAST_R || !sameLevel(c, y, 4.5)) continue;
     const s = 1 - d / BLAST_R, nx = d > 0.01 ? dx / d : Math.random() - 0.5, nz = d > 0.01 ? dz / d : Math.random() - 0.5;
     c.vel.x = c.vel.x * 0.4 + nx * (10 + 18 * s); c.vel.y = c.vel.y * 0.4 + nz * (10 + 18 * s);
     c.vy = 6 + 9 * s; c.y = Math.max(c.y, 0.01);
@@ -8628,7 +8646,7 @@ function updateGun(dt) {
   document.body.classList.toggle('aiming', settings.gunner && state === 'race');
   if (show && aimUpdate()) {
     const p = gun.lock ? gun.lock.pos : gun.aim;
-    cross.position.set(p.x, 0.15, p.z);
+    cross.position.set(p.x, (gun.lock ? carY(gun.lock) - (gun.lock.y || 0) : gun.aim.y) + 0.2, p.z);
     cross.rotation.y += dt * 2;
     crossMat.color.setHex(gun.lock ? 0xff1744 : 0xce93d8);
     crossMat.opacity = gun.cd > 0 ? 0.35 : 0.95;
@@ -8637,14 +8655,16 @@ function updateGun(dt) {
   for (let k = rockets.length - 1; k >= 0; k--) {
     const r = rockets[k];
     r.t += dt;
-    const tgt = r.target && r.target.alive && !r.target.falling ? rTmp.set(r.target.pos.x, r.target.y + 0.8, r.target.pos.z) : rTmp.copy(r.point);
+    const tgt = r.target && r.target.alive && !r.target.falling ? rTmp.set(r.target.pos.x, carY(r.target) + 0.8, r.target.pos.z) : rTmp.copy(r.point);
     const left = Math.max(0.016, r.dur - r.t);
     const step = Math.min(1, dt / left);
     r.m.lookAt(tgt);
     r.m.position.lerp(tgt, step);
     if (Math.random() < 0.8) burst(r.m.position.x, r.m.position.y, r.m.position.z, 0xbdbdbd, 1, 1, 0, 0.4);
     if (r.t >= r.dur) {
-      explode(r.m.position.x, r.m.position.z, r.byGun);
+      // lands on the car it chased, or on the ground where it was aimed
+      const hitT = r.target && r.target.alive && !r.target.falling;
+      explode(r.m.position.x, r.m.position.z, r.byGun, hitT ? carY(r.target) - (r.target.y || 0) : r.point.y);
       scene.remove(r.m); rockets.splice(k, 1);
     }
   }
@@ -10016,12 +10036,49 @@ function wsfx(name, at, k, fallback) {
   if (fallback) fallback();
 }
 // road height under any point (shots, oil, mines and explosions sit on hills, not at sea level)
-function groundAt(x, z, hint) {
+// hint: a nearby sample index (fast, follows the road you're on). yRef: with no hint, the height you're
+// coming down from, so on a road that crosses over itself (spirals, bridges) you get the level you'd land on.
+function groundAt(x, z, hint, yRef) {
   if (typeof groundYAt !== 'function' || !HGT.length) return 0;
-  const probe = { pos: { x, z }, idx: hint == null ? 0 : hint };
-  const k = nearestIdx(probe, hint == null);
-  return groundYAt(x, z, k);
+  if (hint == null) return surfaceAt(x, z, yRef).y;
+  return groundYAt(x, z, nearestIdx({ pos: { x, z }, idx: hint }, false));
 }
+// The road (or verge) surface under (x, z) at or below yRef: the highest stretch of road within reach
+// that isn't above you. Off the road it falls back to the nearest stretch.
+function surfaceAt(x, z, yRef = Infinity) {
+  if (typeof groundYAt !== 'function' || !HGT.length) return { k: nearestOnTrack(x, z).i, y: 0 };
+  const R2 = (ROAD_W + 8) * (ROAD_W + 8);
+  let bestY = -Infinity, bestK = -1, nearD = 1e18, nearK = 0;
+  for (let k = 0; k < N; k += 2) {
+    const dx = x - P[k].x, dz = z - P[k].z, d = dx * dx + dz * dz;
+    if (d < nearD) { nearD = d; nearK = k; }
+    if (d < R2 && P[k].y <= yRef + 1.5 && P[k].y > bestY) { bestY = P[k].y; bestK = k; }
+  }
+  const k = nearestIdx({ pos: { x, z }, idx: bestK >= 0 ? bestK : nearK }, false);
+  return { k, y: groundYAt(x, z, k) };
+}
+// Where a ray (from the TV camera or a chopper door) first meets the ground: starts just above the
+// highest road on the track, marches down the ray, then homes in. Returns a Vector3 or null.
+let rayTopN = -1, rayTopP = null, rayTop = 0;
+function rayGround(o, d, out = new T.Vector3()) {
+  if (rayTopP !== P || rayTopN !== N) { rayTopP = P; rayTopN = N; rayTop = -Infinity; for (let k = 0; k < N; k++) rayTop = Math.max(rayTop, P[k].y); }
+  const top = (isFinite(rayTop) ? rayTop : 0) + 3;
+  let t0 = 0;
+  if (o.y > top && d.y < 0) t0 = (o.y - top) / -d.y;
+  const ground = (t) => surfaceAt(o.x + d.x * t, o.z + d.z * t, o.y + d.y * t).y;
+  let prev = t0;
+  for (let t = t0; t < t0 + 600; t += 2.5) {
+    if (o.y + d.y * t <= ground(t)) {
+      let a = prev, b = t;
+      for (let j = 0; j < 7; j++) { const m = (a + b) / 2; if (o.y + d.y * m <= ground(m)) b = m; else a = m; }
+      return out.set(o.x + d.x * b, ground(b), o.z + d.z * b);
+    }
+    prev = t;
+  }
+  return null;
+}
+// is a car on the same level as something at height y (not on the road above or below)?
+function sameLevel(car, y, tol = 3.5) { return Math.abs(carY(car) - y) < tol; }
 let crates = [], crateTrack = null;
 const shots = [];    // moving things: missiles, shells, bullets, drums
 const hazards = [];  // things on the ground: oil, mines
@@ -10158,7 +10215,7 @@ function blast(x, z, R, power, color = 0xff6f00, y) {
   for (const c of cars) {
     if (!c.active || !c.alive || c.falling) continue;
     const dx = c.pos.x - x, dz = c.pos.z - z, d = Math.hypot(dx, dz);
-    if (d > R) continue;
+    if (d > R || !sameLevel(c, y, Math.max(4, R * 0.5))) continue;
     const s = 1 - d / R, nx = d > 0.01 ? dx / d : Math.random() - 0.5, nz = d > 0.01 ? dz / d : Math.random() - 0.5;
     shove(c, nx, nz, 8 + power * s, 5 + 8 * s, 0.25 + 0.4 * s);
   }
@@ -10419,10 +10476,10 @@ function useItem(car) {
     case 'mortar': {
       const tgt = rivalInCone(car, 1, 70, 0.3);
       const tx = tgt ? tgt.pos.x + tgt.vel.x * 0.8 : car.pos.x + f.x * 35, tz = tgt ? tgt.pos.z + tgt.vel.y * 0.8 : car.pos.z + f.z * 35;
-      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.3, life: 1.3 });
+      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.3, life: 1.3, yRef: carY(tgt || car) + 3 });
       // a red target where it will land, filling up as the shell comes down (same look as the chopper bombs)
       if (typeof makeTargetMesh === 'function') {
-        const ty = groundAt(tx, tz) + 0.12;
+        const ty = groundAt(tx, tz, undefined, sh.yRef) + 0.12;
         sh.ring = netMark(makeTargetMesh(false), 'tgt'); sh.fill = netMark(makeTargetMesh(true), 'tgtfill');
         for (const m of [sh.ring, sh.fill]) { m.position.set(tx, ty, tz); scene.add(m); }
         sh.ring.scale.setScalar(9); sh.fill.scale.setScalar(0.01);
@@ -10458,7 +10515,7 @@ function updateWeapons(dt, now) {
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
-      if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < 2.3) {
+      if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < 2.3 && sameLevel(car, c.y == null ? carY(car) : c.y)) {
         const cy = c.m.position.y;
         c.gone = c.gold ? 9 : 4; c.m.visible = false;
         // the crate bursts into planks
@@ -10536,7 +10593,7 @@ function updateWeapons(dt, now) {
     if (s.kind === 'lava') done = stepLava(s, dt);
     else if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
-      if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz); }
+      if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz, undefined, s.yRef); }
       if (s.fill) s.fill.scale.setScalar(Math.max(0.01, 9 * f2));
       if (s.ring) s.ring.visible = f2 < 0.7 || Math.sin(s.t * 40) > 0; // flashes just before it lands
       s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * 18, s.sz + (s.tz - s.sz) * f2);
@@ -10561,7 +10618,7 @@ function updateWeapons(dt, now) {
       if (s.kind !== 'drum') s.m.rotation.y = Math.atan2(s.vx, s.vz);
       if (s.kind !== 'bullet' && Math.random() < 0.7) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xbdbdbd, 1, 1, 0, 0.35);
       for (const o of cars) {
-        if (!o.active || !o.alive || o.falling || (o === s.owner && s.t < 0.5)) continue;
+        if (!o.active || !o.alive || o.falling || (o === s.owner && s.t < 0.5) || !sameLevel(o, s.m.position.y - (s.lift || 1))) continue;
         // swept test along this frame's path: a fast bullet on a slow frame moves further than a car is wide
         const sx = s.m.position.x - px0, sz = s.m.position.z - pz0, L2 = sx * sx + sz * sz;
         const u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((o.pos.x - px0) * sx + (o.pos.z - pz0) * sz) / L2)) : 1;
@@ -10592,6 +10649,7 @@ function updateWeapons(dt, now) {
     for (const o of cars) {
       if (!o.active || !o.alive || o.falling || done) continue;
       const d = Math.hypot(o.pos.x - h.x, o.pos.z - h.z);
+      if (d < 4 && !sameLevel(o, h.m.position.y)) continue; // oil and mines on the road above or below
       if (h.kind === 'oil' && d < 3.2 && o.slip <= 0 && !(o === h.owner && h.t < 1.5)) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
       if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22, undefined, h.m.position.y - 0.18); done = true; }
     }
@@ -10623,6 +10681,14 @@ function phoneItem(car) {
 window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1), c.gold ? 1 : 0]); }, crateObjs: () => crates,
   get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },
   get lasers() { return [...lasers].filter(g => g.parent).map(g => ({ from: g.userData.lz.from ? g.userData.lz.from.i : -1, to: g.userData.lz.to.i, beam: !!g.userData.beam })); },
+  surfaceAt, rayGround, carY,
+  aimAt(nx, ny) { gun.mouse.set(nx, ny); gun.has = true; const ok = aimUpdate(); return { ok, x: gun.aim.x, y: gun.aim.y, z: gun.aim.z, lock: gun.lock ? gun.lock.i : -1 }; },
+  rocketAt(i) { const c = cars[i]; spawnRocket(c, null, true); }, explode: (x, z, y) => explode(x, z, true, y),
+  stacked() { // two bits of road on top of each other (spiral levels, bridges), if the track has any
+    for (let a = 0; a < N; a += 4) for (let b = a + 60; b < N; b += 4) { if (N - (b - a) < 60) continue;
+      if (Math.hypot(P[a].x - P[b].x, P[a].z - P[b].z) < 4 && Math.abs(P[a].y - P[b].y) > 7) return P[a].y < P[b].y ? { lo: a, hi: b } : { lo: b, hi: a }; }
+    return null; },
+  sample: k => (k >= 0 && k < N ? { x: P[k].x, y: P[k].y, z: P[k].z } : null),
   get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
@@ -12572,13 +12638,14 @@ function chopperDrop(p, m) {
   if (!isFinite(x) || !isFinite(z)) return;
   const dx = x - h.pos.x, dz = z - h.pos.z, d = Math.hypot(dx, dz), reach = 180;
   if (d > reach) { x = h.pos.x + (dx / d) * reach; z = h.pos.z + (dz / d) * reach; }
-  const k = nearestOnTrack(x, z).i, y = groundYAt(x, z, k) + 0.15 + Math.abs(GRADE[k] || 0) * C.radius;
+  const sf = surfaceAt(x, z, isFinite(Number(m.y)) ? Number(m.y) + 2 : Infinity); // the level the rider aimed at (spirals, bridges)
+  const k = sf.k, gy = sf.y, y = gy + 0.15 + Math.abs(GRADE[k] || 0) * C.radius;
   const ring = netMark(makeTargetMesh(false), 'tgt'), fill = netMark(makeTargetMesh(true), 'tgtfill'), bomb = netMark(makeBombMesh(), 'bomb');
   ring.position.set(x, y, z); ring.scale.setScalar(C.radius);
   fill.position.set(x, y + 0.02, z); fill.scale.setScalar(0.01);
   bomb.position.copy(h.pos).y -= 1.5;
   scene.add(ring); scene.add(fill); scene.add(bomb);
-  drops.push({ x, y, z, t: 0, k: h.k, sx: bomb.position.x, sy: bomb.position.y, sz: bomb.position.z, ring, fill, bomb, p, warn: C.warn });
+  drops.push({ x, y, z, gy, t: 0, k: h.k, sx: bomb.position.x, sy: bomb.position.y, sz: bomb.position.z, ring, fill, bomb, p, warn: C.warn });
   tone(1500, C.warn, 'sine', 0.05, -1150); // the falling whistle
   p.dropCd = now + C.cooldown;
   phoneSend(p, { t: 'cool', k: 'drop', s: C.cooldown });
@@ -12595,8 +12662,8 @@ function dropsTick(dt) {
     heliPulse(u);
     if (u < 1) continue;
     // BANG: throw everything in the circle outwards, and tell the rider who they got
-    const hit = activeCars().filter(c => c.alive && !c.falling && Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < C.radius);
-    blast(d.x, d.z, C.radius, C.power, 0xff1744);
+    const hit = activeCars().filter(c => c.alive && !c.falling && Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < C.radius && sameLevel(c, d.gy, Math.max(4, C.radius * 0.5)));
+    blast(d.x, d.z, C.radius, C.power, 0xff1744, d.gy);
     burst(d.x, d.y + 1, d.z, 0xffffff, 10, 14, 14, 0.5);
     const w = netMark(makeWaveMesh(), 'wave'); w.position.set(d.x, d.y + 0.05, d.z); w.scale.setScalar(1); scene.add(w);
     waves.push({ m: w, t: 0 });
@@ -12762,22 +12829,13 @@ function heliUiTick() {
 }
 function heliDrop() {
   if (heliView.cool > performance.now() || !heliView.aim) return;
-  netSend({ t: 'drop', x: r2(heliView.aim.x), z: r2(heliView.aim.z) });
+  netSend({ t: 'drop', x: r2(heliView.aim.x), z: r2(heliView.aim.z), y: r2(heliView.aim.y) });
 }
 // where the crosshair ray meets the road (marches out from the door, then homes in)
 function heliGroundHit(o, d) {
   let prevT = 0;
-  const ground = (x, z) => groundYAt(x, z, nearestOnTrack(x, z).i);
-  for (let t = 2; t < 260; t += 3) {
-    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-    if (y <= ground(x, z)) {
-      let a = prevT, b = t;
-      for (let j = 0; j < 6; j++) { const m = (a + b) / 2; if (o.y + d.y * m <= ground(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
-      return { x: o.x + d.x * b, y: o.y + d.y * b, z: o.z + d.z * b };
-    }
-    prevT = t;
-  }
-  return null;
+  const g = rayGround(o, d); // src/18-weapons.js: real road height, right level on spirals and bridges
+  return g && Math.hypot(g.x - o.x, g.z - o.z) < 260 ? { x: g.x, y: g.y, z: g.z } : null;
 }
 function myChopperObj() {
   const nc = netClient; if (!nc) return null;
@@ -14036,7 +14094,7 @@ tsunamiGround = function (x, z, k) {
 };
 // the mouse gunner's rockets (src/12): count, and aim straight at a thing you can break when the mouse is over it
 const smBaseExplode = explode;
-explode = function (x, z, byGun = true) { smBaseExplode(x, z, byGun); if (byGun) smashAt(x, z, BLAST_R, {}); };
+explode = function (x, z, byGun = true, y) { smBaseExplode(x, z, byGun, y); if (byGun) smashAt(x, z, BLAST_R, {}); };
 const smBaseAim = aimUpdate;
 aimUpdate = function () {
   const ok = smBaseAim(); smash.aimT = null;
