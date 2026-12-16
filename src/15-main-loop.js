@@ -61,7 +61,7 @@ function frame(now) {
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
       if (e > 1.0) c.off += dt * (camSwing > 0.4 ? 0.45 : 1); else c.off = Math.max(0, c.off - dt * 2);
       if (c.warn > 0 && Math.floor(wt * 3) !== c.wb) { c.wb = Math.floor(wt * 3); rumble(c, 0.15, 0.35, 90); }
-      if (c.off > 1.2) knockOut(c, 'got left behind');
+      if (c.off > TUNING.ko.offGrace) knockOut(c, 'got left behind');
       if (state !== 'race') break;
     }
   }

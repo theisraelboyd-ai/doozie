@@ -68,6 +68,11 @@ function newRound(atIdx) {
   bigMsg(`Round ${roundNo}`, 'Get ready…');
 }
 
+// Knock-outs: a car that leaves the TV picture pops out straight away (Quentin, 12-16: "no wait,
+// they're gone, just a sign on screen"). offGrace only stops a one-frame flicker at the edge counting.
+TUNING.ko = { offGrace: 0.15, slowmo: 0 };
+TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'] };
+
 function knockOut(car, why) {
   if (respawnMode()) { if (state === 'race') respawnCar(car, why); return; }
   if (outOrder.includes(car)) return;
@@ -87,7 +92,7 @@ function knockOut(car, why) {
     burst(car.pos.x, 1, car.pos.z, car.color.hex, 20, 9, 8, 1);
     tone(300, 0.4, 'square', 0.1, -220);
   }
-  if (remaining >= 1) { slowT = 0.6; }
+  if (remaining >= 1 && TUNING.ko.slowmo > 0) { slowT = TUNING.ko.slowmo; }
   toast(`<b style="color:${car.color.css}">${car.color.name}</b> ${why}!`);
   if (settings.mode === 'teams' ? new Set(activeCars().filter(c => c.alive && !c.falling).map(teamOf)).size <= 1 : remaining <= 1) endRound();
 }

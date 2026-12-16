@@ -55,7 +55,7 @@ function resetWeapons() {
   for (const s of shots) scene.remove(s.m);
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0;
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.firePrev = false; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
@@ -71,6 +71,9 @@ function rollItem(car) {
 }
 function giveItem(car, id) {
   car.item = id; car.ammo = ITEMS[id].ammo;
+  // computer drivers hold a new item for a moment: firing the instant they hit a crate row caught the
+  // whole pack (Quentin, 12-16: "boxes sometimes cause all players to spin out")
+  car.holdT = car.human ? 0 : 1.5 + Math.random() * 2.5;
   if (car.human) tone(1040, 0.08, 'square', 0.06);
   phoneItem(car);
 }
@@ -197,6 +200,7 @@ function updateWeapons(dt, now) {
   // car states
   for (const car of cars) {
     if (!car.active) continue;
+    if (car.holdT > 0) car.holdT -= dt;
     if (car.shield > 0) { car.shield -= dt; if (car.shieldMesh) { car.shieldMesh.position.set(car.pos.x, car.y + 1.1, car.pos.z); car.shieldMesh.material.opacity = 0.18 + Math.sin(now * 8) * 0.06; if (car.shield <= 0 || !car.alive) car.shieldMesh.visible = false; } }
     if (car.slip > 0) car.slip -= dt;
     if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.6) burst(car.pos.x, 0.8, car.pos.z, 0xff5722, 1, 2, 2, 0.4); }
@@ -256,7 +260,7 @@ function updateWeapons(dt, now) {
     for (const o of cars) {
       if (!o.active || !o.alive || o.falling || done) continue;
       const d = Math.hypot(o.pos.x - h.x, o.pos.z - h.z);
-      if (h.kind === 'oil' && d < 3.2 && o.slip <= 0) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
+      if (h.kind === 'oil' && d < 3.2 && o.slip <= 0 && !(o === h.owner && h.t < 1.5)) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
       if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22); done = true; }
     }
     if (h.kind === 'oil') h.m.material.opacity = Math.min(0.85, (h.life - h.t) / 3);
@@ -266,11 +270,15 @@ function updateWeapons(dt, now) {
 
 // ----- computer drivers: when to fire -----
 function aiWantsFire(car) {
-  if (!car.item || car.gunT > 0 || car.flameT > 0) return false;
+  if (!car.item || car.gunT > 0 || car.flameT > 0 || car.holdT > 0) return false;
   const id = car.item;
   if (id === 'shield' || id === 'ram') return Math.random() < 0.01;
   if (id === 'shock') return aliveOthers(car).some(o => Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 9);
-  if (id === 'oil' || id === 'mine' || id === 'drum' || id === 'flame') return !!rivalInCone(car, -1, id === 'flame' ? 10 : 22, 0.7);
+  if (id === 'flame') return !!rivalInCone(car, -1, 10, 0.7);
+  if (id === 'oil' || id === 'mine' || id === 'drum') { // only on a rival a few lengths back, who has a chance to see it
+    const r = rivalInCone(car, -1, 22, 0.7);
+    return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
+  }
   if (id === 'homing' || id === 'mortar') return !!rivalInCone(car, 1, 70, 0.3) || Math.random() < 0.004;
   return !!rivalInCone(car, 1, id === 'gun' ? 30 : 45, 0.94);
 }

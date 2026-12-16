@@ -133,7 +133,14 @@ function aiInput(car, dt) {
   const bend = Math.abs(wrapAng(Math.atan2(TAN[far].x, TAN[far].z) - Math.atan2(TAN[car.idx].x, TAN[car.idx].z)));
   let thr = 1;
   if (bend > 0.9 && speed > 22) thr = 0;
-  if (Math.abs(diff) > 0.9) thr = speed > 10 ? -0.3 : 0.6;
+  // pointing the wrong way (spun by oil, a bump, the wave): brake only while still rolling forwards,
+  // then drive forwards on full lock to come round. The old "brake" here was reverse gear once the car
+  // was rolling backwards, so a spun car kept reversing down the track (Quentin, 12-16).
+  const vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+  if (Math.abs(diff) > 0.9) {
+    if (vf > 10) thr = -0.3;
+    else { thr = 1; if (Math.abs(diff) > 1.6) st = diff > 0 ? -1 : 1; }
+  }
   // unstick
   if (speed < 2 && ai.rev <= 0) ai.stuck += dt; else ai.stuck = 0;
   if (ai.stuck > 1.2) { ai.rev = 0.9; ai.stuck = 0; }
