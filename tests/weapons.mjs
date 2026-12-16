@@ -97,18 +97,26 @@ try {
   if (pk.big > 2.5) pass(`The item pops up big over the car (${pk.big})`); else fail('No item pop over the car: ' + pk.big);
   if (pk.weak < 5) pass(`Gold crates give mostly big weapons (${pk.weak}/200 oil, mines or drums)`); else fail('Gold crate rolls too weak: ' + pk.weak);
 
-  // 7) machine gun: a burst at a rival just off to the side still lands (aim assist) and shoves them
+  // 7) machine gun: a burst aimed a little wide at a rival parked 14 m ahead still lands (aim assist).
+  //    Fixed setup, timed in game time: both cars are held in place for the whole burst.
   const gn = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt;
-    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
-    const me = al[1], tg = al[0];
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling);
+    const me = al[0], tg = al[1];
+    const h = me.h, px = me.pos.x, pz = me.pos.z;
+    const hold = () => {
+      me.pos.x = px; me.pos.z = pz; me.h = h + 0.15; tg.shield = 0; me.vel.set(0, 0);
+      tg.pos.x = px + Math.sin(h) * 14; tg.pos.z = pz + Math.cos(h) * 14; tg.vel.set(0, 0);
+      for (const o of s.cars) o.off = Math.min(o.off, -60);
+    };
+    hold();
     me.item = null; W.giveItem(me, 'gun'); me.holdT = 99;
-    me.h = Math.atan2(tg.pos.x - me.pos.x, tg.pos.z - me.pos.z) + 0.15; // aimed a little wide
     W.useItem(me);
-    const t0 = s.raceT; while (s.raceT - t0 < 1.3) await new Promise(r => requestAnimationFrame(r));
-    return { hits: me.gunHits || 0, d: Math.hypot(tg.pos.x - me.pos.x, tg.pos.z - me.pos.z) };
+    const t0 = s.raceT;
+    while (s.raceT - t0 < 1.4 && s.state === "race") { hold(); await new Promise(r => requestAnimationFrame(r)); }
+    return { hits: me.gunHits || 0, raceT: +(s.raceT - t0).toFixed(2) };
   });
-  if (gn.hits >= 3 || gn.d > 40) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds (${gn.d.toFixed(0)} m away)`); else fail('Machine gun misses: ' + JSON.stringify(gn));
+  if (gn.hits >= 4) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds on a car 14 m ahead`); else fail('Machine gun misses: ' + JSON.stringify(gn));
 
   // 9) flamethrower shows a jet of fire and the ram a glowing plough while they run, gone afterwards
   const at = await page.evaluate(async () => {
