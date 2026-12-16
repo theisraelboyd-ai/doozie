@@ -85,15 +85,15 @@ TRACKS.push({
 
 // Tsunami Beach (Jo's idea, the one to perfect): a sunny seaside lap that lulls you in.
 // Promenade start, the beach road bows inland round the bay (the bay is the seabed shortcut once
-// the sea pulls out), beach-hut alley, a sand kicker by the lifeguard tower, then up the east cliff
+// the sea pulls out), beach-hut alley, a rocky ledge you drive off by the lifeguard tower (a cliff jump), then up the east cliff
 // road to the lighthouse, along the cliff top, down two hairpins and back to the beach.
 // The outside of the loop is sea on the south, east and north; the town is to the west.
 TRACKS.push({
   id: 'beach', name: 'Tsunami Beach', theme: 'beach',
   path: [
     ['S', 70, { name: 'Seafront promenade' }],
-    ['L', 40, 110, { name: 'Beach-hut alley' }], ['S', 50, { narrow: true }], ['R', 80, 110, { name: 'Round the bay' }],
-    ['S', 20, { y: 3.5, name: 'Lifeguard tower jump' }], ['S', 8, { y: 0 }], ['S', 30], ['L', 40, 110],
+    ['L', 40, 110, { name: 'Beach-hut alley' }], ['S', 50], ['R', 80, 110, { name: 'Round the bay' }],
+    ['S', 45, { y: 7, name: 'Lifeguard cliff jump' }], ['S', 3, { y: 0 }], ['S', 10], ['L', 40, 110],
     ['S', 60, { name: 'Harbour corner' }], ['L', 90, 45],
     ['S', 150, { y: 20, name: 'Cliff road' }], ['L', 90, 50, { name: 'Lighthouse' }],
     ['S', 200, { y: 24, name: 'Cliff top' }], ['S', 242, { y: 22 }], ['L', 90, 40],

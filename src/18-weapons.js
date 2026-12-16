@@ -44,7 +44,7 @@ function setupCrates() {
     for (const lat of [-4.2, 0, 4.2]) {
       const m = new T.Mesh(crateGeo, crateMat); m.castShadow = true;
       const p = trackPoint(i, lat, 1.4); m.position.copy(p); scene.add(m);
-      crates.push({ m, x: p.x, z: p.z, gone: 0, ph: Math.random() * 6 });
+      crates.push({ m, x: p.x, z: p.z, y: p.y, gone: 0, ph: Math.random() * 6 }); // y: the crate's height, on hills too
     }
   }
   crateTrack = curTrack.id;
@@ -183,7 +183,7 @@ function updateWeapons(dt, now) {
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
     if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) c.m.visible = true; continue; }
-    c.ph += dt; c.m.rotation.y += dt * 1.6; c.m.position.y = 1.4 + Math.sin(c.ph * 2) * 0.25;
+    c.ph += dt; c.m.rotation.y += dt * 1.6; c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;

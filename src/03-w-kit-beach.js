@@ -9,12 +9,12 @@
 const BEACH = {
   seaY: -2.6,        // normal sea level (the road on the promenade is at 0)
   bayFloor: -4.3,    // the shallow bay floor, just under the water
-  water: null, gulls: [], boats: [], balls: [], beam: null, groundH: null,
+  water: null, gulls: [], boats: [], balls: [], beam: null, groundH: null, looseHuts: [],
 };
 KITS.beach = function (def) {
   curTrack.fallText = 'went for a paddle';
   curTrack.sky = { fancy: 0x9fdcff, simple: 0x8fd6ff, fogNear: 320, fogFar: 950 };
-  BEACH.gulls = []; BEACH.boats = []; BEACH.balls = [];
+  BEACH.gulls = []; BEACH.boats = []; BEACH.balls = []; BEACH.looseHuts = [];
   const secAt = (name, t = 0) => {
     const s = (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
     return Math.round((s.from + (s.to - s.from) * t) * N) % N;
@@ -124,6 +124,7 @@ KITS.beach = function (def) {
     mesh(boxGeo, mat(0x6d4c41), 0, 1.2, 1.52, g).scale.set(1.1, 2.1, 0.05); // door
     mesh(roofGeo, mat(0xf5f0e8), 0, 3.9, 0, g).scale.set(1, 1, 1.05);
     mesh(boxGeo, mat(0xd7b98a), 0, 0.1, 1.9, g).scale.set(3.2, 0.2, 1.2); // little deck
+    return g;
   }
   // palm tree: a leaning trunk of rings and a crown of leaves
   const ringGeo = new T.CylinderGeometry(0.32, 0.4, 1.3, 7), leafGeo = new T.BoxGeometry(0.9, 0.12, 4.2), nutGeo = new T.SphereGeometry(0.32, 6, 5);
@@ -204,13 +205,16 @@ KITS.beach = function (def) {
   // beach-hut alley: a row of huts on each side, close to the road
   const ha = sec('Beach-hut alley'), hutStart = Math.round(ha.from * N), hutEnd = Math.round(sec('Round the bay').from * N + 0.25 * (sec('Round the bay').to - sec('Round the bay').from) * N);
   let hc = 0;
-  for (let k = hutStart + 4; k < hutEnd; k += Math.max(2, Math.round(4.2 / SPACING))) for (const s of [-1, 1]) {
+  // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, land side only, spaced out
+  for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) for (const s of [1]) {
     const w = s * (edgeW(k) + 2.9), p = trackPoint(k, w);
-    hut(p.x, p.z, yawAt(k) + (s > 0 ? -Math.PI / 2 : Math.PI / 2), pastel[(hc++) % pastel.length]);
+    const h = hut(p.x, p.z, yawAt(k) + (s > 0 ? -Math.PI / 2 : Math.PI / 2), pastel[(hc++) % pastel.length]);
+    // every other hut can be torn loose by the wave (kept out of the merge so it can move)
+    if (hc % 2 === 0) { h.userData.dynamic = true; BEACH.looseHuts.push({ g: h, home: h.position.clone(), yaw: h.rotation.y }); }
   }
   // promenade: palms and blue lamp posts on the land side, a white sea rail on the sand side
   const lampM = mat(0x1e5aa8), globeM = mat(0xfffbe6, { emissive: 0xfff3c4, emissiveIntensity: 1.2 });
-  const promo = [[0, sec('Beach-hut alley').from], [sec('Down to the beach').from + 0.6 * (sec('Down to the beach').to - sec('Down to the beach').from), 1], [sec('Lifeguard tower jump').to, sec('Cliff road').from]];
+  const promo = [[0, sec('Beach-hut alley').from], [sec('Down to the beach').from + 0.6 * (sec('Down to the beach').to - sec('Down to the beach').from), 1], [sec('Lifeguard cliff jump').to, sec('Cliff road').from]];
   for (const [f0, f1] of promo) for (let k = Math.round(f0 * N); k < Math.round(f1 * N); k += Math.round(14 / SPACING)) {
     const kk = k % N;
     const p = trackPoint(kk, edgeW(kk) + 2.2), q = trackPoint(kk, -(edgeW(kk) + 0.4));
@@ -231,12 +235,18 @@ KITS.beach = function (def) {
     else if (r < 0.8) gull(p.x, groundH(p.x, p.z), p.z, false);
   }
   // gulls on the hut roofs and the rail, and a few circling over the bay
-  for (let n = 0; n < 6; n++) { const k = hutStart + Math.floor(rnd() * (hutEnd - hutStart)), s = rnd() < 0.5 ? -1 : 1, p = trackPoint(k, s * (edgeW(k) + 2.9)); gull(p.x, groundH(p.x, p.z) + 4.4, p.z, false); }
+  for (let n = 0; n < 4; n++) { const k = hutStart + Math.floor(rnd() * (hutEnd - hutStart)), p = trackPoint(k, edgeW(k) + 2.9); gull(p.x, groundH(p.x, p.z) + 4.4, p.z, false); }
   const bayMid = trackPoint(secAt('Round the bay', 0.5), -60);
   for (let n = 0; n < 7; n++) gull(bayMid.x, 18 + rnd() * 10, bayMid.z, true);
 
   // the lifeguard tower beside the sand kicker, on the sea side
-  const lk = secAt('Lifeguard tower jump', 0.6), lp = trackPoint(lk, -(edgeW(lk) + 6)), ly = groundH(lp.x, lp.z), lyaw = yawAt(lk);
+  // rocks heaped at the foot of the cliff jump, so the drop reads as a ledge
+  const lsec = sec('Lifeguard cliff jump'), dropK = Math.round((lsec.from + 46.5 / def.length) * N) % N; // the ledge is 45 m into the section
+  for (let n = 0; n < 14; n++) {
+    const side = n % 2 ? 1 : -1, kk = (dropK - 2 + Math.floor(rnd() * 4) + N) % N, p = trackPoint(kk, side * (edgeW(kk) + 1 + rnd() * 6));
+    const r = mesh(new T.DodecahedronGeometry(1.4 + rnd() * 1.8), mat(0x9b8b78, { flatShading: true }), p.x, groundH(p.x, p.z) + 0.8 + rnd() * 2, p.z); r.rotation.set(rnd(), rnd(), rnd());
+  }
+  const lk = (dropK + Math.round(6 / SPACING)) % N, lp = trackPoint(lk, -(edgeW(lk) + 6)), ly = groundH(lp.x, lp.z), lyaw = yawAt(lk);
   const tower = new T.Group(); tower.position.set(lp.x, ly, lp.z); tower.rotation.y = lyaw; addTo(tower);
   const wood = mat(0xf5f5f5);
   for (const [a, b] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) mesh(boxGeo, wood, a, 2.5, b, tower).scale.set(0.25, 5, 0.25);
@@ -248,9 +258,9 @@ KITS.beach = function (def) {
   mesh(boxGeo, mat(0xfdd835), 0.5, 9.5, 1.62, tower).scale.set(0.5, 0.3, 0.04);
   for (let s = 0; s < 6; s++) mesh(boxGeo, wood, 0, 0.5 + s * 0.85, -2 - s * 0.35, tower).scale.set(1.2, 0.12, 0.4); // ladder steps
   // a yellow LIFEGUARD sign on the kicker so you know it's a jump
-  const jk = secAt('Lifeguard tower jump', 0.05), jp = trackPoint(jk, edgeW(jk) + 1.5);
+  const jk = secAt('Lifeguard cliff jump', 0.05), jp = trackPoint(jk, edgeW(jk) + 1.5);
   mesh(boxGeo, mat(0x5d4037), jp.x, P[jk].y + 1.2, jp.z).scale.set(0.2, 2.4, 0.2);
-  const js = new T.Mesh(new T.PlaneGeometry(3, 1.9), new T.MeshStandardMaterial({ map: signTexture(['JUMP!', '▲▲▲'], '#ffd23f', '#c62828'), side: T.DoubleSide }));
+  const js = new T.Mesh(new T.PlaneGeometry(3, 1.9), new T.MeshStandardMaterial({ map: signTexture(['CLIFF', 'JUMP!'], '#ffd23f', '#c62828'), side: T.DoubleSide }));
   js.position.set(jp.x, P[jk].y + 3, jp.z); js.rotation.y = yawAt(jk) + Math.PI; addTo(js);
 
   // the ice-cream van by the start, on the land side
