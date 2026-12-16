@@ -99,8 +99,8 @@ function tsunamiReset() {
   tsu.origin.set(P[bk].x - tsu.dir.x * e, 0, P[bk].z - tsu.dir.z * e);
   tsu.camPos.set(tsu.origin.x, BEACH.groundH(tsu.origin.x, tsu.origin.z) + 0.6, tsu.origin.z);
   tsu.camLook.set(tsu.origin.x - tsu.dir.x * 60, tsu.camPos.y + 13, tsu.origin.z - tsu.dir.z * 60);
-  tsu.home = trackPoint(Math.round(tsu.bayTo * N) % N, 0); // where greedy computer cars aim across the seabed
-  if (!tsu.wave || !tsu.wave.parent) { tsu.wave = tsunamiWaveMesh(); trackGroup.add(tsu.wave); tsuBuildRamp(); }
+  tsu.home = { x: BEACH.cut.b.x, y: 0, z: BEACH.cut.b.z }; // where the seabed shortcut rejoins the road
+  if (!tsu.wave || tsu.wave.parent !== trackGroup) { tsu.wave = tsunamiWaveMesh(); trackGroup.add(tsu.wave); tsuBuildRamp(); }
   tsu.wave.rotation.y = Math.atan2(tsu.dir.x, tsu.dir.z);
   tsu.wave.scale.set(2400, C.height, 1);
   tsu.wave.visible = false;
@@ -118,7 +118,7 @@ function tsunamiReset() {
 const tsuFront = rel => rel * TUNING.tsunami.speed;
 const tsuAlong = (x, z) => (x - tsu.origin.x) * tsu.dir.x + (z - tsu.origin.z) * tsu.dir.z;
 // the boat ramp on the seabed: a stranded fishing boat lying along the shortcut, so the bait has its own jump
-const RAMP_LEN = 9, RAMP_H = 2.6, RAMP_HALF = 5;
+const RAMP_LEN = 9, RAMP_H = 3.2, RAMP_HALF = 5;
 function tsuRampAt(x, z) {
   const r = tsu.ramp; if (!r) return 0;
   const dx = x - r.x, dz = z - r.z, s = dx * r.dx + dz * r.dz, l = -dx * r.dz + dz * r.dx;
@@ -126,10 +126,9 @@ function tsuRampAt(x, z) {
   return s < RAMP_LEN ? RAMP_H * s / RAMP_LEN : RAMP_H * (1 - (s - RAMP_LEN));
 }
 function tsuBuildRamp() {
-  // along the straight line from the start of the bay to where the shortcut rejoins, about 40% of the way
-  const a = trackPoint(Math.round((tsu.bayFrom + 0.015) * N) % N, 0), b = tsu.home;
-  let dx = b.x - a.x, dz = b.z - a.z; const L = Math.hypot(dx, dz); dx /= L; dz /= L;
-  const x = a.x + dx * L * 0.4, z = a.z + dz * L * 0.4, y = BEACH.groundH(x, z);
+  // on the shortcut line (BEACH.cut), its lip just short of the river channel, so the jump clears the river
+  const c = BEACH.cut, a = c.a, dx = c.dx, dz = c.dz, L = c.len, s0 = c.riverS - c.riverHalf - 0.5 - RAMP_LEN;
+  const x = a.x + dx * s0, z = a.z + dz * s0, y = BEACH.groundH(x, z);
   tsu.ramp = { x, z, dx, dz };
   const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = Math.atan2(dx, dz); trackGroup.add(g); // local +z along the shortcut
   const mat = c => new T.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true });
@@ -164,8 +163,9 @@ function tsunamiGround(x, z, k) {
   if (!tsuSeabedOpen() || !tsuOnSeabed(x, z, k)) return null;
   const lat = (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, e = -lat - (ROAD_W + SH[k]);
   const ramp = tsuRampAt(x, z);
-  if (HGT[k] > 1.2) return Math.min(BEACH.groundH(x, z), BEACH.bayFloor + 0.3) + ramp; // beside the raised road: the flat bay floor up to its wall
-  return BEACH.groundH(x, z) + 0.7 * Math.max(0, 1 - e / 5) + ramp; // ease off the verge onto the sand
+  // (the kit's ground already has the bank beside the raised road, the river and the slipway; any step
+  // here would launch a car, so this is one smooth formula) ease off the verge onto the sand
+  return BEACH.groundH(x, z) + 0.7 * Math.max(0, 1 - e / 5) + ramp;
 }
 
 // the visual state for a given rel (host and viewers alike)
@@ -219,7 +219,7 @@ function tsunamiTick(dt) {
   if (!curTrack || curTrack.theme !== 'beach') return;
   if (netClient) return; // viewers follow tsunamiSync
   // a new match on the beach: reset (the wave comes once per match)
-  if (roundNo < tsu.round || (roundNo === 1 && tsu.round !== 1) || !tsu.wave || !tsu.wave.parent) { tsu.round = roundNo; tsunamiReset(); }
+  if (roundNo < tsu.round || (roundNo === 1 && tsu.round !== 1) || !tsu.wave || tsu.wave.parent !== trackGroup) { tsu.round = roundNo; tsunamiReset(); }
   tsu.round = roundNo;
   if (!tsu.on || state === 'menu' || state === 'paused') return;
   const C = TUNING.tsunami;
@@ -295,7 +295,7 @@ function tsunamiTick(dt) {
 // viewers: follow the host's clock
 function tsunamiSync(rel, at, layout, debris) {
   if (!curTrack || curTrack.theme !== 'beach') return;
-  if (!tsu.wave || !tsu.wave.parent || at !== tsu.syncAt) { tsunamiReset(); tsu.syncAt = at; }
+  if (!tsu.wave || tsu.wave.parent !== trackGroup || at !== tsu.syncAt) { tsunamiReset(); tsu.syncAt = at; }
   tsu.rel = rel; tsu.syncWall = performance.now(); tsu.layout = layout | 0;
   if (debris && tsu.wreck) debris.forEach((d, n) => { const o = tsu.debris[n]; if (o) { o.x = d[0]; o.z = d[1]; o.g.rotation.y = d[2]; o.g.position.x = d[0]; o.g.position.z = d[1]; } });
 }
@@ -465,11 +465,21 @@ driveCar = function (car, inp, dt) {
 // greedy computer cars cut straight across the open seabed
 const tsuBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
+  car.tsuLine = false;
   if (tsu.greedy.has(car) && tsuSeabedOpen()) {
-    const f = car.idx / N;
-    if (f > tsu.bayFrom + 0.015 && f < tsu.bayTo - 0.02) return tsu.home;
+    // follow the straight line across the sand (aim 22 m up it), over the boat ramp and the river
+    const c = BEACH.cut, f = car.idx / N, s = (car.pos.x - c.a.x) * c.dx + (car.pos.z - c.a.z) * c.dz;
+    if (f > c.k0 / N && f < c.k1 / N && s < c.len - 10) { car.tsuLine = true; const t = Math.min(c.len, Math.max(0, s) + 22); return { x: c.a.x + c.dx * t, y: 0, z: c.a.z + c.dz * t }; }
   }
   return tsuBaseAiTarget(car);
+};
+// on the straight line across the sand, keep the foot down (the computer driver lifts off for the
+// bends of the road it is nearest to, which slowed shortcut cars to a stop in the middle of the bay)
+const tsuBaseAiInput = aiInput;
+aiInput = function (car, dt) {
+  const o = tsuBaseAiInput(car, dt);
+  if (car.tsuLine && o.thr === 0) o.thr = 1;
+  return o;
 };
 // the hard cut: a low shot from the sand, used nowhere else in the game
 const tsuBaseUpdateCamera = updateCamera;
@@ -490,6 +500,13 @@ updateCamera = function (dt) {
   for (const c of cars) if (c.alive) c.off = -5;
 };
 
+// for the camera lane: while the seabed shortcut is open, where it runs and who is on it (null otherwise).
+// The line runs a → b across the sand; mid is its middle. Cars on it have car.tsuSea set.
+function seabedCut() {
+  if (typeof BEACH === 'undefined' || !BEACH.cut || !tsuSeabedOpen()) return null;
+  const c = BEACH.cut;
+  return { name: c.name, a: c.a, b: c.b, mid: c.mid, len: c.len, cars: cars.filter(x => x.alive && x.tsuSea) };
+}
 window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
 window.__tsuP = k => ({ x: P[k].x, y: P[k].y, z: P[k].z, tx: TAN[k].x, tz: TAN[k].z, nx: NRM[k].x, nz: NRM[k].z }); // for the preview script
 // dev builds: Shift+W starts the wave sequence now
