@@ -218,6 +218,7 @@ function makeNetObj(r) {
   if (kind === 'tgt' || kind === 'tgtfill') return makeTargetMesh(kind === 'tgtfill');
   if (kind === 'bomb') return makeBombMesh();
   if (kind === 'wave') return makeWaveMesh();
+  if (kind === 'laser' || kind === 'lock') return makeLaserObj(r); // homing missile lock (src/18-weapons.js)
   return new T.Object3D();
 }
 function onSnap(m) {
