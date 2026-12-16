@@ -1,0 +1,105 @@
+// Starport Loop test: a four-computer race in space, checking the bones of the track work:
+// crates fall from the mothership, a fast car flies a gap and lands, a slow car drops into space,
+// the cargo hauler's deck carries a car, the shuttle swarm shoves one, and computer cars get round.
+//   node tests/starport.mjs
+import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
+
+const site = await startSite(), browser = await launch();
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
+const start = async () => {
+  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'starport'; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); });
+};
+// page helpers: game-time waits, keep everyone safe from off-screen knock-outs, put a car on a gap
+const helpers = () => {
+  const s = window.__shunt;
+  window.__h = {
+    frame: () => new Promise(r => requestAnimationFrame(r)),
+    async wait(sec, each) { const t0 = s.raceT; while (s.raceT - t0 < sec && s.state === 'race') { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); if (each && each() === false) break; await this.frame(); } },
+    nearest(x, z) { let bi = 0, bd = 1e18; for (let k = 0; k < 900; k += 1) { const p = window.__tsuP(k), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = k; } } return bi; },
+    place(c, x, z, h, speed) { c.alive = true; c.falling = false; c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * speed, Math.cos(h) * speed); c.y = 0; c.vy = 0; c.air = false; c.idx = this.nearest(x, z); c.gyTick = null; c.mesh.group.visible = true; },
+    leader() { return s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0]; },
+  };
+};
+try {
+  await page.goto(site.url);
+  await waitFor(page, () => window.__shunt && window.__starport && window.__sp, null, 30000, 'game never loaded');
+  await start();
+  await waitFor(page, () => window.__shunt.state === 'countdown', null, 20000, 'no countdown on Starport Loop');
+  const falling = await page.evaluate(() => window.__starport.mother && window.__sp.sp.drops.size);
+  if (falling > 0) pass(`The mothership drops the crates at the start of the round (${falling} crates on their way down)`); else fail('No crates falling from the mothership');
+  await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'race never started');
+  await page.evaluate(helpers);
+  pass(`A four-computer race starts on Starport Loop (${await page.evaluate(() => window.__starport.gaps.length)} gaps)`);
+
+  // a fast car flies the first gap and lands on the far side
+  const jump = await page.evaluate(async () => {
+    const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
+    H.place(c, g.x - g.tx * 30, g.z - g.tz * 30, Math.atan2(g.tx, g.tz), 30);
+    let top = 0, air = false; // top: real height above the road
+    await H.wait(3, () => { top = Math.max(top, (c.gy || 0) + (c.y || 0)); if (c.air) air = true; });
+    const s = (c.pos.x - g.x) * g.tx + (c.pos.z - g.z) * g.tz;
+    return { ok: air && c.alive && !c.falling && s > g.len, top: +top.toFixed(1), s: Math.round(s), alive: c.alive, falling: c.falling };
+  });
+  if (jump.ok) pass(`A fast car flies the first gap (${jump.top} m up) and lands ${jump.s} m past the lip`); else fail('Fast jump: ' + JSON.stringify(jump));
+
+  // a crawling car drops into the gap and drifts off into space
+  const slow = await page.evaluate(async () => {
+    const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
+    H.place(c, g.x - g.tx * 4, g.z - g.tz * 4, Math.atan2(g.tx, g.tz), 6);
+    const toast = document.getElementById('toast'); let said = '';
+    await H.wait(3, () => { if (!c.falling) c.vel.set(g.tx * 6, g.tz * 6); said = toast.textContent; if (c.falling) return false; });
+    return { ok: c.falling && !c.alive, said };
+  });
+  if (slow.ok) pass(`A car too slow for the gap drops into space ("${slow.said}")`); else fail('Slow jump: ' + JSON.stringify(slow));
+  await page.evaluate(() => window.__shunt.state === 'race' || null);
+
+  // the cargo hauler: when its deck is in the gap, a car on it rides along without falling
+  await waitFor(page, () => { const h = window.__starport.hauler; return Math.abs(h.u) < 8 && h.v !== 0 && window.__shunt.state === 'race'; }, null, 120000, 'the hauler never crossed the road');
+  const deck = await page.evaluate(async () => {
+    const H = window.__h, h = window.__starport.hauler, g = h.gap, c = H.leader();
+    const x = g.x + g.tx * g.len / 2 + g.nx * h.u, z = g.z + g.tz * g.len / 2 + g.nz * h.u;
+    H.place(c, x, z, Math.atan2(g.nx * Math.sign(h.v), g.nz * Math.sign(h.v)), 0);
+    let rode = false; const lat0 = (c.pos.x - g.x) * g.nx + (c.pos.z - g.z) * g.nz;
+    await H.wait(0.6, () => { c.vel.set(0, 0); if (c.spDeck) rode = true; });
+    const lat1 = (c.pos.x - g.x) * g.nx + (c.pos.z - g.z) * g.nz;
+    return { ok: rode && c.alive && !c.falling && Math.abs(lat1 - lat0) > 3, moved: +(lat1 - lat0).toFixed(1), rode, alive: c.alive };
+  });
+  if (deck.ok) pass(`A car on the cargo hauler's deck rides it ${Math.abs(deck.moved)} m sideways without falling`); else fail('Hauler deck: ' + JSON.stringify(deck));
+
+  // the shuttle swarm shoves a car parked in the Shuttle lane
+  const swarm = await page.evaluate(async () => {
+    const H = window.__h, S = window.__starport, at = S.shuttleAt, c = H.leader();
+    window.__sp.sp.swarmT = 0.01;
+    let hit = false;
+    const t0 = performance.now(); // wall clock here: the check must not stop when a round ends
+    while (!hit && performance.now() - t0 < 40000) {
+      for (const o of window.__shunt.cars) o.off = Math.min(o.off || 0, -60);
+      if (window.__shunt.state === 'race') H.place(c, at.x - at.tx * 3, at.z - at.tz * 3, Math.atan2(at.tx, at.tz), 0); // in line with the second shuttle
+      await H.frame();
+      if (S.shuttles.some(s => s.hit.has(c))) hit = true;
+    }
+    await H.frame();
+    const sideways = Math.abs(c.vel.x * at.nx + c.vel.y * at.nz);
+    return { ok: hit && sideways > 4, sideways: +sideways.toFixed(1), state: window.__shunt.state, live: S.shuttles.map(s => s.live), swarmT: window.__sp.sp.swarmT, d: Math.min(...S.shuttles.map(s => Math.hypot(s.x - c.pos.x, s.z - c.pos.z))) };
+  });
+  if (swarm.ok) pass(`The shuttle swarm shoves a car sideways at ${swarm.sideways} m/s`); else fail('Shuttle swarm: ' + JSON.stringify(swarm));
+
+  // computer cars get round: a fresh race, 60 s of game time, count laps and who fell in the gaps
+  await start();
+  await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'second race never started');
+  await page.evaluate(helpers);
+  const laps = await page.evaluate(async () => {
+    const H = window.__h, s = window.__shunt, toast = document.getElementById('toast'), said = new Set();
+    const ob = new MutationObserver(() => said.add(toast.textContent)); ob.observe(toast, { childList: true, subtree: true, characterData: true });
+    let best = 0, flew = 0;
+    await H.wait(60, () => { for (const c of s.cars) { if (c.active && c.alive) best = Math.max(best, c.prog / 900); if (c.air && (c.y || 0) > 1) flew++; } });
+    ob.disconnect();
+    return { lost: window.__sp.sp.lost, best: +best.toFixed(2), flew, said: [...said].filter(t => /space/.test(t)).length, state: s.state };
+  });
+  if (laps.best >= 1) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 60 s of game time, ${laps.said} drifted off into space ${JSON.stringify(laps.lost)}`);
+  else fail('Computer cars: ' + JSON.stringify(laps));
+} catch (e) { fail(e.message); }
+if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
+await browser.close(); site.close();
+done('Starport Loop test');

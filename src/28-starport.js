@@ -1,0 +1,196 @@
+// ---------- Starport Loop: ships, low gravity, jumps ----------
+// The track itself (platforms, kicker ramps, gaps, the ships' meshes) is built in 03-x-kit-starport.js.
+// This file makes it move:
+//   low gravity   every jump is long and floaty (TUNING.starport.gravity instead of the normal one)
+//   the gaps      miss a jump (drop below the road over a gap) and you drift off into space
+//   cargo hauler  sails across the track through the Hauler crossing gap, back and forth. Its deck is
+//                 flush with the road: land on it and it carries you sideways; stay on too long and it
+//                 carries you off the road. Amber lights flash and it hums before it arrives.
+//   shuttle swarm four little ships zip across the Shuttle lane, low, and shove anyone they clip.
+//                 Blue lights flash first.
+//   mothership    hangs over the middle of the loop; every weapon crate arrives dropped from its bay.
+// Ship timings run on this device's clock: online viewers see the same kind of thing, not the same moment.
+TUNING.starport = {
+  gravity: 13,       // gravity on this track (normal is TUNING.feel.gravity, 30): long floaty jumps
+  haulerSpeed: 22,   // how fast the cargo hauler crosses, m/s
+  haulerWait: 6,     // seconds it waits out in space before crossing back
+  haulerWarn: 3,     // seconds of flashing amber lights before its bow reaches the road
+  swarmEvery: 9,     // seconds between shuttle swarms
+  swarmSpeed: 48,    // shuttle speed, m/s
+  swarmShove: 13,    // how hard a shuttle shoves a car sideways, m/s
+  swarmWarn: 1.8,    // seconds of flashing blue lights before a swarm
+  dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
+};
+TUNING_RANGES.starport = {
+  gravity: [4, 30, 0.5, 'Starport: gravity (jumps)'], haulerSpeed: [6, 50, 1, 'Starport: cargo hauler speed'],
+  haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
+  swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
+  swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'],
+};
+const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
+const spOn = () => !!(curTrack && curTrack.id === 'starport');
+const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
+if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Floating road in space · a jump at every gap, ships crossing, low gravity';
+
+function starportTick(dt, t) {
+  const S = STARPORT, C = TUNING.starport;
+  sp.t += dt;
+  // ---- scenery ----
+  if (S.stars) S.stars.position.copy(camera.position);
+  if (S.planet) S.planet.rotation.y += dt * 0.01;
+  if (S.ring) S.ring.rotation.z += dt * 0.05;
+  for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
+  for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
+
+  // ---- the cargo hauler: across, wait, back again ----
+  const h = S.hauler;
+  if (h) {
+    const U = 380, road = ROAD_W + SHOULDER + 2;
+    if (sp.haulerWait > 0) { sp.haulerWait -= dt; h.v = 0; }
+    else {
+      h.v = C.haulerSpeed * sp.haulerDir; h.u += h.v * dt;
+      if (Math.abs(h.u) > U) { h.u = Math.sign(h.u) * U; sp.haulerDir = -sp.haulerDir; sp.haulerWait = C.haulerWait; sp.hummed = false; }
+    }
+    h.on = true;
+    const g = h.gap, mid = g.len / 2;
+    h.g.position.set(g.x + g.tx * mid + g.nx * h.u, P[g.k0].y, g.z + g.tz * mid + g.nz * h.u);
+    h.g.rotation.y = Math.atan2(g.nx * sp.haulerDir, g.nz * sp.haulerDir); // bow first
+    // seconds until the bow reaches the road (Infinity if it's leaving or parked)
+    const toRoad = h.v === 0 ? (sp.haulerWait > 0 ? sp.haulerWait + (U - h.half - road) / C.haulerSpeed : Infinity)
+      : (-h.u * Math.sign(h.v) - h.half - road) / Math.abs(h.v);
+    const over = Math.abs(h.u) < h.half + road;
+    const warn = over || (toRoad >= 0 && toRoad < C.haulerWarn);
+    for (const w of S.warn) w.m.material.color.setHex(warn && Math.sin(t * 12) > 0 ? 0xffb02e : 0x553300);
+    for (const [n, l] of h.lights.entries()) l.visible = Math.sin(t * 5 + n) > -0.3;
+    if (warn && !sp.hummed) { sp.hummed = true; spSfx('space.hum', { x: g.x, z: g.z }); }
+    if (over && !h.flew) { h.flew = true; spSfx('ship.flyby', { x: g.x, z: g.z }); }
+    if (!over) h.flew = false;
+  }
+
+  // ---- the shuttle swarm ----
+  const at = S.shuttleAt;
+  if (at && S.shuttles.length) {
+    sp.swarmT -= dt;
+    const lightsOn = sp.swarmT < C.swarmWarn && sp.swarmT > 0;
+    for (const w of S.swarmWarn) w.m.material.color.setHex(lightsOn && Math.sin(t * 14) > 0 ? 0x3ee6ff : 0x112233);
+    if (sp.swarmT <= 0) {
+      sp.swarmT = C.swarmEvery; sp.swarmSide = -sp.swarmSide; sp.flown = false;
+      S.shuttles.forEach((s, n) => {
+        const along = (n - 1.5) * 6, start = 200 + n * 9; // staggered: each one a little further out
+        s.x = at.x + at.tx * along - at.nx * start * sp.swarmSide; s.z = at.z + at.tz * along - at.nz * start * sp.swarmSide;
+        s.vx = at.nx * C.swarmSpeed * sp.swarmSide; s.vz = at.nz * C.swarmSpeed * sp.swarmSide;
+        s.live = true; s.hit.clear(); s.g.visible = true;
+        s.g.rotation.y = Math.atan2(s.vx, s.vz);
+      });
+    }
+    for (const s of S.shuttles) {
+      if (!s.live) continue;
+      s.x += s.vx * dt; s.z += s.vz * dt;
+      const lat = (s.x - at.x) * at.nx + (s.z - at.z) * at.nz;
+      if (lat * sp.swarmSide > 230) { s.live = false; s.g.visible = false; continue; }
+      if (!sp.flown && Math.abs(lat) < 40) { sp.flown = true; spSfx('ship.flyby', { x: at.x, z: at.z }); }
+      s.g.position.set(s.x, P[at.k].y + 1.4 + Math.sin(t * 9 + s.vx) * 0.25, s.z);
+      s.g.rotation.z = Math.sin(t * 7) * 0.25;
+      if (state !== 'race') continue;
+      for (const c of activeCars()) {
+        if (!c.alive || c.falling || s.hit.has(c) || (c.y || 0) > 3) continue;
+        if (Math.hypot(c.pos.x - s.x, c.pos.z - s.z) > 3.6) continue;
+        s.hit.add(c);
+        const k = C.swarmShove / C.swarmSpeed;
+        c.vel.x += s.vx * k; c.vel.y += s.vz * k; c.h += (Math.random() - 0.5) * 0.9;
+        burst(c.pos.x, 1.2, c.pos.z, 0x9fe8ff, 12, 7, 4, 0.5); rumble(c, 0.7, 0.5, 160); noise(0.12, 0.2, 900);
+        spSfx('shuttle.nudge', c);
+      }
+    }
+  }
+
+  // ---- the mothership drifts, and drops every crate ----
+  const m = S.mother;
+  if (m) {
+    m.g.position.set(m.home.x + Math.sin(sp.t * 0.05) * 30, m.y + Math.sin(sp.t * 0.4) * 1.5, m.home.z + Math.cos(sp.t * 0.07) * 22);
+    m.g.rotation.y = sp.t * 0.02;
+    starportDrops(dt, m);
+  }
+
+  // ---- the gaps: anyone below the road over a gap is lost to space ----
+  if (state === 'race' && !(typeof netClient !== 'undefined' && netClient)) {
+    for (const c of activeCars()) {
+      if (!c.alive || c.falling) continue;
+      const hit = spGapAt(c.pos.x, c.pos.z, c.idx);
+      if (!hit || hit.s <= 0 || spDeckAt(hit.g, hit.lat)) continue;
+      if ((c.gy || 0) + (c.y || 0) < P[hit.g.k0].y - 1) {
+        c.falling = true; c.vy = Math.min(c.vy || 0, -1);
+        spSfx('space.fall', c);
+        sp.lost.push({ gap: hit.g.name, speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: !!c.spDeck });
+        knockOut(c, 'drifted off into space');
+      }
+    }
+  }
+  // lost cars drift away slowly, still spinning (the main loop pulls them down at normal gravity)
+  for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
+}
+
+// Crates come from the mothership: at the start of each round all of them, and each one again when
+// it comes back after being picked up. While falling a crate can't be picked up (crate rules are the
+// weapons lane's, in 18-weapons.js: here only where and how they arrive).
+function starportDrops(dt, m) {
+  if (typeof crates === 'undefined' || !settings.weapons) return;
+  const C = TUNING.starport, bay = { x: m.g.position.x, y: m.g.position.y - 6, z: m.g.position.z };
+  const begin = (c, delay) => { sp.drops.set(c, { u: -delay }); c.gone = 1; c.m.visible = false; };
+  if (state === 'countdown' && sp.prevState !== 'countdown') crates.forEach((c, n) => begin(c, 0.15 * n));
+  sp.prevState = state;
+  for (const c of crates) {
+    const prev = sp.prevGone.get(c) || 0;
+    if (!sp.drops.has(c) && prev > 0 && c.gone <= 0) begin(c, 0);
+    const d = sp.drops.get(c);
+    if (d) {
+      d.u += dt / C.dropTime;
+      c.gone = 1; // not up for grabs while it falls
+      if (d.u >= 0) {
+        const u = Math.min(1, d.u), e = u * u, y0 = c.y == null ? 1.4 : c.y;
+        if (!d.sent) { d.sent = true; spSfx('crate.drop', { x: c.x, z: c.z }); }
+        c.m.visible = true;
+        c.m.position.set(bay.x + (c.x - bay.x) * u, bay.y + (y0 - bay.y) * e, bay.z + (c.z - bay.z) * u);
+        c.m.rotation.x += dt * 4; c.m.rotation.y += dt * 3;
+        if (u >= 1) { sp.drops.delete(c); c.gone = 0; c.m.rotation.x = 0; burst(c.x, y0, c.z, 0xffd23f, 10, 5, 4, 0.5); }
+      }
+    }
+    sp.prevGone.set(c, c.gone);
+  }
+  if (m.beam) m.beam.material.opacity = sp.drops.size ? 0.16 : 0.06;
+}
+
+// ----- hooks into the shared game, kept here so the other lanes' files stay untouched -----
+// low gravity, and the hauler's deck carries whoever is on it
+const spBaseDriveCar = driveCar;
+driveCar = function (car, inp, dt) {
+  if (!spOn()) return spBaseDriveCar(car, inp, dt);
+  const F = TUNING.feel, was = F.gravity, wasAir = !!car.air;
+  F.gravity = TUNING.starport.gravity;
+  try { spBaseDriveCar(car, inp, dt); } finally { F.gravity = was; }
+  car.spDeck = false;
+  const h = STARPORT.hauler;
+  if (h && !car.air && h.v) {
+    const hit = spGapAt(car.pos.x, car.pos.z, car.idx);
+    if (hit && hit.s > 0 && spDeckAt(hit.g, hit.lat)) {
+      car.spDeck = true;
+      car.pos.x += h.gap.nx * h.v * dt; car.pos.z += h.gap.nz * h.v * dt;
+    }
+  }
+  if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
+  if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
+};
+// riding the hauler's deck out over space is allowed (until it carries you clear of the road)
+const spBaseEdgeCheck = edgeCheck;
+edgeCheck = function (car, dt) {
+  if (spOn() && car.spDeck) return;
+  spBaseEdgeCheck(car, dt);
+};
+// for the camera lane: the gaps (where cars fly) and where the hauler is. null off this track.
+function starportJumps() {
+  if (!spOn()) return null;
+  const h = STARPORT.hauler;
+  return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
+}
+window.__sp = { sp, jumps: starportJumps };
