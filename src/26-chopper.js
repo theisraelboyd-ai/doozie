@@ -172,13 +172,14 @@ function chopperDrop(p, m) {
   if (!isFinite(x) || !isFinite(z)) return;
   const dx = x - h.pos.x, dz = z - h.pos.z, d = Math.hypot(dx, dz), reach = 180;
   if (d > reach) { x = h.pos.x + (dx / d) * reach; z = h.pos.z + (dz / d) * reach; }
-  const k = nearestOnTrack(x, z).i, y = groundYAt(x, z, k) + 0.15 + Math.abs(GRADE[k] || 0) * C.radius;
+  const sf = surfaceAt(x, z, isFinite(Number(m.y)) ? Number(m.y) + 2 : Infinity); // the level the rider aimed at (spirals, bridges)
+  const k = sf.k, gy = sf.y, y = gy + 0.15 + Math.abs(GRADE[k] || 0) * C.radius;
   const ring = netMark(makeTargetMesh(false), 'tgt'), fill = netMark(makeTargetMesh(true), 'tgtfill'), bomb = netMark(makeBombMesh(), 'bomb');
   ring.position.set(x, y, z); ring.scale.setScalar(C.radius);
   fill.position.set(x, y + 0.02, z); fill.scale.setScalar(0.01);
   bomb.position.copy(h.pos).y -= 1.5;
   scene.add(ring); scene.add(fill); scene.add(bomb);
-  drops.push({ x, y, z, t: 0, k: h.k, sx: bomb.position.x, sy: bomb.position.y, sz: bomb.position.z, ring, fill, bomb, p, warn: C.warn });
+  drops.push({ x, y, z, gy, t: 0, k: h.k, sx: bomb.position.x, sy: bomb.position.y, sz: bomb.position.z, ring, fill, bomb, p, warn: C.warn });
   tone(1500, C.warn, 'sine', 0.05, -1150); // the falling whistle
   p.dropCd = now + C.cooldown;
   phoneSend(p, { t: 'cool', k: 'drop', s: C.cooldown });
@@ -195,8 +196,8 @@ function dropsTick(dt) {
     heliPulse(u);
     if (u < 1) continue;
     // BANG: throw everything in the circle outwards, and tell the rider who they got
-    const hit = activeCars().filter(c => c.alive && !c.falling && Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < C.radius);
-    blast(d.x, d.z, C.radius, C.power, 0xff1744);
+    const hit = activeCars().filter(c => c.alive && !c.falling && Math.hypot(c.pos.x - d.x, c.pos.z - d.z) < C.radius && sameLevel(c, d.gy, Math.max(4, C.radius * 0.5)));
+    blast(d.x, d.z, C.radius, C.power, 0xff1744, d.gy);
     burst(d.x, d.y + 1, d.z, 0xffffff, 10, 14, 14, 0.5);
     const w = netMark(makeWaveMesh(), 'wave'); w.position.set(d.x, d.y + 0.05, d.z); w.scale.setScalar(1); scene.add(w);
     waves.push({ m: w, t: 0 });
@@ -362,22 +363,13 @@ function heliUiTick() {
 }
 function heliDrop() {
   if (heliView.cool > performance.now() || !heliView.aim) return;
-  netSend({ t: 'drop', x: r2(heliView.aim.x), z: r2(heliView.aim.z) });
+  netSend({ t: 'drop', x: r2(heliView.aim.x), z: r2(heliView.aim.z), y: r2(heliView.aim.y) });
 }
 // where the crosshair ray meets the road (marches out from the door, then homes in)
 function heliGroundHit(o, d) {
   let prevT = 0;
-  const ground = (x, z) => groundYAt(x, z, nearestOnTrack(x, z).i);
-  for (let t = 2; t < 260; t += 3) {
-    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-    if (y <= ground(x, z)) {
-      let a = prevT, b = t;
-      for (let j = 0; j < 6; j++) { const m = (a + b) / 2; if (o.y + d.y * m <= ground(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
-      return { x: o.x + d.x * b, y: o.y + d.y * b, z: o.z + d.z * b };
-    }
-    prevT = t;
-  }
-  return null;
+  const g = rayGround(o, d); // src/18-weapons.js: real road height, right level on spirals and bridges
+  return g && Math.hypot(g.x - o.x, g.z - o.z) < 260 ? { x: g.x, y: g.y, z: g.z } : null;
 }
 function myChopperObj() {
   const nc = netClient; if (!nc) return null;

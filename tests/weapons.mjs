@@ -105,7 +105,7 @@ try {
     const me = al[0], tg = al[1];
     const h = me.h, px = me.pos.x, pz = me.pos.z;
     const hold = () => {
-      me.pos.x = px; me.pos.z = pz; me.h = h + 0.15; tg.shield = 0; tg.ghostT = 0; me.ghostT = 0; me.vel.set(0, 0);
+      me.pos.x = px; me.pos.z = pz; me.h = h + 0.15; tg.shield = 0; tg.ghostT = 0; me.ghostT = 0; tg.y = me.y = 0; tg.vy = me.vy = 0; me.vel.set(0, 0);
       tg.pos.x = px + Math.sin(h) * 14; tg.pos.z = pz + Math.cos(h) * 14; tg.vel.set(0, 0);
       for (const o of s.cars) o.off = Math.min(o.off, -60);
     };
@@ -114,7 +114,7 @@ try {
     W.useItem(me);
     const t0 = s.raceT;
     while (s.raceT - t0 < 1.4 && s.state === "race") { hold(); await new Promise(r => requestAnimationFrame(r)); }
-    return { hits: me.gunHits || 0, raceT: +(s.raceT - t0).toFixed(2), alive: me.alive && tg.alive, falling: !!(me.falling || tg.falling), state: s.state };
+    return { tgY: W.carY(tg), tgGy: tg.gy, tgy: tg.y, meY: W.carY(me), shots: W.shotList.slice(0, 3), hits: me.gunHits || 0, raceT: +(s.raceT - t0).toFixed(2), alive: me.alive && tg.alive, falling: !!(me.falling || tg.falling), state: s.state };
   });
   if (gn.hits >= 4) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds on a car 14 m ahead`); else fail('Machine gun misses: ' + JSON.stringify(gn));
 
