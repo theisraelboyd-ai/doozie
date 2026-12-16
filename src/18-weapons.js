@@ -72,7 +72,13 @@ function setupCrates() {
   crates = [];
   // Rows take turns: a full row of three, then a "choose your line" row with two crates on the inside
   // of the bend and a gold crate right at the outside edge.
-  (curTrack.crates || CRATE_SPOTS).forEach((f, r) => {
+  // a track whose loop is several laps long (Volcano Run: lapsPerLoop 3, lapStarts) gets the default rows on every lap
+  let spots = curTrack.crates || CRATE_SPOTS;
+  if (!curTrack.crates && curTrack.lapStarts && curTrack.lapStarts.length > 1) {
+    const ls = curTrack.lapStarts; spots = [];
+    ls.forEach((a, j) => { const b = j + 1 < ls.length ? ls[j + 1] : 1; for (const f of CRATE_SPOTS) spots.push(a + f * (b - a)); });
+  }
+  spots.forEach((f, r) => {
     const i = Math.floor(f * N), k = ((i % N) + N) % N, a = P[(k + 20) % N];
     const bend = (a.x - P[k].x) * NRM[k].x + (a.z - P[k].z) * NRM[k].z; // > 0: the road bends towards +lat
     const inside = bend >= 0 ? 1 : -1;
@@ -335,7 +341,7 @@ function useItem(car) {
       lockOn(car, null);
       wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500)); break;
     }
-    case 'gun': car.gunT = 0.9; break;
+    case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
       const tgt = rivalInCone(car, 1, 70, 0.3);
@@ -408,7 +414,19 @@ function updateWeapons(dt, now) {
     const f = fwd(car);
     if (car.gunT > 0) { // machine gun: a stream of tracer rounds
       car.gunT -= dt; car.gunAcc = (car.gunAcc || 0) + dt;
-      while (car.gunAcc > 0.07) { car.gunAcc -= 0.07; const b = addShot('bullet', car, { speed: 95, life: 0.6 }); b.m.rotation.y = car.h; tone(1500, 0.03, 'square', 0.025); }
+      // aim assist: rounds bend up to ~12 degrees towards the nearest rival ahead, so a burst actually lands
+      const tg = rivalInCone(car, 1, 40, 0.9);
+      let ax = f.x, az = f.z;
+      if (tg) {
+        const ang = Math.max(-0.21, Math.min(0.21, wrapAng(Math.atan2(tg.pos.x - car.pos.x, tg.pos.z - car.pos.z) - car.h)));
+        const a2 = car.h + ang; ax = Math.sin(a2); az = Math.cos(a2);
+      }
+      while (car.gunAcc > 0.06) {
+        car.gunAcc -= 0.06;
+        const b = addShot('bullet', car, { speed: 110, life: 0.5, vx: ax, vz: az }); b.m.rotation.y = Math.atan2(ax, az);
+        burst(car.pos.x + f.x * 2.6, b.m.position.y, car.pos.z + f.z * 2.6, 0xfff59d, 1, 3, 1, 0.12); // muzzle flash
+        tone(1500, 0.03, 'square', 0.025);
+      }
     }
     if (car.flameT > 0) { // flamethrower: a cone of fire behind the car
       car.flameT -= dt;
@@ -449,7 +467,15 @@ function updateWeapons(dt, now) {
       }
       if (hitCar) {
         done = true;
-        if (s.kind === 'bullet') { if (!shielded(hitCar)) { hitCar.vel.x += s.vx * 3.5; hitCar.vel.y += s.vz * 3.5; hitCar.vel.multiplyScalar(0.97); burst(s.m.position.x, 1.1, s.m.position.z, 0xffeb3b, 3, 4, 2, 0.25); } }
+        if (s.kind === 'bullet') {
+          if (!shielded(hitCar)) {
+            // each round shoves and slows; enough of a burst on one car rattles it into a half-spin
+            hitCar.vel.x += s.vx * 5; hitCar.vel.y += s.vz * 5; hitCar.vel.multiplyScalar(0.95);
+            burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xffeb3b, 4, 5, 3, 0.25); burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xffffff, 1, 2, 2, 0.15);
+            if (s.owner) { s.owner.gunHits = (s.owner.gunHits || 0) + 1; if (s.owner.gunHits === 6) { hitCar.spin = Math.max(hitCar.spin, 0.3); rumble(hitCar, 0.5, 0.8, 250); } }
+            rumble(hitCar, 0.15, 0.4, 60);
+          }
+        }
         else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : 7, s.kind === 'drum' ? 22 : 18, undefined, s.m.position.y - s.lift);
       } else if (done && s.kind === 'drum') blast(s.m.position.x, s.m.position.z, 10, 20, undefined, s.m.position.y - s.lift);
     }

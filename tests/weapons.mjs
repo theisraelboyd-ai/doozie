@@ -95,6 +95,19 @@ try {
   });
   if (pk.big > 2.5) pass(`The item pops up big over the car (${pk.big})`); else fail('No item pop over the car: ' + pk.big);
   if (pk.weak < 5) pass(`Gold crates give mostly big weapons (${pk.weak}/200 oil, mines or drums)`); else fail('Gold crate rolls too weak: ' + pk.weak);
+
+  // 7) machine gun: a burst at a rival just off to the side still lands (aim assist) and shoves them
+  const gn = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt;
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
+    const me = al[1], tg = al[0];
+    me.item = null; W.giveItem(me, 'gun'); me.holdT = 99;
+    me.h = Math.atan2(tg.pos.x - me.pos.x, tg.pos.z - me.pos.z) + 0.15; // aimed a little wide
+    W.useItem(me);
+    const t0 = s.raceT; while (s.raceT - t0 < 1.3) await new Promise(r => requestAnimationFrame(r));
+    return { hits: me.gunHits || 0, d: Math.hypot(tg.pos.x - me.pos.x, tg.pos.z - me.pos.z) };
+  });
+  if (gn.hits >= 3 || gn.d > 40) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds (${gn.d.toFixed(0)} m away)`); else fail('Machine gun misses: ' + JSON.stringify(gn));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
