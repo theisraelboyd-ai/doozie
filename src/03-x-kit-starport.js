@@ -157,7 +157,7 @@ KITS.starport = function (def) {
   }
 
   // ---- the cargo hauler, sailing through the Hauler crossing gap ----
-  const hg = S.gaps.find(g => g.name === 'Hauler valley') || S.gaps[0];
+  const hg = S.gaps.find(g => g.name === 'Hauler drop') || S.gaps[0];
   if (hg) {
     const half = 26, wide = hg.len + 3; // deck: 52 m long (across the road), as wide as the gap plus a little
     const g = new T.Group(); g.userData.dynamic = true; addTo(g);
@@ -189,7 +189,7 @@ KITS.starport = function (def) {
 
   // ---- the shuttle swarm crosses the Shuttle lane, after its gap ----
   {
-    const k = kOf(secAt('Shuttle valley', 25));
+    const k = kOf(secAt('Shuttle run', 150));
     S.shuttleAt = { k, x: P[k].x, z: P[k].z, nx: NRM[k].x, nz: NRM[k].z, tx: TAN[k].x, tz: TAN[k].z };
     const bodyM = mat(0xdfe3ee, { metalness: 0.5 }), finM = mat(0xff4fa0), jetM = glow(0x9fe8ff, { transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false });
     for (let n = 0; n < 4; n++) {
@@ -219,84 +219,116 @@ KITS.starport = function (def) {
       const l = new T.Mesh(new T.SphereGeometry(1.4, 10, 6), glow(a % 2 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(Math.sin(a * Math.PI / 4) * 66, -1, Math.cos(a * Math.PI / 4) * 66); g.add(l); }
     const bay = new T.Mesh(new T.CircleGeometry(12, 24), glow(0xffd23f, { side: T.DoubleSide })); bay.rotation.x = Math.PI / 2; bay.position.y = -5.1; g.add(bay);
     const beam = new T.Mesh(new T.CylinderGeometry(10, 16, 60, 24, 1, true), glow(0xffd23f, { transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = -35; g.add(beam);
-    let peak = 0; for (const p of P) peak = Math.max(peak, p.y);
-    g.position.set(cx, peak + 70, cz);
-    S.mother = { g, bay, beam, home: { x: cx, z: cz }, y: peak + 70 };
+    g.position.set(cx, 70, cz);
+    S.mother = { g, bay, beam, home: { x: cx, z: cz }, y: 70 }; // it flies ahead of the pack (28-starport.js)
   }
 
-  // ---- the halo: a vast ring habitat, land on its inside face, curving up into the sky ----
+  // ---- the halo: a giant high-tech ring. Its inner face is the floor far below the deck; it curves up
+  // into the sky ahead and behind. 28-starport.js keeps its lowest line under the camera and turns it
+  // (and the sky) as the race moves, so the straight runs read as riding round the ring. ----
   {
-    const H = HALO, cx = H.cx, cz = S.mother.home.z, R = H.R, W = 1500, cy = R - H.causeway; // land under the start line is 12 m below the road
-    const floorY = (x, z) => cy - Math.sqrt(Math.max(0, R * R - (x - cx) * (x - cx)));
-    S.floorY = floorY;
-    // land: fields, woods, lakes, towns and roads, painted on a tile repeated round the ring
+    const R = HALO.R, W = 1400, cz = S.mother.home.z;
+    const ring = new T.Group(); ring.userData.dynamic = true; addTo(ring); // centred on the ring's axis; 28-starport.js moves and turns it
+    const spin = new T.Group(); ring.add(spin);                            // everything fixed to the ring goes in here
+    // floor: dark metal panels, seams and glowing light lines, painted on a tile repeated round the ring
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
-    const c = cv.getContext('2d'), greens = ['#5f9e4a', '#77b35a', '#4d8a3f', '#8fbf62', '#a9c56e', '#6aa84f'];
-    c.fillStyle = '#5f9e4a'; c.fillRect(0, 0, 1024, 1024);
-    for (let i = 0; i < 260; i++) { c.fillStyle = greens[Math.floor(rnd() * greens.length)]; c.fillRect(rnd() * 1024, rnd() * 1024, 30 + rnd() * 120, 20 + rnd() * 90); }
-    for (let i = 0; i < 70; i++) { c.fillStyle = 'rgba(40,80,40,.8)'; c.beginPath(); c.arc(rnd() * 1024, rnd() * 1024, 10 + rnd() * 40, 0, 6.3); c.fill(); }
-    for (let i = 0; i < 9; i++) { c.fillStyle = '#2f7fb8'; c.beginPath(); c.ellipse(rnd() * 1024, rnd() * 1024, 30 + rnd() * 90, 20 + rnd() * 50, rnd() * 3, 0, 6.3); c.fill(); }
-    c.strokeStyle = '#2a6fa8'; c.lineWidth = 10; c.beginPath(); c.moveTo(0, 300); for (let x = 0; x <= 1024; x += 64) c.lineTo(x, 300 + Math.sin(x / 90) * 60); c.stroke(); // a river
-    for (let i = 0; i < 14; i++) { const x = rnd() * 1024, y = rnd() * 1024; for (let b = 0; b < 40; b++) { c.fillStyle = rnd() < 0.5 ? '#d9d4c8' : '#b8b2a6'; c.fillRect(x + (rnd() - 0.5) * 90, y + (rnd() - 0.5) * 90, 6 + rnd() * 10, 6 + rnd() * 10); } }
-    c.strokeStyle = 'rgba(220,210,190,.7)'; c.lineWidth = 3; for (let i = 0; i < 8; i++) { c.beginPath(); c.moveTo(rnd() * 1024, 0); c.lineTo(rnd() * 1024, 1024); c.stroke(); }
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(36, 2); tex.anisotropy = 8;
-    const land = new T.Mesh(new T.CylinderGeometry(R, R, W, 360, 1, true), new T.MeshStandardMaterial({ map: tex, side: T.BackSide, roughness: 0.95, fog: false }));
-    land.rotation.x = Math.PI / 2; land.position.set(cx, cy, cz); land.receiveShadow = true; addTo(land);
-    // rim walls either side (they hold the air in), with lights along their tops
-    const rimM = new T.MeshStandardMaterial({ color: 0xb4bccf, metalness: 0.3, roughness: 0.5, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
+    const c = cv.getContext('2d');
+    c.fillStyle = '#20263a'; c.fillRect(0, 0, 1024, 1024);
+    for (let y = 0; y < 1024; y += 64) for (let x = 0; x < 1024; x += 128) { c.fillStyle = ['#262d44', '#1c2133', '#2b3350', '#232a40'][Math.floor(rnd() * 4)]; c.fillRect(x + 2, y + 2, 124, 60); }
+    c.strokeStyle = '#11141f'; c.lineWidth = 3; for (let y = 0; y <= 1024; y += 64) { c.beginPath(); c.moveTo(0, y); c.lineTo(1024, y); c.stroke(); }
+    for (let i = 0; i < 26; i++) { c.fillStyle = ['#3a4466', '#56607f', '#2f3a5c'][i % 3]; c.fillRect(rnd() * 1024, rnd() * 1024, 40 + rnd() * 160, 30 + rnd() * 120); } // machinery blocks
+    c.fillStyle = '#3ee6ff'; for (const y of [120, 480, 860]) c.fillRect(0, y, 1024, 5);                 // light lines running round the ring
+    c.fillStyle = '#ff4fa0'; for (const x of [200, 700]) c.fillRect(x, 0, 4, 1024);                       // and across it
+    for (let i = 0; i < 300; i++) { c.fillStyle = rnd() < 0.5 ? '#9fe8ff' : '#ffe6a0'; c.fillRect(rnd() * 1024, rnd() * 1024, 3, 3); } // little lights
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, 2); tex.anisotropy = 8;
+    const floor = new T.Mesh(new T.CylinderGeometry(R, R, W, 400, 1, true), new T.MeshStandardMaterial({ map: tex, side: T.BackSide, roughness: 0.6, metalness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, fog: false }));
+    floor.rotation.x = Math.PI / 2; spin.add(floor);
+    // rim walls either side, lit along their tops, and the outer hull
+    const rimM = new T.MeshStandardMaterial({ color: 0xb4bccf, metalness: 0.5, roughness: 0.45, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
     for (const sz of [-1, 1]) {
-      const rim = new T.Mesh(new T.RingGeometry(R - 220, R + 30, 360, 1), rimM); rim.position.set(cx, cy, cz + sz * W / 2); addTo(rim);
-      const lights = new T.Mesh(new T.RingGeometry(R - 222, R - 214, 360, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lights.position.set(cx, cy, cz + sz * (W / 2 - 1)); addTo(lights);
+      const rim = new T.Mesh(new T.RingGeometry(R - 240, R + 30, 240, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
+      const lt = new T.Mesh(new T.RingGeometry(R - 242, R - 232, 240, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
     }
-    // the outer hull and spokes to a hub at the middle of the ring, outside the rims
-    const hull = new T.Mesh(new T.CylinderGeometry(R + 30, R + 30, W + 40, 180, 1, true), new T.MeshStandardMaterial({ color: 0x3b4152, metalness: 0.7, roughness: 0.5, fog: false }));
-    hull.rotation.x = Math.PI / 2; hull.position.set(cx, cy, cz); addTo(hull);
-    const hub = new T.Mesh(new T.CylinderGeometry(70, 70, W + 400, 24), new T.MeshStandardMaterial({ color: 0x9aa3bd, metalness: 0.6, roughness: 0.4, fog: false }));
-    hub.rotation.x = Math.PI / 2; hub.position.set(cx, cy, cz); addTo(hub);
+    const hull = new T.Mesh(new T.CylinderGeometry(R + 30, R + 30, W + 40, 120, 1, true), new T.MeshStandardMaterial({ color: 0x3b4152, metalness: 0.7, roughness: 0.5, fog: false }));
+    hull.rotation.x = Math.PI / 2; spin.add(hull);
+    // a hub on the axis and spokes out to the hull, outside the rims
+    const hub = new T.Mesh(new T.CylinderGeometry(80, 80, W + 500, 24), new T.MeshStandardMaterial({ color: 0x9aa3bd, metalness: 0.6, roughness: 0.4, emissive: 0x1a2030, fog: false }));
+    hub.rotation.x = Math.PI / 2; spin.add(hub);
     for (const sz of [-1, 1]) for (let a = 0; a < 6; a++) {
-      const sp = new T.Mesh(boxGeo, rimM); sp.scale.set(22, R, 22); const ang = a * Math.PI / 3 + Math.PI / 6;
-      sp.position.set(cx + Math.sin(ang) * R / 2, cy - Math.cos(ang) * R / 2, cz + sz * (W / 2 + 120)); sp.rotation.z = ang; addTo(sp);
+      const sp = new T.Mesh(boxGeo, rimM); sp.scale.set(26, R, 26); const ang = a * Math.PI / 3 + Math.PI / 6;
+      sp.position.set(Math.sin(ang) * R / 2, -Math.cos(ang) * R / 2, sz * (W / 2 + 140)); sp.rotation.z = ang; spin.add(sp);
     }
-    S.ring = { land, hub };
-    // towns and woods down on the land near the track (kept clear of the causeway)
-    const houseM = mat(0xe9e2d4, { metalness: 0, roughness: 0.8 }), roofM = mat(0xc0573a, { metalness: 0, roughness: 0.8 }), towerM = mat(0xcfd6e6, { metalness: 0.4 });
-    const treeM = new T.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 1, flatShading: true }), trees = [];
-    for (let n = 0; n < 900; n++) {
-      const x = cx + (rnd() - 0.5) * 1100, z = cz + (rnd() - 0.5) * 900;
-      if (minTrackDist(x, z) < 24) continue;
-      const y = floorY(x, z);
+    // tech on the ring floor: towers, radiator fins, domes and beacons, all round the ring (they sweep past as
+    // it turns). Kept low in the middle band, where they pass under the deck.
+    const towM = new T.MeshStandardMaterial({ color: 0x8e97b0, metalness: 0.6, roughness: 0.4, emissive: 0x161b28, fog: false });
+    const finM = new T.MeshStandardMaterial({ color: 0x55607e, metalness: 0.7, roughness: 0.35, fog: false });
+    const domeM = new T.MeshStandardMaterial({ color: 0x7fd0ff, metalness: 0.2, roughness: 0.1, emissive: 0x1d5f88, fog: false });
+    const lampM = new T.MeshBasicMaterial({ color: 0xff4fa0, fog: false }), lampM2 = new T.MeshBasicMaterial({ color: 0x3ee6ff, fog: false });
+    const deckZ0 = -40, deckZ1 = 2 * HALO.turnR + 40; // where the decks run across the ring
+    const put = (o, ang, z, up) => { // stand o on the floor at angle ang round the ring, z across it, up metres off the floor
+      const r = R - up; o.position.set(Math.sin(ang) * r, -Math.cos(ang) * r, z); o.rotation.z = ang; spin.add(o); return o;
+    };
+    for (let n = 0; n < 520; n++) {
+      const ang = rnd() * Math.PI * 2, z = (rnd() - 0.5) * (W - 80) + cz, inDeck = z > deckZ0 && z < deckZ1;
       const r = rnd();
-      if (r < 0.12) { const h = 5 + rnd() * 6; mesh(boxGeo, houseM, x, y + h / 2, z).scale.set(8 + rnd() * 6, h, 8 + rnd() * 6); mesh(new T.ConeGeometry(7, 3, 4), roofM, x, y + h + 1.5, z).rotation.y = Math.PI / 4; }
-      else if (r < 0.135 && minTrackDist(x, z) > 70) { const h = 18 + rnd() * 30; mesh(new T.CylinderGeometry(5, 7, h, 8), towerM, x, y + h / 2, z); mesh(new T.SphereGeometry(1.2, 8, 6), glow(0xff4fa0), x, y + h + 1, z); }
-      else trees.push([x, y, z, 3 + rnd() * 5]);
+      if (r < 0.35 && !inDeck) { const h = 30 + rnd() * 90; put(new T.Mesh(new T.CylinderGeometry(4 + rnd() * 4, 7 + rnd() * 5, h, 8), towM), ang, z - cz, h / 2); put(new T.Mesh(new T.SphereGeometry(2, 8, 6), rnd() < 0.5 ? lampM : lampM2), ang, z - cz, h + 2); }
+      else if (r < 0.6) { const h = inDeck ? 4 + rnd() * 6 : 10 + rnd() * 30, fin = new T.Mesh(boxGeo, finM); fin.scale.set(3, h, 30 + rnd() * 50); put(fin, ang, z - cz, h / 2); }
+      else if (r < 0.75 && !inDeck) { const d = new T.Mesh(new T.SphereGeometry(20 + rnd() * 30, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM); put(d, ang, z - cz, 0).rotation.x = 0; }
+      else { const b = new T.Mesh(boxGeo, rnd() < 0.5 ? lampM : lampM2); b.scale.set(6, 1, 6); put(b, ang, z - cz, 0.5); }
     }
-    const ti = new T.InstancedMesh(new T.ConeGeometry(1, 1, 6), treeM, trees.length), d = new T.Object3D();
-    trees.forEach(([x, y, z, h], n) => { d.position.set(x, y + h / 2, z); d.scale.set(h * 0.4, h, h * 0.4); d.updateMatrix(); ti.setMatrixAt(n, d.matrix); });
-    ti.castShadow = ti.receiveShadow = true; addTo(ti);
-    // pylons holding the causeway up off the land
-    const pyM = mat(0xaab2c8, { metalness: 0.4 });
-    for (let k = 0; k < N; k += 9) {
+    S.ring = { g: ring, spin, R, cz };
+    ring.position.set(P[0].x, HALO.floor + R, cz);
+    // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
+    const pyM = mat(0x9aa3bd, { metalness: 0.5 });
+    for (let k = 0; k < N; k += 12) {
       if (hole[k]) continue;
-      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), f = floorY(p.x, p.z), top = P[k].y - THICK; if (top - f > 0.5) mesh(new T.CylinderGeometry(1.1, 1.6, top - f, 8), pyM, p.x, (top + f) / 2, p.z); }
+      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), top = P[k].y - THICK, f = HALO.floor - 6; mesh(new T.CylinderGeometry(1.2, 1.8, top - f, 8), pyM, p.x, (top + f) / 2, p.z).castShadow = false; }
+    }
+    // the spine: a tall lit wall between the two runs, so each run feels like the only road in the world
+    const spineM = mat(0x2a3048, { metalness: 0.6 }), spineGlow = glow(0x3ee6ff);
+    let x0 = 1e9, x1 = -1e9; for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
+    const midZ = HALO.turnR;
+    for (let x = x0 + 40; x < x1 - 40; x += 40) {
+      // 10 m above the higher of the two roads here: tall enough to hide the other run, no taller
+      let hi = -1e9; for (const p of P) if (Math.abs(p.x - x) < 22) hi = Math.max(hi, p.y);
+      const top = hi + 10;
+      const wall = mesh(boxGeo, spineM, x, (top + HALO.floor) / 2, midZ); wall.scale.set(40.5, top - HALO.floor, 4);
+      const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
+      if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
+    }
+    // warp gates: glowing hoops at each end, round the turns that climb back up
+    const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
+    for (const name of ['Warp turn', 'Home warp']) {
+      const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+      for (let f = 0; f <= 1.0001; f += 1 / 9) {
+        const k = Math.round((sc.from + (sc.to - sc.from) * f) * N) % N;
+        const h = new T.Mesh(new T.TorusGeometry(ROAD_W + SHOULDER + 3, f === 0 || f > 0.99 ? 1.1 : 0.5, 8, 40, Math.PI), f === 0 || f > 0.99 ? hoopM : hoop2);
+        h.position.set(P[k].x, P[k].y - 1, P[k].z); h.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI / 2; addTo(h);
+      }
     }
   }
-  // stars (far out, following the camera) and a planet, seen past the rims
+  // stars and planets: they turn with the ring too (28-starport.js), seen past the rims and overhead
   {
-    const n = 1600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new T.Color();
+    const sky = new T.Group(); sky.userData.dynamic = true; addTo(sky);
+    const n = 1800, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new T.Color();
     for (let i = 0; i < n; i++) {
       const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      pos[i * 3] = Math.cos(a) * r * 5000; pos[i * 3 + 1] = u * 5000; pos[i * 3 + 2] = Math.sin(a) * r * 5000;
+      pos[i * 3] = Math.cos(a) * r * 4900; pos[i * 3 + 1] = u * 4900; pos[i * 3 + 2] = Math.sin(a) * r * 4900;
       c.setHSL(0.55 + rnd() * 0.15, 0.5, 0.6 + rnd() * 0.4); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
-    S.stars = new T.Points(g, new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
-    S.stars.userData.dynamic = true; S.stars.frustumCulled = false; S.stars.scale.setScalar(0.98); addTo(S.stars);
-    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 256;
-    const px = pc.getContext('2d'), bands = ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'];
-    for (let y = 0; y < 256; y += 8) { px.fillStyle = bands[(y / 8 + Math.floor(Math.sin(y * 0.13) * 2 + 2)) % bands.length]; px.fillRect(0, y, 512, 8 + Math.sin(y) * 3); }
-    const ptex = new T.CanvasTexture(pc); ptex.colorSpace = T.SRGBColorSpace;
-    S.planet = new T.Mesh(new T.SphereGeometry(900, 48, 32), new T.MeshBasicMaterial({ map: ptex, fog: false }));
-    S.planet.position.set(HALO.cx + 900, 1200, S.mother.home.z - 3600); S.planet.rotation.set(0.3, 0, 0.35); S.planet.userData.dynamic = true; addTo(S.planet);
+    const stars = new T.Points(g, new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false })); stars.frustumCulled = false; sky.add(stars);
+    const planet = (r, cols, x, y, z, ring) => {
+      const pc = document.createElement('canvas'); pc.width = 512; pc.height = 256;
+      const px = pc.getContext('2d'); for (let yy = 0; yy < 256; yy += 8) { px.fillStyle = cols[(yy / 8 + Math.floor(Math.sin(yy * 0.13) * 2 + 2)) % cols.length]; px.fillRect(0, yy, 512, 8 + Math.sin(yy) * 3); }
+      const t = new T.CanvasTexture(pc); t.colorSpace = T.SRGBColorSpace;
+      const m = new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: t, fog: false })); m.position.set(x, y, z); m.rotation.set(0.3, 0, 0.35); sky.add(m);
+      if (ring) { const rg = new T.Mesh(new T.RingGeometry(r * 1.3, r * 2, 64), new T.MeshBasicMaterial({ color: 0xe8d6b0, transparent: true, opacity: 0.5, side: T.DoubleSide, fog: false })); rg.position.copy(m.position); rg.rotation.set(1.2, 0.3, 0); sky.add(rg); }
+    };
+    planet(900, ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'], 900, 1400, -3600, true);
+    planet(500, ['#2f6f9f', '#3d86b8', '#5aa7c9', '#244d73', '#6fc0d8'], -2600, -1800, 2900, false);
+    planet(260, ['#8a5fc9', '#a982e0', '#6c45a8', '#c3a6ef'], 3800, 300, 1500, false);
+    S.sky = sky;
   }
   // a sign on the launch pad
   const wk = Math.round(14 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);

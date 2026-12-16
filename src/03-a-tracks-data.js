@@ -102,49 +102,43 @@ TRACKS.push({
   ],
 });
 
-// Starport Loop (Quentin's space track, reworked 2026-12-16): "a continuous fall and rise on an
-// elliptical path on a giant halo" (think of a ring habitat: land on the inside of a vast spinning ring
-// that curves up into the sky). The road is an elliptical causeway on the ring's inner face: the
-// ring's own curve lifts both ends of the ellipse ~30 m, and rolling hills on top keep you always
-// dropping or climbing. Jumps at the gaps in the causeway; ships cross the track all the time
-// (src/28-starport.js): a cargo hauler glides through the Hauler valley gap (land on its deck and ride
-// it), a shuttle swarm zips across Shuttle valley, a mothership hangs over the middle dropping crates.
+// Starport Loop (Quentin's space track, third take, 2026-12-16 15:32): "we'd be travelling along the
+// halo itself... a long straight track... really fast... a continuous falling straight line with great
+// side visuals inside this giant halo ring... it just needs to be straight, and it just gives the
+// appearance that we're going round. That's the trick." High-tech, not grass.
+// So: two long, straight, always-falling runs on a deck over the halo's inner face, side by side but
+// walled off from each other, joined by warp-gate turns that climb back up. The trick is in
+// src/28-starport.js: the giant ring (and the sky) turns under and around the camera as the race moves,
+// so the straight reads as riding round the ring. Gaps to jump on both runs; ships cross them.
 //   gaps: [section name, metres into it, gap length]: each gap has a kicker ramp just before it
-// An ellipse (semi-axes a along x, b along z) as turtle arcs of 5 degrees each, starting at the middle of
-// its south side heading +x, turning left. names: [[metres along the lap, section name]].
-function ellipsePath(a, b, names) {
-  const n = 72, tOf = f => Math.atan2(a * Math.sin(f), b * Math.cos(f)), out = [];
-  let d = 0, ni = 0;
-  for (let i = 0; i < n; i++) {
-    let t1 = tOf(i * 2 * Math.PI / n), t2 = tOf((i + 1) * 2 * Math.PI / n);
-    while (t2 < t1) t2 += 2 * Math.PI;
-    let len = 0; for (let j = 0; j < 40; j++) { const t = t1 + (t2 - t1) * (j + 0.5) / 40; len += Math.hypot(a * Math.cos(t), b * Math.sin(t)) * (t2 - t1) / 40; }
-    const o = {};
-    if (ni < names.length && names[ni][0] <= d + len / 2) o.name = names[ni++][1];
-    out.push(['L', 360 / n, len / (2 * Math.PI / n), o]);
-    d += len;
-  }
-  return out;
-}
-const HALO = { R: 1600, causeway: 12, roll: 6, rolls: 4 }; // ring radius, road height over the land, rolling hills (m, per lap)
+const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45 }; // ring radius, ring floor height, run length, warp-turn radius, height each run falls
 TRACKS.push({
   id: 'starport', name: 'Starport Loop', theme: 'starport',
-  path: ellipsePath(310, 175, [
-    [0, 'Launch crest'], [40, 'Launch drop'], [150, 'Hauler valley'], [260, 'East climb'], [330, 'East halo bend'],
-    [470, 'East drop'], [580, 'Shuttle valley'], [680, 'North climb'], [760, 'Top crest'], [790, 'Sky drop'],
-    [920, 'North valley'], [1040, 'West climb'], [1110, 'West halo bend'], [1250, 'West drop'], [1345, 'Mothership valley'], [1440, 'Home climb'],
-  ]),
-  // road heights: the ring floor curves up away from the middle (along x), plus rolling hills
+  path: [
+    ['S', 50, { name: 'Launch' }], ['S', 250, { name: 'Hauler drop' }], ['S', 350, { name: 'Shuttle run' }], ['S', 650, { name: 'Mothership dive' }],
+    ['L', 180, HALO.turnR, { name: 'Warp turn' }],
+    ['S', 300, { name: 'Second run' }], ['S', 350, { name: 'Deck jumps' }], ['S', 400, { name: 'Planetfall' }], ['S', 350, { name: 'Last dive' }],
+    ['L', 180, HALO.turnR, { name: 'Home warp' }],
+    ['S', 100, { name: 'Grid' }], // the start grid sits on the first run's top 100 m, before the line
+  ],
+  // road heights: each straight run falls HALO.drop metres; each warp turn climbs back up (smoothed at the joins)
   height(P, L) {
-    let cx = 0; for (const p of P) cx += p.x; cx /= P.length;
-    P.forEach((p, i) => {
-      const dx = p.x - cx, floor = HALO.R - Math.sqrt(HALO.R * HALO.R - dx * dx);
-      p.y = floor + HALO.roll * Math.cos(2 * Math.PI * HALO.rolls * i / P.length);
+    const run = HALO.run, turn = Math.PI * HALO.turnR, g = 100, top = -HALO.drop * g / run; // the lap starts 100 m down the first run
+    const knots = [[0, top], [run - g, -HALO.drop], [run - g + turn, 0], [2 * run - g + turn, -HALO.drop], [2 * run - g + 2 * turn, 0], [L, top]];
+    const raw = P.map((p, i) => {
+      const d = i / P.length * L;
+      for (let k = 1; k < knots.length; k++) if (d <= knots[k][0]) { const [d0, y0] = knots[k - 1], [d1, y1] = knots[k]; return y0 + (y1 - y0) * (d - d0) / (d1 - d0); }
+      return 0;
     });
-    HALO.cx = cx;
+    // round off the joins: three passes of a 50 m moving average (wrapping round the lap), so the crest at
+    // the top of each warp turn doesn't throw fast cars into the air mid-bend
+    let y = raw; const w = Math.round(25 / (L / P.length));
+    for (let pass = 0; pass < 3; pass++) { const o = []; for (let i = 0; i < y.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += y[(i + j + y.length) % y.length]; o.push(s / (2 * w + 1)); } y = o; }
+    P.forEach((p, i) => { p.y = y[i]; });
   },
-  crates: [0.08, 0.3, 0.45, 0.58, 0.72, 0.95], // crate rows (weapons lane reads this), clear of every ramp and gap
-  gaps: [['Launch drop', 20, 13], ['Hauler valley', 37, 14], ['East drop', 75, 12], ['Sky drop', 15, 13], ['North valley', 45, 12], ['Mothership valley', 35, 13]],
+  crates: [0.079, 0.189, 0.315, 0.598, 0.693, 0.819], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
+  gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
+         ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
 });
 
 // path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen

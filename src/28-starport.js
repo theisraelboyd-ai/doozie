@@ -1,6 +1,10 @@
 // ---------- Starport Loop: ships, low gravity, jumps ----------
 // The track itself (platforms, kicker ramps, gaps, the ships' meshes) is built in 03-x-kit-starport.js.
 // This file makes it move:
+//   the trick     two straight runs, yet it reads as riding round a giant ring: the ring (and the sky)
+//                 is kept centred under the camera and turned as the camera moves along, so the floor
+//                 below stays put while the far side of the ring rolls round overhead
+//   fast          top speed and acceleration are higher than on any other track (TUNING.starport.speed)
 //   low gravity   every jump is long and floaty (TUNING.starport.gravity instead of the normal one)
 //   the gaps      miss a jump (drop below the road over a gap) and you fall off the halo
 //   cargo hauler  sails across the track through the Hauler crossing gap, back and forth. Its deck is
@@ -20,6 +24,7 @@ TUNING.starport = {
   swarmShove: 13,    // how hard a shuttle shoves a car sideways, m/s
   swarmWarn: 1.8,    // seconds of flashing blue lights before a swarm
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
+  speed: 1.35,       // top speed and acceleration on this track (x normal): it's the fast one
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
 };
 TUNING_RANGES.starport = {
@@ -27,30 +32,35 @@ TUNING_RANGES.starport = {
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
 const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
-if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'A causeway round a giant ring in space · always climbing or dropping, a jump at every gap, ships crossing';
+if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Flat out round a giant halo in space · always falling, jumps over and onto ships';
 
 function starportTick(dt, t) {
   const S = STARPORT, C = TUNING.starport;
   sp.t += dt;
   // ---- scenery ----
-  if (S.stars) S.stars.position.copy(camera.position);
-  if (S.planet) S.planet.rotation.y += dt * 0.01;
+  // the trick: keep the ring's lowest line under the camera and turn it by how far the camera has come,
+  // so the floor near the cars stays still while the rest of the ring (and the sky) rolls round
+  if (S.ring) {
+    const x = camTarget.x, ang = -x / S.ring.R;
+    S.ring.g.position.set(x, HALO.floor + S.ring.R, S.ring.cz); S.ring.spin.rotation.z = ang;
+    if (S.sky) { S.sky.position.copy(camera.position); S.sky.rotation.z = ang + sp.t * 0.004; }
+  }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
 
   // ---- the cargo hauler: across, wait, back again ----
   const h = S.hauler;
   if (h) {
-    const U = 380, road = ROAD_W + SHOULDER + 2;
+    const U = 380, road = ROAD_W + SHOULDER + 2, uMax = 18; // it comes in from the open side and turns back before the spine wall
     if (sp.haulerWait > 0) { sp.haulerWait -= dt; h.v = 0; }
     else {
       h.v = C.haulerSpeed * sp.haulerDir; h.u += h.v * dt;
-      if (Math.abs(h.u) > U) { h.u = Math.sign(h.u) * U; sp.haulerDir = -sp.haulerDir; sp.haulerWait = C.haulerWait; sp.hummed = false; }
+      if (h.u < -U || h.u > uMax) { h.u = Math.max(-U, Math.min(uMax, h.u)); sp.haulerDir = -sp.haulerDir; sp.haulerWait = h.u < 0 ? C.haulerWait : 1.2; if (h.u < 0) sp.hummed = false; }
     }
     h.on = true;
     const g = h.gap, mid = g.len / 2;
@@ -58,8 +68,7 @@ function starportTick(dt, t) {
     h.g.position.set(hx + g.nx * h.u, spRoadY(hx, hz, g.k0), hz + g.nz * h.u);
     h.g.rotation.y = Math.atan2(g.nx * sp.haulerDir, g.nz * sp.haulerDir); // bow first
     // seconds until the bow reaches the road (Infinity if it's leaving or parked)
-    const toRoad = h.v === 0 ? (sp.haulerWait > 0 ? sp.haulerWait + (U - h.half - road) / C.haulerSpeed : Infinity)
-      : (-h.u * Math.sign(h.v) - h.half - road) / Math.abs(h.v);
+    const toRoad = h.u < 0 && sp.haulerDir > 0 ? (sp.haulerWait > 0 ? sp.haulerWait : 0) + (-h.u - h.half - road) / C.haulerSpeed : Infinity;
     const over = Math.abs(h.u) < h.half + road;
     const warn = over || (toRoad >= 0 && toRoad < C.haulerWarn);
     for (const w of S.warn) w.m.material.color.setHex(warn && Math.sin(t * 12) > 0 ? 0xffb02e : 0x553300);
@@ -76,7 +85,7 @@ function starportTick(dt, t) {
     const lightsOn = sp.swarmT < C.swarmWarn && sp.swarmT > 0;
     for (const w of S.swarmWarn) w.m.material.color.setHex(lightsOn && Math.sin(t * 14) > 0 ? 0x3ee6ff : 0x112233);
     if (sp.swarmT <= 0) {
-      sp.swarmT = C.swarmEvery; sp.swarmSide = -sp.swarmSide; sp.flown = false;
+      sp.swarmT = C.swarmEvery; sp.swarmSide = 1; sp.flown = false; // always in from the open side; they pull up over the spine
       S.shuttles.forEach((s, n) => {
         const along = (n - 1.5) * 6, start = 200 + n * 9; // staggered: each one a little further out
         s.x = at.x + at.tx * along - at.nx * start * sp.swarmSide; s.z = at.z + at.tz * along - at.nz * start * sp.swarmSide;
@@ -89,9 +98,9 @@ function starportTick(dt, t) {
       if (!s.live) continue;
       s.x += s.vx * dt; s.z += s.vz * dt;
       const lat = (s.x - at.x) * at.nx + (s.z - at.z) * at.nz;
-      if (lat * sp.swarmSide > 230) { s.live = false; s.g.visible = false; continue; }
+      if (lat > 160) { s.live = false; s.g.visible = false; continue; }
       if (!sp.flown && Math.abs(lat) < 40) { sp.flown = true; spSfx('ship.flyby', { x: at.x, z: at.z }); }
-      s.g.position.set(s.x, P[at.k].y + 1.4 + Math.sin(t * 9 + s.vx) * 0.25, s.z);
+      s.g.position.set(s.x, P[at.k].y + 1.4 + Math.max(0, lat - 16) * 0.9 + Math.sin(t * 9 + s.vx) * 0.25, s.z);
       s.g.rotation.z = Math.sin(t * 7) * 0.25;
       if (state !== 'race') continue;
       for (const c of activeCars()) {
@@ -109,7 +118,10 @@ function starportTick(dt, t) {
   // ---- the mothership drifts, and drops every crate ----
   const m = S.mother;
   if (m) {
-    m.g.position.set(m.home.x + Math.sin(sp.t * 0.05) * 30, m.y + Math.sin(sp.t * 0.4) * 1.5, m.home.z + Math.cos(sp.t * 0.07) * 22);
+    // it flies along above the race, a little ahead of the camera
+    const k = nearestOnTrack(camTarget.x, camTarget.z).i, ax = P[k].x + TAN[k].x * 90, az = P[k].z + NRM[k].z * 0 + TAN[k].z * 90, ay = P[k].y + m.y;
+    const e = Math.min(1, dt * 0.8);
+    m.g.position.set(m.g.position.x + (ax - m.g.position.x) * e, m.g.position.y + (ay - m.g.position.y) * e + Math.sin(sp.t * 0.4) * 0.02, m.g.position.z + (az - m.g.position.z) * e);
     m.g.rotation.y = sp.t * 0.02;
     starportDrops(dt, m);
   }
@@ -167,9 +179,9 @@ function starportDrops(dt, m) {
 const spBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
-  const F = TUNING.feel, was = F.gravity, wasAir = !!car.air;
-  F.gravity = TUNING.starport.gravity;
-  try { spBaseDriveCar(car, inp, dt); } finally { F.gravity = was; }
+  const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
+  F.gravity = C.gravity; F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
+  try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
   car.spDeck = false;
   // launch pads: a car on a kicker ramp, pointing forwards, is boosted up to launchMin along the road, so a
   // computer car that was spun or bumped just before a gap still makes it (B35: they crawled into the First jump)
