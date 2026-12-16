@@ -59,8 +59,9 @@ try {
     for (let k = 0; k < 4; k++) { me.h = Math.atan2(lead.pos.x - me.pos.x, lead.pos.z - me.pos.z); await new Promise(r => requestAnimationFrame(r)); }
     const held = W.lasers.filter(l => l.from === me.i);
     W.useItem(me);
+    const flying = W.lasers.filter(l => l.from === -1); // checked straight away: a close target can be hit next frame
     await new Promise(r => requestAnimationFrame(r));
-    return { me: me.i, held, flying: W.lasers.filter(l => l.from === -1), after: W.lasers.filter(l => l.from === me.i).length };
+    return { me: me.i, held, flying, after: W.lasers.filter(l => l.from === me.i).length };
   });
   if (lk.held.length === 1 && lk.held[0].beam) pass(`Holding a homing missile shows a red laser on a rival (car ${lk.held[0].to})`);
   else fail('No laser lock while holding the homing missile: ' + JSON.stringify(lk));
@@ -95,6 +96,40 @@ try {
   });
   if (pk.big > 2.5) pass(`The item pops up big over the car (${pk.big})`); else fail('No item pop over the car: ' + pk.big);
   if (pk.weak < 5) pass(`Gold crates give mostly big weapons (${pk.weak}/200 oil, mines or drums)`); else fail('Gold crate rolls too weak: ' + pk.weak);
+
+  // 7) machine gun: a burst aimed a little wide at a rival parked 14 m ahead still lands (aim assist).
+  //    Fixed setup, timed in game time: both cars are held in place for the whole burst.
+  const gn = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt;
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling);
+    const me = al[0], tg = al[1];
+    const h = me.h, px = me.pos.x, pz = me.pos.z;
+    const hold = () => {
+      me.pos.x = px; me.pos.z = pz; me.h = h + 0.15; tg.shield = 0; me.vel.set(0, 0);
+      tg.pos.x = px + Math.sin(h) * 14; tg.pos.z = pz + Math.cos(h) * 14; tg.vel.set(0, 0);
+      for (const o of s.cars) o.off = Math.min(o.off, -60);
+    };
+    hold();
+    me.item = null; W.giveItem(me, 'gun'); me.holdT = 99;
+    W.useItem(me);
+    const t0 = s.raceT;
+    while (s.raceT - t0 < 1.4 && s.state === "race") { hold(); await new Promise(r => requestAnimationFrame(r)); }
+    return { hits: me.gunHits || 0, raceT: +(s.raceT - t0).toFixed(2) };
+  });
+  if (gn.hits >= 4) pass(`A machine-gun burst aimed a little wide still lands ${gn.hits} rounds on a car 14 m ahead`); else fail('Machine gun misses: ' + JSON.stringify(gn));
+
+  // 9) flamethrower shows a jet of fire and the ram a glowing plough while they run, gone afterwards
+  const at = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
+    c.item = null; W.giveItem(c, 'flame'); W.useItem(c);
+    await new Promise(r => requestAnimationFrame(r)); await new Promise(r => requestAnimationFrame(r));
+    const during = W.attached.find(a => a.car === c.i);
+    const t0 = s.raceT; while (s.raceT - t0 < 1.8) await new Promise(r => requestAnimationFrame(r));
+    const after = W.attached.find(a => a.car === c.i && a.flame);
+    return { during, after: !!after };
+  });
+  if (at.during && at.during.flame && !at.after) pass('The flamethrower shows a jet of fire while it runs, and it goes away after');
+  else fail('Flame jet wrong: ' + JSON.stringify(at));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();

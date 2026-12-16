@@ -218,6 +218,7 @@ function makeNetObj(r) {
   if (kind === 'tgt' || kind === 'tgtfill') return makeTargetMesh(kind === 'tgtfill');
   if (kind === 'bomb') return makeBombMesh();
   if (kind === 'wave') return makeWaveMesh();
+  if (kind === 'att') return makeAttObj(a); // flamethrower jet / ram plough (src/18-weapons.js)
   if (kind === 'pop') return makePopSprite(a); // item reveal over a car (src/18-weapons.js)
   if (kind === 'laser' || kind === 'lock') return makeLaserObj(r); // homing missile lock (src/18-weapons.js)
   return new T.Object3D();
