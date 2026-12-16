@@ -78,6 +78,23 @@ try {
   });
   if (mt.a && mt.b && mt.b.fill > mt.a.fill) pass(`A mortar shows a target on the road that fills as the shell falls (${mt.a.fill.toFixed(1)} → ${mt.b.fill.toFixed(1)})`);
   else fail('Mortar target missing: ' + JSON.stringify(mt));
+
+  // 5) crates: every other row is two crates on the inside of the bend plus a gold crate at the outside edge
+  const cr = await page.evaluate(() => window.__weapons.crates);
+  const golds = cr.filter(c => c[4]).length;
+  if (golds >= 2 && cr.length >= 12) pass(`Crate rows: ${cr.length} crates with ${golds} gold ones`); else fail('Crate layout: ' + JSON.stringify(cr));
+  // 6) picking up an item pops it up over the car; a gold crate always gives a back-of-the-pack weapon
+  const pk = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
+    c.item = null; W.giveItem(c, 'missile');
+    const t0 = s.raceT; let big = 0;
+    while (s.raceT - t0 < 0.5) { await new Promise(r => requestAnimationFrame(r)); for (const p of W.pops) if (p.car === c.i) big = Math.max(big, p.s); }
+    const strong = { homing: 1, mortar: 1, shock: 1, missile: 1, ram: 1, gun: 1, flame: 1, shield: 1 };
+    let weak = 0; for (let k = 0; k < 200; k++) { const id = W.rollItem(c, true); if (!strong[id]) weak++; }
+    return { big, weak };
+  });
+  if (pk.big > 2.5) pass(`The item pops up big over the car (${pk.big})`); else fail('No item pop over the car: ' + pk.big);
+  if (pk.weak < 5) pass(`Gold crates give mostly big weapons (${pk.weak}/200 oil, mines or drums)`); else fail('Gold crate rolls too weak: ' + pk.weak);
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
