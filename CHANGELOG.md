@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B38 · 2026-12-16 · New music and sound: every track has its own tune (the beach van tune warps then turns stormy after the wave), new engines, tyre squeal, crunchy knock-outs with a crowd 'ooh', boosts, countdown and win fanfares
 - B37 · 2026-12-16 · Volcano Run: spiral up the volcano and home down the lava tube; every third lap it erupts, lava bombs rain from the crater and you plunge down the outside
 - B36 · 2026-12-16 · Weapons look and land: machine gun rounds bend toward the car in front and a full burst spins it; flamethrower shoots a fire jet, ram boost grows a glowing plough, drum bomb beeps faster before it blows, shield bats cars away
 - B35 · 2026-12-16 · Starport Loop, the space track: a floating road with a jump at every gap in low gravity, a cargo hauler you can land on and ride, a shuttle swarm that shoves you, and the mothership drops the crates (pick it in the lobby)
