@@ -12,13 +12,25 @@ function applyGfx() {
   renderer.toneMapping = fancy ? T.ACESFilmicToneMapping : T.NoToneMapping;
   renderer.toneMappingExposure = fancy ? (curTrack && curTrack.night ? 1.15 : 0.95) : 1;
   const night = !!(curTrack && curTrack.night);
-  scene.environment = fancy && !night ? envTex : null;
+  scene.environment = fancy && !night ? (curTrack && curTrack.env) || envTex : null; // a track can bring its own sky for reflections
   sun.castShadow = fancy;
   sun.color.setHex(night ? 0x8fa3ff : 0xfff0d8);
   sun.intensity = night ? (fancy ? 0.6 : 0.55) : fancy ? 2.4 : 1.4;
   hemi.color.setHex(night ? 0x46527a : 0xdff1ff); hemi.groundColor.setHex(night ? 0x1b1424 : 0x5a6a50);
   hemi.intensity = night ? (fancy ? 0.55 : 0.9) : fancy ? 0.35 : 1.6;
   for (const c of cars) { const hl = c.mesh.group.userData.headlight; if (hl) { hl.visible = night; hl.intensity = night ? (fancy ? 320 : 240) : 0; } }
+  // a track can set its own daylight (curTrack.light: sun/hemi colours and strengths, exposure, for Fancy
+  // and the other modes); anything it leaves out keeps the defaults above
+  const L = curTrack && curTrack.light;
+  if (L && !night) {
+    const m = fancy ? L.fancy || {} : L.simple || {};
+    if (L.sun != null) sun.color.setHex(L.sun);
+    if (L.hemi != null) hemi.color.setHex(L.hemi);
+    if (L.ground != null) hemi.groundColor.setHex(L.ground);
+    if (m.sunI != null) sun.intensity = m.sunI;
+    if (m.hemiI != null) hemi.intensity = m.hemiI;
+    if (fancy && m.exposure != null) renderer.toneMappingExposure = m.exposure;
+  }
   const sky = (curTrack && curTrack.sky) || { fancy: 0xbfdcf0, simple: 0x9fd3f0, fogNear: 180, fogFar: 420 };
   scene.fog.color.setHex(fancy ? sky.fancy : sky.simple); scene.background.setHex(fancy ? sky.fancy : sky.simple);
   scene.fog.near = sky.fogNear; scene.fog.far = sky.fogFar;
