@@ -30,6 +30,26 @@ try {
   if (sat.alive && !sat.falling && sat.gy < -1) pass(`A car can sit on the open seabed (ground ${sat.gy.toFixed(1)} m, below the road)`);
   else fail('A car on the open seabed: ' + JSON.stringify(sat));
 
+  // a computer car takes the shortcut: across the seabed, off the boat ramp, back onto the road, still racing
+  const run = await page.evaluate(async () => {
+    const s = window.__shunt, t = window.__tsu.tsu, c = s.cars[1], r = t.ramp;
+    const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
+    // 30 m before the boat ramp, on the shortcut line, at speed
+    c.alive = true; c.falling = false; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
+    let bi = 0, bd = 1e18; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), d = (p.x - c.pos.x) ** 2 + (p.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = k; } } c.idx = bi;
+    c.h = Math.atan2(r.dx, r.dz); c.vel.set(r.dx * 28, r.dz * 28); t.greedy.add(c);
+    let air = 0, sea = false, back = false, t0 = performance.now();
+    while (performance.now() - t0 < 14000 && c.alive && !back) {
+      await new Promise(r => setTimeout(r, 50));
+      if (c.tsuSea) sea = true; air = Math.max(air, c.y || 0);
+      if (sea && !c.tsuSea && Math.abs(c.gy || 0) < 1.5) back = true;
+    }
+    ob.disconnect();
+    return { sea, air: +air.toFixed(1), back, alive: c.alive, gy: c.gy, f: +(c.idx / 900).toFixed(3), toasts: toasts.slice(-3) };
+  });
+  if (run.sea && run.air > 0.8 && run.back && run.alive) pass(`A car takes the seabed shortcut, flies ${run.air} m off the boat ramp and rejoins the road`);
+  else fail('Seabed shortcut run: ' + JSON.stringify(run));
+
   await waitFor(page, () => {
     const t = window.__tsu.tsu, cam = window.__shunt.camera;
     return t.cut && cam.position.distanceTo(t.camPos) < 1;
