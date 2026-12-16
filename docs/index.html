@@ -301,7 +301,7 @@
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
   <button id="go">START</button>
-  <div class="lb-hint" id="lbHint">Controllers: <b>A</b> to join · <b>LB / RB</b> change car · <b>START</b> to begin</div>
+  <div class="lb-hint" id="lbHint">Controllers: press <b>A</b> to join (or click a car to set it to Controller) · <b>LB / RB</b> change car · <b>START</b> to begin</div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">&#9881; Settings</button>
     <button class="lb-btn" id="btnJoin">&#128279; Join a game</button>
@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":43,"date":"2026-12-16","name":"Controller check: the red dev tag shows how many controllers the browser can see"};
+const BUILD = {"n":44,"date":"2026-12-16","name":"Controller choice on the player cards: click a car to cycle Keyboard, Controller, Computer, Empty; a Controller car waits for someone to press A"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7270,7 +7270,9 @@ function padSlot(index) { return settings.padOf.findIndex((x, s) => x === index 
 function joinPad(index) {
   if (padSlot(index) >= 0) return;
   // controllers take the cars in order (RED, BLUE, GREEN, GOLD), skipping cars other controllers hold
-  const s = settings.slots.findIndex(t => !slotTaken(t));
+  // a car set to Controller and waiting for one comes first, then the first free car
+  let s = settings.slots.findIndex((t, k) => t === 'pad' && settings.padOf[k] == null);
+  if (s < 0) s = settings.slots.findIndex(t => !slotTaken(t));
   if (s < 0) { toast('All four cars are taken'); return; }
   settings.slots[s] = 'pad'; settings.padOf[s] = index;
   audio(); sfx('ui.join');
@@ -8244,16 +8246,23 @@ function buildMenu() {
       <div class="st-car">${ct.icon}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : ''}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : ''}</div>
       <div class="st-blurb">${ct.blurb}</div>
-      <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob ? ' ' + (settings.padOf[i] + 1) : ''}</div>
-      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? 'B to leave' : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
+      <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</div>
+      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'B to leave · click to change') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
       if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
       if (dir) { cycleCar(i, dir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
+      // click cycles Keyboard -> Controller -> Computer -> Empty
       if (s === 'pad') settings.padOf[i] = null;
-      settings.slots[i] = s === 'keys' ? 'cpu' : s === 'cpu' ? 'off' : (s === 'pad' || s === 'touch') ? 'cpu' : (IS_TOUCH ? 'cpu' : 'keys');
+      settings.slots[i] = s === 'keys' ? 'pad' : s === 'pad' ? 'cpu' : s === 'cpu' ? 'off' : s === 'touch' ? 'cpu' : (IS_TOUCH ? 'cpu' : 'keys');
+      if (settings.slots[i] === 'pad') {
+        // take a connected controller nobody is using; if there isn't one, the slot waits for someone to press A
+        const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+        const free = ps.find(p => p && p.connected && padSlot(p.index) < 0);
+        settings.padOf[i] = free ? free.index : null;
+      }
       buildMenu();
     };
     wrap.appendChild(d);
@@ -11496,12 +11505,11 @@ if (IS_DEV) {
   tag.title = `Build B${BUILD.n} (${BUILD.date})`;
   document.body.appendChild(tag);
   // controller check: the tag says how many pads the browser can see, so "no controllers" is easy to diagnose
-  const base = tag.textContent;
   setInterval(() => {
     let ps = [];
     try { ps = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); }
-    catch (e) { tag.textContent = `${base} · 🎮 blocked (${e.name})`; return; }
-    const t = `${base} · 🎮 ${ps.length ? ps.length + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}`;
+    catch (e) { tag.textContent = `DEV B${BUILD.n} · 🎮 blocked (${e.name}) · ${BUILD.name}`; return; }
+    const t = `DEV B${BUILD.n} · 🎮 ${ps.length ? ps.length + ' controller' + (ps.length > 1 ? 's' : '') + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}${BUILD.name ? ' · ' + BUILD.name : ''}`;
     if (tag.textContent !== t) tag.textContent = t;
   }, 1000);
 }

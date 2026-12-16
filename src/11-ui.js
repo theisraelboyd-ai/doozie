@@ -80,16 +80,23 @@ function buildMenu() {
       <div class="st-car">${ct.icon}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : ''}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : ''}</div>
       <div class="st-blurb">${ct.blurb}</div>
-      <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob ? ' ' + (settings.padOf[i] + 1) : ''}</div>
-      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? 'B to leave' : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
+      <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</div>
+      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'B to leave · click to change') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'click to change' : ''}</div>`;
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
       if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
       if (dir) { cycleCar(i, dir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
+      // click cycles Keyboard -> Controller -> Computer -> Empty
       if (s === 'pad') settings.padOf[i] = null;
-      settings.slots[i] = s === 'keys' ? 'cpu' : s === 'cpu' ? 'off' : (s === 'pad' || s === 'touch') ? 'cpu' : (IS_TOUCH ? 'cpu' : 'keys');
+      settings.slots[i] = s === 'keys' ? 'pad' : s === 'pad' ? 'cpu' : s === 'cpu' ? 'off' : s === 'touch' ? 'cpu' : (IS_TOUCH ? 'cpu' : 'keys');
+      if (settings.slots[i] === 'pad') {
+        // take a connected controller nobody is using; if there isn't one, the slot waits for someone to press A
+        const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+        const free = ps.find(p => p && p.connected && padSlot(p.index) < 0);
+        settings.padOf[i] = free ? free.index : null;
+      }
       buildMenu();
     };
     wrap.appendChild(d);

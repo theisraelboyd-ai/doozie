@@ -17,7 +17,9 @@ function padSlot(index) { return settings.padOf.findIndex((x, s) => x === index 
 function joinPad(index) {
   if (padSlot(index) >= 0) return;
   // controllers take the cars in order (RED, BLUE, GREEN, GOLD), skipping cars other controllers hold
-  const s = settings.slots.findIndex(t => !slotTaken(t));
+  // a car set to Controller and waiting for one comes first, then the first free car
+  let s = settings.slots.findIndex((t, k) => t === 'pad' && settings.padOf[k] == null);
+  if (s < 0) s = settings.slots.findIndex(t => !slotTaken(t));
   if (s < 0) { toast('All four cars are taken'); return; }
   settings.slots[s] = 'pad'; settings.padOf[s] = index;
   audio(); sfx('ui.join');
