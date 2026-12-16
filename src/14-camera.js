@@ -23,15 +23,21 @@ TUNING.camera = {
   tiltSpring: 1.0,       // how quickly it tilts up and down
   lookAhead: 45,         // metres of road ahead it turns to face
   lookAheadNear: 10,     // ...starting this far ahead of the leader
-  leaderPull: 0.35,      // 0 = centre of the pack, 1 = right on the leader
+  leaderPull: 0.5,       // 0 = centre of the pack, 1 = right on the leader
   lean: 0.35,            // shifts the view ahead of the leader, per m/s of speed
   leanMax: 12,           // ...up to this many metres
-  zoomMin: 40,           // closest it gets
-  zoomMax: 100,          // furthest it gets
-  zoomMargin: 8,         // extra room around the pack
-  leadRoom: 28,          // metres of road ahead of the leader that always stay on screen
-  frame: 0.72,           // how much of the screen the pack may use (1 = right to the edges)
-  safeEdge: 0.82,        // if a car gets this close to the edge, pull back hard
+  zoomMin: 32,           // closest it gets
+  zoomMax: 75,           // furthest it gets (a car that needs more is getting left behind)
+  zoomMargin: 4,         // extra room around the pack
+  leadRoom: 40,          // metres of road ahead of the leader that always stay on screen
+  frame: 0.74,           // how much of the screen the pack may use (1 = right to the edges)
+  safeEdge: 0.8,         // if a car gets this close to the edge, pull back hard
+  // Guard rails (tune these live in the Feel Lab on the TV)
+  closeness: 1,          // master: below 1 brings every style closer, above 1 further away
+  minPitch: 0.22,        // never flatter than this (radians; 0.22 is about 13 degrees)
+  maxPitch: 1.2,         // never steeper than this
+  floorGap: 3,           // never closer than this to the road, banks or floor (metres)
+  seeThrough: 1,         // 1 = tilt up when a hill or bank would block the view of the cars
   // Helicopter
   heliStiff: 2.4,        // how tightly the helicopter holds its spot (higher = less drift)
   heliDamp: 0.75,        // 1 = no overshoot, lower = swings past and settles back
@@ -70,7 +76,7 @@ TUNING.camera = {
   hurryTime: 2.4,        // longest the "hurry up" shot lasts
   hurryRest: 6,          // seconds before it may do it again
   hurryPitch: 0.13,      // tilt of the "hurry up" shot (very low)
-  hurryClose: 10,        // how close it gets to the last car
+  hurryClose: 14,        // how close it gets to the last car
   dirFlyPitch: 0.16,     // low fly-by tilt
   dirFlyAngle: 1.35,     // low fly-by angle round to the side
   dirGroundPitch: 0.12,  // ground-level chase up climbs
@@ -112,6 +118,11 @@ TUNING_RANGES.camera = {
   leadRoom: [0, 80, 1, 'Road kept in view ahead of the leader'],
   frame: [0.4, 0.95, 0.01, 'Screen the pack may fill'],
   safeEdge: [0.5, 0.98, 0.01, 'Pull back when a car nears the edge'],
+  closeness: [0.5, 1.5, 0.05, 'GUARD: closeness (lower = closer)'],
+  minPitch: [0.05, 0.9, 0.01, 'GUARD: flattest tilt'],
+  maxPitch: [0.6, 1.5, 0.01, 'GUARD: steepest tilt'],
+  floorGap: [0, 15, 0.5, 'GUARD: gap above road and floor'],
+  seeThrough: [0, 1, 1, 'GUARD: tilt up over hills blocking the view'],
   heliStiff: [0.5, 8, 0.1, 'Helicopter: hold (less drift)'],
   heliDamp: [0.3, 1.5, 0.05, 'Helicopter: overshoot (lower = more)'],
   heliBank: [0, 0.12, 0.002, 'Helicopter: lean in turns'],
@@ -168,7 +179,7 @@ const CT = TUNING.camera;
 const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
-let camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
+let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
 let camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
 const camRd = { climb: 0, drop: 0, crest: 0, bend: 0, hairpin: 0, slope: 0, turnDir: 1 }; let camSideT = 0, camYawOffV = 0, camPitchV = 0;
 const camF = new T.Vector3(), camR = new T.Vector3(), camU = new T.Vector3();
@@ -177,6 +188,15 @@ const heliPos = new T.Vector3(), heliVel = new T.Vector3(), heliLook = new T.Vec
 // Road height at a centre-line sample (0 on flat tracks). Tracks put height in P[i].y.
 function camGroundY(i) { return P[((Math.round(i) % N) + N) % N].y || 0; }
 
+// Highest road (or bank top) within pad metres of the road edge around (x, z); the floor if none.
+function camRoadTop(x, z, pad) {
+  let top = typeof TEST_FLOOR === 'number' ? TEST_FLOOR : -1e9;
+  for (let i = 0; i < N; i += 2) {
+    const p = P[i], r = ROAD_W + (SH[i] || SHOULDER) + pad, dx = x - p.x, dz = z - p.z;
+    if (dx * dx + dz * dz < r * r && (p.y || 0) > top) top = p.y || 0;
+  }
+  return top === -1e9 ? 0 : top;
+}
 function trackYaw(i) { const t = TAN[((i % N) + N) % N]; return Math.atan2(t.x, t.z); }
 // average road direction between two track indices (smooths out kinks)
 function roadYaw(from, to) {
@@ -267,7 +287,7 @@ function wantShot(style, rd, speedK, dt, info) {
   }
   // cars in the air: drop low so they fly against the sky
   s.pitch -= camAir * CT.jumpLow; s.fov += camAir * CT.jumpFov + speedK * CT.speedFov;
-  s.pitch = clamp(s.pitch, 0.08, 1.45);
+  s.pitch = clamp(s.pitch + camOcc, CT.minPitch, CT.maxPitch);
   return s;
 }
 
@@ -292,7 +312,8 @@ function steerCamera(dt, leadIdx, leadSpeed, info) {
   // eased glides: a spring with momentum, so every move starts gently and settles gently
   const wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick;
   camYawOffV += (wy * wy * wrapAng(shot.yawOff - camYawOff) - 2 * wy * camYawOffV) * dt; camYawOff = wrapAng(camYawOff + camYawOffV * dt);
-  camPitchV += (wp * wp * (shot.pitch - camPitch) - 2 * wp * camPitchV) * dt; camPitch += camPitchV * dt;
+  const up = shot.pitch > camPitch + 0.15 ? 1.6 : 1; // rising to a higher shot is safe, so do it a bit quicker
+  camPitchV += (wp * wp * up * up * (shot.pitch - camPitch) - 2 * wp * up * camPitchV) * dt; camPitch += camPitchV * dt;
   camZoomMin += (shot.zoomMin - camZoomMin) * ease(0.8, dt);
   camAimBias += (shot.bias - camAimBias) * ease(1.5, dt);
   camYaw = wrapAng(camRoadYaw + camYawOff);
@@ -322,8 +343,7 @@ function placeCamera(dist, dt) {
   camAxes();
   heliWant.set(camTarget.x - camF.x * dist, camTarget.y - camF.y * dist, camTarget.z - camF.z * dist);
   // keep clear of the road under it (and of a hill behind it)
-  const near = nearestOnTrack(heliWant.x, heliWant.z);
-  const need = near.d < ROAD_W + SHOULDER + 20 ? Math.max(0, camGroundY(near.i) + CT.clearance - heliWant.y) : 0;
+  const need = Math.max(0, camRoadTop(heliWant.x, heliWant.z, 20) + CT.clearance - heliWant.y);
   camLift += (need - camLift) * ease(CT.liftSpring, dt);
   heliWant.y += camLift;
   const flying = settings.cam !== 'classic';
@@ -342,6 +362,17 @@ function placeCamera(dist, dt) {
     heliAccS.lerp(heliAcc, ease(1.5, dt)); // what the lean and nose dip feel: smoothed acceleration
     heliLook.lerp(camTarget, ease(CT.heliLook * (1 + camPanic * 2), dt));
   }
+  // hard floor: whatever the spring does, never inside the road, its banks or the ground
+  // ...and never below the cars it is filming (looking up at them from under a bank loses them)
+  const floorY = Math.max(camRoadTop(heliPos.x, heliPos.z, 4), camTarget.y) + CT.floorGap;
+  if (heliPos.y < floorY) { heliPos.y = floorY; if (heliVel.y < 0) heliVel.y = 0; }
+  // a hill or bank between the camera and the cars: tilt up over it
+  let blocked = 0;
+  if (flying && CT.seeThrough) for (let k = 1; k <= 4; k++) { // (not right next to the cars: that is their own road)
+    tmpV.copy(heliPos).lerp(camTarget, k / 6);
+    if (camRoadTop(tmpV.x, tmpV.z, 0) + 1 > tmpV.y) { blocked = 1; break; }
+  }
+  camOcc += ((blocked ? 0.35 : 0) - camOcc) * ease(blocked ? 2 : 0.5, dt);
   // turbulence and landing shake
   const sw = flying ? CT.sway : 0, sh = camShake;
   camShake *= Math.exp(-CT.shakeFade * dt);
@@ -419,7 +450,7 @@ function updateCamera(dt) {
     const aim = tmpV.clone().copy(camTarget);
     const needD = frameDistance(camPts, aim) + CT.zoomMargin;
     camStretch = needD / CT.zoomMax;
-    dist = clamp(needD, camZoomMin, CT.zoomMax);
+    dist = clamp(needD, camZoomMin * CT.closeness, CT.zoomMax * CT.closeness);
     // safety net: if the flying camera has let a car near the edge, pull back hard
     let worst = 0;
     for (const p of camPts) { tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
