@@ -192,7 +192,7 @@ const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
 let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
-let camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
+let camCutMid = null, camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
 const camRd = { climb: 0, drop: 0, crest: 0, bend: 0, hairpin: 0, slope: 0, turnDir: 1 }; let camSideT = 0, camYawOffV = 0, camPitchV = 0;
 const camF = new T.Vector3(), camR = new T.Vector3(), camU = new T.Vector3();
 const heliPos = new T.Vector3(), heliVel = new T.Vector3(), heliLook = new T.Vector3(), heliAcc = new T.Vector3(), heliWant = new T.Vector3(), heliWantVel = new T.Vector3(), heliPrevWant = new T.Vector3(), heliLastWant = new T.Vector3(), heliAccS = new T.Vector3();
@@ -483,7 +483,11 @@ function updateCamera(dt) {
     camAir += (air - camAir) * ease(air ? 3 : 1.2, dt);
     // a split: some cars well off the road (a shortcut) while others are on it
     let off = 0;
-    if (alive.length > 1) for (const c of alive) { const n = nearestOnTrack(c.pos.x, c.pos.z); if (n.d > ROAD_W + (SH[n.i] || SHOULDER) + CT.splitOff) off++; }
+    // a track can name its own shortcut (Tsunami Beach: seabedCut() while the seabed is open)
+    const cut = typeof seabedCut === 'function' ? seabedCut() : null;
+    camCutMid = cut && cut.mid && cut.cars && cut.cars.length ? cut.mid : null;
+    if (camCutMid) off = cut.cars.length;
+    else if (alive.length > 1) for (const c of alive) { const n = nearestOnTrack(c.pos.x, c.pos.z); if (n.d > ROAD_W + (SH[n.i] || SHOULDER) + CT.splitOff) off++; }
     camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 0.7, dt);
     const leadSpeed = lead.vel.length();
     fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger, f: lead.idx / N }) || 50;
@@ -503,6 +507,8 @@ function updateCamera(dt) {
     gy = gy * (1 - CT.leaderPull) + camGroundY(lead.idx) * CT.leaderPull;
     wantY = gy + (camGroundY(lead.idx + CT.hillAhead / SPACING) - gy) * CT.hillBlend;
     wantY += (camGroundY(last.idx) - wantY) * camAimBias;
+    // anchored on the shortcut's middle while cars are on it
+    if (camCutMid && camSplit > 0.01) { tx += (camCutMid.x - tx) * camSplit * 0.5; tz += (camCutMid.z - tz) * camSplit * 0.5; }
     want.set(tx, wantY, tz);
     // pull back until every car (at its real height) and the road ahead of the leader fit the frame
     camPts.length = 0;
@@ -515,7 +521,7 @@ function updateCamera(dt) {
     const aim = tmpV.clone().copy(camTarget);
     const needD = frameDistance(camPts, aim) + CT.zoomMargin;
     camStretch = needD / CT.zoomMax;
-    dist = clamp(needD, camZoomMin * CT.closeness, CT.zoomMax * CT.closeness);
+    dist = clamp(needD, camZoomMin * CT.closeness, CT.zoomMax * CT.closeness * (1 + camSplit * 0.3)); // a split may spread wider
     // safety net: if the flying camera has let a car near the edge, pull back hard
     let worst = 0;
     for (const p of camPts) { tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
