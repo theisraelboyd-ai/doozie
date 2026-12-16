@@ -167,6 +167,20 @@ try {
   else fail('Pickup layout: ' + JSON.stringify(pu));
   if (pu.got === pu.want) pass(`Driving through a ${pu.want} pickup gives you a ${pu.got}`); else fail('Wrong item from a pickup: ' + JSON.stringify(pu));
   if (pu.keptItem && pu.spot2Still) pass('A car already holding a weapon leaves the next pickup for someone else'); else fail('Full-handed car took a pickup: ' + JSON.stringify(pu));
+
+  // 11) the weapon you hold sits on your roof, and goes when it's used up
+  const mt2 = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.filter(q => q.active && q.alive && !q.falling)[0];
+    const fr = () => new Promise(r => requestAnimationFrame(r));
+    c.item = null; W.giveItem(c, 'missile'); c.holdT = 99; await fr(); await fr();
+    const on = W.mounts.find(m => m.car === c.i);
+    W.useItem(c); await fr(); await fr();
+    const after = W.mounts.find(m => m.car === c.i);
+    return { on, after: after || null, models: W.WEAPON_MODEL.length };
+  });
+  if (mt2.on && mt2.on.id === 'missile' && !(mt2.after && mt2.after.id === 'missile')) pass('A held missile shows as a rocket pod on the roof, gone once fired');
+  else fail('Roof weapon wrong: ' + JSON.stringify(mt2));
+  if (mt2.models >= 11) pass(`Every weapon has its own model (${mt2.models})`); else fail('Missing weapon models: ' + mt2.models);
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();

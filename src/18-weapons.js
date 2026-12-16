@@ -394,7 +394,7 @@ function updateMounts(dt) {
 }
 function updateWeaponFx(dt) {
   updateLasers(dt);
-  // updateMounts(dt); (next build)
+  updateMounts(dt);
   for (const f of fxList) {
     if (!f.live) continue;
     f.t += dt; const u = f.t / f.life;
