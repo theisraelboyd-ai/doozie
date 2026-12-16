@@ -10,6 +10,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 
 // ----- Gamepads -----
 const padPrev = {}; // gamepad index -> previous pressed buttons
+let padEndSeen = '', padEndAt = 0; // when the results screen appeared (A-to-restart grace)
 function getPad(i) { const ps = navigator.getGamepads ? navigator.getGamepads() : []; const p = ps && ps[i]; return p && p.connected ? p : null; }
 function btn(p, i) { const b = p.buttons[i]; return b ? (typeof b === 'object' ? b.value : b) : 0; }
 function pressed(p, i) { const b = p.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
@@ -46,6 +47,7 @@ function rumble(car, strong, weak, ms) {
 function pollPads() {
   if (netClient) return; // a joined laptop's controller drives its car on the host instead
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  if (state !== 'matchEnd') padEndSeen = '';
   for (let i = 0; i < (ps ? ps.length : 0); i++) {
     const p = ps[i]; if (!p || !p.connected) continue;
     const prev = padPrev[i] || [];
@@ -62,7 +64,10 @@ function pollPads() {
       if (s >= 0 && (hit(5) || hit(15))) cycleCar(s, 1);
       if (s >= 0 && (hit(4) || hit(14))) cycleCar(s, -1);
     } else if (state === 'matchEnd') {
-      if (hit(0) || hit(9)) { startMatch(); }
+      // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
+      // A only restarts after a 2 s grace; START works straight away
+      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); }
+      if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
       if (hit(9)) togglePause();
@@ -81,11 +86,13 @@ function humanInput(car) {
       const ax = p.axes[0] || 0;
       if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
       if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
-      let gas = Math.max(btn(p, 7), pressed(p, 0) ? 1 : 0), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
+      // Quentin's layout (12-16): RT gas and LT brake/reverse (both analogue), A fires, X boosts.
+      // B still brakes and RB/LB still fire/boost as spares.
+      let gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
       if (p.mapping !== 'standard') { const ay = p.axes[1] || 0; if (ay < -0.5) gas = Math.max(gas, 1); if (ay > 0.5) brk = Math.max(brk, 1); }
       thr = gas - brk;
-      fire = pressed(p, 2) || pressed(p, 5);   // X or RB
-      boost = pressed(p, 3) || pressed(p, 4);  // Y or LB
+      fire = pressed(p, 0) || pressed(p, 5);   // A or RB
+      boost = pressed(p, 2) || pressed(p, 4);  // X or LB
     }
   } else if (settings.slots[car.i] === 'phone' || settings.slots[car.i] === 'net') {
     const p = phoneForSlot(car.i);

@@ -284,9 +284,9 @@ function readClientInput() {
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
     if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
-    const gas = Math.max(btn(p, 7), pressed(p, 0) ? 1 : 0), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
+    const gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0); // same layout as 05-input: RT gas, LT/B brake, A fire, X boost
     if (gas || brk) thr = gas - brk;
-    fire = fire || pressed(p, 2) || pressed(p, 5); boost = boost || pressed(p, 3) || pressed(p, 4);
+    fire = fire || pressed(p, 0) || pressed(p, 5); boost = boost || pressed(p, 2) || pressed(p, 4);
     break;
   }
   if (IS_TOUCH) { if (touchInput.st) st = touchInput.st; if (touchInput.thr) thr = touchInput.thr; boost = boost || touchInput.boost; fire = fire || touchInput.fire; }

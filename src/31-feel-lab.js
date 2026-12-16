@@ -3,8 +3,8 @@
 // saved presets and a ghost of your last lap. Open it from the lobby: ?lab, Ctrl+Shift+L,
 // or hold LB + RB and press X on a pad. Start/Esc pauses; B or M on the pause screen leaves.
 //
-// Pad: stick steers, RT or A gas, LT or B brake, Y or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
-//      RB next preset, X old/new driving model, click a stick to restart the lap.
+// Pad: stick steers, RT gas, LT or B brake, X or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
+//      RB next preset, Y old/new driving model, click a stick to restart the lap.
 // Keys: W A S D drive, Q boost, arrows pick and change, 1 2 3 4 presets, X model, R restart,
 //       G ghost on/off, 0 back to the build's own values, K copy your changes.
 
@@ -96,7 +96,7 @@ function feelPanel(full) {
       <div class="fl-live" id="flLive"></div>
       <div class="fl-sub">Preset: <b>${(FEEL_PRESETS[feelLab.preset] || { name: 'My setup' }).name}</b> · ${nCh ? `<b style="color:#ffd54f">${nCh} value${nCh > 1 ? 's' : ''} changed</b>` : 'build values'}</div>
       <div class="fl-btns">${FEEL_PRESETS.map((p, i) => `<button data-p="${i}" class="${feelLab.preset === i ? 'on' : ''}">${i + 1} ${p.name.replace('Build default', 'Default')}</button>`).join('')}<button data-p="${FEEL_PRESETS.length}" class="${feelLab.preset === FEEL_PRESETS.length ? 'on' : ''}">5 Mine</button></div>
-      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">X ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
+      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">Y / X key ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
       <div class="fl-rows">`;
     let sec = '';
     rows.forEach((row, i) => {
@@ -105,7 +105,7 @@ function feelPanel(full) {
       html += `<div class="fl-row${i === feelLab.sel ? ' sel' : ''}${v !== d ? ' ch' : ''}" data-i="${i}"><span class="fl-l">${label}</span><span class="fl-v">${feelFmt(v, st)}</span>
         <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-i="${i}"></div>`;
     });
-    html += `</div><div class="fl-help">▲▼ pick · ◀▶ change · RB preset · X model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
+    html += `</div><div class="fl-help">RT gas · LT brake · X boost · ▲▼ pick · ◀▶ change · RB preset · Y model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
     el.innerHTML = html;
     el.querySelectorAll('input[type=range]').forEach(inp => {
       inp.oninput = () => { const row = rows[+inp.dataset.i]; TUNING[row.s][row.k] = +inp.value; feelLab.sel = +inp.dataset.i; feelSaveTweaks(); feelPanel(true); };
@@ -216,8 +216,8 @@ function feelLabInput(dt) {
     feelLab.padPrev[i] = now;
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st += Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
-    thr += Math.max(btn(p, 7), now[0] ? 1 : 0) - Math.max(btn(p, 6), now[1] ? 1 : 0);
-    if (now[3] || now[4]) boost = true;
+    thr += btn(p, 7) - Math.max(btn(p, 6), now[1] ? 1 : 0);
+    if (now[2] || now[4]) boost = true;
     if (devMenuOpen) continue;
     if (hit(12)) { feelLab.sel--; feelPanel(true); }
     if (hit(13)) { feelLab.sel++; feelPanel(true); }
@@ -227,7 +227,7 @@ function feelLabInput(dt) {
     const held = now[14] ? -1 : now[15] ? 1 : 0;
     if (held && (prev[14] || prev[15])) { feelLab.rep += dt; if (feelLab.rep > 0.35) { feelLab.rep -= 0.07; feelNudge(held); } } else feelLab.rep = 0;
     if (hit(5)) feelApplyPreset((feelLab.preset + 1) % (FEEL_PRESETS.length + (feelMinePreset() ? 1 : 0)));
-    if (hit(2)) feelAction('model');
+    if (hit(3)) feelAction('model');
     if (hit(10) || hit(11)) feelLabRestart(feelSolo.car);
   }
   thr += (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
