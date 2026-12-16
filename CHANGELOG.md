@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B30 · 2026-12-16 · Tsunami Beach: the seabed shortcut is a straight line across the sand with a river the boat ramp jumps; the trench by the cliff jump is now a sand bank with a slipway back up to the road
 - B29 · 2026-12-16 · Split shot: when cars split between the sand shortcut and the road, the camera goes high and wide and aims at the middle of everyone
 - B28 · 2026-12-16 · Tsunami Beach: no hard-cut scene, the wave just hits in the normal view with a building roar; the cliff jump lands on a straight so leaders stop flying into the sea
 - B27 · 2026-12-16 · Snappier knock-outs: cars pop straight away with no slow-mo, computer cars stop firing the moment they reach a crate row, and spun computer cars turn round instead of reversing
