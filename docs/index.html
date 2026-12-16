@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":26,"date":"2026-12-16","name":"Tsunami Beach: the seabed shortcut has its own boat-ramp jump and pays off, no more launches into the sky or unfair knock-outs on it, and the wave swells up gradually with a building roar"};
+const BUILD = {"n":27,"date":"2026-12-16","name":"Snappier knock-outs: cars pop straight away with no slow-mo, computer cars stop firing the moment they reach a crate row, and spun computer cars turn round instead of reversing"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6226,7 +6226,14 @@ function aiInput(car, dt) {
   const bend = Math.abs(wrapAng(Math.atan2(TAN[far].x, TAN[far].z) - Math.atan2(TAN[car.idx].x, TAN[car.idx].z)));
   let thr = 1;
   if (bend > 0.9 && speed > 22) thr = 0;
-  if (Math.abs(diff) > 0.9) thr = speed > 10 ? -0.3 : 0.6;
+  // pointing the wrong way (spun by oil, a bump, the wave): brake only while still rolling forwards,
+  // then drive forwards on full lock to come round. The old "brake" here was reverse gear once the car
+  // was rolling backwards, so a spun car kept reversing down the track (Quentin, 12-16).
+  const vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+  if (Math.abs(diff) > 0.9) {
+    if (vf > 10) thr = -0.3;
+    else { thr = 1; if (Math.abs(diff) > 1.6) st = diff > 0 ? -1 : 1; }
+  }
   // unstick
   if (speed < 2 && ai.rev <= 0) ai.stuck += dt; else ai.stuck = 0;
   if (ai.stuck > 1.2) { ai.rev = 0.9; ai.stuck = 0; }
@@ -6646,6 +6653,11 @@ function newRound(atIdx) {
   bigMsg(`Round ${roundNo}`, 'Get ready…');
 }
 
+// Knock-outs: a car that leaves the TV picture pops out straight away (Quentin, 12-16: "no wait,
+// they're gone, just a sign on screen"). offGrace only stops a one-frame flicker at the edge counting.
+TUNING.ko = { offGrace: 0.15, slowmo: 0 };
+TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'] };
+
 function knockOut(car, why) {
   if (respawnMode()) { if (state === 'race') respawnCar(car, why); return; }
   if (outOrder.includes(car)) return;
@@ -6665,7 +6677,7 @@ function knockOut(car, why) {
     burst(car.pos.x, 1, car.pos.z, car.color.hex, 20, 9, 8, 1);
     tone(300, 0.4, 'square', 0.1, -220);
   }
-  if (remaining >= 1) { slowT = 0.6; }
+  if (remaining >= 1 && TUNING.ko.slowmo > 0) { slowT = TUNING.ko.slowmo; }
   toast(`<b style="color:${car.color.css}">${car.color.name}</b> ${why}!`);
   if (settings.mode === 'teams' ? new Set(activeCars().filter(c => c.alive && !c.falling).map(teamOf)).size <= 1 : remaining <= 1) endRound();
 }
@@ -7813,7 +7825,7 @@ function frame(now) {
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
       if (e > 1.0) c.off += dt * (camSwing > 0.4 ? 0.45 : 1); else c.off = Math.max(0, c.off - dt * 2);
       if (c.warn > 0 && Math.floor(wt * 3) !== c.wb) { c.wb = Math.floor(wt * 3); rumble(c, 0.15, 0.35, 90); }
-      if (c.off > 1.2) knockOut(c, 'got left behind');
+      if (c.off > TUNING.ko.offGrace) knockOut(c, 'got left behind');
       if (state !== 'race') break;
     }
   }
@@ -8316,7 +8328,7 @@ function resetWeapons() {
   for (const s of shots) scene.remove(s.m);
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0;
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.firePrev = false; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
@@ -8332,6 +8344,9 @@ function rollItem(car) {
 }
 function giveItem(car, id) {
   car.item = id; car.ammo = ITEMS[id].ammo;
+  // computer drivers hold a new item for a moment: firing the instant they hit a crate row caught the
+  // whole pack (Quentin, 12-16: "boxes sometimes cause all players to spin out")
+  car.holdT = car.human ? 0 : 1.5 + Math.random() * 2.5;
   if (car.human) tone(1040, 0.08, 'square', 0.06);
   phoneItem(car);
 }
@@ -8458,6 +8473,7 @@ function updateWeapons(dt, now) {
   // car states
   for (const car of cars) {
     if (!car.active) continue;
+    if (car.holdT > 0) car.holdT -= dt;
     if (car.shield > 0) { car.shield -= dt; if (car.shieldMesh) { car.shieldMesh.position.set(car.pos.x, car.y + 1.1, car.pos.z); car.shieldMesh.material.opacity = 0.18 + Math.sin(now * 8) * 0.06; if (car.shield <= 0 || !car.alive) car.shieldMesh.visible = false; } }
     if (car.slip > 0) car.slip -= dt;
     if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.6) burst(car.pos.x, 0.8, car.pos.z, 0xff5722, 1, 2, 2, 0.4); }
@@ -8517,7 +8533,7 @@ function updateWeapons(dt, now) {
     for (const o of cars) {
       if (!o.active || !o.alive || o.falling || done) continue;
       const d = Math.hypot(o.pos.x - h.x, o.pos.z - h.z);
-      if (h.kind === 'oil' && d < 3.2 && o.slip <= 0) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
+      if (h.kind === 'oil' && d < 3.2 && o.slip <= 0 && !(o === h.owner && h.t < 1.5)) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
       if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22); done = true; }
     }
     if (h.kind === 'oil') h.m.material.opacity = Math.min(0.85, (h.life - h.t) / 3);
@@ -8527,11 +8543,15 @@ function updateWeapons(dt, now) {
 
 // ----- computer drivers: when to fire -----
 function aiWantsFire(car) {
-  if (!car.item || car.gunT > 0 || car.flameT > 0) return false;
+  if (!car.item || car.gunT > 0 || car.flameT > 0 || car.holdT > 0) return false;
   const id = car.item;
   if (id === 'shield' || id === 'ram') return Math.random() < 0.01;
   if (id === 'shock') return aliveOthers(car).some(o => Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 9);
-  if (id === 'oil' || id === 'mine' || id === 'drum' || id === 'flame') return !!rivalInCone(car, -1, id === 'flame' ? 10 : 22, 0.7);
+  if (id === 'flame') return !!rivalInCone(car, -1, 10, 0.7);
+  if (id === 'oil' || id === 'mine' || id === 'drum') { // only on a rival a few lengths back, who has a chance to see it
+    const r = rivalInCone(car, -1, 22, 0.7);
+    return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
+  }
   if (id === 'homing' || id === 'mortar') return !!rivalInCone(car, 1, 70, 0.3) || Math.random() < 0.004;
   return !!rivalInCone(car, 1, id === 'gun' ? 30 : 45, 0.94);
 }

@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B27 · 2026-12-16 · Snappier knock-outs: cars pop straight away with no slow-mo, computer cars stop firing the moment they reach a crate row, and spun computer cars turn round instead of reversing
 - B26 · 2026-12-16 · Tsunami Beach: the seabed shortcut has its own boat-ramp jump and pays off, no more launches into the sky or unfair knock-outs on it, and the wave swells up gradually with a building roar
 - B25 · 2026-12-16 · Shot picker: the 🎬 button opens a row of camera shots (keys 1-9 on the TV); your picks are recorded per part of the track, and 'Use my picks' makes them Director's cues
 - B24 · 2026-12-16 · Jump cam fires again at the lifeguard cliff jump
