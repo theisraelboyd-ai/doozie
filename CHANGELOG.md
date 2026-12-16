@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B24 · 2026-12-16 · Jump cam fires again at the lifeguard cliff jump
 - B23 · 2026-12-16 · Director track cues: long wide shots at set points on Tsunami Beach and Test Hill (Round the bay, Cliff top, Long straight), close-ups between, plus Wide, Close-up and Jump cam shots
 - B22 · 2026-12-16 · Tsunami Beach stays wrecked after the wave (flooded prom, washed-out gap, loose huts); on dev the wave comes 20-40 s into every match; open beach, cliff jump, crates no longer sunk into hills
 - B21 · 2026-12-16 · Director fixes: Duel shot only when two cars are left, Hurry up no longer punishes the leader, calmer shot changes
