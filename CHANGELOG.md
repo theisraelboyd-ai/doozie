@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B59 · 2026-12-16 · Camera track: Director rides each track's own camera track; press L3 (or K) mid-race to see and edit it on the TV
 - B58 · 2026-12-16 · Tsunami Beach washout fixed: the kicker after the wave really launches you over the gap (no more everyone dying there), plus a strip of road round the inside of Harbour corner
 - B57 · 2026-12-16 · Weapons you can see: no more mystery boxes, each pickup is the weapon itself over a glowing disc (good ones on gold discs off the racing line, same weapon at each spot), and the weapon you hold sits on your car roof
 - B56 · 2026-12-16 · Volcano Run: the summit road is no longer buried under rock, glowing chevrons mark the turn onto the bridge, and the lava bombs are swapped for two lava spills round the foot that bog you down
