@@ -4,7 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
-- B49 · 2026-12-16 · Starport Loop: two long, fast, always-falling straights round a giant high-tech halo; the ring and the stars turn around you so it feels like riding round the ring
+- B49 · 2026-12-16 · Starport Loop: two long, fast, always-falling straights round a giant high-tech halo; the ring and the stars turn around you so it feels like riding round the ring (with its own camera shots)
 - B48 · 2026-12-16 · Volcano Run redone to the pitch: spiral up inside the crater to the summit on laps 1 and 2; on lap 3 it erupts, a bridge rises out of the summit and you jump off the rim and race down the outside
 - B47 · 2026-12-16 · Camera shots for the Starport halo (Launch crest to Home climb), and ready for the new Volcano Run
 - B46 · 2026-12-16 · Starport Loop rebuilt as a rolling halo: an elliptical causeway inside a giant ring habitat in space, always climbing or dropping, with the land curving up into the sky
