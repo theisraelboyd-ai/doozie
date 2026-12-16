@@ -48,11 +48,21 @@ function finishRespawn(car) {
 
 // ----- Lap Race -----
 let finalLapSaid = false;
-function lapOf(c) { return Math.min(LAPS, Math.floor(Math.max(0, c.prog - c.startProg) / N) + 1); }
+// A track can be several laps long in one loop of samples (Volcano Run: lapsPerLoop 3, lap starts at
+// def.lapStarts as fractions of the loop), so its route can change from lap to lap.
+function lapOf(c) {
+  const per = curTrack.lapsPerLoop || 1, run = Math.max(0, c.prog - c.startProg);
+  if (per === 1) return Math.min(LAPS, Math.floor(run / N) + 1);
+  const loops = Math.floor(run / N), f = (run - loops * N) / N, starts = curTrack.lapStarts || [0];
+  let sub = 0; for (let k = 1; k < starts.length; k++) if (f >= starts[k] - starts[0]) sub = k;
+  return Math.min(LAPS, loops * per + sub + 1);
+}
+// samples to the finish of a lap race: LAPS laps (on a several-laps loop, the matching share of it)
+function raceSamples() { const per = curTrack.lapsPerLoop || 1; return per === 1 ? LAPS * N : Math.round(LAPS / per * N); }
 function lapsTick() {
   const act = activeCars();
   for (const c of act) {
-    if (c.prog - c.startProg >= LAPS * N) {
+    if (c.prog - c.startProg >= raceSamples()) {
       const ranking = act.slice().sort((a, b) => (b.prog - b.startProg) - (a.prog - a.startProg));
       ranking.splice(ranking.indexOf(c), 1); ranking.unshift(c);
       toast(`<b style="color:${c.color.css}">${c.color.name}</b> takes the chequered flag!`);
