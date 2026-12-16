@@ -94,7 +94,7 @@ function buildTrack(id) {
     trackGroup.traverse(o => { if (o.geometry && o.geometry !== boxGeo) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
   }
   trackGroup = new T.Group(); scene.add(trackGroup);
-  curTrack = def; waterNormal = null; bobbers = []; themeTick = null; seed = 7;
+  curTrack = def; waterNormal = null; bobbers = []; themeTick = null; trackGroundHook = null; seed = 7;
   P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
   if (def.path) {
     // turtle path: resample the dense centre line evenly by distance along the ground
@@ -394,8 +394,12 @@ KITS.forest = function (def) {
 function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat); }
 function groundY(i) { return HGT[((Math.round(i) % N) + N) % N] || 0; }
 // road height at (x, z), blending between sample k and its neighbour along the road
+// trackGroundHook(x, z, k): a track event can hand back the ground height off the road (e.g. the
+// seabed on Tsunami Beach while the sea is out), or null for the normal road height.
+let trackGroundHook = null;
 function groundYAt(x, z, k) {
   k = ((Math.round(k) % N) + N) % N;
+  if (trackGroundHook) { const g = trackGroundHook(x, z, k); if (g !== null) return g; }
   const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
   const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
   return p.y + (q.y - p.y) * u;
