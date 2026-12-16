@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":22,"date":"2026-12-16","name":"Tsunami Beach stays wrecked after the wave (flooded prom, washed-out gap, loose huts); on dev the wave comes 20-40 s into every match; open beach, cliff jump, crates no longer sunk into hills"};
+const BUILD = {"n":23,"date":"2026-12-16","name":"Director track cues: long wide shots at set points on Tsunami Beach and Test Hill (Round the bay, Cliff top, Long straight), close-ups between, plus Wide, Close-up and Jump cam shots"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7162,6 +7162,9 @@ TUNING.camera = {
   dirGroundPitch: 0.12,  // ground-level chase up climbs
   dirCranePitch: 1.1,    // crane over hairpins
   dirRevealPitch: 1.2,   // high over crests, showing the drop
+  wideDist: 62,          // how far back the long wide shot sits
+  widePitch: 0.75,       // and its tilt
+  closeDist: 22,         // how close the close-up gets
   duelClose: 14,         // how close it gets when only two cars are left
   // High (the old cinematic)
   tiltStraight: 0.8,
@@ -7242,6 +7245,9 @@ TUNING_RANGES.camera = {
   dirGroundPitch: [0.05, 0.8, 0.01, 'Ground chase: tilt'],
   dirCranePitch: [0.5, 1.45, 0.01, 'Crane: tilt'],
   dirRevealPitch: [0.5, 1.45, 0.01, 'Crest reveal: tilt'],
+  wideDist: [30, 100, 1, 'Wide shot: distance'],
+  widePitch: [0.3, 1.3, 0.01, 'Wide shot: tilt'],
+  closeDist: [10, 50, 1, 'Close-up: distance'],
   duelClose: [6, 40, 1, 'Duel: closest'],
   tiltStraight: [0.5, 1.3, 0.01, 'High: tilt on straights'],
   tiltBend: [0, 0.6, 0.01, 'High: extra tilt for bends'],
@@ -7314,13 +7320,36 @@ const DIR_SHOTS = {
   crane:  () => ({ yaw: 0.6, pitch: CT.dirCranePitch, fov: 50 }),                         // high over a hairpin
   reveal: () => ({ yaw: 0.25, pitch: CT.dirRevealPitch, fov: 52 }),                       // high over a crest, the drop below
   duel:   () => ({ yaw: 1.45, pitch: 0.24, fov: 56, zoomMin: CT.duelClose }),            // last two, tight and low
+  wide:   () => ({ yaw: 0.95, pitch: CT.widePitch, fov: 48, zoomMin: CT.wideDist }),        // long, wide, high: the whole scene
+  close:  () => ({ yaw: 0.6, pitch: 0.3, fov: 58, zoomMin: CT.closeDist }),              // tight and low on the pack
+  jump:   () => ({ yaw: 1.4, pitch: 0.24, fov: 62 }),                                     // side on and low at a jump
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
 };
-const DIR_NAMES = { chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
-function dirPick(rd, alive, danger) {
+// Track cues: which shot Director uses as the leader enters each named section of a track.
+// Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
+// tracks or sections just use the planner below.
+const CAM_CUES = {
+  beach: {
+    'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard tower jump': 'jump',
+    'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
+  },
+  test: {
+    'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
+    'Steep descent': 'reveal', 'Switchback climb': 'wide', 'Narrow ridge': 'flyby', 'Crest': 'reveal', 'Back straight': 'wide',
+  },
+};
+const WIDE_SHOTS = ['wide', 'sweep', 'crane', 'reveal'];
+function camCue(f) {
+  const cues = curTrack && CAM_CUES[curTrack.id];
+  if (!cues || !curTrack.sections) return null;
+  for (const sec of curTrack.sections) if (f >= sec.from && f < sec.to) return cues[sec.name] ? { sec: sec.name, shot: cues[sec.name] } : { sec: sec.name, shot: '' };
+  return null;
+}
+function dirPick(rd, alive, danger, f) {
   const can = camDir.t > CT.dirHold, canCut = camDir.t > CT.dirMinHold;
-  const go = (name, side) => { if (camDir.shot !== name || (side && side !== camDir.side)) { camDir.shot = name; camDir.t = 0; if (side && side !== camDir.side) { camDir.side = side; camSideT = 0; } } };
+  const go = (name, side) => { if (camDir.shot !== name || (side && side !== camDir.side)) { camDir.last = camDir.shot; camDir.shot = name; camDir.t = 0; if (side && side !== camDir.side) { camDir.side = side; camSideT = 0; } } };
   const keepSide = () => camSideT > CT.dirSideHold ? -camDir.side : camDir.side;
   // Duel is only for the last two: straight in when it's down to two, straight out otherwise
   if (alive === 2 && camDir.shot !== 'duel' && camDir.shot !== 'hurry') return go('duel', camDir.side);
@@ -7328,17 +7357,27 @@ function dirPick(rd, alive, danger) {
   // the last car is about to go out: a low look from behind the pack (the leader stays framed)
   if (camDir.shot === 'hurry') { if (camDir.t < CT.hurryTime && danger > 0) return; camDir.hurryRest = CT.hurryRest; }
   if (danger > CT.dangerWarn && camDir.hurryRest <= 0 && canCut && alive > 2) return go('hurry');
+  if (alive === 2) { if (camDir.shot !== 'duel' && can) go('duel', keepSide()); return; }
+  // the track's own cue for this section: switch as soon as the short hold allows, then keep it
+  const cue = camCue(f);
+  if (cue && cue.shot) {
+    if (cue.shot !== camDir.shot && (canCut || !camDir.shot)) go(cue.shot, cue.shot === 'crane' || cue.shot === 'wide' || cue.shot === 'jump' ? keepSide() : 0);
+    return;
+  }
+  // a cued track, between cues: stay on the shot unless it has run very long
+  if (cue && camDir.shot && camDir.t < CT.dirStraightHold) return;
   const feature = rd.hairpin > 0.5 ? 'crane' : Math.max(rd.crest, rd.drop) > 0.5 ? 'reveal' : rd.climb > 0.6 ? 'ground' : '';
   // change only for a reason. Crest reveal (the favourite) may cut in after the short hold;
   // everything else waits for the full hold, and straights wait longer still
   if (camDir.shot && !(feature === 'reveal' && camDir.shot !== 'reveal' && canCut)) {
     if (!can) return;
     if (feature === camDir.shot) return;
-    if (!feature && camDir.t < CT.dirStraightHold && ['sweep', 'flyby', 'chase', 'duel', 'ground'].includes(camDir.shot)) return;
+    if (!feature && camDir.t < CT.dirStraightHold && ['sweep', 'flyby', 'chase', 'ground', 'close', 'wide', 'jump'].includes(camDir.shot)) return;
   }
-  if (alive === 2) return go('duel', keepSide());
   if (feature) return go(feature, feature === 'crane' ? keepSide() : 0);
-  const order = ['sweep', 'chase', 'flyby'];
+  // rhythm: after a wide shot go close, after a close one go wide
+  const wasWide = WIDE_SHOTS.includes(camDir.shot);
+  const order = wasWide ? ['close', 'chase', 'flyby'] : ['wide', 'sweep'];
   camDir.straightN = (camDir.straightN + 1) % order.length;
   go(order[camDir.straightN], keepSide());
 }
@@ -7361,7 +7400,7 @@ function wantShot(style, rd, speedK, dt, info) {
     if (info.alive > (camDir.alive || 0)) { camDir.shot = ''; camDir.t = 0; }
     camDir.alive = info.alive;
     camDir.t += dt; camDir.hurryRest -= dt;
-    dirPick(rd, info.alive, info.danger);
+    dirPick(rd, info.alive, info.danger, info.f || 0);
     const sh = DIR_SHOTS[camDir.shot]();
     s.yawOff = camDir.side * sh.yaw; s.pitch = sh.pitch; s.fov = sh.fov;
     s.zoomMin = sh.zoomMin || Math.min(CT.zoomMin, 22 + info.alive * 5); // fewer cars left -> closer
@@ -7511,7 +7550,7 @@ function updateCamera(dt) {
     if (alive.length > 1) danger = Math.max(last.warn || 0, Math.min(1, (last.off || 0) / 1.2));
     camAir += (air - camAir) * ease(air ? 3 : 1.2, dt);
     const leadSpeed = lead.vel.length();
-    fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger }) || 50;
+    fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger, f: lead.idx / N }) || 50;
     // aim: centre of the pack, pulled towards the leader (or the last car), leaning along the road
     const fx = Math.sin(camRoadYaw), fz = Math.cos(camRoadYaw);
     let cx = 0, cz = 0; for (const c of alive) { cx += c.pos.x; cz += c.pos.z; } cx /= alive.length; cz /= alive.length;
