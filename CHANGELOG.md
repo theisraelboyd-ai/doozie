@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B43 · 2026-12-16 · Controller check: the red dev tag shows how many controllers the browser can see
 - B42 · 2026-12-16 · Spectators smash Tsunami Beach: the mouse gunner and chopper riders can smash beach huts (crates inside), blow up the boat ramp and topple the lighthouse across the road
 - B41 · 2026-12-16 · Tsunami Beach looks like a sunny seaside: blue sky with clouds, turquoise shallows with foam, sandstone cliffs, bunting, deckchairs, café, kites, and a wrecked beach (seaweed, fallen palms, starfish) after the wave
 - B40 · 2026-12-16 · Fast shots no longer pass through cars when the frame rate dips

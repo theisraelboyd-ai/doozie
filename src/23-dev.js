@@ -15,6 +15,15 @@ if (IS_DEV) {
   tag.textContent = `DEV B${BUILD.n}${BUILD.name ? ' · ' + BUILD.name : ''}`;
   tag.title = `Build B${BUILD.n} (${BUILD.date})`;
   document.body.appendChild(tag);
+  // controller check: the tag says how many pads the browser can see, so "no controllers" is easy to diagnose
+  const base = tag.textContent;
+  setInterval(() => {
+    let ps = [];
+    try { ps = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); }
+    catch (e) { tag.textContent = `${base} · 🎮 blocked (${e.name})`; return; }
+    const t = `${base} · 🎮 ${ps.length ? ps.length + (ps.some(p => p.mapping !== 'standard') ? ' (odd mapping)' : '') : 'none: press a button'}`;
+    if (tag.textContent !== t) tag.textContent = t;
+  }, 1000);
 }
 
 // ----- Jo's question bank and vote store -----
