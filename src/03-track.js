@@ -3,7 +3,7 @@
 // then hands the scenery to the theme kit. buildTrack() can be called again to switch tracks.
 const ROAD_W = 8;           // half width of tarmac
 const SHOULDER = 6;         // normal verge width
-const N = 900;              // samples along the centre line
+let N = 900;                // samples along the centre line (a track can ask for more: def.samples)
 const P = [], TAN = [], NRM = [], SH = [], MUD = [], NARROW = [];
 // Hills: P[k].y is the road height at sample k (0 everywhere on a flat track).
 //   HGT[k]   same height, as a plain number
@@ -96,9 +96,10 @@ function buildTrack(id) {
   trackGroup = new T.Group(); scene.add(trackGroup);
   curTrack = def; waterNormal = null; bobbers = []; themeTick = null; trackGroundHook = null; seed = 7;
   P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
-  if (def.path) {
-    // turtle path: resample the dense centre line evenly by distance along the ground
-    const ex = expandPath(def.path), pts = ex.pts, L = ex.length;
+  N = def.samples || 900;
+  if (def.path || def.expand) {
+    // turtle path (or a track's own layout builder): resample the dense centre line evenly by distance along the ground
+    const ex = def.expand ? def.expand(def) : expandPath(def.path), pts = ex.pts, L = ex.length;
     def.zones = ex.zones; def.sections = ex.sections; def.length = L;
     let j = 0;
     for (let i = 0; i < N; i++) {
