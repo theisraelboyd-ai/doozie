@@ -19,6 +19,7 @@ const ITEMS = {
 const ROLL = {
   front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1 },
   back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3 },
+  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2 }, // gold crates, whoever you are
 };
 // Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
 const CRATE_SPOTS = [0.08, 0.25, 0.42, 0.58, 0.75, 0.92];
@@ -50,29 +51,38 @@ function groundAt(x, z, hint) {
 let crates = [], crateTrack = null;
 const shots = [];    // moving things: missiles, shells, bullets, drums
 const hazards = [];  // things on the ground: oil, mines
-const crateTex = (() => {
+function makeCrateTex(c1, c2, edge, mark) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const c = cv.getContext('2d');
-  const g = c.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, '#ffd54f'); g.addColorStop(1, '#ff8f00');
-  c.fillStyle = g; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#5d4037'; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118);
+  const g = c.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128); c.strokeStyle = edge; c.lineWidth = 10; c.strokeRect(5, 5, 118, 118);
   c.fillStyle = '#fff'; c.font = 'bold 86px Arial Black, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.lineWidth = 8; c.strokeStyle = '#5d4037'; c.strokeText('?', 64, 70); c.fillText('?', 64, 70);
+  c.lineWidth = 8; c.strokeStyle = edge; c.strokeText(mark, 64, 70); c.fillText(mark, 64, 70);
   const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return t;
-})();
+}
+const crateTex = makeCrateTex('#ffd54f', '#ff8f00', '#5d4037', '?');
 const crateGeo = new T.BoxGeometry(1.8, 1.8, 1.8);
 const crateMat = new T.MeshStandardMaterial({ map: crateTex, emissive: 0xffa000, emissiveIntensity: 0.35, roughness: 0.5 });
+// gold crates: one at the very edge of the road on the outside of a bend. Riskier line, and always a big weapon.
+const goldMat = new T.MeshStandardMaterial({ map: makeCrateTex('#fff8e1', '#ffc400', '#8d6e00', '★'), emissive: 0xffd740, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.5 });
+const goldGeo = new T.BoxGeometry(2.3, 2.3, 2.3);
 
 function setupCrates() {
   for (const c of crates) scene.remove(c.m);
   crates = [];
-  for (const f of (curTrack.crates || CRATE_SPOTS)) {
-    const i = Math.floor(f * N);
-    for (const lat of [-4.2, 0, 4.2]) {
-      const m = new T.Mesh(crateGeo, crateMat); m.castShadow = true;
-      const p = trackPoint(i, lat, 1.4); m.position.copy(p); scene.add(m);
-      crates.push({ m, x: p.x, z: p.z, y: p.y, gone: 0, ph: Math.random() * 6 }); // y: the crate's height, on hills too
+  // Rows take turns: a full row of three, then a "choose your line" row with two crates on the inside
+  // of the bend and a gold crate right at the outside edge.
+  (curTrack.crates || CRATE_SPOTS).forEach((f, r) => {
+    const i = Math.floor(f * N), k = ((i % N) + N) % N, a = P[(k + 20) % N];
+    const bend = (a.x - P[k].x) * NRM[k].x + (a.z - P[k].z) * NRM[k].z; // > 0: the road bends towards +lat
+    const inside = bend >= 0 ? 1 : -1;
+    const row = r % 2 === 0 ? [[-4.2], [0], [4.2]] : [[1.5 * inside], [4.6 * inside], [-6.6 * inside, 'gold']];
+    for (const [lat, kind] of row) {
+      const gold = kind === 'gold', m = new T.Mesh(gold ? goldGeo : crateGeo, gold ? goldMat : crateMat); m.castShadow = true;
+      const p = trackPoint(i, lat, gold ? 1.7 : 1.4); m.position.copy(p); scene.add(m);
+      crates.push({ m, x: p.x, z: p.z, y: p.y, gold, gone: 0, grow: 1, ph: Math.random() * 6 }); // y: the crate's height, on hills too
     }
-  }
+  });
   crateTrack = curTrack.id;
 }
 function resetWeapons() {
@@ -81,6 +91,7 @@ function resetWeapons() {
   for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0; clearWeaponFx();
+  for (const p of pops) scene.remove(p.sp); pops.length = 0;
   for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
@@ -88,9 +99,9 @@ function rankOf(car) {
   const alive = activeCars().filter(c => c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
   return { r: Math.max(0, alive.indexOf(car)), n: alive.length };
 }
-function rollItem(car) {
+function rollItem(car, gold) {
   const { r, n } = rankOf(car), k = n > 1 ? r / (n - 1) : 0;
-  const keys = Object.keys(ITEMS), w = keys.map(id => ROLL.front[id] * (1 - k) + ROLL.back[id] * k + 0.01);
+  const keys = Object.keys(ITEMS), w = keys.map(id => gold ? ROLL.gold[id] + 0.001 : ROLL.front[id] * (1 - k) + ROLL.back[id] * k + 0.01);
   let x = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < keys.length; i++) { x -= w[i]; if (x <= 0) return keys[i]; }
   return keys[0];
@@ -100,8 +111,41 @@ function giveItem(car, id) {
   // computer drivers hold a new item for a moment: firing the instant they hit a crate row caught the
   // whole pack (Quentin, 12-16: "boxes sometimes cause all players to spin out")
   car.holdT = car.human ? 0 : 1.5 + Math.random() * 2.5;
-  if (car.human) tone(1040, 0.08, 'square', 0.06);
+  wsfx('pickup', car, 1, () => { if (car.human) tone(1040, 0.08, 'square', 0.06); });
+  showPop(car, id);
   phoneItem(car);
+}
+// what you got pops up over your car, big enough to read on the TV, then floats off
+const popTexCache = {};
+function popTex(id) {
+  if (popTexCache[id]) return popTexCache[id];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(64, 64, 58, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 8; c.strokeStyle = '#263238'; c.stroke();
+  c.font = '72px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(ITEMS[id] ? ITEMS[id].icon : '?', 64, 70);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return (popTexCache[id] = t);
+}
+function makePopSprite(id) {
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: popTex(id), transparent: true, depthTest: false, depthWrite: false }));
+  sp.renderOrder = 10; sp.scale.setScalar(0.01); return sp;
+}
+const pops = [];
+function showPop(car, id) {
+  if (!ITEMS[id] || !car.mesh) return;
+  for (const p of pops) if (p.car === car) p.t = Math.max(p.t, 1.2); // an old pop for this car hurries off
+  const sp = netMark(makePopSprite(id), 'pop:' + id); scene.add(sp);
+  pops.push({ car, sp, t: 0 });
+}
+function updatePops(dt) {
+  for (let k = pops.length - 1; k >= 0; k--) {
+    const p = pops[k]; p.t += dt;
+    const g = p.car.mesh.group.position, t = p.t;
+    const s = t < 0.18 ? 4.2 * (t / 0.18) : t < 0.3 ? 4.2 - 0.8 * ((t - 0.18) / 0.12) : t < 1.3 ? 3.4 : 3.4 * Math.max(0, 1 - (t - 1.3) / 0.35);
+    p.sp.scale.setScalar(Math.max(0.01, s));
+    p.sp.position.set(g.x, g.y + 4.2 + Math.max(0, t - 1.0) * 3, g.z);
+    if (t > 1.65) { scene.remove(p.sp); pops.splice(k, 1); }
+  }
 }
 
 // ----- shared effects -----
@@ -327,18 +371,26 @@ function updateWeapons(dt, now) {
   if (!settings.weapons) return;
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
-    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) c.m.visible = true; continue; }
-    c.ph += dt; c.m.rotation.y += dt * 1.6; c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
+    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; } continue; }
+    c.ph += dt; c.m.rotation.y += dt * (c.gold ? 2.6 : 1.6); c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
+    if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 3); const u = c.grow; c.m.scale.setScalar(Math.max(0.01, 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) - (1 - u) * (1 - u))); } // pops back in with a bounce
+    else if (c.m.scale.x !== 1) c.m.scale.setScalar(1);
+    if (c.gold && Math.random() < dt * 6) burst(c.x + (Math.random() - 0.5) * 2, c.m.position.y + 1, c.z + (Math.random() - 0.5) * 2, 0xfff59d, 1, 1.5, 2, 0.5);
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
       if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < 2.3) {
-        c.gone = 4; c.m.visible = false; burst(c.x, 1.4, c.z, 0xffb300, 12, 6, 6, 0.5);
-        if (!car.item) giveItem(car, rollItem(car));
+        const cy = c.m.position.y;
+        c.gone = c.gold ? 9 : 4; c.m.visible = false;
+        // the crate bursts into planks
+        burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9);
+        if (!car.item) giveItem(car, rollItem(car, c.gold));
+        else wsfx('pickup', car, 0.3);
         break;
       }
     }
   }
+  updatePops(dt);
   // car states
   for (const car of cars) {
     if (!car.active) continue;
@@ -440,7 +492,8 @@ function phoneItem(car) {
   if (settings.slots[car.i] !== 'phone') return;
   const p = phoneForSlot(car.i); if (p) phoneSend(p, { t: 'item', icon: car.item ? ITEMS[car.item].icon : '', ammo: car.ammo, name: car.item ? ITEMS[car.item].name : '' });
 }
-window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1)]); }, get shots() { return shots.length; }, get hazards() { return hazards.length; },
+window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1), c.gold ? 1 : 0]); }, crateObjs: () => crates,
+  get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },
   get lasers() { return [...lasers].filter(g => g.parent).map(g => ({ from: g.userData.lz.from ? g.userData.lz.from.i : -1, to: g.userData.lz.to.i, beam: !!g.userData.beam })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
   blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
