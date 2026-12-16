@@ -480,10 +480,13 @@ KITS.beach = function (def) {
   const hk = secAt('Lighthouse', 0.5), hp = trackPoint(hk, -(edgeW(hk) + 10)), hy = P[hk].y - 0.7;
   mesh(new T.CylinderGeometry(9, 11, hy + 12, 9), mat(0x9b8b78, { flatShading: true }), hp.x, (hy - 12) / 2, hp.z); // rock it stands on
   mesh(new T.CylinderGeometry(9.05, 9.05, 0.3, 9), mat(0x6cbf55, { flatShading: true }), hp.x, hy + 0.15, hp.z);
-  for (let s = 0; s < 6; s++) mesh(new T.CylinderGeometry(2.6 - s * 0.18, 2.78 - s * 0.18, 3, 16), mat(s % 2 ? 0xe53935 : 0xffffff), hp.x, hy + 1.5 + s * 3, hp.z);
-  mesh(new T.CylinderGeometry(2.2, 2.2, 0.4, 16), mat(0x37474f), hp.x, hy + 18.2, hp.z);
-  mesh(new T.CylinderGeometry(1.4, 1.4, 2.2, 12), mat(0xfff59d, { emissive: 0xffee58, emissiveIntensity: 2 }), hp.x, hy + 19.5, hp.z);
-  mesh(new T.ConeGeometry(1.9, 1.8, 12), mat(0xe53935), hp.x, hy + 21.5, hp.z);
+  // the tower is its own moving group (pivot at its foot) so spectators can bomb it over (src/29-beach-smash.js)
+  const lhG = new T.Group(); lhG.position.set(hp.x, hy, hp.z); lhG.userData.dynamic = true; addTo(lhG);
+  for (let s = 0; s < 6; s++) mesh(new T.CylinderGeometry(2.6 - s * 0.18, 2.78 - s * 0.18, 3, 16), mat(s % 2 ? 0xe53935 : 0xffffff), 0, 1.5 + s * 3, 0, lhG);
+  mesh(new T.CylinderGeometry(2.2, 2.2, 0.4, 16), mat(0x37474f), 0, 18.2, 0, lhG);
+  mesh(new T.CylinderGeometry(1.4, 1.4, 2.2, 12), mat(0xfff59d, { emissive: 0xffee58, emissiveIntensity: 2 }), 0, 19.5, 0, lhG);
+  mesh(new T.ConeGeometry(1.9, 1.8, 12), mat(0xe53935), 0, 21.5, 0, lhG);
+  BEACH.lighthouse = { g: lhG, x: hp.x, y: hy, z: hp.z, k: hk };
   const beam = new T.Mesh(new T.CylinderGeometry(0.4, 5, 60, 12, 1, true), new T.MeshBasicMaterial({ color: 0xfff8c4, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide, fog: false }));
   beam.geometry.translate(0, 30, 0); beam.geometry.rotateZ(-Math.PI / 2);
   const beamG = new T.Group(); beamG.position.set(hp.x, hy + 19.5, hp.z); beamG.add(beam); beamG.userData.dynamic = true; beamG.userData.detail = true; addTo(beamG);
