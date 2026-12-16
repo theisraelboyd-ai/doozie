@@ -1,7 +1,8 @@
-// Volcano Run: the three-lap loop and the eruption.
-//  - the track builds as one loop of three laps (tube, tube, plunge) and the lap counter reads it right
-//  - computer cars put on the start of lap 3 see it build and erupt, drive the plunge (not the tube)
-//    without falling off, and the lap race ends when they finish that lap
+// Volcano Run: the three-lap cycle and the eruption.
+//  - the track builds as one loop of three laps (spiral up inside, spiral to the summit, over the rim
+//    and down the outside) and the lap counter reads it right
+//  - a four-computer lap race: it builds on lap 2 and erupts at the summit, the bridge rises, the cars
+//    cross it, jump off the rim and get round without falling off, and the race ends after lap 3
 //   node tests/volcano.mjs [shotDir]   (shotDir: also save pictures along the plunge)
 import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
 import fs from 'node:fs';
@@ -16,50 +17,46 @@ try {
   await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'volcano'; s.settings.mode = 'laps'; s.settings.weapons = false; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); });
   await waitFor(page, () => window.__shunt.state === 'race', null, 30000, 'race never started');
   const info = await page.evaluate(() => {
-    const t = window.__volcano.track(), d = t.VOLC, secs = window.__volcano.def().sections;
+    const t = window.__volcano.track(), secs = window.__volcano.def().sections;
     const names = n => secs.filter(s => s.name === n).length;
-    return { N: t.N, starts: d.lapStarts, tube: names('Lava tube'), plunge: names('The plunge'), climb: names('The climb'), lap: window.__modes.lapOf(window.__shunt.cars[0]) };
+    return { N: t.N, starts: t.VOLC.lapStarts, climb: names('The climb'), bridge: names('Eruption bridge'), lap: window.__modes.lapOf(window.__shunt.cars[0]) };
   });
-  if (info.N === 2700 && info.tube === 2 && info.plunge === 1 && info.climb === 3 && info.lap === 1) pass(`Volcano Run builds as three laps in one loop (tube, tube, plunge), lap counter on 1`);
+  if (info.N === 1400 && info.climb === 1 && info.bridge === 1 && info.starts[1] > 0.2 && info.starts[2] > info.starts[1] && info.lap === 1) pass('Volcano Run builds as one three-lap loop, lap counter on 1');
   else fail('Track layout: ' + JSON.stringify(info));
 
-  // put the pack 30 m before the line that starts lap 3
   const r = await page.evaluate(async (wantShots) => {
-    const s = window.__shunt, v = window.__volcano, t = v.track(), P = t.P, N = t.N, V = t.VOLC;
-    const k3 = Math.round(V.lapStarts[2] * N), back = Math.round(30 / t.SPACING);
-    s.cars.filter(c => c.active).forEach((c, n) => {
-      const k = k3 - back - Math.floor(n / 2) * 4, lat = (n % 2 ? 1 : -1) * 3.6, d = k - c.idx;
-      c.idx = k; c.prog += d; c.pos.set(P[k].x, 0, P[k].z);
-      const tx = P[(k + 1) % N].x - P[k].x, tz = P[(k + 1) % N].z - P[k].z, l = Math.hypot(tx, tz);
-      c.pos.x += -tz / l * lat; c.pos.z += tx / l * lat; c.h = Math.atan2(tx, tz); c.vel.set(tx / l * 20, tz / l * 20);
-    });
-    const seen = new Set(), pics = [], [b0, b1] = V.legB, tubeK = V.forkK[2] + 1;
-    let falls = 0, onPlunge = false, inTube = false, lapShown = 0;
+    const s = window.__shunt, v = window.__volcano, t = v.track(), V = t.VOLC, [b0, b1] = V.bridgeK;
+    const seen = [], pics = [];
+    let falls = 0, onBridge = false, riseAtBridge = null, lapShown = 0, air = 0;
     const was = new Map(), g0 = s.raceT;
-    while (s.state === 'race' && s.raceT - g0 < 150) {
+    while (s.state === 'race' && s.raceT - g0 < 240) {
       for (const c of s.cars) {
         c.off = Math.min(c.off, -60);
         if (c.falling && !was.get(c)) falls++; was.set(c, c.falling);
         if (!c.active) continue;
-        if (c.idx > b0 + 20 && c.idx < b1) onPlunge = true;
+        if (c.idx >= b0 && c.idx < b1) { onBridge = true; if (riseAtBridge === null) riseAtBridge = v.rise; }
+        air = Math.max(air, c.y || 0);
       }
       const lead = s.cars.filter(c => c.active).sort((a, b) => b.prog - a.prog)[0];
       lapShown = Math.max(lapShown, window.__modes.lapOf(lead));
-      seen.add(v.phase);
-      if (wantShots && pics.length < 6 && lead.idx > b0 && (lead.idx - b0) % 40 < 2 && !pics.some(p => Math.abs(p.k - lead.idx) < 20)) pics.push({ k: lead.idx, url: s.renderer.domElement.toDataURL('image/jpeg', 0.8) });
+      if (seen[seen.length - 1] !== v.phase) seen.push(v.phase);
+      const near = k => Math.abs(lead.idx - k) < 3 && !pics.some(p => Math.abs(p.k - lead.idx) < 30);
+      if (wantShots && (near(V.bridgeK[0] - 150) || near(V.bridgeK[0] + 60) || near(V.bridgeK[1]) || near(V.bridgeK[1] + 25) || near(Math.round(V.lapStarts[1] * t.N) - 40))) pics.push({ k: lead.idx, url: s.renderer.domElement.toDataURL('image/jpeg', 0.8) });
       await new Promise(r => requestAnimationFrame(r));
     }
-    return { phases: [...seen], falls, onPlunge, lapShown, state: s.state, game: Math.round(s.raceT - g0), erupted: V.erupted, pics };
+    return { phases: seen, falls, onBridge, riseAtBridge, air: +air.toFixed(1), lapShown, state: s.state, game: Math.round(s.raceT - g0), pics };
   }, !!shots);
-  if (r.phases.includes('building') && r.phases.includes('erupting')) pass(`Lap 3: the volcano builds up and erupts (${r.phases.join(' → ')})`);
-  else fail('Eruption never happened: ' + JSON.stringify({ ...r, pics: r.pics.length }));
-  if (r.onPlunge) pass('Lap 3: the computer cars drive the plunge down the outside');
-  else fail('Nobody took the plunge: ' + JSON.stringify({ ...r, pics: r.pics.length }));
-  if (r.falls <= 1) pass(`Lap 3: they get round without falling off (${r.falls} falls)`);
-  else fail(`Lap 3: ${r.falls} falls off the plunge`);
-  if (r.state !== 'race' && r.lapShown === 3) pass(`The lap race ends when they finish lap 3 (${r.game} s of game time)`);
-  else fail('Lap race did not end on lap 3: ' + JSON.stringify({ ...r, pics: r.pics.length }));
-  if (shots) { fs.mkdirSync(shots, { recursive: true }); r.pics.forEach((p, i) => fs.writeFileSync(`${shots}/plunge-${i}.jpg`, Buffer.from(p.url.split(',')[1], 'base64'))); }
+  const brief = JSON.stringify({ ...r, pics: r.pics.length });
+  if (r.phases.join() === 'calm,building,erupting,calm' || r.phases.join() === 'calm,building,erupting') pass(`It builds on lap 2 and erupts at the summit (${r.phases.join(' → ')})`);
+  else fail('Eruption order wrong: ' + brief);
+  if (r.onBridge && r.riseAtBridge > 0.95) pass('The bridge has risen when the cars reach it, and they cross it');
+  else fail('Bridge: ' + brief);
+  if (r.air > 1.5) pass(`They jump off the rim (${r.air} m in the air)`); else fail('No jump off the rim: ' + brief);
+  if (r.falls <= 1) pass(`They get round without falling off (${r.falls} falls)`);
+  else fail(`${r.falls} falls off: ` + brief);
+  if (r.state !== 'race' && r.lapShown === 3) pass(`The lap race ends after lap 3 (${r.game} s of game time)`);
+  else fail('Lap race did not end after lap 3: ' + brief);
+  if (shots) { fs.mkdirSync(shots, { recursive: true }); r.pics.forEach((p, i) => fs.writeFileSync(`${shots}/volcano-${i}.jpg`, Buffer.from(p.url.split(',')[1], 'base64'))); }
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(String(e && e.stack || e)); }
 await browser.close(); site.close();
