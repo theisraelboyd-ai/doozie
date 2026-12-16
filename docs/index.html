@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":40,"date":"2026-12-16","name":"Fast shots no longer pass through cars when the frame rate dips"};
+const BUILD = {"n":41,"date":"2026-12-16","name":"Tsunami Beach looks like a sunny seaside: blue sky with clouds, turquoise shallows with foam, sandstone cliffs, bunting, deckchairs, café, kites, and a wrecked beach (seaweed, fallen palms, starfish) after the wave"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -5646,9 +5646,71 @@ const BEACH = {
   water: null, gulls: [], boats: [], balls: [], beam: null, groundH: null, looseHuts: [],
   cut: null,         // the seabed shortcut: a straight line across the sand (see below)
 };
+// the colours of the set (one place, so the look can be tuned without hunting through the props)
+const BEACH_LOOK = {
+  zenith: 0x2f8fe8, upper: 0x6cbcf6, horizon: 0xd3ecf6, horizonSimple: 0xbfe4f7,
+  shallow: 0x5fe0d2, mid: 0x1fb6cf, deep: 0x13679e, foam: 0xffffff,
+  sandDry: 0xf7d690, sandWet: 0xcfa462, murk: 0x3f9f93, grass: 0x72c457, rock: 0xd9a46a, rockDark: 0xa8724a, deepFloor: 0x8a7a58,
+};
+// the sky: a big dome that follows the camera, with a soft sun glow, and a ring of puffy clouds
+function beachSky() {
+  const L = BEACH_LOOK, R = 900, geo = new T.SphereGeometry(R, 32, 16), col = [], p = geo.attributes.position;
+  const zen = new T.Color(L.zenith), up = new T.Color(L.upper), hor = new T.Color(L.horizon), c = new T.Color();
+  const sunDir = SUN_OFF.clone().normalize(), v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), p.getY(i), p.getZ(i)).normalize();
+    const y = Math.max(0, v.y);
+    c.copy(hor).lerp(up, smooth01(y / 0.22)).lerp(zen, smooth01((y - 0.2) / 0.6));
+    const glow = Math.pow(Math.max(0, v.dot(sunDir)), 24); c.lerp(new T.Color(0xfff6dc), glow * 0.8);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  const dome = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false, depthWrite: false }));
+  // reflections (Fancy) come from this same sky, so shiny things and the sea at a low angle pick up the
+  // pale horizon instead of the default grey studio sky. Built once per track build.
+  if (!BEACH.env) {
+    const es = new T.Scene(), eg = geo.clone(), ec = eg.attributes.color, ep = eg.attributes.position, sea = new T.Color(0x3f8f9a);
+    for (let i = 0; i < ep.count; i++) if (ep.getY(i) < 0) { const k = smooth01((-ep.getY(i) / R - 0.12) / 0.4) * 0.8; ec.setXYZ(i, ec.getX(i) + (sea.r - ec.getX(i)) * k, ec.getY(i) + (sea.g - ec.getY(i)) * k, ec.getZ(i) + (sea.b - ec.getZ(i)) * k); }
+    es.add(new T.Mesh(eg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
+    const sunB = new T.Mesh(new T.SphereGeometry(60, 16, 8), new T.MeshBasicMaterial({ color: new T.Color(10, 9, 7) })); sunB.position.copy(sunDir).multiplyScalar(R * 0.9); es.add(sunB);
+    const pm = new T.PMREMGenerator(renderer); BEACH.env = pm.fromScene(es, 0.02).texture; pm.dispose();
+  }
+  curTrack.env = BEACH.env;
+  dome.frustumCulled = false; dome.renderOrder = -10; dome.userData.dynamic = true;
+  dome.onBeforeRender = (r, s, cam) => { dome.position.copy(cam.position); dome.updateMatrixWorld(); };
+  addTo(dome);
+  // clouds: clusters of flat-bottomed puffs, all in one mesh, drifting slowly round the sky
+  const puffs = [], ico = new T.IcosahedronGeometry(1, 1), m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), ps = new T.Vector3();
+  for (let n = 0; n < 16; n++) {
+    const a = n / 16 * 6.28 + rnd() * 0.3, d = 520 + rnd() * 260, h = 150 + rnd() * 120, size = 14 + rnd() * 16;
+    const cx = Math.cos(a) * d, cz = Math.sin(a) * d, blobs = 4 + Math.floor(rnd() * 4);
+    for (let b = 0; b < blobs; b++) {
+      const r = size * (0.55 + rnd() * 0.5), off = (b - blobs / 2) * size * 0.7;
+      const g = ico.clone(); ps.set(cx - Math.sin(a) * off, h + rnd() * size * 0.3, cz + Math.cos(a) * off);
+      sc.set(r * 1.3, r * 0.75, r); m4.compose(ps, q.setFromAxisAngle(v.set(0, 1, 0), a), sc); g.applyMatrix4(m4);
+      // squash the underside flat
+      const gp = g.attributes.position; for (let k = 0; k < gp.count; k++) gp.setY(k, Math.max(gp.getY(k), h - r * 0.15));
+      puffs.push(g);
+    }
+  }
+  const merged = new T.BufferGeometry(), total = puffs.reduce((t, g) => t + g.attributes.position.count, 0), arr = new Float32Array(total * 3);
+  let off = 0; for (const g of puffs) { const ng = g.index ? g.toNonIndexed() : g; arr.set(ng.attributes.position.array, off); off += ng.attributes.position.array.length; }
+  merged.setAttribute('position', new T.BufferAttribute(arr, 3)); merged.computeVertexNormals();
+  const clouds = new T.Mesh(merged, new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfeaf5, emissiveIntensity: 0.55, roughness: 1, flatShading: true, fog: false }));
+  clouds.frustumCulled = false; clouds.userData.dynamic = true; clouds.renderOrder = -9;
+  const cg = new T.Group(); cg.add(clouds); cg.userData.dynamic = true;
+  cg.onBeforeRender = () => {};
+  clouds.onBeforeRender = (r, s, cam) => { cg.position.set(cam.position.x, 0, cam.position.z); cg.updateMatrixWorld(); };
+  addTo(cg); BEACH.clouds = cg;
+}
 KITS.beach = function (def) {
-  curTrack.fallText = 'went for a paddle';
-  curTrack.sky = { fancy: 0x9fdcff, simple: 0x8fd6ff, fogNear: 320, fogFar: 950 };
+  curTrack.fallText = 'went for a paddle'; window.__beachDef = def;
+  // a bright holiday morning: a deep blue sky fading to a pale haze on the horizon (the fog is the same
+  // haze, so the far land melts into it), a warm sun, and warm light bouncing up off the sand
+  curTrack.sky = { fancy: BEACH_LOOK.horizon, simple: BEACH_LOOK.horizonSimple, fogNear: 320, fogFar: 880 };
+  curTrack.light = { sun: 0xfff1d6, hemi: 0xcfe9ff, ground: 0xd8c08a,
+    fancy: { sunI: 2.5, hemiI: 0.6, exposure: 1.02 }, simple: { sunI: 1.35, hemiI: 1.55 } };
+  beachSky();
   BEACH.gulls = []; BEACH.boats = []; BEACH.balls = []; BEACH.looseHuts = [];
   const secAt = (name, t = 0) => {
     const s = (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
@@ -5660,7 +5722,7 @@ KITS.beach = function (def) {
   const edgeW = k => ROAD_W + SH[k];
 
   // ---- the road ----
-  const cRoad = new T.Color(0x5a5d63), cLine = new T.Color(0xf4f1e6), cSand = new T.Color(0xf1d898), cGrass = new T.Color(0x76c15a);
+  const cRoad = new T.Color(0x5a5d63), cLine = new T.Color(0xf4f1e6), cSand = new T.Color(0xf3d38f), cGrass = new T.Color(0x76c15a);
   const cBlue = new T.Color(0x2f8fdc), cRed = new T.Color(0xe53935), cWhite = new T.Color(0xffffff), cBoard = new T.Color(0xc79a63);
   const high = k => smooth01((HGT[k] - 4) / 6); // 0 on the beach, 1 up on the cliffs
   ribbon(k => -edgeW(k), k => edgeW(k), 0, k => cSand.clone().lerp(cGrass, high(k)).lerp(cBoard, NARROW[k]));
@@ -5748,7 +5810,7 @@ KITS.beach = function (def) {
   const hs = new Float32Array((nx + 1) * (nz + 1)), sea = new Uint8Array((nx + 1) * (nz + 1));
   for (let a = 0; a <= nz; a++) for (let b = 0; b <= nx; b++) { hs[a * (nx + 1) + b] = groundH(x0 + b * G, z0 + a * G); sea[a * (nx + 1) + b] = lastSea ? 1 : 0; }
   const pos = [], col = [], idx = [], c = new T.Color();
-  const cWet = new T.Color(0xc9a86a), cDry = new T.Color(0xf4dc9c), cLand = new T.Color(0x6cbf55), cRock = new T.Color(0x9b8b78), cDeep = new T.Color(0x8a7a58);
+  const LK = BEACH_LOOK, cWet = new T.Color(LK.sandWet), cDry = new T.Color(LK.sandDry), cLand = new T.Color(LK.grass), cRock = new T.Color(LK.rock), cDeep = new T.Color(LK.deepFloor);
   for (let a = 0; a <= nz; a++) for (let b = 0; b <= nx; b++) {
     const h = hs[a * (nx + 1) + b];
     const hx = hs[a * (nx + 1) + Math.min(nx, b + 1)] - hs[a * (nx + 1) + Math.max(0, b - 1)];
@@ -5767,7 +5829,7 @@ KITS.beach = function (def) {
   tg.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   tg.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   tg.setIndex(idx); tg.computeVertexNormals();
-  const terrain = new T.Mesh(tg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+  const terrain = new T.Mesh(tg, beachGroundMaterial());
   terrain.receiveShadow = true; addTo(terrain);
   // everything past the edge of the land mesh is open sea floor
   const floor = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x7a6c4e, roughness: 1 }));
@@ -5775,8 +5837,7 @@ KITS.beach = function (def) {
 
   // ---- the sea ----
   waterNormal = makeWaterNormal(90);
-  const water = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({
-    color: 0x1fb3c9, roughness: 0.06, metalness: 0.05, normalMap: waterNormal, normalScale: new T.Vector2(0.45, 0.45), transparent: true, opacity: 0.86 }));
+  const water = new T.Mesh(new T.PlaneGeometry(3000, 3000), beachWaterMaterial({ hs, nx, nz, x0, z0, G }));
   water.material.userData.keep = true; water.userData.dynamic = true;
   water.rotation.x = -Math.PI / 2; water.position.set((minX + maxX) / 2, BEACH.seaY, (minZ + maxZ) / 2); water.receiveShadow = true;
   addTo(water); BEACH.water = water;
@@ -5796,6 +5857,12 @@ KITS.beach = function (def) {
   const yawAt = k => Math.atan2(TAN[k].x, TAN[k].z);
   const clearOfRoad = (x, z, gap) => near(x, z).d > edgeW(near(x, z).i) + gap;
   const pastel = [0xff8fb1, 0x8fe3c4, 0xffe27a, 0x8cc8ff, 0xc9a4ff, 0xffb37a];
+  // the low beach has two sets of dressing: TIDY (towels, umbrellas, deckchairs, bunting) before the wave,
+  // and WRECK (seaweed, driftwood, toppled palms, flattened umbrellas, starfish) after it. Each is baked into
+  // a few meshes; beachTick swaps them as the wave runs up the land (inside its spray)
+  const tidy = new T.Group(), wreckSet = new T.Group(); tidy.userData.dynamic = wreckSet.userData.dynamic = true;
+  wreckSet.visible = false; addTo(tidy); addTo(wreckSet); BEACH.tidy = tidy; BEACH.wreckSet = wreckSet;
+  const lowGround = (x, z) => groundH(x, z) < 3; // what the wave reaches
 
   // beach huts: a striped box with a pitched roof, facing the road
   const roofGeo = new T.ConeGeometry(2.3, 1.4, 4); roofGeo.rotateY(Math.PI / 4);
@@ -5811,38 +5878,77 @@ KITS.beach = function (def) {
   }
   // palm tree: a leaning trunk of rings and a crown of leaves
   const ringGeo = new T.CylinderGeometry(0.32, 0.4, 1.3, 7), leafGeo = new T.BoxGeometry(0.9, 0.12, 4.2), nutGeo = new T.SphereGeometry(0.32, 6, 5);
-  const trunkM = mat(0x9c7a52), leafM = mat(0x3fa34d, { flatShading: true }), nutM = mat(0x6d4c2f);
-  function palm(x, z, h = 7) {
-    const y = groundH(x, z), lean = (rnd() - 0.5) * 0.5, dir = rnd() * 6.28;
+  const trunkM = mat(0x9c7a52), leafM = mat(0x3fa34d, { flatShading: true }), leafDeadM = mat(0x8a9a3c, { flatShading: true }), nutM = mat(0x6d4c2f);
+  function palm(x, z, h = 7, parent, fallen) {
+    const y = groundH(x, z), n = Math.round(h / 1.2);
     let px = x, pz = z, py = y;
-    const n = Math.round(h / 1.2);
-    for (let s = 0; s < n; s++) {
-      const r = mesh(ringGeo, trunkM, px, py + 0.6, pz); r.rotation.set(Math.cos(dir) * lean * s / n, 0, Math.sin(dir) * lean * s / n);
-      px += Math.sin(dir) * lean * 0.35 * s / n; pz += Math.cos(dir) * lean * 0.35 * s / n; py += 1.15;
+    if (fallen != null && fallen !== 0) {
+      // knocked flat by the wave: the trunk lies on the sand, pointing inland
+      const dir = fallen;
+      for (let s = 0; s < n; s++) { const r = mesh(ringGeo, trunkM, x + Math.sin(dir) * s * 1.15, y + 0.4, z + Math.cos(dir) * s * 1.15, parent); r.rotation.set(Math.PI / 2, dir, 0, 'YXZ'); }
+      px = x + Math.sin(dir) * n * 1.15; pz = z + Math.cos(dir) * n * 1.15; py = y + 0.3;
+    } else {
+      const lean = (rnd() - 0.5) * 0.5, dir = rnd() * 6.28;
+      for (let s = 0; s < n; s++) {
+        const r = mesh(ringGeo, trunkM, px, py + 0.6, pz, parent); r.rotation.set(Math.cos(dir) * lean * s / n, 0, Math.sin(dir) * lean * s / n);
+        px += Math.sin(dir) * lean * 0.35 * s / n; pz += Math.cos(dir) * lean * 0.35 * s / n; py += 1.15;
+      }
     }
+    const flat = fallen != null && fallen !== 0;
     for (let l = 0; l < 7; l++) {
-      const a = l / 7 * 6.28 + rnd() * 0.3, leaf = mesh(leafGeo, leafM, px + Math.sin(a) * 1.8, py + 0.1, pz + Math.cos(a) * 1.8);
-      leaf.rotation.set(0.45, a, 0, 'YXZ');
+      const a = l / 7 * 6.28 + rnd() * 0.3, leaf = mesh(leafGeo, flat ? leafDeadM : leafM, px + Math.sin(a) * 1.8, py + 0.1, pz + Math.cos(a) * 1.8, parent);
+      leaf.rotation.set(flat ? 0.08 : 0.45, a, 0, 'YXZ');
     }
-    for (let k = 0; k < 3; k++) mesh(nutGeo, nutM, px + Math.cos(k * 2.1) * 0.4, py - 0.2, pz + Math.sin(k * 2.1) * 0.4);
+    if (!flat) for (let k = 0; k < 3; k++) mesh(nutGeo, nutM, px + Math.cos(k * 2.1) * 0.4, py - 0.2, pz + Math.sin(k * 2.1) * 0.4, parent);
   }
   // beach umbrella with a towel under it
   const umbGeo = new T.ConeGeometry(2.1, 0.9, 10), poleGeo = new T.CylinderGeometry(0.06, 0.06, 2.6, 5);
   function umbrella(x, z) {
     const y = groundH(x, z), colour = pastel[Math.floor(rnd() * pastel.length)];
-    mesh(poleGeo, mat(0xffffff), x, y + 1.3, z);
-    mesh(umbGeo, mat(colour, { flatShading: true }), x, y + 2.7, z).rotation.z = (rnd() - 0.5) * 0.3;
-    const towel = mesh(boxGeo, mat(pastel[Math.floor(rnd() * pastel.length)]), x + 1, y + 0.05, z + 0.6);
+    mesh(poleGeo, mat(0xffffff), x, y + 1.3, z, tidy);
+    mesh(umbGeo, mat(colour, { flatShading: true }), x, y + 2.7, z, tidy).rotation.z = (rnd() - 0.5) * 0.3;
+    const towel = mesh(boxGeo, mat(pastel[Math.floor(rnd() * pastel.length)]), x + 1, y + 0.05, z + 0.6, tidy);
     towel.scale.set(1.2, 0.06, 2.2); towel.rotation.y = rnd() * 3;
   }
   // sandcastle: a block with four turrets and a flag
   const turretGeo = new T.CylinderGeometry(0.35, 0.42, 1.1, 8), capGeo = new T.ConeGeometry(0.45, 0.5, 8), sandM = mat(0xe8c77c, { flatShading: true });
   function sandcastle(x, z) {
     const y = groundH(x, z);
-    mesh(boxGeo, sandM, x, y + 0.4, z).scale.set(1.8, 0.8, 1.8);
-    for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { mesh(turretGeo, sandM, x + a, y + 0.55, z + b); mesh(capGeo, sandM, x + a, y + 1.35, z + b); }
-    mesh(boxGeo, mat(0xe53935), x + 0.2, y + 1.6, z).scale.set(0.4, 0.25, 0.03);
-    mesh(boxGeo, mat(0x5d4037), x, y + 1.3, z).scale.set(0.05, 1.1, 0.05);
+    mesh(boxGeo, sandM, x, y + 0.4, z, tidy).scale.set(1.8, 0.8, 1.8);
+    for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { mesh(turretGeo, sandM, x + a, y + 0.55, z + b, tidy); mesh(capGeo, sandM, x + a, y + 1.35, z + b, tidy); }
+    mesh(boxGeo, mat(0xe53935), x + 0.2, y + 1.6, z, tidy).scale.set(0.4, 0.25, 0.03);
+    mesh(boxGeo, mat(0x5d4037), x, y + 1.3, z, tidy).scale.set(0.05, 1.1, 0.05);
+    // after the wave: a slumped lump
+    mesh(new T.SphereGeometry(1.3, 7, 4), sandM, x, y, z, wreckSet).scale.set(1, 0.35, 1.1);
+  }
+  // striped canvas (deckchairs, windbreaks, awnings): a few shared materials so they bake together
+  const stripeMat = (c1, c2, n = 6) => {
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const cx = cv.getContext('2d');
+    for (let k = 0; k < n; k++) { cx.fillStyle = k % 2 ? c2 : c1; cx.fillRect(k * 64 / n, 0, 64 / n + 1, 8); }
+    const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter;
+    return new T.MeshStandardMaterial({ map: t, roughness: 0.8, side: T.DoubleSide });
+  };
+  const stripes = [stripeMat('#e53935', '#ffffff'), stripeMat('#1e88e5', '#ffffff'), stripeMat('#ffb300', '#ffffff'), stripeMat('#43a047', '#fff3c4')];
+  const frameM = mat(0xc49a6c);
+  // deckchair: a wooden frame and a sagging striped seat
+  function deckchair(x, z, yaw) {
+    if (!clearOfRoad(x, z, 2) || groundH(x, z) < BEACH.seaY + 0.25) return;
+    const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; tidy.add(g);
+    for (const sx of [-0.42, 0.42]) {
+      mesh(boxGeo, frameM, sx, 0.45, 0, g).scale.set(0.06, 0.06, 1.5);
+      const back = mesh(boxGeo, frameM, sx, 0.65, -0.55, g); back.scale.set(0.06, 1.2, 0.06); back.rotation.x = -0.5;
+    }
+    const seat = mesh(boxGeo, stripes[Math.floor(rnd() * stripes.length)], 0, 0.55, -0.15, g); seat.scale.set(0.8, 0.03, 1.3); seat.rotation.x = -0.55;
+    // after the wave: the frame lies flat where it landed
+    const w = mesh(boxGeo, frameM, x + (rnd() - 0.5) * 3, y + 0.05, z + (rnd() - 0.5) * 3, wreckSet); w.scale.set(0.9, 0.06, 1.4); w.rotation.y = rnd() * 6;
+  }
+  // windbreak: striped canvas on four poles
+  function windbreak(x, z, yaw) {
+    if (!clearOfRoad(x, z, 2) || groundH(x, z) < BEACH.seaY + 0.25) return;
+    const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; tidy.add(g);
+    const st = stripes[Math.floor(rnd() * stripes.length)];
+    for (let k = 0; k < 3; k++) { const pnl = mesh(boxGeo, st, -2.4 + k * 2.4 + 1.2, 0.6, (k % 2) * 0.5, g); pnl.scale.set(2.4, 1.1, 0.03); pnl.rotation.y = k % 2 ? 0.35 : -0.35; }
+    for (let k = 0; k < 4; k++) mesh(boxGeo, frameM, -2.4 + k * 2.4, 0.7, k === 1 || k === 2 ? 0.25 : 0, g).scale.set(0.07, 1.4, 0.07);
   }
   // beach ball: striped, bobs gently (the wave sends them flying later)
   const ballTex = (() => {
@@ -5901,7 +6007,14 @@ KITS.beach = function (def) {
   for (const [f0, f1] of promo) for (let k = Math.round(f0 * N); k < Math.round(f1 * N); k += Math.round(14 / SPACING)) {
     const kk = k % N;
     const p = trackPoint(kk, edgeW(kk) + 2.2), q = trackPoint(kk, -(edgeW(kk) + 0.4));
-    if ((k / Math.round(14 / SPACING)) % 2 < 1) palm(p.x, p.z, 6 + rnd() * 3);
+    if ((k / Math.round(14 / SPACING)) % 2 < 1) {
+      const h = 6 + rnd() * 3;
+      if (lowGround(p.x, p.z)) {
+        const down = rnd() < 0.55, way = Math.atan2(NRM[kk].x, NRM[kk].z) + (rnd() - 0.5) * 0.9; // the wave lays it down inland
+        const sd = seed; palm(p.x, p.z, h, tidy); seed = sd; palm(p.x, p.z, h, wreckSet, down ? way : 0);
+      }
+      else palm(p.x, p.z, h);
+    }
     else { mesh(boxGeo, lampM, p.x, P[kk].y + 2.2, p.z).scale.set(0.22, 4.4, 0.22); mesh(new T.SphereGeometry(0.45, 10, 8), globeM, p.x, P[kk].y + 4.6, p.z); }
     mesh(boxGeo, mat(0xffffff), q.x, P[kk].y + 0.5, q.z).scale.set(0.18, 1, 0.18);
     const kn = (kk + Math.round(14 / SPACING)) % N, q2 = trackPoint(kn, -(edgeW(kn) + 0.4));
@@ -5913,8 +6026,11 @@ KITS.beach = function (def) {
     if (rnd() > 0.5) continue;
     const e = 5 + rnd() * 14, p = trackPoint(k, -(edgeW(k) + e));
     if (groundH(p.x, p.z) < BEACH.seaY + 0.25 || !clearOfRoad(p.x, p.z, 3)) continue;
-    const r = rnd();
-    if (r < 0.3) umbrella(p.x, p.z); else if (r < 0.45) sandcastle(p.x, p.z); else if (r < 0.6) ball(p.x, p.z);
+    const r = rnd(), face = yawAt(k) + Math.PI / 2 + (rnd() - 0.5) * 0.8; // deckchairs face the sea
+    if (r < 0.26) { umbrella(p.x, p.z); if (rnd() < 0.7) deckchair(p.x - TAN[k].x * 2.2, p.z - TAN[k].z * 2.2, face); }
+    else if (r < 0.36) { deckchair(p.x, p.z, face); deckchair(p.x + TAN[k].x * 1.6, p.z + TAN[k].z * 1.6, face); }
+    else if (r < 0.46) sandcastle(p.x, p.z); else if (r < 0.58) ball(p.x, p.z);
+    else if (r < 0.66) windbreak(p.x, p.z, yawAt(k) + (rnd() - 0.5) * 0.6);
     else if (r < 0.8) gull(p.x, groundH(p.x, p.z), p.z, false);
   }
   // gulls on the hut roofs and the rail, and a few circling over the bay
@@ -6024,6 +6140,186 @@ KITS.beach = function (def) {
   const ws = new T.Mesh(new T.PlaneGeometry(4.4, 2.75), new T.MeshStandardMaterial({ map: signTexture(['SUNNY BAY', 'have fun!'], '#8fe3c4', '#0d5c7a'), side: T.DoubleSide }));
   ws.position.set(wp.x, P[wk].y + 3.4, wp.z); ws.rotation.y = yawAt(wk) + Math.PI / 2; addTo(ws);
 
+  // ---- seaside dressing ----
+  // bunting: little flags strung roof to roof along the hut alley and lamp to lamp on the promenade
+  const flagCols = [0xe53935, 0xffffff, 0x1e88e5, 0xffd23f, 0x43a047, 0xff8fb1].map(h => new T.Color(h));
+  const bPos = [], bCol = [];
+  function bunting(pts) {
+    let fi = 0;
+    for (let n = 0; n < pts.length - 1; n++) {
+      const a = pts[n], b = pts[n + 1], len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len > 26 || len < 2) continue;
+      const flags = Math.floor(len / 0.9);
+      for (let f = 0; f < flags; f++) {
+        const u0 = f / flags, u1 = (f + 0.6) / flags, um = (u0 + u1) / 2;
+        const at = u => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * len * 0.06, z: a.z + (b.z - a.z) * u });
+        const p0 = at(u0), p1 = at(u1), pm = at(um), c = flagCols[(fi++) % flagCols.length];
+        bPos.push(p0.x, p0.y, p0.z, pm.x, pm.y - 0.55, pm.z, p1.x, p1.y, p1.z);
+        for (let v = 0; v < 3; v++) bCol.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  {
+    const pts = [];
+    for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) { const p = trackPoint(k, edgeW(k) + 2.9); pts.push({ x: p.x, y: groundH(p.x, p.z) + 4.5, z: p.z }); }
+    bunting(pts);
+    for (const [f0, f1] of promo) {
+      const lp = [];
+      for (let k = Math.round(f0 * N); k < Math.round(f1 * N); k += Math.round(14 / SPACING)) {
+        if ((k / Math.round(14 / SPACING)) % 2 < 1) continue; // lamps only
+        const kk = k % N, p = trackPoint(kk, edgeW(kk) + 2.2); if (HGT[kk] > 3) continue;
+        lp.push({ x: p.x, y: P[kk].y + 4.3, z: p.z });
+      }
+      bunting(lp);
+    }
+    if (bPos.length) {
+      const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bPos, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(bCol, 3)); bg.computeVertexNormals();
+      const bm = new T.Mesh(bg, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.8 })); bm.castShadow = true; tidy.add(bm);
+    }
+  }
+
+  // the beach café by the start, on the sand: a kiosk with a striped awning, tables and parasols
+  {
+    const ck = secAt('Seafront promenade', 0.18), cp = trackPoint(ck, -(edgeW(ck) + 9)), cy = groundH(cp.x, cp.z), yaw = yawAt(ck) + Math.PI;
+    const g = new T.Group(); g.position.set(cp.x, cy, cp.z); g.rotation.y = yaw; addTo(g);
+    mesh(boxGeo, mat(0xfff3e0), 0, 1.6, 0, g).scale.set(6, 3.2, 3.6);
+    mesh(boxGeo, mat(0x4fc3f7), 0, 1.6, 0, g).scale.set(6.05, 0.35, 3.65);
+    mesh(boxGeo, mat(0x6d4c41), 0, 1.3, 1.81, g).scale.set(4.4, 0.15, 0.3); // counter
+    mesh(boxGeo, mat(0x3e2723), 0, 2.2, 1.79, g).scale.set(4.2, 1.2, 0.05); // hatch
+    const aw = mesh(boxGeo, stripes[0], 0, 3.25, 2.4, g); aw.scale.set(6.4, 0.06, 1.8); aw.rotation.x = 0.35;
+    mesh(boxGeo, mat(0xffffff), 0, 3.3, 0, g).scale.set(6.3, 0.2, 3.9);
+    const sign = new T.Mesh(new T.PlaneGeometry(3.6, 1.2), new T.MeshStandardMaterial({ map: signTexture(['CAFÉ'], '#ffffff', '#0d5c7a') }));
+    sign.position.set(0, 4.1, 0.9); g.add(sign);
+    // a giant ice-cream on the roof
+    mesh(new T.ConeGeometry(0.5, 1.4, 10), mat(0xe0a96d), -2.2, 4.1, 0, g).rotation.x = Math.PI;
+    mesh(new T.SphereGeometry(0.62, 12, 9), mat(0x8fe3c4), -2.2, 5.05, 0, g);
+    for (let n = 0; n < 3; n++) {
+      const tx = -3 + n * 3, tz = 5 + (n % 2) * 1.5;
+      mesh(new T.CylinderGeometry(0.7, 0.7, 0.08, 12), mat(0xffffff), tx, 0.85, tz, g);
+      mesh(boxGeo, mat(0xffffff), tx, 0.42, tz, g).scale.set(0.1, 0.85, 0.1);
+      mesh(poleGeo, mat(0xffffff), tx, 1.3, tz, g);
+      mesh(umbGeo, mat(pastel[n * 2 % pastel.length], { flatShading: true }), tx, 2.7, tz, g);
+      for (const sx of [-1, 1]) mesh(boxGeo, mat(0x1e88e5), tx + sx * 1.1, 0.4, tz, g).scale.set(0.5, 0.8, 0.5);
+    }
+  }
+
+  // wooden groynes: low breakwaters running from the sand out into the sea along the promenade
+  {
+    const gM = mat(0x8d6e4b, { flatShading: true }), postG = new T.BoxGeometry(0.35, 1, 0.35);
+    const runs = [[sec('Seafront promenade').from, sec('Beach-hut alley').from], [dtb.from + 0.75 * (dtb.to - dtb.from), 1]];
+    for (const [f0, f1] of runs) for (let k = Math.round(f0 * N) + 6; k < Math.round(f1 * N) - 3; k += Math.round(42 / SPACING)) {
+      const kk = k % N;
+      for (let e = 3; e < 44; e += 1.1) {
+        const p = trackPoint(kk, -(edgeW(kk) + e)), y = groundH(p.x, p.z);
+        if (y < BEACH.seaY - 2.2) break;
+        const post = mesh(postG, gM, p.x, y + 0.45, p.z); post.scale.y = 1.4 + (Math.floor(e) % 3 === 0 ? 0.5 : 0);
+      }
+      const a = trackPoint(kk, -(edgeW(kk) + 3)), b = trackPoint(kk, -(edgeW(kk) + 40)), ya = groundH(a.x, a.z), yb = Math.max(BEACH.seaY - 1.8, groundH(b.x, b.z));
+      const plank = mesh(boxGeo, gM, (a.x + b.x) / 2, (ya + yb) / 2 + 0.55, (a.z + b.z) / 2);
+      plank.scale.set(0.22, 0.8, Math.hypot(b.x - a.x, b.z - a.z, yb - ya)); plank.rotation.order = 'YXZ'; plank.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); plank.rotation.x = Math.atan2(ya - yb, Math.hypot(b.x - a.x, b.z - a.z));
+    }
+  }
+
+  // red and yellow lifeguard flags either side of the tower
+  for (const off of [-7, 7]) {
+    const fp = new T.Vector3(off, 0, 0).applyAxisAngle(new T.Vector3(0, 1, 0), lyaw).add(tower.position), fy = groundH(fp.x, fp.z);
+    mesh(boxGeo, mat(0xffffff), fp.x, fy + 1.8, fp.z).scale.set(0.12, 3.6, 0.12);
+    const f = mesh(boxGeo, mat(0xe53935), fp.x, fy + 3.25, fp.z); f.scale.set(1.2, 0.35, 0.04); f.rotation.y = lyaw;
+    const f2 = mesh(boxGeo, mat(0xfdd835), fp.x, fy + 2.9, fp.z); f2.scale.set(1.2, 0.35, 0.04); f2.rotation.y = lyaw;
+  }
+
+  // a line of buoys across the bay and off the promenade (they bob with the sea and sit on the sand when it drains)
+  {
+    const pts = [];
+    for (let n = 0; n < 26; n++) {
+      const k = n < 16 ? secAt('Round the bay', n / 16) : secAt('Seafront promenade', (n - 16) / 10), p = trackPoint(k, -(edgeW(k) + (n < 16 ? 55 : 48)));
+      if (groundH(p.x, p.z) < BEACH.seaY - 0.6) pts.push({ x: p.x, z: p.z, floor: groundH(p.x, p.z), ph: rnd() * 6 });
+    }
+    const bgeo = new T.SphereGeometry(0.55, 10, 7), cols = [new T.Color(0xff5722), new T.Color(0xffffff)];
+    const im = new T.InstancedMesh(bgeo, mat(0xffffff, { roughness: 0.4 }), pts.length); im.userData.dynamic = true; im.castShadow = true;
+    pts.forEach((b, n) => im.setColorAt(n, cols[n % 2]));
+    addTo(im); BEACH.buoys = { im, pts, m4: new T.Matrix4() };
+  }
+
+  // two kites flying over the beach on long strings (packed away when the wave comes)
+  BEACH.kites = [];
+  for (let n = 0; n < 2; n++) {
+    const k = secAt(n ? 'Round the bay' : 'Seafront promenade', n ? 0.7 : 0.6), a = trackPoint(k, -(edgeW(k) + 12)), ay = groundH(a.x, a.z);
+    const g = new T.Group(); g.userData.dynamic = true; tidy.add(g);
+    const kg = new T.BufferGeometry(); kg.setAttribute('position', new T.Float32BufferAttribute([0, 1.3, 0, -0.9, 0, 0, 0, -1.6, 0, 0, 1.3, 0, 0, -1.6, 0, 0.9, 0, 0], 3)); kg.computeVertexNormals();
+    const kite = new T.Mesh(kg, new T.MeshStandardMaterial({ color: n ? 0xffd23f : 0xe53935, side: T.DoubleSide, roughness: 0.7 })); g.add(kite);
+    const tail = []; for (let b = 0; b < 5; b++) { const t = new T.Mesh(boxGeo, mat(n ? 0x1e88e5 : 0xffffff)); t.scale.set(0.5, 0.18, 0.05); g.add(t); tail.push(t); }
+    const line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
+    line.frustumCulled = false; g.add(line);
+    mesh(boxGeo, mat(pastel[n + 2]), a.x, ay + 0.05, a.z, tidy).scale.set(1.2, 0.06, 2.2); // the flyer's towel
+    BEACH.kites.push({ g, kite, tail, line, ax: a.x, ay: ay + 1, az: a.z, out: { x: -NRM[k].x, z: -NRM[k].z }, ph: n * 2.1 });
+  }
+
+  // the wrecked beach: seaweed, driftwood, planks off the huts, flattened umbrellas and starfish, strewn over
+  // everything the wave reached
+  {
+    const weedM = mat(0x4b6b2a, { flatShading: true }), weed2M = mat(0x6b7a2e, { flatShading: true }), driftM = mat(0xa89070, { flatShading: true });
+    const starShape = new T.Shape(); for (let v = 0; v < 10; v++) { const r = v % 2 ? 0.22 : 0.6, a = v / 10 * 6.283; v ? starShape.lineTo(Math.sin(a) * r, Math.cos(a) * r) : starShape.moveTo(0, r); }
+    const starG = new T.ExtrudeGeometry(starShape, { depth: 0.12, bevelEnabled: false }); starG.rotateX(-Math.PI / 2);
+    const starMs = [mat(0xff7043), mat(0xff8fb1), mat(0xffb300)], logG = new T.CylinderGeometry(0.3, 0.38, 1, 6);
+    let placed = 0;
+    for (let n = 0; n < 900 && placed < 230; n++) {
+      const k = Math.floor(rnd() * N); if (HGT[k] > 2.5) continue;
+      const lat = (rnd() < 0.55 ? -1 : 1) * (edgeW(k) + 1.5 + rnd() * 26), p = trackPoint(k, lat), y = groundH(p.x, p.z);
+      if (y > 2.6 || y < BEACH.seaY + 0.3 || !clearOfRoad(p.x, p.z, 1.2)) continue;
+      placed++;
+      const r = rnd();
+      if (r < 0.4) { const w = mesh(new T.IcosahedronGeometry(0.7 + rnd() * 0.6, 0), rnd() < 0.5 ? weedM : weed2M, p.x, y + 0.05, p.z, wreckSet); w.scale.set(1.6, 0.25, 1); w.rotation.y = rnd() * 6; }
+      else if (r < 0.58) { const l = mesh(logG, driftM, p.x, y + 0.3, p.z, wreckSet); l.scale.y = 2.5 + rnd() * 3; l.rotation.set(Math.PI / 2, rnd() * 6, 0, 'YXZ'); }
+      else if (r < 0.75) { const pl = mesh(boxGeo, mat(pastel[Math.floor(rnd() * pastel.length)]), p.x, y + 0.08, p.z, wreckSet); pl.scale.set(0.3, 0.1, 1.6 + rnd() * 1.4); pl.rotation.set(0, rnd() * 6, (rnd() - 0.5) * 0.3); }
+      else if (r < 0.85) { const u = mesh(umbGeo, mat(pastel[Math.floor(rnd() * pastel.length)], { flatShading: true }), p.x, y + 0.5, p.z, wreckSet); u.rotation.set(1.3 + rnd() * 0.4, rnd() * 6, 0, 'YXZ'); }
+      else { const st = mesh(starG, starMs[Math.floor(rnd() * 3)], p.x, y + 0.04, p.z, wreckSet); st.rotation.y = rnd() * 6; }
+    }
+  }
+
+  // on the land: round cartoon trees among the bushes, and flowers in the grass beside the road
+  {
+    // instanced (one draw for all trunks, one for all crowns), so a whole wood costs two draws
+    const tr = [];
+    for (let n = 0; n < 110; n++) {
+      const x = minX - 120 + rnd() * (maxX - minX + 200), z = minZ - 60 + rnd() * (maxZ - minZ + 140), h = groundH(x, z);
+      if (h < BEACH.seaY + 3 || !clearOfRoad(x, z, 5)) continue;
+      const nr = near(x, z); if (nr.lat < 0 && !((nr.i / N) >= landFrom && (nr.i / N) < landTo)) continue;
+      tr.push([x, h, z, 0.8 + rnd() * 0.7, rnd() * 6, Math.floor(rnd() * 3)]);
+    }
+    const tTrunks = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.45, 3, 6), mat(0x8d6e4b), tr.length);
+    const tCrowns = new T.InstancedMesh(new T.IcosahedronGeometry(2.2, 0), mat(0xffffff, { flatShading: true }), tr.length);
+    const crownCols = [0x4caf50, 0x66bb6a, 0x8bc34a].map(h => new T.Color(h)), tm = new T.Matrix4(), tq = new T.Quaternion(), tv = new T.Vector3(), ts = new T.Vector3();
+    tr.forEach(([x, h, z, sc, ry, ci], n) => {
+      tTrunks.setMatrixAt(n, tm.compose(tv.set(x, h + 1.5 * sc, z), tq.identity(), ts.setScalar(sc)));
+      tCrowns.setMatrixAt(n, tm.compose(tv.set(x, h + 3.8 * sc, z), tq.setFromAxisAngle(ts.set(0, 1, 0), ry), ts.set(sc, sc * 1.1, sc)));
+      tCrowns.setColorAt(n, crownCols[ci]);
+    });
+    for (const im of [tTrunks, tCrowns]) { im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; addTo(im); }
+    const fl = [], fcols = [0xffffff, 0xffeb3b, 0xff8fb1, 0xc9a4ff, 0xff7043].map(h => new T.Color(h));
+    for (let n = 0; n < 2600 && fl.length < 520; n++) {
+      const k = Math.floor(rnd() * N), p = trackPoint(k, edgeW(k) + 1.5 + rnd() * 30), h = groundH(p.x, p.z);
+      if (h < BEACH.seaY + 3 || !clearOfRoad(p.x, p.z, 1)) continue;
+      fl.push([p.x, h + 0.15, p.z]);
+    }
+    const fim = new T.InstancedMesh(new T.IcosahedronGeometry(0.22, 0), mat(0xffffff), fl.length), m4 = new T.Matrix4();
+    fl.forEach((f, n) => { m4.makeTranslation(f[0], f[1], f[2]); fim.setMatrixAt(n, m4); fim.setColorAt(n, fcols[n % fcols.length]); });
+    fim.userData.dynamic = true; addTo(fim); // one draw (not chopped into areas): tiny and everywhere
+  }
+
+  // islands on the horizon, off to either side of the bay, so the sea has somewhere to go
+  {
+    const mk = secAt('Round the bay', 0.5), ox = -NRM[mk].x, oz = -NRM[mk].z, cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    const isl = [[-0.9, 760, 70, 26], [0.75, 820, 110, 38], [1.15, 700, 45, 18]];
+    for (const [ang, d, r, h] of isl) {
+      const dx = ox * Math.cos(ang) - oz * Math.sin(ang), dz = ox * Math.sin(ang) + oz * Math.cos(ang), x = cx + dx * d, z = cz + dz * d;
+      const hill = mesh(new T.ConeGeometry(r, h, 9, 2), mat(0x5aa64a, { flatShading: true }), x, BEACH.seaY + h / 2 - 2, z); hill.scale.z = 0.6; hill.rotation.y = rnd() * 6;
+      mesh(new T.CylinderGeometry(r * 1.02, r * 1.08, 3, 9), mat(0xe8cf92, { flatShading: true }), x, BEACH.seaY - 0.5, z).scale.z = 0.62;
+    }
+  }
+
+  bakeColours(trackGroup, 140); bakeColours(tidy, 400); bakeColours(wreckSet, 400);
+  mergeStatic(tidy); mergeStatic(wreckSet);
   themeTick = (dt, t) => beachTick(dt, t);
 };
 
@@ -6053,8 +6349,158 @@ function beachTick(dt, t) {
   for (const b of B.boats) { b.ph += dt; b.g.position.y = Math.max(b.floor + 0.3, B.water.position.y + Math.sin(b.ph * 1.3) * 0.18 - 0.1); b.g.rotation.z = Math.sin(b.ph) * 0.06; b.g.rotation.x = Math.sin(b.ph * 0.7) * 0.03; }
   for (const b of B.balls) if (!b.swept) { b.m.position.y = b.y + Math.abs(Math.sin(t * 1.6 + b.ph)) * 0.25; b.m.rotation.y = t * 0.4 + b.ph; }
   if (B.beam) B.beam.rotation.y = t * 0.8;
+  if (B.waterU) B.waterU.uTime.value = t;
+  // the tidy beach before the wave, the wrecked one after it (the swap happens inside the wave's spray)
+  const wrecked = typeof tsu !== 'undefined' && tsu.on && !!tsu.wreck;
+  if (B.tidy) { B.tidy.visible = !wrecked; B.wreckSet.visible = wrecked; }
+  if (B.buoys) {
+    const { im, pts, m4 } = B.buoys, wy = B.water.position.y;
+    pts.forEach((b, n) => { m4.makeTranslation(b.x, Math.max(b.floor + 0.45, wy + Math.sin(t * 1.4 + b.ph) * 0.15 + 0.1), b.z); im.setMatrixAt(n, m4); });
+    im.instanceMatrix.needsUpdate = true;
+  }
+  if (B.kites && !wrecked) for (const k of B.kites) {
+    const sway = Math.sin(t * 0.6 + k.ph), x = k.ax + k.out.x * 22 + k.out.z * sway * 6, z = k.az + k.out.z * 22 - k.out.x * sway * 6, y = k.ay + 24 + Math.sin(t * 0.9 + k.ph) * 2.5;
+    k.kite.position.set(x, y, z); k.kite.rotation.set(0, Math.atan2(k.out.x, k.out.z), Math.sin(t * 1.7 + k.ph) * 0.3);
+    k.tail.forEach((b, n) => b.position.set(x - k.out.x * 0.4 * n + Math.sin(t * 3 + n) * 0.3, y - 1.8 - n * 0.75, z - k.out.z * 0.4 * n));
+    const lp = k.line.geometry.attributes.position; lp.setXYZ(0, k.ax, k.ay, k.az); lp.setXYZ(1, x, y - 1.5, z); lp.needsUpdate = true;
+  }
+  if (B.clouds) B.clouds.rotation.y = t * 0.004;
 }
 window.__beach = BEACH; // for tests and the track preview tool
+window.__beachDef = null;
+// set-design screenshots (tools/set-shots.mjs): render one frame from a chosen spot with the real
+// graphics path (fancy: bloom, tone mapping, shadows) and hand back the picture
+BEACH.snap = (cx, cy, cz, lx, ly, lz, fov = 50) => {
+  const far = camera.far, f0 = camera.fov;
+  camera.far = 2000; camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(cx, cy, cz); camera.up.set(0, 1, 0); camera.lookAt(lx, ly, lz);
+  camTarget.set(lx, ly, lz);
+  draw();
+  const url = renderer.domElement.toDataURL('image/png');
+  camera.far = far; camera.fov = f0; camera.updateProjectionMatrix();
+  return url;
+};
+
+// The ground's look, worked out per pixel so it costs no extra geometry: steep faces become layered
+// sandstone (so the stepped cliffs read as chunky cartoon rock, not dark walls), and soft patches of
+// lighter and darker colour break up the big flat areas of grass and sand.
+function beachGroundMaterial() {
+  const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  m.userData.keep = true;
+  const L = BEACH_LOOK;
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uRock = { value: new T.Color(L.rock) }; sh.uniforms.uRockDark = { value: new T.Color(L.rockDark) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWP; uniform vec3 uRock, uRockDark;
+float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(bHash(i), bHash(i + vec2(1, 0)), f.x), mix(bHash(i + vec2(0, 1)), bHash(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
+  float steep = smoothstep(0.55, 0.8, 1.0 - abs(fn.y));
+  float band = fract(vWP.y * 0.55 + bNoise(vWP.xz * 0.05) * 0.8);
+  vec3 rock = mix(uRock, uRockDark, smoothstep(0.62, 0.7, band) * (1.0 - smoothstep(0.86, 0.94, band)));
+  rock *= 0.9 + 0.2 * bNoise(vWP.xz * 0.3 + vWP.y);
+  float patches = bNoise(vWP.xz * 0.045) * 0.6 + bNoise(vWP.xz * 0.17) * 0.4;
+  diffuseColor.rgb *= 0.9 + 0.2 * patches;
+  diffuseColor.rgb = mix(diffuseColor.rgb, rock, steep);
+}`);
+  };
+  return m;
+}
+
+// The sea's look: it knows how deep it is everywhere (from the ground heights), so it is pale turquoise
+// in the shallows, deep blue far out, and white foam laps wherever it meets the land. The foam follows
+// the water line as the sea drains and floods back in. Two sizes of ripple hide the repeating pattern.
+function beachWaterMaterial(g) {
+  const { hs, nx, nz, x0, z0, G } = g, W = nx + 1, H = nz + 1, data = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) data[i] = Math.round(Math.min(1, Math.max(0, (hs[i] + 16) / 24)) * 255);
+  const tex = new T.DataTexture(data, W, H, T.RedFormat, T.UnsignedByteType);
+  tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
+  const L = BEACH_LOOK, m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.08, metalness: 0.05, normalMap: waterNormal,
+    normalScale: new T.Vector2(0.45, 0.45), transparent: true, opacity: 0.86 });
+  m.userData.keep = true;
+  const U = BEACH.waterU = { uGround: { value: tex }, uBox: { value: new T.Vector4(x0, z0, 1 / G, 0) }, uSize: { value: new T.Vector2(W, H) },
+    uTime: { value: 0 }, uSeaY: { value: BEACH.seaY }, uMurk: { value: new T.Color(L.murk) }, uShallow: { value: new T.Color(L.shallow) }, uMid: { value: new T.Color(L.mid) }, uDeep: { value: new T.Color(L.deep) } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSize; uniform float uTime, uSeaY; uniform vec3 uShallow, uMid, uDeep, uMurk;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 guv = ((vWP.xz - uBox.xy) * uBox.z + 0.5) / uSize;
+  float gy = -40.0;
+  if (guv.x > 0.0 && guv.x < 1.0 && guv.y > 0.0 && guv.y < 1.0) gy = texture2D(uGround, guv).r * 24.0 - 16.0;
+  float dep = vWP.y - gy;
+  vec3 wc = mix(uShallow, uMid, smoothstep(0.2, 2.6, dep));
+  wc = mix(wc, uDeep, smoothstep(4.0, 16.0, dep));
+  float wob = sin(vWP.x * 0.31 + uTime * 1.3) * sin(vWP.z * 0.27 - uTime * 1.05);
+  float edge = 1.0 - smoothstep(0.12, 0.5 + 0.14 * wob, dep);
+  // the flood after the wave is murkier, and only the true seashore gets rolling lines of surf
+  float flood = smoothstep(0.6, 1.6, vWP.y - uSeaY);
+  wc = mix(wc, uMurk, flood * 0.7);
+  float rollers = smoothstep(0.8, 0.97, sin(dep * 4.5 - uTime * 2.0 + wob)) * (1.0 - smoothstep(0.4, 1.4, dep)) * (1.0 - flood);
+  float foam = clamp(max(edge * (1.0 - 0.5 * flood), rollers * 0.75), 0.0, 1.0);
+  diffuseColor.rgb = mix(wc, vec3(1.0), foam);
+  diffuseColor.a = max(max(diffuseColor.a * mix(0.6, 1.0, smoothstep(0.0, 1.8, dep)), foam * 0.95), smoothstep(1.5, 4.0, dep) * 0.92); // deep water stays water even in the see-through flood
+}`)
+      .replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(180.0, 720.0, length(vViewPosition)) * 0.9); // far sea melts into the haze\n#endif\n#include <fog_fragment>')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, smoothstep(0.6, 1.6, vWP.y - uSeaY)); // the flood: less mirror-like')
+      .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps).replace(/texture2D\( normalMap, vNormalMapUv \)\.xyz \* 2\.0 - 1\.0;/g, 'mix(texture2D( normalMap, vNormalMapUv ).xyz * 0.6 + texture2D( normalMap, vNormalMapUv * 0.29 + vec2(0.37, 0.61) ).xyz * 0.4, vec3(0.5, 0.5, 1.0), smoothstep(60.0, 260.0, length(vViewPosition))) * 2.0 - 1.0;'); // ripples fade out far away, so no grid on the horizon
+  };
+  return m;
+}
+
+// Bake plain-coloured scenery into a few big meshes. The usual merge keeps one mesh per colour per area,
+// so a cheerful seaside (dozens of pastel colours) costs hundreds of draws; here every plain, matt piece
+// in an area becomes one mesh with its colour painted on its corners. Skips anything that moves
+// (userData.dynamic), glows, shines, is see-through, has a picture on it, or is already vertex-coloured.
+function bakeColours(root, cell) {
+  root.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), nm = new T.Matrix3(), groups = new Map(), victims = [];
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
+    for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic) return;
+    const m = o.material;
+    if (m.type !== 'MeshStandardMaterial' || m.map || m.normalMap || m.vertexColors || m.transparent || m.userData.keep || m.metalness > 0.01 || m.emissive.getHex() !== 0 || m.side !== T.FrontSide) return;
+    const g = o.geometry; if (!g.attributes.position || !g.attributes.normal || g.morphAttributes.position) return;
+    g.computeBoundingSphere();
+    const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+    const key = [m.flatShading, o.castShadow, o.receiveShadow, Math.floor(c.x / cell), Math.floor(c.z / cell)].join('#');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    let total = 0; const parts = [];
+    for (const o of list) {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      mtx.multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(mtx);
+      parts.push([g, o.material.color]); total += g.attributes.position.count;
+    }
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+    let off = 0;
+    for (const [g, c] of parts) {
+      const n = g.attributes.position.count;
+      pos.set(g.attributes.position.array, off * 3); nor.set(g.attributes.normal.array, off * 3);
+      for (let k = 0; k < n; k++) { col[(off + k) * 3] = c.r; col[(off + k) * 3 + 1] = c.g; col[(off + k) * 3 + 2] = c.b; }
+      off += n; g.dispose();
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    geo.computeBoundingSphere();
+    const m0 = list[0].material, mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: m0.flatShading }));
+    mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow;
+    root.add(mesh);
+    for (const o of list) victims.push(o);
+  }
+  for (const o of victims) { o.parent.remove(o); if (o.geometry !== boxGeo) o.geometry.dispose(); o.material.dispose(); }
+}
 
 // ===== src/03-x-kit-starport.js =====
 // ---------- Theme kit: Starport Loop ----------
@@ -8021,13 +8467,25 @@ function applyGfx() {
   renderer.toneMapping = fancy ? T.ACESFilmicToneMapping : T.NoToneMapping;
   renderer.toneMappingExposure = fancy ? (curTrack && curTrack.night ? 1.15 : 0.95) : 1;
   const night = !!(curTrack && curTrack.night);
-  scene.environment = fancy && !night ? envTex : null;
+  scene.environment = fancy && !night ? (curTrack && curTrack.env) || envTex : null; // a track can bring its own sky for reflections
   sun.castShadow = fancy;
   sun.color.setHex(night ? 0x8fa3ff : 0xfff0d8);
   sun.intensity = night ? (fancy ? 0.6 : 0.55) : fancy ? 2.4 : 1.4;
   hemi.color.setHex(night ? 0x46527a : 0xdff1ff); hemi.groundColor.setHex(night ? 0x1b1424 : 0x5a6a50);
   hemi.intensity = night ? (fancy ? 0.55 : 0.9) : fancy ? 0.35 : 1.6;
   for (const c of cars) { const hl = c.mesh.group.userData.headlight; if (hl) { hl.visible = night; hl.intensity = night ? (fancy ? 320 : 240) : 0; } }
+  // a track can set its own daylight (curTrack.light: sun/hemi colours and strengths, exposure, for Fancy
+  // and the other modes); anything it leaves out keeps the defaults above
+  const L = curTrack && curTrack.light;
+  if (L && !night) {
+    const m = fancy ? L.fancy || {} : L.simple || {};
+    if (L.sun != null) sun.color.setHex(L.sun);
+    if (L.hemi != null) hemi.color.setHex(L.hemi);
+    if (L.ground != null) hemi.groundColor.setHex(L.ground);
+    if (m.sunI != null) sun.intensity = m.sunI;
+    if (m.hemiI != null) hemi.intensity = m.hemiI;
+    if (fancy && m.exposure != null) renderer.toneMappingExposure = m.exposure;
+  }
   const sky = (curTrack && curTrack.sky) || { fancy: 0xbfdcf0, simple: 0x9fd3f0, fogNear: 180, fogFar: 420 };
   scene.fog.color.setHex(fancy ? sky.fancy : sky.simple); scene.background.setHex(fancy ? sky.fancy : sky.simple);
   scene.fog.near = sky.fogNear; scene.fog.far = sky.fogFar;
