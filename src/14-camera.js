@@ -273,6 +273,12 @@ const CAM_CUES = {
     'Lava lake': 'sweep', 'Lava tube': 'close', 'Tube mouth': 'close', 'Eruption ramp': 'jump',
     'The plunge': 'reveal', 'Bridge': 'flyby', 'Black sand beach': 'wide', 'Home straight': 'chase',
   },
+  starport: { // concept: low from below as cars fly a gap (planet behind), wide while the hauler crosses;
+              // six gaps, so jump cams alternate with wide/close to keep the long-short rhythm
+    'Launch pad': 'chase', 'First jump': 'jump', 'Hauler crossing': 'wide', 'Ring bend': 'crane',
+    'Shuttle lane': 'flyby', 'Dock bend': 'close', 'Back straight': 'jump', 'Mothership run': 'wide',
+    'Beacon straight': 'sweep', 'Far bend': 'crane', 'Tug corner': 'jump', 'Home bend': 'close',
+  },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
     'Steep descent': 'reveal', 'Switchback climb': 'wide', 'Narrow ridge': 'flyby', 'Crest': 'reveal', 'Back straight': 'wide',
