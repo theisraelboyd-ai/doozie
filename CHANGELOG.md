@@ -4,6 +4,8 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B55 · 2026-12-16 · Rockets, chopper bombs and car weapons land on the real road on hills, ramps and Volcano Run's upper levels, and only hit cars on that level
+- B54 · 2026-12-16 · Menus work from the pad: D-pad or stick moves a yellow highlight round the lobby, settings and pause screen; A presses it, LB/RB change car, track or mode, B closes settings
 - B53 · 2026-12-16 · Starport Loop draws its giant ring far more cheaply: same look, about 1,200 objects down to 8 batches
 - B52 · 2026-12-16 · New pad layout: right trigger goes, left trigger brakes and reverses, A fires, X boosts (B, RB and LB still work too)
 - B51 · 2026-12-16 · Smoother on the big TV: draws at most 1080p, lowers detail by itself if a race drops under 45 fps, and warns (toast + dev tag) when the browser has graphics acceleration off

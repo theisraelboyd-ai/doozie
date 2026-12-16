@@ -319,7 +319,7 @@ tsunamiGround = function (x, z, k) {
 };
 // the mouse gunner's rockets (src/12): count, and aim straight at a thing you can break when the mouse is over it
 const smBaseExplode = explode;
-explode = function (x, z, byGun = true) { smBaseExplode(x, z, byGun); if (byGun) smashAt(x, z, BLAST_R, {}); };
+explode = function (x, z, byGun = true, y) { smBaseExplode(x, z, byGun, y); if (byGun) smashAt(x, z, BLAST_R, {}); };
 const smBaseAim = aimUpdate;
 aimUpdate = function () {
   const ok = smBaseAim(); smash.aimT = null;
