@@ -267,17 +267,20 @@ const CAM_CUES = {
     'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard cliff jump': 'jump',
     'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
   },
-  volcano: { // design sheet: wide circling on the climb, low through the notch, close in the tube,
-             // side-on at the launch, high over the plunge, long sweep out to sea at the beach
-    'Start straight': 'chase', 'The climb': 'wide', 'Top ring': 'crane', 'Crater notch': 'ground',
-    'Lava lake': 'sweep', 'Lava tube': 'close', 'Tube mouth': 'close', 'Eruption ramp': 'jump',
-    'The plunge': 'reveal', 'Bridge': 'flyby', 'Black sand beach': 'wide', 'Home straight': 'chase',
+  volcano: { // pitch: low in through the crater gate, wide circling on the climb, high over the upper rings,
+             // close on the summit turn, side-on along the bridge and off the rim, long sweep round the foot
+    'Crater gate': 'chase', 'The climb': 'wide', 'Upper rings': 'crane', 'Summit': 'close',
+    'Eruption bridge': 'sweep', 'Over the rim': 'jump', 'Round the foot': 'wide',
   },
-  starport: { // concept: low from below as cars fly a gap (planet behind), wide while the hauler crosses;
-              // six gaps, so jump cams alternate with wide/close to keep the long-short rhythm
-    'Launch pad': 'chase', 'First jump': 'jump', 'Hauler crossing': 'wide', 'Ring bend': 'crane',
-    'Shuttle lane': 'flyby', 'Dock bend': 'close', 'Back straight': 'jump', 'Mothership run': 'wide',
-    'Beacon straight': 'sweep', 'Far bend': 'crane', 'Tug corner': 'jump', 'Home bend': 'close',
+  starport: { // rolling halo: 16 short sections, so neighbours share a shot (about 7 cuts a lap, not 16);
+              // wide while the hauler crosses, Crest reveal then jump cam over the top and Sky drop; no ground/fly-by
+              // (they dip into the roofs below the causeway)
+    'Launch crest': 'wide', 'Launch drop': 'wide', 'Hauler valley': 'wide',
+    'East climb': 'crane', 'East halo bend': 'crane',
+    'East drop': 'chase', 'Shuttle valley': 'chase', 'North climb': 'chase',
+    'Top crest': 'reveal', 'Sky drop': 'jump',
+    'North valley': 'sweep', 'West climb': 'sweep', 'West halo bend': 'sweep',
+    'West drop': 'close', 'Mothership valley': 'close', 'Home climb': 'close',
   },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',

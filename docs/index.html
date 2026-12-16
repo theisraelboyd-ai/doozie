@@ -8871,6 +8871,7 @@ const DIR_SHOTS = {
 };
 const DIR_NAMES = { mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
+window.__camDir = camDir; // PROBE
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
 // tracks or sections just use the planner below.
@@ -8879,17 +8880,17 @@ const CAM_CUES = {
     'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard cliff jump': 'jump',
     'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
   },
-  volcano: { // design sheet: wide circling on the climb, low through the notch, close in the tube,
-             // side-on at the launch, high over the plunge, long sweep out to sea at the beach
-    'Start straight': 'chase', 'The climb': 'wide', 'Top ring': 'crane', 'Crater notch': 'ground',
-    'Lava lake': 'sweep', 'Lava tube': 'close', 'Tube mouth': 'close', 'Eruption ramp': 'jump',
-    'The plunge': 'reveal', 'Bridge': 'flyby', 'Black sand beach': 'wide', 'Home straight': 'chase',
+  volcano: { // pitch: low in through the crater gate, wide circling on the climb, high over the upper rings,
+             // close on the summit turn, side-on along the bridge and off the rim, long sweep round the foot
+    'Crater gate': 'chase', 'The climb': 'wide', 'Upper rings': 'crane', 'Summit': 'close',
+    'Eruption bridge': 'sweep', 'Over the rim': 'jump', 'Round the foot': 'wide',
   },
-  starport: { // concept: low from below as cars fly a gap (planet behind), wide while the hauler crosses;
-              // six gaps, so jump cams alternate with wide/close to keep the long-short rhythm
-    'Launch pad': 'chase', 'First jump': 'jump', 'Hauler crossing': 'wide', 'Ring bend': 'crane',
-    'Shuttle lane': 'flyby', 'Dock bend': 'close', 'Back straight': 'jump', 'Mothership run': 'wide',
-    'Beacon straight': 'sweep', 'Far bend': 'crane', 'Tug corner': 'jump', 'Home bend': 'close',
+  starport: { // rolling halo: jump cams on three of the gap drops, wide in the valleys (the ring curves up behind),
+              // crane over the halo bends, Crest reveal at the top; no ground/fly-by (they dip into the roofs below the causeway)
+    'Launch crest': 'chase', 'Launch drop': 'jump', 'Hauler valley': 'wide', 'East climb': 'sweep',
+    'East halo bend': 'crane', 'East drop': 'jump', 'Shuttle valley': 'wide', 'North climb': 'close',
+    'Top crest': 'reveal', 'Sky drop': 'jump', 'North valley': 'wide', 'West climb': 'sweep',
+    'West halo bend': 'crane', 'West drop': 'close', 'Mothership valley': 'wide', 'Home climb': 'chase',
   },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
