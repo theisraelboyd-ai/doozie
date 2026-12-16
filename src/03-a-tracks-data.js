@@ -102,5 +102,30 @@ TRACKS.push({
   ],
 });
 
+// Starport Loop (Quentin's space track): a plain oval of floating road platforms in space, with a
+// jump at every gap. Ships cross the track all the time (src/28-starport.js): a cargo hauler sails
+// through the Hauler crossing gap (land on its deck and ride it), a shuttle swarm zips across the
+// Shuttle lane, and a mothership hangs over the middle dropping weapon crates. Low gravity.
+//   gaps: [section name, metres into it, gap length] — each gap has a kicker ramp just before it
+TRACKS.push({
+  id: 'starport', name: 'Starport Loop', theme: 'starport',
+  path: [
+    ['S', 80, { name: 'Launch pad' }],
+    ['S', 120, { name: 'First jump' }],
+    ['S', 100, { name: 'Hauler crossing' }],
+    ['L', 90, 60, { name: 'Ring bend' }],
+    ['S', 70, { name: 'Shuttle lane' }],
+    ['L', 90, 60, { name: 'Dock bend' }],
+    ['S', 80, { name: 'Back straight' }],
+    ['S', 140, { name: 'Mothership run' }],
+    ['S', 80, { name: 'Beacon straight' }],
+    ['L', 90, 60, { name: 'Far bend' }],
+    ['S', 70, { name: 'Tug corner' }],
+    ['L', 90, 60, { name: 'Home bend' }],
+  ],
+  crates: [0.08, 0.25, 0.42, 0.58, 0.75, 0.92], // crate rows (weapons lane reads this), clear of every ramp and gap
+  gaps: [['First jump', 60, 13], ['Hauler crossing', 50, 14], ['Shuttle lane', 22, 12], ['Back straight', 45, 13], ['Mothership run', 95, 15], ['Tug corner', 30, 12]],
+});
+
 // path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen
 for (const t of TRACKS) if (t.path && !t.points) t.points = expandPath(t.path).pts.filter((p, i) => i % 10 === 0).map(p => [p[0], p[1], p[2]]);
