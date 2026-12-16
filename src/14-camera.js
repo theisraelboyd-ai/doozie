@@ -262,9 +262,10 @@ const CAM_CUES = {
 };
 const WIDE_SHOTS = ['wide', 'sweep', 'crane', 'reveal'];
 function camCue(f) {
-  const cues = curTrack && CAM_CUES[curTrack.id];
-  if (!cues || !curTrack.sections) return null;
-  for (const sec of curTrack.sections) if (f >= sec.from && f < sec.to) return cues[sec.name] ? { sec: sec.name, shot: cues[sec.name] } : { sec: sec.name, shot: '' };
+  if (!curTrack || !curTrack.sections) return null;
+  // Quentin's own picks (saved on this device with "Use my picks") win over the built-in cues
+  const cues = Object.assign({}, CAM_CUES[curTrack.id] || {}, camSavedCues[curTrack.id] || {});
+  for (const sec of curTrack.sections) if (f >= sec.from && f < sec.to) return { sec: sec.name, shot: cues[sec.name] || '' };
   return null;
 }
 function dirPick(rd, alive, danger, f) {
@@ -321,6 +322,7 @@ function wantShot(style, rd, speedK, dt, info) {
     camDir.alive = info.alive;
     camDir.t += dt; camDir.hurryRest -= dt;
     dirPick(rd, info.alive, info.danger, info.f || 0);
+    if (camPick.shot) { if (camDir.shot !== camPick.shot) { camDir.shot = camPick.shot; camDir.t = 0; } camPickRecord(info.f || 0, dt); }
     const sh = DIR_SHOTS[camDir.shot]();
     s.yawOff = camDir.side * sh.yaw; s.pitch = sh.pitch; s.fov = sh.fov;
     s.zoomMin = sh.zoomMin || Math.min(CT.zoomMin, 22 + info.alive * 5); // fewer cars left -> closer
@@ -526,6 +528,108 @@ function updateMenuCamera(dt, k) {
   placeCamera(camDist, dt);
 }
 
+// ---------- Shot picker (dev builds): choose the shots yourself, then make them the cues ----------
+// A bar of shot buttons along the bottom (🎬 opens it; keys 1-9 on the TV, 0 = Auto). While a shot
+// is picked, Director shows it and the game counts how long each shot was used on each named part
+// of the track, over as many runs as you like. "Use my picks" turns the most-used shot per part into
+// that track's cues on this device; "Copy picks" gives text to paste to Claude to build them in.
+const PICK_SHOTS = ['wide', 'close', 'chase', 'sweep', 'flyby', 'ground', 'crane', 'reveal', 'jump'];
+const CAM_PICKS_KEY = 'doozie-cam-picks', CAM_CUES_KEY = 'doozie-cam-cues';
+const camPick = { shot: '', open: false, bar: null, toggle: null, saveT: 0 };
+let camPicks = {}, camSavedCues = {};
+try { camPicks = JSON.parse(localStorage.getItem(CAM_PICKS_KEY) || '{}') || {}; } catch (e) {}
+try { camSavedCues = JSON.parse(localStorage.getItem(CAM_CUES_KEY) || '{}') || {}; } catch (e) {}
+function camPickRecord(f, dt) {
+  if (state !== 'race' || !curTrack) return;
+  const cue = camCue(f); if (!cue) return;
+  const t = (camPicks[curTrack.id] = camPicks[curTrack.id] || {}), s = (t[cue.sec] = t[cue.sec] || {});
+  s[camPick.shot] = (s[camPick.shot] || 0) + dt;
+  if ((camPick.saveT += dt) > 2) { camPick.saveT = 0; try { localStorage.setItem(CAM_PICKS_KEY, JSON.stringify(camPicks)); } catch (e) {} }
+}
+// the most-used shot on each part of a track
+function camPickBest(trackId) {
+  const out = {}, t = camPicks[trackId] || {};
+  for (const sec in t) { let best = '', bt = 0; for (const sh in t[sec]) if (t[sec][sh] > bt) { bt = t[sec][sh]; best = sh; } if (best && bt >= 1) out[sec] = best; }
+  return out;
+}
+function camPickSet(shot) {
+  if (shot && settings.cam !== 'director') { settings.cam = 'director'; if (typeof buildMenu === 'function') buildMenu(); }
+  camPick.shot = shot;
+  if (typeof toast === 'function') toast(shot ? `Shot: <b>${DIR_NAMES[shot]}</b> (recording your picks)` : 'Shots: <b>Auto</b> (Director chooses)');
+  camPickPaint();
+}
+function camPickUse() {
+  if (!curTrack) return;
+  try { localStorage.setItem(CAM_PICKS_KEY, JSON.stringify(camPicks)); } catch (e) {}
+  const best = camPickBest(curTrack.id), n = Object.keys(best).length;
+  if (!n) { toast('No picks yet on this track: pick some shots while racing first'); return; }
+  camSavedCues[curTrack.id] = best;
+  try { localStorage.setItem(CAM_CUES_KEY, JSON.stringify(camSavedCues)); } catch (e) {}
+  camPick.shot = ''; camPickPaint();
+  toast(`Director now uses your picks for <b>${n}</b> part${n === 1 ? '' : 's'} of ${curTrack.name || curTrack.id}`);
+}
+function camPickText() {
+  const lines = ['Camera picks (seconds each shot was used on each part of the track):'];
+  for (const tid in camPicks) {
+    lines.push(`${tid}:`);
+    const best = camPickBest(tid);
+    for (const sec in camPicks[tid]) {
+      const all = Object.entries(camPicks[tid][sec]).sort((a, b) => b[1] - a[1]).map(([sh, t]) => `${DIR_NAMES[sh] || sh} ${t.toFixed(0)}s`).join(', ');
+      lines.push(`  ${sec} -> ${best[sec] ? DIR_NAMES[best[sec]] : '-'}   (${all})`);
+    }
+  }
+  lines.push('cues: ' + JSON.stringify(Object.fromEntries(Object.keys(camPicks).map(t => [t, camPickBest(t)]))));
+  return lines.join('\n');
+}
+function camPickCopy() {
+  const text = camPickText();
+  const done = m => toast(m);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done('Picks copied: paste them into the chat with Claude'), () => { console.log(text); done('Could not copy: picks are in the console'); });
+  else { console.log(text); done('Picks are in the console'); }
+}
+function camPickClear() {
+  if (curTrack) { delete camPicks[curTrack.id]; delete camSavedCues[curTrack.id]; }
+  try { localStorage.setItem(CAM_PICKS_KEY, JSON.stringify(camPicks)); localStorage.setItem(CAM_CUES_KEY, JSON.stringify(camSavedCues)); } catch (e) {}
+  camPick.shot = ''; camPickPaint(); toast('Picks cleared for this track: back to the built-in cues');
+}
+function camPickBuild() {
+  const box = document.createElement('div');
+  box.id = 'camPickBar';
+  box.style.cssText = 'position:fixed;left:50%;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 40px);transform:translateX(-50%);z-index:60;display:none;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:5px;max-width:' + (IS_TOUCH ? '64vw' : 'min(96vw,1100px)') + ';padding:5px;border-radius:14px;background:rgba(10,20,40,.72)';
+  const add = (label, fn, key) => {
+    const b = document.createElement('button');
+    b.textContent = label; if (key) b.dataset.shot = key;
+    b.style.cssText = 'flex:none;white-space:nowrap;font:700 ' + (IS_TOUCH ? 12 : 13) + 'px system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);border-radius:12px;padding:' + (IS_TOUCH ? '5px 7px' : '6px 9px') + ';touch-action:pan-x';
+    // click (not pointerdown) so a finger can still swipe the row sideways
+    b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+    b.addEventListener('pointerdown', e => e.stopPropagation());
+    box.appendChild(b); return b;
+  };
+  add('Auto', () => camPickSet(''), 'auto');
+  PICK_SHOTS.forEach((sh, i) => add(`${i + 1} ${DIR_NAMES[sh]}`, () => camPickSet(sh), sh));
+  add('✓ Use my picks', camPickUse);
+  add('⧉ Copy picks', camPickCopy);
+  add('✕ Clear', camPickClear);
+  document.body.appendChild(box);
+  camPick.bar = box;
+}
+function camPickPaint() {
+  if (!camPick.bar) return;
+  camPick.bar.style.display = camPick.open ? 'flex' : 'none';
+  for (const b of camPick.bar.querySelectorAll('button[data-shot]')) {
+    const on = (b.dataset.shot === 'auto' && !camPick.shot) || b.dataset.shot === camPick.shot;
+    b.style.background = on ? 'rgba(255,200,40,.9)' : 'rgba(255,255,255,.12)'; b.style.color = on ? '#111' : '#fff';
+  }
+  if (camPick.toggle) camPick.toggle.style.background = camPick.open ? 'rgba(255,200,40,.85)' : 'rgba(10,20,40,.7)';
+}
+window.addEventListener('keydown', e => {
+  if (typeof IS_DEV === 'undefined' || !IS_DEV || state === 'lab' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const m = /^Digit(\d)$/.exec(e.code); if (!m) return;
+  const d = +m[1];
+  if (d === 0) camPickSet(''); else if (PICK_SHOTS[d - 1]) camPickSet(PICK_SHOTS[d - 1]);
+});
+
 // ---------- Switching camera style mid-race ----------
 // C on the keyboard, right-stick click (button 11) on any pad, or the on-screen camera button (dev builds).
 let camPadWas = false, camBtn = null;
@@ -543,14 +647,24 @@ function camInputTick() {
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
     camBtn = document.createElement('button');
     camBtn.id = 'camStyleBtn';
-    camBtn.style.cssText = 'position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;font:700 14px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:6px 14px;touch-action:manipulation';
+    camBtn.style.cssText = 'font:700 14px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:6px 14px;touch-action:manipulation';
+    // the 🎬 picker toggle and the 🎥 style button sit together, bottom centre (clear of the touch pads)
+    const row = document.createElement('div');
+    row.style.cssText = 'position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:6px;align-items:center';
+    document.body.appendChild(row);
     camBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camCycle(); });
-    document.body.appendChild(camBtn);
+    // 🎬 opens the shot picker bar
+    camPickBuild();
+    const tg = camPick.toggle = document.createElement('button');
+    tg.textContent = '🎬'; tg.title = 'Pick the shots yourself';
+    tg.style.cssText = 'font:700 16px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:5px 12px;touch-action:manipulation';
+    tg.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camPick.open = !camPick.open; camPickPaint(); });
+    row.appendChild(tg); row.appendChild(camBtn);
   }
   if (camBtn) {
     // dev builds: show the style, and in Director the shot it's on, so you can say which one you liked
     let t = '🎥 ' + (CAM_NAMES[settings.cam] || settings.cam);
-    if (settings.cam === 'director' && state === 'race') t += ' · ' + DIR_NAMES[camDir.shot];
+    if (settings.cam === 'director' && state === 'race') t += ' · ' + (DIR_NAMES[camDir.shot] || '') + (camPick.shot ? ' ●' : '');
     if (camBtn.textContent !== t) camBtn.textContent = t;
   }
 }
