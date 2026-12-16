@@ -10,6 +10,7 @@ const BEACH = {
   seaY: -2.6,        // normal sea level (the road on the promenade is at 0)
   bayFloor: -4.3,    // the shallow bay floor, just under the water
   water: null, gulls: [], boats: [], balls: [], beam: null, groundH: null, looseHuts: [],
+  cut: null,         // the seabed shortcut: a straight line across the sand (see below)
 };
 KITS.beach = function (def) {
   curTrack.fallText = 'went for a paddle';
@@ -20,6 +21,7 @@ KITS.beach = function (def) {
     return Math.round((s.from + (s.to - s.from) * t) * N) % N;
   };
   const sec = name => (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
+  const bayTo = sec('Harbour corner').to;
   const dtb = sec('Down to the beach'), landFrom = sec('Cliff hairpins').from, landTo = dtb.from + 0.7 * (dtb.to - dtb.from);
   const edgeW = k => ROAD_W + SH[k];
 
@@ -50,6 +52,40 @@ KITS.beach = function (def) {
     for (const p of samples) { const d2 = (x - p.x) ** 2 + (z - p.z) ** 2 + 400, q = 1 / (d2 * d2); w += q; s += q * p.y; }
     return s / w;
   };
+  // the seabed shortcut (Quentin, B27: "shortcut directly across the sand"): one straight line from the
+  // start of the hut alley to the straight after the cliff jump, crossed by a river channel that runs
+  // from the cliff foot out to sea. The wave event puts a boat ramp on the line so you can jump the river.
+  const cutK0 = Math.round((sec('Beach-hut alley').from + 0.015) * N) % N;
+  const cutK1 = (Math.round(sec('Lifeguard cliff jump').from * N) + Math.round(73 / SPACING)) % N; // 25 m along the landing straight
+  {
+    const a = P[cutK0], b = P[cutK1], L = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L;
+    const mk = secAt('Round the bay', 0.5); let rx = -dz, rz = dx; // the river runs across the line, out to sea
+    if (rx * NRM[mk].x + rz * NRM[mk].z > 0) { rx = -rx; rz = -rz; }
+    const riverS = L * 0.7;
+    BEACH.cut = { name: 'Seabed shortcut', k0: cutK0, k1: cutK1, a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, dx, dz, len: L,
+      mid: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, riverS, riverHalf: 7, riverDepth: 3.4, rx, rz,
+      river: { x: a.x + dx * riverS, z: a.z + dz * riverS } };
+  }
+  // how far below the bay floor the river channel cuts at a point (0 away from it)
+  const riverCut = (x, z, e) => {
+    const c = BEACH.cut, ox = x - c.river.x, oz = z - c.river.z, t = ox * c.rx + oz * c.rz, u = Math.abs(ox * c.dx + oz * c.dz);
+    const half = c.riverHalf + Math.max(0, t) * 0.12; // it fans out into a delta towards the sea
+    if (u > half) return 0;
+    return c.riverDepth * smooth01((half - u) / 3.5) * smooth01((e - 1) / 6);
+  };
+  BEACH.riverCut = (x, z) => riverCut(x, z, 99);
+  // a sand slipway up from the bay floor to the road at the end of the shortcut, so you drive back on
+  // instead of hitting the bank beside the cliff jump
+  BEACH.slip = (x, z) => {
+    const c = BEACH.cut, ox = x - c.a.x, oz = z - c.a.z, s = ox * c.dx + oz * c.dz, u = Math.abs(-ox * c.dz + oz * c.dx);
+    if (u > 14 || s < c.len - 70 || s > c.len) return -1e9;
+    const top = BEACH.bayFloor + (-0.7 - BEACH.bayFloor) * smooth01((s - (c.len - 70)) / 45);
+    return top - 3 * smooth01((u - 9) / 5); // its sides fall away to the bay floor
+  };
+  // how much the sea side of each road sample is a steep bank (raised road nearby) rather than a long
+  // sand slope: it fades over 12 samples either side, so the ground has no steps where samples change
+  const bankW = new Float32Array(N);
+  for (let k = 0; k < N; k++) { const r = smooth01((HGT[k] - 0.3) / 1.5); if (r > 0) for (let o = -12; o <= 12; o++) { const j = (k + o + N) % N; bankW[j] = Math.max(bankW[j], r * (1 - Math.abs(o) / 12)); } }
   let lastSea = false; // set by groundH: the point is on the sea side of the road
   const groundH = (x, z) => {
     const { i, d, lat } = near(x, z), f = i / N, e = d - edgeW(i), ry = HGT[i];
@@ -58,10 +94,14 @@ KITS.beach = function (def) {
     const seaSide = lat < 0 && !(f >= landFrom && f < landTo);
     if (seaSide) {
       lastSea = true;
-      if (ry > 4) return ry - 0.7 + (-11 - ry + 0.7) * smooth01(e / 8); // sheer cliff into deep water
+      const inBay = f >= BEACH.cut.k0 / N - 0.02 && f <= bayTo;
+      // sheer cliff into deep water; in the bay a steep sand bank down to the bay floor instead (the old
+      // cliff here cut a deep trench across the seabed that looked like a river but wasn't one)
+      if (ry > 4 && !inBay) return ry - 0.7 + (-11 - ry + 0.7) * smooth01(e / 8);
       // sand slopes from the road down into the bay, then the bay floor, then deeper out to sea
-      const sand = ry - 0.7 + (BEACH.bayFloor - ry + 0.7) * smooth01(e / 24);
-      return sand - Math.max(0, e - 75) * 0.05;
+      const sand = ry - 0.7 + (BEACH.bayFloor - ry + 0.7) * smooth01(e / (inBay ? 24 - 17 * bankW[i] : 24)); // raised road in the bay: a steep bank
+      const h = sand - Math.max(0, e - 75) * 0.05;
+      return inBay ? Math.max(h - riverCut(x, z, e), BEACH.slip(x, z)) : h;
     }
     // land: follows the roads around it, a little below the road edge
     const b = Math.min(blendY(x, z), ry + 2);
@@ -106,6 +146,15 @@ KITS.beach = function (def) {
   water.material.userData.keep = true; water.userData.dynamic = true;
   water.rotation.x = -Math.PI / 2; water.position.set((minX + maxX) / 2, BEACH.seaY, (minZ + maxZ) / 2); water.receiveShadow = true;
   addTo(water); BEACH.water = water;
+  // the river: a strip of fresh water in the bottom of its channel (only seen once the sea drains away)
+  {
+    const c = BEACH.cut, len = 150, river = new T.Mesh(new T.PlaneGeometry((c.riverHalf - 2.6) * 2, len), new T.MeshStandardMaterial({
+      color: 0x3fa7c4, roughness: 0.1, metalness: 0.05, normalMap: waterNormal, normalScale: new T.Vector2(0.3, 0.3) }));
+    river.material.userData.keep = true;
+    river.rotation.order = 'YXZ'; river.rotation.y = Math.atan2(c.rx, c.rz); river.rotation.x = -Math.PI / 2;
+    const mid = len / 2 - 40; // from 40 m inland of the line (buried in the bank there) out to sea
+    river.position.set(c.river.x + c.rx * mid, BEACH.bayFloor - c.riverDepth + 0.8, c.river.z + c.rz * mid); addTo(river);
+  }
 
   // ---- helpers for props ----
   const mat = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.7, ...o });

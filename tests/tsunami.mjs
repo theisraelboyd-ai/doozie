@@ -9,7 +9,7 @@ const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
 try {
   await page.goto(site.url + '?wave=24');
   await waitFor(page, () => window.__shunt && window.__tsu, null, 30000, 'game never loaded');
-  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.startMatch(); });
+  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.settings.target = 99; s.startMatch(); }); // a long match, so it can't end before the wave on slow graphics
   await waitFor(page, () => window.__tsu.tsu.on && window.__shunt.state === 'race', null, 20000, 'race on the beach never started');
   pass('A race starts on Tsunami Beach with the wave armed');
 
@@ -30,7 +30,7 @@ try {
   if (sat.alive && !sat.falling && sat.gy < -1) pass(`A car can sit on the open seabed (ground ${sat.gy.toFixed(1)} m, below the road)`);
   else fail('A car on the open seabed: ' + JSON.stringify(sat));
 
-  // a computer car takes the shortcut: across the seabed, off the boat ramp, back onto the road, still racing
+  // a computer car takes the shortcut: across the seabed, off the boat ramp over the river (never landing in it), back onto the road, still racing
   // rounds end fast now (instant knock-outs): try the run in a live round, up to three times
   let run = null;
   for (let attempt = 0; attempt < 3 && !(run && run.ok); attempt++) {
@@ -43,17 +43,17 @@ try {
     c.alive = true; c.falling = false; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
     let bi = 0, bd = 1e18; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), d = (p.x - c.pos.x) ** 2 + (p.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = k; } } c.idx = bi;
     c.h = Math.atan2(r.dx, r.dz); c.vel.set(r.dx * 28, r.dz * 28); t.greedy.add(c);
-    let air = 0, sea = false, back = false, t0 = performance.now();
+    let air = 0, sea = false, back = false, wet = false, t0 = performance.now();
     while (performance.now() - t0 < 14000 && c.alive && !back) {
       await new Promise(r => setTimeout(r, 50));
-      if (c.tsuSea) sea = true; air = Math.max(air, c.y || 0);
+      if (s.state !== 'race') break; if (c.tsuSea) sea = true; air = Math.max(air, c.y || 0); if (!c.air && (c.gy || 0) < window.__beach.bayFloor - 1.5) wet = true;
       if (sea && !c.tsuSea && (c.gy || 0) < 4 && !c.air) back = true;
     }
     ob.disconnect(); t.freeze = false;
-    return { ok: sea && air > 0.8 && back && c.alive, sea, air: +air.toFixed(1), back, alive: c.alive, gy: c.gy, f: +(c.idx / 900).toFixed(3), state: s.state, toasts: toasts.slice(-3) };
+    return { ok: sea && air > 0.8 && back && c.alive && !wet, wet, sea, air: +air.toFixed(1), back, alive: c.alive, gy: c.gy, f: +(c.idx / 900).toFixed(3), state: s.state, toasts: toasts.slice(-3) };
   });
   }
-  if (run.sea && run.air > 0.8 && run.back && run.alive) pass(`A car takes the seabed shortcut, flies ${run.air} m off the boat ramp and rejoins the road`);
+  if (run.ok) pass(`A car takes the seabed shortcut, flies ${run.air} m high off the boat ramp over the river and rejoins the road`);
   else fail('Seabed shortcut run: ' + JSON.stringify(run));
 
   await waitFor(page, () => !window.__tsu.tsu.cut && window.__tsu.tsu.rel > 0.5, null, 90000, 'the wave never reached the beach');
