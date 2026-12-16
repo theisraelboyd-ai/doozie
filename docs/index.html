@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":57,"date":"2026-12-16","name":"Weapons you can see: no more mystery boxes, each pickup is the weapon itself over a glowing disc (good ones on gold discs off the racing line, same weapon at each spot), and the weapon you hold sits on your car roof"};
+const BUILD = {"n":58,"date":"2026-12-16","name":"Tsunami Beach washout fixed: the kicker after the wave really launches you over the gap (no more everyone dying there), plus a strip of road round the inside of Harbour corner"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -13391,7 +13391,11 @@ const WRECKS = [
   { name: 'Washed-out road', gap: ['Harbour corner', 0.5], huts: 1 },
   { name: 'Boat and washout', boat: ['Harbour corner', 0.45], gap: ['Seafront promenade', 0.5], huts: 0.6 },
 ];
-const GAP_LEN = 9, KICK_LEN = 9, KICK_H = 1.4, BOAT_LEN = 7, BOAT_H = 1.9;
+const GAP_LEN = 9, KICK_LEN = 9, KICK_H = 2.2, BOAT_LEN = 7, BOAT_H = 1.9;
+// (Quentin, B53: the whole pack died at the washout over and over, respawning in front of it too slow to
+// jump) the washout leaves a strip of broken road on the inside of the corner (left, lat > GAP_SAFE) you
+// can squeeze through slowly; the kicker over the rest is taller so it clears the gap from flood speeds
+const GAP_SAFE = 4.5;
 function wreckReset() {
   if (tsu.wreck && tsu.wreck.parent) tsu.wreck.parent.remove(tsu.wreck);
   tsu.wreck = null; tsu.features = []; tsu.debris = [];
@@ -13425,13 +13429,15 @@ function wreckApply(layout) {
     for (const lx of [-3, 0, 3]) part(f, 0.25, 0.08, BOAT_LEN * 0.9, 0xffffff, mid + lx, BOAT_H / 2 + 0.2, BOAT_LEN / 2, -tilt); // planks
   }
   if (L.gap) {
-    const k0 = wreckSample(...L.gap), f = at(k0), W = 2 * (ROAD_W + SH[k0]);
-    tsu.features.push({ kind: 'gap', k0, lat0: -W / 2 - 1, lat1: W / 2 + 1, s0: -KICK_LEN, s1: GAP_LEN, vis: f });
-    const tilt = Math.atan(KICK_H / KICK_LEN);
-    part(f, ROAD_W * 2, 0.4, KICK_LEN / Math.cos(tilt), 0x55585e, 0, KICK_H / 2 - 0.1, -KICK_LEN / 2, -tilt);    // a slab of road heaved up
-    for (let n = 0; n < 6; n++) part(f, 1.8 + Math.random() * 2, 0.3, 0.6, 0xc79a63, (Math.random() - 0.5) * W, KICK_H * 0.6, -Math.random() * 4, Math.random(), Math.random() * 3, Math.random()); // broken planks
-    const hole = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0x07324a, roughness: 0.2 })); hole.scale.set(W + 1, 0.1, GAP_LEN); hole.position.set(0, TUNING.tsunami.floodY + 0.03, GAP_LEN / 2); f.add(hole);
-    for (const side of [-1, 1]) part(f, W, 1.2, 0.8, 0x6d6f73, 0, -0.4, side < 0 ? 0.2 : GAP_LEN - 0.2, side * 0.35, 0, 0); // ragged road edges
+    const k0 = wreckSample(...L.gap), f = at(k0), lat0 = -(ROAD_W + SH[k0]) - 1, lat1 = GAP_SAFE, W = lat1 - lat0, mid = -(lat0 + lat1) / 2; // local x = -lat
+    tsu.features.push({ kind: 'gap', k0, lat0, lat1, s0: -KICK_LEN, s1: GAP_LEN, vis: f });
+    const tilt = Math.atan(KICK_H / KICK_LEN), kw = ROAD_W + GAP_SAFE, kmid = -(GAP_SAFE - ROAD_W) / 2;
+    part(f, kw, 0.4, KICK_LEN / Math.cos(tilt), 0x55585e, kmid, KICK_H / 2 - 0.1, -KICK_LEN / 2, -tilt);    // a slab of road heaved up
+    for (let n = 0; n < 6; n++) part(f, 1.8 + Math.random() * 2, 0.3, 0.6, 0xc79a63, kmid + (Math.random() - 0.5) * kw, KICK_H * 0.6, -Math.random() * 4, Math.random(), Math.random() * 3, Math.random()); // broken planks
+    const hole = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0x07324a, roughness: 0.2 })); hole.scale.set(W, 0.1, GAP_LEN); hole.position.set(mid, TUNING.tsunami.floodY + 0.03, GAP_LEN / 2); f.add(hole);
+    for (const side of [-1, 1]) part(f, W, 1.2, 0.8, 0x6d6f73, mid, -0.4, side < 0 ? 0.2 : GAP_LEN - 0.2, side * 0.35, 0, 0); // ragged road edges
+    part(f, 0.8, 1.2, GAP_LEN, 0x6d6f73, -GAP_SAFE - 0.2, -0.3, GAP_LEN / 2, 0, 0, 0.3);                          // the crumbling edge of the strip that's left
+    for (let n = 0; n < 5; n++) { const c = new T.Mesh(new T.ConeGeometry(0.45, 1.2, 6), new T.MeshStandardMaterial({ color: n % 2 ? 0xffffff : 0xff6f00, roughness: 0.6 })); c.position.set(-GAP_SAFE - 0.9, 0.6, -KICK_LEN + n * (KICK_LEN + GAP_LEN) / 4); c.castShadow = true; f.add(c); } // cones down the way round
   }
   // loose huts, tumbled across the road through hut alley
   const ha = (curTrack.sections || []).find(x => x.name === 'Beach-hut alley'), rb = (curTrack.sections || []).find(x => x.name === 'Round the bay');
@@ -13459,7 +13465,10 @@ function wreckGround(x, z, k) {
   const { f, s } = hit, base = P[f.k0].y;
   if (f.kind === 'boat') return base + (s < BOAT_LEN ? BOAT_H * s / BOAT_LEN : BOAT_H * Math.max(0, 1 - (s - BOAT_LEN) / 1.2));
   if (s < 0) return base + KICK_H * (s + KICK_LEN) / KICK_LEN;
-  return base - 6; // the washout: nothing under you
+  // the washout: nothing under you. Its edge falls away in steps under 2 m a tick, because the physics
+  // treats a bigger jump in ground height as a teleport and puts the car straight down on it: with a
+  // sheer 8 m drop every car leaving the kicker was dumped into the hole (Quentin, B53: nobody got past)
+  return Math.max(base - 6, base + KICK_H - 1.8 - 3 * s);
 }
 function tsuInGap(car) { const h = tsu.wreck && tsuFeatureAt(car.pos.x, car.pos.z, car.idx); return !!(h && h.f.kind === 'gap' && h.s >= 0); }
 // driving in the flood: slower and slidey, with spray
@@ -13542,12 +13551,36 @@ driveCar = function (car, inp, dt) {
 const tsuBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
   car.tsuLine = false;
+  // a slow car coming up to the washout takes the strip round the inside instead of dropping in
+  if (tsu.wreck) for (const f of tsu.features) {
+    if (f.off || f.kind !== 'gap') continue;
+    const [s, lat] = wreckLocal(car.pos.x, car.pos.z, f.k0);
+    if (s < -45 || s > GAP_LEN + 2 || Math.abs(lat) > 25) { if (car.tsuStrip === f) car.tsuStrip = null; continue; }
+    // decide once, early enough to steer (no changing its mind halfway and cutting across the hole)
+    if (car.tsuStrip !== f && (car.vel.length() < 19 || lat > GAP_SAFE - 1) && s < -12) car.tsuStrip = f;
+    if (car.tsuStrip === f) {
+      const t = Math.min(GAP_LEN + 6, s + 14), la = GAP_SAFE + 3.5, k = f.k0;
+      return { x: P[k].x + TAN[k].x * t + NRM[k].x * la, y: 0, z: P[k].z + TAN[k].z * t + NRM[k].z * la };
+    }
+  }
   if (tsu.greedy.has(car) && tsuSeabedOpen()) {
     // follow the straight line across the sand (aim 22 m up it), over the boat ramp and the river
     const c = BEACH.cut, f = car.idx / N, s = (car.pos.x - c.a.x) * c.dx + (car.pos.z - c.a.z) * c.dz;
     if (f > c.k0 / N && f < c.k1 / N && s < c.len - 10) { car.tsuLine = true; const t = Math.min(c.len, Math.max(0, s) + 22); return { x: c.a.x + c.dx * t, y: 0, z: c.a.z + c.dz * t }; }
   }
   return tsuBaseAiTarget(car);
+};
+// never put a car back on the track right in front of the washout (it rejoined too slow to clear it,
+// dropped in, and came back in front of it again): move the respawn point to just past the gap
+const tsuBaseRespawnPoint = respawnPoint;
+respawnPoint = function () {
+  const k = tsuBaseRespawnPoint();
+  if (tsu.wreck) for (const f of tsu.features) {
+    if (f.off || f.kind !== 'gap') continue;
+    let d = k - f.k0; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
+    if (d * SPACING > -40 && d * SPACING < GAP_LEN + 4) return (f.k0 + Math.round((GAP_LEN + 10) / SPACING)) % N;
+  }
+  return k;
 };
 // on the straight line across the sand, keep the foot down (the computer driver lifts off for the
 // bends of the road it is nearest to, which slowed shortcut cars to a stop in the middle of the bay)
@@ -13583,7 +13616,7 @@ function seabedCut() {
   const c = BEACH.cut;
   return { name: c.name, a: c.a, b: c.b, mid: c.mid, len: c.len, cars: cars.filter(x => x.alive && x.tsuSea) };
 }
-window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
+window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, C: TUNING.tsunami, wreck(l) { wreckReset(); tsu.layout = l; wreckApply(l); }, gapLen: GAP_LEN, gapSafe: GAP_SAFE, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
 window.__tsuP = k => ({ x: P[k].x, y: P[k].y, z: P[k].z, tx: TAN[k].x, tz: TAN[k].z, nx: NRM[k].x, nz: NRM[k].z }); // for the preview script
 // dev builds: Shift+W starts the wave sequence now
 addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW' && tsu.on && tsu.rel < -TUNING.tsunami.clueLead) window.__tsu.now(); });
