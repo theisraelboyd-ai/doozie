@@ -106,6 +106,9 @@
   .lb-bar { position: fixed; left: 18px; bottom: 16px; display: flex; gap: 10px; }
   .lb-btn { font: inherit; font-size: 14px; font-weight: 800; padding: 9px 16px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: rgba(10,20,35,.7); color: #fff; cursor: pointer; }
   .lb-btn:hover { border-color: #ffca28; color: #ffca28; }
+  /* the controller's highlight (src/11b-pad-menu.js) */
+  .padfocus { outline: 4px solid #ffca28 !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(255,202,40,.25), 0 0 30px rgba(255,202,40,.55) !important; }
+  .slot.padfocus { transform: translateY(-4px); border-color: var(--c); }
   #btnLeave { display: none; } body.netclient #btnLeave { display: inline-block; } body.netclient #btnJoin, body.netclient #phoneJoin { display: none; }
   #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; max-width: 92vw; z-index: 40; background: rgba(10,18,30,.97); border-left: 2px solid rgba(255,255,255,.12); padding: 16px 18px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
   #drawer.open { transform: none; }
@@ -258,7 +261,7 @@
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
   <button id="go">START</button>
-  <div class="lb-hint" id="lbHint">Controllers: press <b>A</b> to join (or click a car to set it to Controller) · <b>LB / RB</b> change car · <b>START</b> to begin</div>
+  <div class="lb-hint" id="lbHint">Controllers: <b>A</b> to join · <b>D-pad / stick</b> move · <b>A</b> select · <b>LB / RB</b> change car, track or mode · <b>START</b> to begin</div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">&#9881; Settings</button>
     <button class="lb-btn" id="btnJoin">&#128279; Join a game</button>
@@ -301,7 +304,7 @@
     <div id="joinStatus"></div>
   </div>
 </div>
-<div id="pause"><h1 style="font-size:72px">PAUSED</h1><div class="tag">Esc or START to carry on · M or B for menu</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
+<div id="pause"><h1 style="font-size:72px">PAUSED</h1><div class="tag">Esc or START to carry on · M or B for menu · D-pad and A pick a button</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
 <div id="touchpad"></div>
 <button id="tpPause">II</button>
 <div id="rotate">Turn your phone sideways ↻</div>

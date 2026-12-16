@@ -57,12 +57,10 @@ function pollPads() {
     if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
     if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
     if (state === 'menu') {
-      if (hit(0)) { if (padSlot(i) < 0) joinPad(i); }
+      // moving round the lobby, A to press, LB/RB to change things: src/11b-pad-menu.js
+      if (padMenu(i, p, now, hit)) continue;
       if (hit(1) || hit(8)) leavePad(i);
       if (hit(9)) startMatch();
-      const s = padSlot(i);
-      if (s >= 0 && (hit(5) || hit(15))) cycleCar(s, 1);
-      if (s >= 0 && (hit(4) || hit(14))) cycleCar(s, -1);
     } else if (state === 'matchEnd') {
       // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
       // A only restarts after a 2 s grace; START works straight away
@@ -70,6 +68,7 @@ function pollPads() {
       if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
+      padMenu(i, p, now, hit);
       if (hit(9)) togglePause();
       if (hit(1) || hit(8)) toMenu();
     } else if (hit(9)) togglePause();

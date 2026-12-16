@@ -35,6 +35,46 @@ try {
   const devClosed = await page.evaluate(() => !window.__dev.open_);
   devClosed ? pass('B closes the dev menu') : fail('B did not close the dev menu');
 
+  // ----- lobby from the pad -----
+  const focus = () => page.evaluate(() => { const el = document.querySelector('.padfocus'); if (!el) return null; const sl = [...document.querySelectorAll('#slots > .slot')].indexOf(el); return sl >= 0 ? 'slot:' + sl : el.id; });
+  const S = () => page.evaluate(() => ({ slots: [...window.__shunt.settings.slots], carOf: [...window.__shunt.settings.carOf], track: window.__shunt.settings.track, mode: window.__shunt.settings.mode, drawer: document.getElementById('drawer').classList.contains('open') }));
+  await tap(15); // d-pad right
+  let f = await focus();
+  f === 'slot:1' ? pass('D-pad right moves the highlight to BLUE') : fail('D-pad right highlight is on ' + f);
+  let before = await S(); await tap(0); let after = await S();
+  after.slots[1] !== before.slots[1] ? pass(`A on BLUE changes who drives it (${before.slots[1]} -> ${after.slots[1]})`) : fail('A on BLUE did nothing');
+  before = after; await tap(5); after = await S();
+  after.carOf[1] !== before.carOf[1] || after.slots[1] === 'off' ? pass('RB changes BLUE\'s car') : fail('RB did not change BLUE\'s car');
+  // stick down to the track picker
+  await page.evaluate(() => { window.__padTest = true; }); 
+  await page.evaluate(() => { const pad = navigator.getGamepads()[0]; pad.axes[1] = 1; }); await page.waitForTimeout(200);
+  await page.evaluate(() => { const pad = navigator.getGamepads()[0]; pad.axes[1] = 0; }); await page.waitForTimeout(200);
+  f = await focus();
+  /pickTrack|pickMode/.test(f || '') ? pass('Stick down reaches the track / mode pickers (' + f + ')') : fail('Stick down went to ' + f);
+  if (f === 'pickMode') { await tap(14); f = await focus(); }
+  before = await S(); await tap(5); after = await S();
+  after.track !== before.track ? pass(`RB on the track picker changes the track (${before.track} -> ${after.track})`) : fail('RB on track picker did nothing');
+  await tap(15); before = await S(); await tap(0); after = await S();
+  after.mode !== before.mode ? pass(`A on the mode picker changes the mode (${before.mode} -> ${after.mode})`) : fail('A on mode picker did nothing (focus ' + await focus() + ')');
+  // down to START, down to Settings, open, then B closes it
+  await tap(13); f = await focus();
+  f === 'go' ? pass('D-pad down reaches START') : fail('Below the pickers is ' + f);
+  await tap(13); f = await focus();
+  if (f !== 'btnSettings') { for (let k = 0; k < 3 && f !== 'btnSettings'; k++) { await tap(14); f = await focus(); } }
+  f === 'btnSettings' ? pass('Can reach the Settings button') : fail('Could not reach Settings, highlight on ' + f);
+  await tap(0); after = await S(); f = await focus();
+  after.drawer ? pass('A opens Settings (highlight on ' + f + ')') : fail('A did not open Settings');
+  const sk0 = await page.evaluate(() => window.__shunt.settings.skill);
+  for (let k = 0; k < 6 && (await focus()) !== 'btnSkill'; k++) await tap(13);
+  await tap(0);
+  const sk1 = await page.evaluate(() => window.__shunt.settings.skill);
+  sk1 !== sk0 ? pass('A on a setting changes it (computer skill)') : fail('Could not change computer skill from the pad');
+  await tap(1); after = await S();
+  !after.drawer ? pass('B closes Settings') : fail('B did not close Settings');
+  const stillIn = await page.evaluate(() => window.__shunt.settings.padOf.includes(0));
+  stillIn ? pass('Closing Settings with B does not drop your car') : fail('B closing Settings also left the car');
+  await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'cpu', 'cpu']; s.padOf = [0, null, null, null]; s.track = 'test'; });
+
   await page.evaluate(() => { window.__shunt.settings.mode = 'knockout'; window.__shunt.startMatch(); });
   await page.waitForTimeout(5000); // countdown
   const last = () => page.evaluate(() => { const l = window.__flag.log.filter(e => e.i === 0); return l[l.length - 1] || null; });
@@ -53,6 +93,13 @@ try {
   r = await hold([[3, 1]]);
   r && r.b === 0 && r.f === 0 ? pass('Y does nothing in a race') : fail('Y wrong: ' + JSON.stringify(r));
   await page.evaluate(() => window.__padClear());
+
+  // pause screen: START pauses, D-pad + A picks Menu
+  await tap(9);
+  const paused = await page.evaluate(() => document.getElementById('pause').style.display === 'flex');
+  if (paused) { await tap(15); await tap(0); }
+  const backInMenu = await page.evaluate(() => document.getElementById('menu').style.display !== 'none' && document.getElementById('hud').style.display === 'none');
+  paused && backInMenu ? pass('START pauses, then D-pad right + A on Menu goes back to the lobby') : fail(`Pause menu from the pad: paused ${paused}, back in lobby ${backInMenu}`);
 
   if (errors.length) fail('Console errors:\n  ' + errors.slice(0, 5).join('\n  ')); else pass('No console errors');
 } catch (e) { fail(e.message); }

@@ -1,0 +1,91 @@
+// ---------- Pad menus: drive the lobby, the settings drawer and the pause screen from a controller ----------
+// Any connected pad: D-pad or left stick moves a yellow highlight, A presses the highlighted thing
+// (on a player card it cycles Controller -> Computer -> Empty -> Keyboard, like a click),
+// LB / RB change the highlighted card's car, or step the highlighted track / mode / setting back and forth.
+// B closes the drawer; with nothing open, B in the lobby leaves your car (as before).
+// A pad that hasn't joined yet joins with its first A, then A selects like everyone else's.
+const padNav = { key: null, held: {}, rep: {}, on: false }; // key = what's highlighted ('slot:2', '#go', ...)
+
+function padNavItems() {
+  const vis = el => el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+  const dr = document.getElementById('drawer');
+  if (state === 'paused') return [...document.querySelectorAll('#pause .bigbtns button')].filter(vis).map(el => ({ key: 'pause:' + el.dataset.act, el }));
+  if (dr.classList.contains('open')) return [...dr.querySelectorAll('button.opt, #drClose, details.dr-help > summary')].filter(vis).map(el => ({ key: el.id ? '#' + el.id : 'help', el }));
+  const items = [...document.querySelectorAll('#slots > .slot')].map((el, i) => ({ key: 'slot:' + i, el }));
+  for (const id of ['pickTrack', 'pickMode', 'go', 'btnSettings', 'btnJoin', 'btnLeave', 'btnTouch']) { const el = document.getElementById(id); if (vis(el)) items.push({ key: '#' + id, el }); }
+  return items.filter(it => vis(it.el));
+}
+function padNavShow(items) {
+  items = items || padNavItems();
+  let cur = items.find(it => it.key === padNav.key);
+  if (!cur && items.length) { cur = items[0]; padNav.key = cur.key; }
+  for (const el of document.querySelectorAll('.padfocus')) if (!cur || el !== cur.el) el.classList.remove('padfocus');
+  if (cur) cur.el.classList.add('padfocus');
+  return cur;
+}
+// move to the nearest item in that direction, by where things are on screen
+function padNavMove(dx, dy) {
+  const items = padNavItems(), cur = padNavShow(items); if (!cur) return;
+  const r0 = cur.el.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+  let best = null, bestS = Infinity;
+  for (const it of items) {
+    if (it === cur) continue;
+    const r = it.el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const along = (x - x0) * dx + (y - y0) * dy, side = Math.abs((x - x0) * dy) + Math.abs((y - y0) * dx);
+    if (along <= 4) continue;
+    const s = along + side * 2.5;
+    if (s < bestS) { bestS = s; best = it; }
+  }
+  if (!best) return;
+  padNav.key = best.key; padNavShow(items);
+  best.el.scrollIntoView && best.el.scrollIntoView({ block: 'nearest' });
+  audio(); sfx('ui.move');
+}
+// LB / RB (dir -1 / +1) on the highlighted item
+function padNavStep(dir, ownSlot) {
+  const k = padNav.key || '';
+  if (k.startsWith('slot:')) { const i = +k.slice(5); if (settings.slots[i] !== 'off') { audio(); sfx('ui.toggle'); cycleCar(i, dir); } return; }
+  if (k === '#pickTrack') { audio(); cycleTrack(dir); return; }
+  if (k === '#pickMode') { cycleMode(dir); return; }
+  if (k.startsWith('#btn') && document.getElementById('drawer').classList.contains('open')) { document.getElementById(k.slice(1)).click(); return; }
+  if (ownSlot >= 0) cycleCar(ownSlot, dir); // anywhere else: your own car, as before
+}
+function padNavPress() {
+  const cur = padNavShow(); if (!cur) return;
+  const k = cur.key;
+  if (k === '#pickTrack') { audio(); cycleTrack(1); return; }
+  if (k === '#pickMode') { cycleMode(1); return; }
+  if (k === '#btnSettings') { cur.el.click(); padNav.key = '#btnTarget'; padNavShow(); return; }
+  if (k === '#drClose') { cur.el.click(); padNav.key = '#btnSettings'; padNavShow(); return; }
+  if (k === 'help') { cur.el.parentElement.open = !cur.el.parentElement.open; return; }
+  if (k.startsWith('pause:')) { audio(); sfx('ui.select'); const a = k.slice(6); padNav.key = null; if (a === 'menu') { toMenu(); padNav.key = '#go'; } else togglePause(); return; }
+  cur.el.click();
+  padNavShow();
+}
+// called by pollPads for each pad while the lobby or pause screen is up. Returns true when it used B.
+function padMenu(i, p, now, hit) {
+  if (netClient || (typeof devMenuOpen !== 'undefined' && devMenuOpen)) return false;
+  if (document.getElementById('joinDlg').style.display === 'flex') return false; // typing a room code needs a keyboard
+  // directions: d-pad presses, or the stick pushed past halfway; hold to repeat
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, t = performance.now();
+  const dirs = { u: now[12] || ay < -0.55, d: now[13] || ay > 0.55, l: now[14] || ax < -0.55, r: now[15] || ax > 0.55 };
+  const held = padNav.held[i] || (padNav.held[i] = {}), rep = padNav.rep[i] || (padNav.rep[i] = {});
+  for (const [d, on] of Object.entries(dirs)) {
+    if (on && !held[d]) { rep[d] = t + 380; go(d); }
+    else if (on && t > rep[d]) { rep[d] = t + 140; go(d); }
+    held[d] = on;
+  }
+  function go(d) { padNavMove(d === 'l' ? -1 : d === 'r' ? 1 : 0, d === 'u' ? -1 : d === 'd' ? 1 : 0); }
+  if (now.some(Boolean)) padNav.on = true;
+  const own = padSlot(i);
+  if (state === 'menu') {
+    if (hit(4)) padNavStep(-1, own);
+    if (hit(5)) padNavStep(1, own);
+    if (hit(0)) { if (own < 0) joinPad(i); else padNavPress(); }
+  } else if (hit(0)) padNavPress();
+  if (hit(1) && document.getElementById('drawer').classList.contains('open')) { document.getElementById('drClose').click(); padNav.key = '#btnSettings'; padNavShow(); return true; }
+  if (padNav.on) padNavShow(); // the lobby rebuilds its cards, so put the highlight back
+  return false;
+}
+// mouse users don't need the pad highlight; it comes back with the next pad move
+window.addEventListener('mousemove', () => { padNav.on = false; for (const el of document.querySelectorAll('.padfocus')) el.classList.remove('padfocus'); });
