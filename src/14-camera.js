@@ -267,11 +267,10 @@ const CAM_CUES = {
     'Seafront promenade': 'close', 'Round the bay': 'wide', 'Lifeguard cliff jump': 'jump',
     'Cliff road': 'ground', 'Cliff top': 'wide', 'Cliff hairpins': 'crane', 'Down to the beach': 'reveal',
   },
-  volcano: { // design sheet: wide circling on the climb, low through the notch, close in the tube,
-             // side-on at the launch, high over the plunge, long sweep out to sea at the beach
-    'Start straight': 'chase', 'The climb': 'wide', 'Top ring': 'crane', 'Crater notch': 'ground',
-    'Lava lake': 'sweep', 'Lava tube': 'close', 'Tube mouth': 'close', 'Eruption ramp': 'jump',
-    'The plunge': 'reveal', 'Bridge': 'flyby', 'Black sand beach': 'wide', 'Home straight': 'chase',
+  volcano: { // pitch: low in through the crater gate, wide circling on the climb, high over the upper rings,
+             // close on the summit turn, side-on along the bridge and off the rim, long sweep round the foot
+    'Crater gate': 'chase', 'The climb': 'wide', 'Upper rings': 'crane', 'Summit': 'close',
+    'Eruption bridge': 'sweep', 'Over the rim': 'jump', 'Round the foot': 'wide',
   },
   starport: { // concept: low from below as cars fly a gap (planet behind), wide while the hauler crosses;
               // six gaps, so jump cams alternate with wide/close to keep the long-short rhythm
