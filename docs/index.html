@@ -4322,7 +4322,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":46,"date":"2026-12-16","name":"Starport Loop rebuilt as a rolling halo: an elliptical causeway inside a giant ring habitat in space, always climbing or dropping, with the land curving up into the sky"};
+const BUILD = {"n":47,"date":"2026-12-16","name":"Camera shots for the Starport halo (Launch crest to Home climb), and ready for the new Volcano Run"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8871,7 +8871,6 @@ const DIR_SHOTS = {
 };
 const DIR_NAMES = { mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
-window.__camDir = camDir; // PROBE
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
 // tracks or sections just use the planner below.
@@ -8885,12 +8884,15 @@ const CAM_CUES = {
     'Crater gate': 'chase', 'The climb': 'wide', 'Upper rings': 'crane', 'Summit': 'close',
     'Eruption bridge': 'sweep', 'Over the rim': 'jump', 'Round the foot': 'wide',
   },
-  starport: { // rolling halo: jump cams on three of the gap drops, wide in the valleys (the ring curves up behind),
-              // crane over the halo bends, Crest reveal at the top; no ground/fly-by (they dip into the roofs below the causeway)
-    'Launch crest': 'chase', 'Launch drop': 'jump', 'Hauler valley': 'wide', 'East climb': 'sweep',
-    'East halo bend': 'crane', 'East drop': 'jump', 'Shuttle valley': 'wide', 'North climb': 'close',
-    'Top crest': 'reveal', 'Sky drop': 'jump', 'North valley': 'wide', 'West climb': 'sweep',
-    'West halo bend': 'crane', 'West drop': 'close', 'Mothership valley': 'wide', 'Home climb': 'chase',
+  starport: { // rolling halo: 16 short sections, so neighbours share a shot (about 7 cuts a lap, not 16);
+              // wide while the hauler crosses, Crest reveal then jump cam over the top and Sky drop; no ground/fly-by
+              // (they dip into the roofs below the causeway)
+    'Launch crest': 'wide', 'Launch drop': 'wide', 'Hauler valley': 'wide',
+    'East climb': 'crane', 'East halo bend': 'crane',
+    'East drop': 'chase', 'Shuttle valley': 'chase', 'North climb': 'chase',
+    'Top crest': 'reveal', 'Sky drop': 'jump',
+    'North valley': 'sweep', 'West climb': 'sweep', 'West halo bend': 'sweep',
+    'West drop': 'close', 'Mothership valley': 'close', 'Home climb': 'close',
   },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
