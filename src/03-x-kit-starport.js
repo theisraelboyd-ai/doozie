@@ -240,42 +240,51 @@ KITS.starport = function (def) {
     c.fillStyle = '#3ee6ff'; for (const y of [120, 480, 860]) c.fillRect(0, y, 1024, 5);                 // light lines running round the ring
     c.fillStyle = '#ff4fa0'; for (const x of [200, 700]) c.fillRect(x, 0, 4, 1024);                       // and across it
     for (let i = 0; i < 300; i++) { c.fillStyle = rnd() < 0.5 ? '#9fe8ff' : '#ffe6a0'; c.fillRect(rnd() * 1024, rnd() * 1024, 3, 3); } // little lights
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, 2); tex.anisotropy = 8;
-    const floor = new T.Mesh(new T.CylinderGeometry(R, R, W, 400, 1, true), new T.MeshStandardMaterial({ map: tex, side: T.BackSide, roughness: 0.6, metalness: 0.5, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, fog: false }));
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, 2); tex.anisotropy = 4;
+    // (B49 lag on the TV box: the ring is kilometres away and huge on screen, so it uses unlit or simply lit
+    // materials, and its hundreds of structures are drawn as a handful of instanced batches)
+    const floor = new T.Mesh(new T.CylinderGeometry(R, R, W, 360, 1, true), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false }));
     floor.rotation.x = Math.PI / 2; spin.add(floor);
-    // rim walls either side, lit along their tops, and the outer hull
-    const rimM = new T.MeshStandardMaterial({ color: 0xb4bccf, metalness: 0.5, roughness: 0.45, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
+    // rim walls either side, lit along their tops (seen from inside, so no outer hull is needed)
+    const rimM = new T.MeshLambertMaterial({ color: 0xb4bccf, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
     for (const sz of [-1, 1]) {
-      const rim = new T.Mesh(new T.RingGeometry(R - 240, R + 30, 240, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
-      const lt = new T.Mesh(new T.RingGeometry(R - 242, R - 232, 240, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
+      const rim = new T.Mesh(new T.RingGeometry(R - 240, R + 30, 180, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
+      const lt = new T.Mesh(new T.RingGeometry(R - 242, R - 232, 180, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
     }
-    const hull = new T.Mesh(new T.CylinderGeometry(R + 30, R + 30, W + 40, 120, 1, true), new T.MeshStandardMaterial({ color: 0x3b4152, metalness: 0.7, roughness: 0.5, fog: false }));
-    hull.rotation.x = Math.PI / 2; spin.add(hull);
-    // a hub on the axis and spokes out to the hull, outside the rims
-    const hub = new T.Mesh(new T.CylinderGeometry(80, 80, W + 500, 24), new T.MeshStandardMaterial({ color: 0x9aa3bd, metalness: 0.6, roughness: 0.4, emissive: 0x1a2030, fog: false }));
+    // a hub on the axis and spokes out to the rim, outside the rims
+    const hub = new T.Mesh(new T.CylinderGeometry(80, 80, W + 500, 24), new T.MeshLambertMaterial({ color: 0x9aa3bd, emissive: 0x1a2030, fog: false }));
     hub.rotation.x = Math.PI / 2; spin.add(hub);
+    const spokes = new T.InstancedMesh(boxGeo, rimM, 12), dm = new T.Object3D();
+    let si = 0;
     for (const sz of [-1, 1]) for (let a = 0; a < 6; a++) {
-      const sp = new T.Mesh(boxGeo, rimM); sp.scale.set(26, R, 26); const ang = a * Math.PI / 3 + Math.PI / 6;
-      sp.position.set(Math.sin(ang) * R / 2, -Math.cos(ang) * R / 2, sz * (W / 2 + 140)); sp.rotation.z = ang; spin.add(sp);
+      const ang = a * Math.PI / 3 + Math.PI / 6;
+      dm.position.set(Math.sin(ang) * R / 2, -Math.cos(ang) * R / 2, sz * (W / 2 + 140)); dm.rotation.set(0, 0, ang); dm.scale.set(26, R, 26); dm.updateMatrix(); spokes.setMatrixAt(si++, dm.matrix);
     }
+    spokes.frustumCulled = false; spokes.userData.dynamic = true; spin.add(spokes);
     // tech on the ring floor: towers, radiator fins, domes and beacons, all round the ring (they sweep past as
     // it turns). Kept low in the middle band, where they pass under the deck.
-    const towM = new T.MeshStandardMaterial({ color: 0x8e97b0, metalness: 0.6, roughness: 0.4, emissive: 0x161b28, fog: false });
-    const finM = new T.MeshStandardMaterial({ color: 0x55607e, metalness: 0.7, roughness: 0.35, fog: false });
-    const domeM = new T.MeshStandardMaterial({ color: 0x7fd0ff, metalness: 0.2, roughness: 0.1, emissive: 0x1d5f88, fog: false });
+    const towM = new T.MeshLambertMaterial({ color: 0x8e97b0, emissive: 0x161b28, fog: false });
+    const finM = new T.MeshLambertMaterial({ color: 0x55607e, emissive: 0x0d1018, fog: false });
+    const domeM = new T.MeshLambertMaterial({ color: 0x7fd0ff, emissive: 0x1d5f88, fog: false });
     const lampM = new T.MeshBasicMaterial({ color: 0xff4fa0, fog: false }), lampM2 = new T.MeshBasicMaterial({ color: 0x3ee6ff, fog: false });
     const deckZ0 = -40, deckZ1 = 2 * HALO.turnR + 40; // where the decks run across the ring
-    const put = (o, ang, z, up) => { // stand o on the floor at angle ang round the ring, z across it, up metres off the floor
-      const r = R - up; o.position.set(Math.sin(ang) * r, -Math.cos(ang) * r, z); o.rotation.z = ang; spin.add(o); return o;
-    };
+    const kinds = { tower: [], fin: [], dome: [], lampA: [], lampB: [], padA: [], padB: [] };
+    // stand an item on the floor at angle ang round the ring, z across it, up metres off the floor, scaled sx, sy, sz
+    const put = (kind, ang, z, up, sx, sy, sz) => { const r = R - up; dm.position.set(Math.sin(ang) * r, -Math.cos(ang) * r, z); dm.rotation.set(0, 0, ang); dm.scale.set(sx, sy, sz); dm.updateMatrix(); kinds[kind].push(dm.matrix.clone()); };
     for (let n = 0; n < 520; n++) {
       const ang = rnd() * Math.PI * 2, z = (rnd() - 0.5) * (W - 80) + cz, inDeck = z > deckZ0 && z < deckZ1;
       const r = rnd();
-      if (r < 0.35 && !inDeck) { const h = 30 + rnd() * 90; put(new T.Mesh(new T.CylinderGeometry(4 + rnd() * 4, 7 + rnd() * 5, h, 8), towM), ang, z - cz, h / 2); put(new T.Mesh(new T.SphereGeometry(2, 8, 6), rnd() < 0.5 ? lampM : lampM2), ang, z - cz, h + 2); }
-      else if (r < 0.6) { const h = inDeck ? 4 + rnd() * 6 : 10 + rnd() * 30, fin = new T.Mesh(boxGeo, finM); fin.scale.set(3, h, 30 + rnd() * 50); put(fin, ang, z - cz, h / 2); }
-      else if (r < 0.75 && !inDeck) { const d = new T.Mesh(new T.SphereGeometry(20 + rnd() * 30, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM); put(d, ang, z - cz, 0).rotation.x = 0; }
-      else { const b = new T.Mesh(boxGeo, rnd() < 0.5 ? lampM : lampM2); b.scale.set(6, 1, 6); put(b, ang, z - cz, 0.5); }
+      if (r < 0.35 && !inDeck) { const h = 30 + rnd() * 90, w = 5 + rnd() * 5; put('tower', ang, z - cz, h / 2, w, h, w); put(rnd() < 0.5 ? 'lampA' : 'lampB', ang, z - cz, h + 2, 2, 2, 2); }
+      else if (r < 0.6) { const h = inDeck ? 4 + rnd() * 6 : 10 + rnd() * 30; put('fin', ang, z - cz, h / 2, 3, h, 30 + rnd() * 50); }
+      else if (r < 0.75 && !inDeck) { const d = 20 + rnd() * 30; put('dome', ang, z - cz, 0, d, d, d); }
+      else put(rnd() < 0.5 ? 'padA' : 'padB', ang, z - cz, 0.5, 6, 1, 6);
     }
+    const batch = (geo, m, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, m, list.length); list.forEach((mx, n) => im.setMatrixAt(n, mx)); im.frustumCulled = false; im.userData.dynamic = true; spin.add(im); };
+    batch(new T.CylinderGeometry(0.4, 0.6, 1, 8), towM, kinds.tower);
+    batch(new T.SphereGeometry(1, 8, 6), lampM, kinds.lampA); batch(new T.SphereGeometry(1, 8, 6), lampM2, kinds.lampB);
+    batch(boxGeo, finM, kinds.fin);
+    batch(new T.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeM, kinds.dome);
+    batch(boxGeo, lampM, kinds.padA); batch(boxGeo, lampM2, kinds.padB);
     S.ring = { g: ring, spin, R, cz };
     ring.position.set(P[0].x, HALO.floor + R, cz);
     // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
