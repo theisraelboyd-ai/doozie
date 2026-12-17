@@ -363,6 +363,30 @@ function koSound(car, k = 1) {
   else if (car.lost) sfx('ko.lost', car, k);
   else sfx('ko.smash', car, k);
 }
+// ----- recorded / AI-made effects (Quentin 12-17): a named sound with files in docs/sfx/manifest.json
+// { "sounds": { "explode": ["explode-1.m4a", "explode-2.m4a"], ... } } plays one of its files (a random one, at a
+// slightly random pitch) instead of the synth version. Names without files keep their synth sound.
+TUNING.sound.samples = 1; TUNING_RANGES.sound.samples = [0, 3, 0.05, 'Sound: recorded effects level'];
+const sfxFiles = { asked: false, bufs: new Map(), ctx: null };
+function sfxFilesLoad() {
+  if (sfxFiles.asked && sfxFiles.ctx === actx) return; sfxFiles.asked = true; sfxFiles.ctx = actx; sfxFiles.bufs.clear();
+  const ctx = actx;
+  fetch('sfx/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(m => {
+    for (const [name, list] of Object.entries((m && m.sounds) || {})) for (const f of [].concat(list)) {
+      fetch('sfx/' + f).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(ab => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no)))
+        .then(b => { if (ctx !== actx) return; if (!sfxFiles.bufs.has(name)) sfxFiles.bufs.set(name, []); sfxFiles.bufs.get(name).push(b); }).catch(() => {});
+    }
+  }).catch(() => {});
+}
+const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall)/;
+function sfxSample(name, t, out, k) {
+  const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
+  const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
+  s.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = aG(out, Math.pow(k, 0.7) * TUNING.sound.samples); s.connect(g); s.start(t);
+  if (SFX_BIG.test(name)) duckMusic(name.startsWith('ko.') || name === 'explode' ? 0.7 : 1, 0.3, 1.2);
+  return true;
+}
 // play a named sound. at = car | {x,z} | null, k = strength 0..1
 function sfx(name, at, k = 1) {
   if (!actx || actx.state !== 'running' || settings.sound === 'off') return;
@@ -372,5 +396,6 @@ function sfx(name, at, k = 1) {
   if (sfxVoices > 24 && !/ko\.|win|tsunami|volcano\.erupt|final/.test(name)) return; // pile-up: drop the small stuff
   sfxLast.set(name, now); sfxVoices++; setTimeout(() => sfxVoices--, 700);
   k = Math.max(0, Math.min(1, isFinite(k) ? k : 1));
-  try { s.f(now + 0.005, sndOut(at, s.v != null ? s.v : 1), k, at); } catch (e) {}
+  sfxFilesLoad();
+  try { const o = sndOut(at, s.v != null ? s.v : 1); if (!sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
 }

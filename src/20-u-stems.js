@@ -46,7 +46,7 @@ function stemsStart(name, set, opts = {}) {
   for (const [role, buf] of set.list) {
     const g = aG(tone, 0), s = actx.createBufferSource(); s.buffer = buf; s.loop = true;
     if (def.loopEnd > 0) { s.loopStart = def.loopStart || 0; s.loopEnd = def.loopEnd; }
-    s.connect(g); s.start(t, def.loopStart || 0); p.srcs.push(s); p.gains[role] = g;
+    s.connect(g); s.start(t, 0); p.srcs.push(s); p.gains[role] = g; // starts from the top (the intro), then goes round the loop
   }
   stems.playing = p;
 }
