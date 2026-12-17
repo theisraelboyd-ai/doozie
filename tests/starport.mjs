@@ -15,10 +15,11 @@ const helpers = () => {
   const s = window.__shunt;
   window.__h = {
     frame: () => new Promise(r => requestAnimationFrame(r)),
+    async ready() { const t0 = performance.now(); while (s.state !== 'race' && performance.now() - t0 < 90000) await this.frame(); }, // a check that knocks a car out can end the round: wait for the next one
     async wait(sec, each) { const t0 = s.raceT; while (s.raceT - t0 < sec && s.state === 'race') { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); if (each && each() === false) break; await this.frame(); } },
     nearest(x, z) { let bi = 0, bd = 1e18; for (let k = 0; k < 900; k += 1) { const p = window.__tsuP(k), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = k; } } return bi; },
     place(c, x, z, h, speed) { c.alive = true; c.falling = false; c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * speed, Math.cos(h) * speed); c.y = 0; c.vy = 0; c.air = false; c.idx = this.nearest(x, z); c.gyTick = null; c.mesh.group.visible = true; },
-    leader() { return s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0]; },
+    leader() { return s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0] || s.cars.find(c => c.active) || s.cars[0]; }, // (if every car is out between checks, any car will do: place() brings it back)
   };
 };
 try {
@@ -34,6 +35,7 @@ try {
 
   // a fast car flies the first gap and lands on the far side
   const jump = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
     const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
     H.place(c, g.x - g.tx * 30, g.z - g.tz * 30, Math.atan2(g.tx, g.tz), 30);
     let top = 0, air = false; // top: real height above the road
@@ -45,6 +47,7 @@ try {
 
   // a crawling car drops into the gap and falls off the halo
   const slow = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
     const H = window.__h, g = window.__starport.gaps[0], c = H.leader();
     H.place(c, g.x + g.tx * 0.5, g.z + g.tz * 0.5, Math.atan2(g.tx, g.tz), 6); // just past the lip (the ramp itself is a launch pad)
     const toast = document.getElementById('toast'); let said = '';
@@ -57,6 +60,7 @@ try {
   // the cargo hauler: when its deck is in the gap, a car on it rides along without falling
   await waitFor(page, () => { const h = window.__starport.hauler; return Math.abs(h.u) < 8 && h.v !== 0 && window.__shunt.state === 'race'; }, null, 120000, 'the hauler never crossed the road');
   const deck = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
     const H = window.__h, h = window.__starport.hauler, g = h.gap, c = H.leader();
     const x = g.x + g.tx * g.len / 2 + g.nx * h.u, z = g.z + g.tz * g.len / 2 + g.nz * h.u;
     H.place(c, x, z, Math.atan2(g.nx * Math.sign(h.v), g.nz * Math.sign(h.v)), 0);
@@ -69,6 +73,7 @@ try {
 
   // the shuttle swarm shoves a car parked in the Shuttle lane
   const swarm = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
     const H = window.__h, S = window.__starport, at = S.shuttleAt, c = H.leader();
     window.__sp.sp.swarmT = 0.01;
     let hit = false;
@@ -87,6 +92,7 @@ try {
 
   // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
   const berm = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
     const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
     let k0 = 0; for (let k = 0; k < 900; k++) if (window.__sp.bermY(k, -9) > 1) { k0 = k; break; } // where the home warp's berm is up
     const p = window.__tsuP((k0 + 895) % 900);
@@ -99,28 +105,10 @@ try {
   });
   if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
 
-  // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
-  // the leader is lost in space
-  const sling = await page.evaluate(async () => {
-    const H = window.__h, s = window.__shunt, J = window.__starport.jump, c = H.leader();
-    const k = (J.k0 - 25 + 900) % 900, p = window.__tsuP(k);
-    for (const o of s.cars) if (o !== c && o.alive) { const q = window.__tsuP((J.k0 + J.len + 60) % 900); H.place(o, q.x + q.nx * 4, q.z + q.nz * 4, Math.atan2(q.tx, q.tz), 20); } // the others wait past the landing
-    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 40);
-    window.__sp.sp.cut.length = 0; c.prog = Math.max(...s.cars.map(o => o.prog)) + 1; // it leads
-    let top = 0, inJump = false, landed = false;
-    await H.wait(16, () => { const u = window.__sp.jumpU(c.idx); if (u >= 0) inJump = true; if (inJump && u < 0) landed = true; top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (landed || !c.alive) return false; });
-    const ok1 = landed && c.alive && !c.falling;
-    // now a straggler: the leader is far ahead
-    const b = s.cars.find(o => o !== c && o.alive); const lead = c;
-    H.place(b, p.x, p.z, Math.atan2(p.tx, p.tz), 40); b.prog = lead.prog - 400;
-    await H.wait(4, () => { if (!b.alive) return false; });
-    return { ok: ok1 && !b.alive && window.__sp.sp.cut.includes(b), landed, alive: c.alive, top: Math.round(top), cut: !b.alive };
-  });
-  if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));
-
   // a car knocked out on the road pops and is gone (B71: they hung in the air, frozen)
   const popped = await page.evaluate(async () => {
-    const H = window.__h, s = window.__shunt, c = H.leader(), i = s.cars.indexOf(c);
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
+    const H = window.__h, s = window.__shunt, c = (await H.ready(), H.leader()), i = s.cars.indexOf(c);
     c.y = 5; s.knock(i); await H.frame();
     return { ok: !c.alive && !c.mesh.group.visible, alive: c.alive, visible: c.mesh.group.visible };
   });
@@ -138,6 +126,30 @@ try {
     return { ok: top < 1.5 && all, top: +top.toFixed(1), all, k0, safe: window.__sp.safeStart(823) };
   });
   if (grid.ok) pass(`A new round asked to start on the last dive starts on flat road (sample ${grid.k0}); every car is there and none leaves the ground (highest ${grid.top} m)`); else fail('Round start: ' + JSON.stringify(grid));
+
+  // (its own fresh race, so knock-outs from the checks above can't end the round under it)
+  await start(false);
+  await waitFor(page, () => window.__shunt.state === 'race', null, 30000, 'halo-jump race never started');
+  await page.evaluate(helpers);
+  // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
+  // the leader is lost in space
+  const sling = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
+    const H = window.__h, s = window.__shunt, J = window.__starport.jump, c = s.cars[0];
+    const k = (J.k0 - 25 + 900) % 900, p = window.__tsuP(k);
+    for (const o of s.cars) if (o !== c) { const q = window.__tsuP((J.k0 + J.len + 60) % 900); H.place(o, q.x + q.nx * 4, q.z + q.nz * 4, Math.atan2(q.tx, q.tz), 20); } // the others wait past the landing
+    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 40);
+    window.__sp.sp.cut.length = 0; c.prog = Math.max(...s.cars.map(o => o.prog)) + 1; // it leads
+    let top = 0, inJump = false, landed = false;
+    await H.wait(16, () => { const u = window.__sp.jumpU(c.idx); if (u >= 0) inJump = true; if (inJump && u < 0) landed = true; top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (landed || !c.alive) return false; });
+    const ok1 = landed && c.alive && !c.falling;
+    // now a straggler: the leader is far ahead
+    const b = s.cars[1], lead = c;
+    H.place(b, p.x, p.z, Math.atan2(p.tx, p.tz), 40); b.prog = lead.prog - 400;
+    await H.wait(4, () => { if (!b.alive) return false; });
+    return { ok: ok1 && !b.alive && window.__sp.sp.cut.includes(b), landed, alive: c.alive, top: Math.round(top), cut: !b.alive };
+  });
+  if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));
 
   // computer cars get round: a fresh race, 100 s of game time, count laps and who fell in the gaps.
   // Weapons off for this one: a missile mid-jump knocks cars off the halo (that's the game), and a round
