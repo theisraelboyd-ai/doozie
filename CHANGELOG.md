@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B103 · 2026-12-17 · Camera keeps up with a very fast leader (boost or ram) on Starport's jumps instead of falling behind
 - B102 · 2026-12-17 · The game can play real music files (Quentin's AI tracks) as stems, and keeps the current music until they arrive
 - B101 · 2026-12-17 · Starport halo jump: the crescendo now peaks exactly as the car lands
 - B100 · 2026-12-17 · Starport Loop: no more popping when you Ram over a halo jump or fly over a ship; cars carried out of shot by the track are only judged once they land
