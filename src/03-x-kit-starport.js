@@ -163,20 +163,29 @@ KITS.starport = function (def) {
 
   // ---- berm walls on the warp turns: a banked surface over the outer half of the road ----
   {
-    const n = 10, bermM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5, metalness: 0.2, emissive: 0x141c33, emissiveIntensity: 1 });
-    const cA = new T.Color(0xff4fa0), cB = new T.Color(0xe8ecff), cBase = new T.Color(0x6b7699);
+    // styled like the station (Quentin, 12-17): dark hull plating with glowing cyan seams, a lit vent row
+    // and amber hazard bars along the foot, drawn once on a canvas and tiled along the bank
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const cx = cv.getContext('2d');
+    cx.fillStyle = '#1d2238'; cx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2; i++) { cx.fillStyle = i ? '#262d48' : '#222942'; cx.fillRect(i * 128 + 4, 30, 120, 196); } // two plates
+    cx.fillStyle = '#3ee6ff'; cx.fillRect(0, 0, 256, 6); cx.fillRect(0, 250, 256, 6); cx.fillRect(126, 30, 4, 196); // seams
+    cx.fillStyle = 'rgba(62,230,255,0.35)'; cx.fillRect(0, 6, 256, 6); cx.fillRect(0, 244, 256, 6);
+    for (let i = 0; i < 8; i++) { cx.fillStyle = '#ffd23f'; cx.beginPath(); cx.moveTo(i * 32, 30); cx.lineTo(i * 32 + 16, 30); cx.lineTo(i * 32 + 32, 14); cx.lineTo(i * 32 + 16, 14); cx.fill(); } // hazard bars
+    for (let i = 0; i < 6; i++) { cx.fillStyle = '#0b0e1a'; cx.fillRect(20 + i * 38, 150, 26, 40); cx.fillStyle = '#ff4fa0'; for (let v = 0; v < 4; v++) cx.fillRect(22 + i * 38, 154 + v * 10, 22, 3); } // lit vents
+    const btex = new T.CanvasTexture(cv); btex.colorSpace = T.SRGBColorSpace; btex.wrapS = T.RepeatWrapping; btex.anisotropy = 4;
+    const n = 10, bermM = new T.MeshBasicMaterial({ map: btex, side: T.DoubleSide });
     const ks = []; for (let k = 0; k < N; k++) if (BERM[k] > 0.001) ks.push(k);
     // runs of consecutive samples with a berm
     const runsB = []; let cur = null;
     for (const k of ks) { if (cur && k === cur[cur.length - 1] + 1) cur.push(k); else { cur = [k]; runsB.push(cur); } }
     for (const run of runsB) {
-      const pos = [], col = [], idx = [], lip = [], lipIdx = [];
+      const pos = [], uv = [], idx = [], lip = [], lipIdx = [];
       run.forEach((k, i) => {
         const edge = ROAD_W + SH[k];
         for (let j = 0; j <= n; j++) {
           const lat = -BERM_FROM - (edge - BERM_FROM) * j / n, y = P[k].y + 0.09 + spBermY(k, lat);
           pos.push(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat);
-          const c = j < 3 ? cBase : ((i >> 2) % 2 ? cA : cB); col.push(c.r, c.g, c.b);
+          uv.push(i * SPACING / 14, j / n); // one tile every 14 m along the bank, foot to top
         }
         // the lip: a glowing band along the top edge, and the back face down to the deck underside
         const top = P[k].y + spBermY(k, -edge) + 0.1;
@@ -187,8 +196,8 @@ KITS.starport = function (def) {
           lipIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
         }
       });
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new T.Mesh(g, bermM); m.receiveShadow = true; addTo(m);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      addTo(new T.Mesh(g, bermM));
       const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lip, 3)); lg.setIndex(lipIdx); lg.computeVertexNormals();
       addTo(new T.Mesh(lg, sideM));
       // glowing rail along the top of the berm
