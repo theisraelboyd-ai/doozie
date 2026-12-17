@@ -51,6 +51,16 @@ function starportTick(dt, t) {
     const x = camTarget.x, ang = -x / S.ring.R;
     S.ring.g.position.set(x, HALO.floor + S.ring.R, S.ring.cz); S.ring.spin.rotation.z = ang;
     if (S.sky) { S.sky.position.copy(camera.position); S.sky.rotation.z = ang + sp.t * 0.004; }
+    // ships outside the rims: they keep pace with the camera, drifting forwards or back past it; fighters
+    // that swoop climb up over the ring and drop back down the other side
+    const W = HALO.width, cz = S.ring.cz;
+    for (const o of S.outside || []) {
+      o.off += o.v * dt; if (o.off > 1600) o.off -= 3200; if (o.off < -1600) o.off += 3200;
+      let z = cz + o.side * (W / 2 + o.out), y = camera.position.y + o.y;
+      if (o.swoop) { const u = (o.off + 1600) / 3200, a = Math.sin(u * Math.PI); z = cz + o.side * (W / 2 + o.out) * Math.cos(u * Math.PI); y += a * 140; }
+      o.g.position.set(x + o.off, y, z);
+      o.g.rotation.set(0, 0, o.swoop ? Math.sin((o.off + 1600) / 3200 * Math.PI * 2) * 0.4 : 0);
+    }
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);

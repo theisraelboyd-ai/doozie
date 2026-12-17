@@ -111,7 +111,7 @@ TRACKS.push({
 // src/28-starport.js: the giant ring (and the sky) turns under and around the camera as the race moves,
 // so the straight reads as riding round the ring. Gaps to jump on both runs; ships cross them.
 //   gaps: [section name, metres into it, gap length]: each gap has a kicker ramp just before it
-const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45 }; // ring radius, ring floor height, run length, warp-turn radius, height each run falls
+const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45, width: 260, rimH: 38 }; // ... width of the ring's floor band (the rims run 50-60 m outside the track), rim wall height // ring radius, ring floor height, run length, warp-turn radius, height each run falls
 TRACKS.push({
   id: 'starport', name: 'Starport Loop', theme: 'starport',
   path: [
