@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":89,"date":"2026-12-17","name":"Volcano Run: mine shack roof taken off, so nothing hides the cars from above"};
+const BUILD = {"n":90,"date":"2026-12-17","name":"Starport Loop: the corkscrew is smooth now: cars roll round it evenly instead of jumping 12 degrees at a time"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6581,6 +6581,14 @@ function spRoll(k) {
   const t = STARPORT.tube; if (!t) return 0;
   let d = k - t.k0; if (d < 0) d += N; if (d > t.len) return 0;
   const u = d / t.len; return Math.PI * 2 * u * u * (3 - 2 * u);
+}
+// the same, smooth: from a world position (the straight tube's own distance along, not the nearest sample,
+// which steps 12 degrees at a time and made cars and the camera judder round it)
+function spRollAt(x, z) {
+  const t = STARPORT.tube; if (!t) return 0;
+  const a = P[t.k0], d = (x - a.x) * TAN[t.k0].x + (z - a.z) * TAN[t.k0].z, L = t.len * SPACING;
+  if (d <= 0 || d >= L || Math.abs((x - a.x) * NRM[t.k0].x + (z - a.z) * NRM[t.k0].z) > 25) return 0;
+  const u = d / L; return Math.PI * 2 * u * u * (3 - 2 * u);
 }
 function spRolled(th, lat, y) { const r = STARPORT.tubeR, c = Math.cos(th), sn = Math.sin(th); return [lat * c - (y - r) * sn, lat * sn + (y - r) * c + r]; }
 function spDeckAt(g, lat, s) {
@@ -14694,7 +14702,7 @@ function starportTick(dt, t) {
   // the corkscrew: cars inside it are drawn rolled round the tube with the road (the physics stays flat)
   if (S.tube) for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    const th = c.falling ? 0 : spRoll(c.idx), m = c.mesh.group;
+    const th = c.falling ? 0 : spRollAt(c.pos.x, c.pos.z), m = c.mesh.group;
     if (!th) { if (c.spRolled) { c.spRolled = false; m.rotation.z = 0; } continue; }
     const k = c.idx, lat = (c.pos.x - P[k].x) * NRM[k].x + (c.pos.z - P[k].z) * NRM[k].z, [l2, y2] = spRolled(th, lat, c.y || 0);
     m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
@@ -15019,7 +15027,7 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k) };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z) };
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the volcano wakes up a bit more each lap, then blows ----------
