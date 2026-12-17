@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B81 · 2026-12-17 · Knocked-out cars on the road now vanish in a burst on every track instead of sitting there frozen; cars placed on the grid or respawned land fresh
 - B80 · 2026-12-17 · Camera: Starport's camera track follows the halo jump and rides beside the cars as they fly across; Volcano gets a big wide shot of the mountain going off while it blows over the start straight
 - B79 · 2026-12-17 · Starport halo jump sound: a big slingshot whoomp, then a hum that rises through the whole flight
 - B78 · 2026-12-17 · Starport Loop halo jump: at the end of the first run every car is slung across space onto a second halo going the other way, and anyone too far behind the leader is lost in space
