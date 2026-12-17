@@ -148,6 +148,17 @@ try {
   });
   if (wing.ok) pass('A car down the middle of a starship wing makes it across; one off to the side falls off the halo'); else fail('Wing: ' + JSON.stringify(wing));
 
+  // the corkscrew: a car drives through it, drawn rolled right over at the top, and comes out on its wheels
+  const tube = await page.evaluate(async () => {
+    await window.__h.ready();
+    const H = window.__h, s = window.__shunt, T = window.__starport.tube, c = s.cars[2], p = window.__tsuP((T.k0 - 8 + 900) % 900);
+    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 40); window.__sp.noSteer = c; let maxRoll = 0, top = 0;
+    await H.wait(6, () => { maxRoll = Math.max(maxRoll, Math.abs(c.mesh.group.rotation.z)); top = Math.max(top, c.mesh.group.position.y - (c.gy || 0)); let d = c.idx - T.k0; if (d < -450) d += 900; if (d > T.len + 10) return false; });
+    window.__sp.noSteer = null;
+    return { ok: c.alive && !c.falling && maxRoll > 2.8 && top > 14 && Math.abs(c.mesh.group.rotation.z) < 0.01, roll: +maxRoll.toFixed(2), top: +top.toFixed(1), alive: c.alive, after: +c.mesh.group.rotation.z.toFixed(2) };
+  });
+  if (tube.ok) pass(`A car goes round the anti-gravity corkscrew (rolled ${tube.roll} rad, ${tube.top} m up at the top) and comes out on its wheels`); else fail('Corkscrew: ' + JSON.stringify(tube));
+
   // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
   // the leader is lost in space
   const sling = await page.evaluate(async () => {
