@@ -11,13 +11,15 @@ TUNING.sound = {
   sfx: 1,        // effects level
   engines: 1,    // engine level
   engineTone: 1600, // how bright the engines are (lower = softer, less buzzy)
+  engineBass: 7,     // dB of extra low end on the engines
+  blipEvery: 5,      // seconds between a driver's throttle blips and exhaust pops (computer cars about twice as long; 0 = never)
   skids: 1,      // tyre squeal level
   reverb: 0.16,  // how much room the effects sit in
   duck: 0.55,    // how far the music dips under knock-outs and explosions (0 = never)
 };
 TUNING_RANGES.sound = {
   master: [0.2, 3, 0.05, 'Sound: overall level'], music: [0, 2, 0.05, 'Sound: music level'], sfx: [0, 2, 0.05, 'Sound: effects level'],
-  engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'],
+  engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
 };
 let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null;
@@ -193,13 +195,18 @@ const SFX = {
     const hum = aG(o, 0.0001); hum.gain.setValueAtTime(0.0001, t + 0.1); hum.gain.exponentialRampToValueAtTime(0.12 * k, t + 1.5); hum.gain.setValueAtTime(0.12 * k, t + 6.5); hum.gain.exponentialRampToValueAtTime(0.0001, t + 9);
     const lp = aF('lowpass', 900, 2, hum); for (const [f, d] of [[110, 1], [165, 1.004], [220, 0.997]]) { const h = aO('sawtooth', f * d, t + 0.1, 9, aG(lp, 0.35)); h.frequency.setValueAtTime(f * d, t + 0.1); h.frequency.exponentialRampToValueAtTime(f * d * 2, t + 8.5); }
     lp.frequency.setValueAtTime(500, t + 0.1); lp.frequency.exponentialRampToValueAtTime(2600, t + 8.5); aLfo(5, t + 0.1, 9, lp.frequency, 250);
+    if (actx.currentTime - haloSwellT > 12) { haloSwellT = actx.currentTime; haloSwell(t, o); } // the big swell, once per jump
   } },
   'boost.pad': { gap: 0.15, v: 0.8, f(t, o, k) { // Starport chevron pads: an electric zap rising into a whoosh
     const z = aEnv(aG(o), t, 0.005, 0.22 * k, 0.3); const s = aO('sawtooth', 300, t, 0.35, aF('lowpass', 3500, 3, z)); s.frequency.exponentialRampToValueAtTime(1800, t + 0.28); aLfo(45, t, 0.35, s.frequency, 90, 'square');
     const w = aEnv(aG(o), t + 0.04, 0.06, 0.35 * k, 0.45); const bp = aF('bandpass', 800, 1.4, w); aSlide(bp.frequency, 700, 4200, t + 0.04, 0.4); aN(t + 0.04, 0.55, bp);
     aBell(1568, t + 0.02, 0.25, 0.06 * k, o, 2, 0.8); aBell(2349, t + 0.1, 0.3, 0.05 * k, o, 2, 0.8);
   } },
-  backfire: { gap: 0.05, v: 0.7, f(t, o, k) { const p = aEnv(aG(o), t, 0.001, 0.35 * (0.4 + k), 0.06); aN(t, 0.07, aF('lowpass', 700 + 600 * Math.random(), 2, p)); const s = aEnv(aG(o), t, 0.001, 0.25 * k, 0.05); aO('square', 70, t, 0.06, aF('lowpass', 400, 1, s)); } },
+  backfire: { gap: 0.04, v: 0.8, f(t, o, k) { // a crackle and a low thump from the exhaust
+    const p = aEnv(aG(o), t, 0.001, 0.35 * (0.4 + k), 0.07); aN(t, 0.08, aF('lowpass', 700 + 900 * Math.random(), 2, p));
+    const s = aEnv(aG(o), t, 0.001, 0.45 * k, 0.09); aO('sine', 90 + Math.random() * 30, t, 0.1, s).frequency.exponentialRampToValueAtTime(45, t + 0.08);
+    if (Math.random() < 0.5) aN(t + 0.02, 0.03, aF('bandpass', 2500, 2, aEnv(aG(o), t + 0.02, 0.001, 0.12 * k, 0.025)));
+  } },
   // --- items and weapons (names agreed with the weapons lane) ---
   pickup: { gap: 0.05, v: 1.1, f(t, o) { // crate cracks open + a sparkle
     const w = aEnv(aG(o), t, 0.001, 0.4, 0.09); aN(t, 0.1, aF('bandpass', 700, 2.5, w)); aO('triangle', 240, t, 0.08, aEnv(aG(o), t, 0.001, 0.2, 0.06));
@@ -276,6 +283,32 @@ const SFX = {
   'space.fall': { v: 0.8, f(t, o) { const g = aEnv(aG(o), t, 0.05, 0.18, 1.6, 0.3); const s = aO('sine', 900, t, 2, aF('lowpass', 2000, 1, g)); s.frequency.exponentialRampToValueAtTime(110, t + 1.9); aLfo(5, t, 2, s.frequency, 30); duckMusic(0.6, 0.3, 1.5); crowdOoh(t + 0.5, o, 0.5); } },
   'laser.zap': { gap: 0.05, v: 0.6, f(t, o) { const g = aEnv(aG(o), t, 0.002, 0.2, 0.2); aO('sawtooth', 2400, t, 0.22, aF('lowpass', 4000, 2, g)).frequency.exponentialRampToValueAtTime(180, t + 0.2); } },
 };
+// Starport halo jump: the whole room swells for the flight. A low drone and a choir of saws climb from a dark
+// cluster into one huge open chord, timpani roll underneath, and it lands on a sub drop, a cymbal and a final bell.
+let haloSwellT = -99;
+function haloSwell(t, o0) {
+  const o = aG(sfxBus, TUNING.sound.sfx * 0.9), D = 7.6; // plays in the middle of the room, not panned to one car
+  duckMusic(0.95, D, 2.5);
+  const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 2); g.gain.exponentialRampToValueAtTime(0.26, t + D); g.gain.setValueAtTime(0.26, t + D + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + D + 4.5);
+  const lp = aF('lowpass', 300, 0.7, g); lp.frequency.setValueAtTime(300, t); lp.frequency.exponentialRampToValueAtTime(5500, t + D);
+  if (verbSend) lp.connect(aG(verbSend, 1.2));
+  // voices start bunched in a murky cluster and glide out to a wide major chord (A: 55 → 1760 Hz)
+  const target = [33, 45, 52, 57, 61, 64, 69, 73, 76, 81, 85, 88];
+  target.forEach((n, i) => {
+    const end = midi(n), start = midi(50 + (i * 7) % 12 - 6);
+    for (const d of [0.995, 1.005]) {
+      const v = aO('sawtooth', start * d, t, D + 4.6, aG(lp, n < 50 ? 0.22 : 0.12)), f = v.frequency;
+      f.setValueAtTime(start * d, t); f.setValueAtTime(start * d, t + 1.2); f.exponentialRampToValueAtTime(end * d, t + D - 0.4);
+      aLfo(4 + Math.random() * 2, t, D + 4.6, f, end * 0.004);
+    }
+  });
+  // timpani roll swelling under it
+  for (let x = 0.5; x < D; x += 0.09 - 0.05 * x / D) { const v = 0.04 + 0.3 * Math.pow(x / D, 2); drumHit(t + x, o, v * (0.8 + Math.random() * 0.4)); }
+  // the landing: sub drop, crash, bell
+  const L = t + D;
+  const sub = aEnv(aG(o), L, 0.004, 1.1, 1.6); aO('sine', 70, L, 1.8, sub).frequency.exponentialRampToValueAtTime(26, L + 1.5);
+  crash(L, o, 0.3); boom(L, o, 0.8, 1.4); bellCluster(L + 0.05, aG(o, 1.5));
+}
 // shared pieces the kit is built from
 function sfxNow(name, t, o, k = 1) { const s = SFX[name]; if (s) s.f(t, o, k); }
 function launch(t, o, k) { const th = aEnv(aG(o), t, 0.002, 0.5 * k, 0.18); aO('sine', 160, t, 0.2, th).frequency.exponentialRampToValueAtTime(50, t + 0.16); aN(t, 0.08, aF('lowpass', 1500, 1, aEnv(aG(o), t, 0.001, 0.4 * k, 0.07))); }
