@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":100,"date":"2026-12-17","name":"Starport Loop: no more popping when you Ram over a halo jump or fly over a ship; cars carried out of shot by the track are only judged once they land"};
+const BUILD = {"n":101,"date":"2026-12-17","name":"Starport halo jump: the crescendo now peaks exactly as the car lands"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8225,14 +8225,15 @@ const SFX = {
     const wh = aEnv(aG(o), t, 0.1, 0.06 * k, 0.5); aO('sine', 900, t, 0.65, wh).frequency.exponentialRampToValueAtTime(3200, t + 0.55);
     const p = aEnv(aG(o), t, 0.001, 0.35 * k, 0.07); aN(t, 0.08, aF('lowpass', 900, 1, p));
   } },
-  'halo.sling': { gap: 0.2, v: 0.9, f(t, o, k) { // Starport halo jump: a big slingshot whoomp, then a hum that rises through the long flight
+  'halo.sling': { gap: 0.2, v: 0.9, f(t, o, k, at) { // Starport halo jump: a big slingshot whoomp, then a hum that rises through the flight and peaks as you land
+    const T = haloFlight(at); if (at && at.pos) at.sndHalo = { pred: T / haloCal, t0: typeof raceT !== 'undefined' ? raceT : 0 };
     const th = aEnv(aG(o), t, 0.003, 0.8 * k, 0.45); aO('sine', 110, t, 0.5, th).frequency.exponentialRampToValueAtTime(36, t + 0.4);
     const tw = aEnv(aG(o), t, 0.002, 0.18 * k, 0.5); const s = aO('triangle', 180, t, 0.55, aF('lowpass', 2000, 4, tw)); s.frequency.exponentialRampToValueAtTime(70, t + 0.45); aLfo(28, t, 0.55, s.frequency, 25);
     const w = aEnv(aG(o), t, 0.04, 0.45 * k, 1.1); const bp = aF('bandpass', 300, 1.1, w); aSlide(bp.frequency, 250, 3200, t, 0.5); aN(t, 1.3, bp);
-    const hum = aG(o, 0.0001); hum.gain.setValueAtTime(0.0001, t + 0.1); hum.gain.exponentialRampToValueAtTime(0.12 * k, t + 1.5); hum.gain.setValueAtTime(0.12 * k, t + 6.5); hum.gain.exponentialRampToValueAtTime(0.0001, t + 9);
-    const lp = aF('lowpass', 900, 2, hum); for (const [f, d] of [[110, 1], [165, 1.004], [220, 0.997]]) { const h = aO('sawtooth', f * d, t + 0.1, 9, aG(lp, 0.35)); h.frequency.setValueAtTime(f * d, t + 0.1); h.frequency.exponentialRampToValueAtTime(f * d * 2, t + 8.5); }
-    lp.frequency.setValueAtTime(500, t + 0.1); lp.frequency.exponentialRampToValueAtTime(2600, t + 8.5); aLfo(5, t + 0.1, 9, lp.frequency, 250);
-    if (actx.currentTime - haloSwellT > 12) { haloSwellT = actx.currentTime; haloSwell(t, o); } // the big swell, once per jump
+    const hum = aG(o, 0.0001); hum.gain.setValueAtTime(0.0001, t + 0.1); hum.gain.exponentialRampToValueAtTime(0.06 * k, t + Math.min(1.5, T * 0.3)); hum.gain.exponentialRampToValueAtTime(0.14 * k, t + T); hum.gain.exponentialRampToValueAtTime(0.0001, t + T + 0.6);
+    const lp = aF('lowpass', 900, 2, hum); for (const [f, d] of [[110, 1], [165, 1.004], [220, 0.997]]) { const h = aO('sawtooth', f * d, t + 0.1, T + 0.7, aG(lp, 0.35)); h.frequency.setValueAtTime(f * d, t + 0.1); h.frequency.exponentialRampToValueAtTime(f * d * 2, t + T); }
+    lp.frequency.setValueAtTime(500, t + 0.1); lp.frequency.exponentialRampToValueAtTime(2600, t + T); aLfo(5, t + 0.1, T + 0.7, lp.frequency, 250);
+    if (actx.currentTime - haloSwellT > 12) { haloSwellT = actx.currentTime; haloSwell(t, o, T); } // the big swell, once per jump, peaking on the first car's landing
   } },
   'boost.pad': { gap: 0.15, v: 0.8, f(t, o, k) { // Starport chevron pads: an electric zap rising into a whoosh
     const z = aEnv(aG(o), t, 0.005, 0.22 * k, 0.3); const s = aO('sawtooth', 300, t, 0.35, aF('lowpass', 3500, 3, z)); s.frequency.exponentialRampToValueAtTime(1800, t + 0.28); aLfo(45, t, 0.35, s.frequency, 90, 'square');
@@ -8323,10 +8324,25 @@ const SFX = {
 // Starport halo jump: the whole room swells for the flight. A low drone and a choir of saws climb from a dark
 // cluster into one huge open chord, timpani roll underneath, and it lands on a sub drop, a cymbal and a final bell.
 let haloSwellT = -99;
-function haloSwell(t, o0) {
-  const o = aG(sfxBus, TUNING.sound.sfx * 0.9), D = 7.6; // plays in the middle of the room, not panned to one car
+// seconds from launch to touchdown for a car starting the halo jump: the tractor line holds slingSpeed for the
+// first 70% of the jump, then eases to slingLand (src/28-starport.js), so the peak lands with the car (Quentin 12-17: "slight delay")
+function haloFlight(car) {
+  try {
+    const h = car && car.idx != null && typeof spJumpAt === 'function' ? spJumpAt(car.idx) : null, C = TUNING.starport;
+    if (h && C) { const L = h.j.len * SPACING * (1 - h.u), a = C.slingSpeed, b = C.slingLand, v = Math.max(20, car.vel ? car.vel.length() : a);
+      const ramp = Math.max(0, (a - v) / 60), rampD = ramp * (a + v) / 2; // speeding up to sling speed on the line
+      const t = ramp + Math.max(0, L * 0.7 - rampD) / a + L * 0.3 / ((a + b) / 2);
+      if (isFinite(t) && t > 1 && t < 30) return t * haloCal; }
+  } catch (e) {}
+  return 7.6 * haloCal;
+}
+// the cars don't hold full sling speed (measured 12-17: 12.3 s real against 9.25 s on paper), so the guess is
+// scaled, and the scale keeps learning from every real flight (haloLearn in 20-sound.js)
+let haloCal = 1.33;
+function haloSwell(t, o0, D = 7.6) {
+  const o = aG(sfxBus, TUNING.sound.sfx * 0.9); // plays in the middle of the room, not panned to one car
   duckMusic(0.95, D, 2.5);
-  const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 2); g.gain.exponentialRampToValueAtTime(0.26, t + D); g.gain.setValueAtTime(0.26, t + D + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + D + 4.5);
+  const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + Math.min(2, D * 0.3)); g.gain.exponentialRampToValueAtTime(0.26, t + D); g.gain.setValueAtTime(0.26, t + D + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + D + 4.5);
   const lp = aF('lowpass', 300, 0.7, g); lp.frequency.setValueAtTime(300, t); lp.frequency.exponentialRampToValueAtTime(5500, t + D);
   if (verbSend) lp.connect(aG(verbSend, 1.2));
   // voices start bunched in a murky cluster and glide out to a wide major chord (A: 55 → 1760 Hz)
@@ -8335,12 +8351,12 @@ function haloSwell(t, o0) {
     const end = midi(n), start = midi(50 + (i * 7) % 12 - 6);
     for (const d of [0.995, 1.005]) {
       const v = aO('sawtooth', start * d, t, D + 4.6, aG(lp, n < 50 ? 0.22 : 0.12)), f = v.frequency;
-      f.setValueAtTime(start * d, t); f.setValueAtTime(start * d, t + 1.2); f.exponentialRampToValueAtTime(end * d, t + D - 0.4);
+      f.setValueAtTime(start * d, t); f.setValueAtTime(start * d, t + Math.min(1.2, D * 0.15)); f.exponentialRampToValueAtTime(end * d, t + D - 0.4);
       aLfo(4 + Math.random() * 2, t, D + 4.6, f, end * 0.004);
     }
   });
   // timpani roll swelling under it
-  for (let x = 0.5; x < D; x += 0.09 - 0.05 * x / D) { const v = 0.04 + 0.3 * Math.pow(x / D, 2); drumHit(t + x, o, v * (0.8 + Math.random() * 0.4)); }
+  for (let x = D - 0.06; x > 0.5; x -= 0.04 + 0.05 * x / D) { const v = 0.04 + 0.3 * Math.pow(x / D, 2); drumHit(t + x, o, v * (0.8 + Math.random() * 0.4)); } // counted back from the landing, so the roll ends right on it
   // the landing: sub drop, crash, bell
   const L = t + D;
   const sub = aEnv(aG(o), L, 0.004, 1.1, 1.6); aO('sine', 70, L, 1.8, sub).frequency.exponentialRampToValueAtTime(26, L + 1.5);
@@ -12550,6 +12566,15 @@ function waveRoarTick() {
   w.subG.gain.setTargetAtTime(0.35 * k, t, 0.2);
 }
 
+// Starport halo jump: when a car lands, compare the real flight with the guess and nudge haloCal (06-audio.js)
+function haloLearn() {
+  for (const c of cars) {
+    const h = c.sndHalo; if (!h || c.spSling) continue;
+    c.sndHalo = null;
+    const real = (typeof raceT !== 'undefined' ? raceT : 0) - h.t0, k = real / h.pred;
+    if (c.alive && !c.falling && k > 0.6 && k < 2.5) haloCal += (k - haloCal) * 0.3;
+  }
+}
 let lastSoundState = '', soundLastT = 0;
 function soundTick() {
   if (!actx || actx.state !== 'running') return;
@@ -12559,8 +12584,9 @@ function soundTick() {
   if (engBus && engBus.ctx === actx) { engBus.lp.frequency.setTargetAtTime(TUNING.sound.engineTone, actx.currentTime, 0.1); engBus.bass.gain.setTargetAtTime(TUNING.sound.engineBass, actx.currentTime, 0.1); }
   engineTick(dt);
   waveRoarTick();
+  haloLearn();
 }
-window.__sound = { start: () => audio(), engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
+window.__sound = { start: () => audio(), haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
 // phones: stop all sound the moment the page is hidden or closed, carry on when it comes back
 function pauseAudioForHidden() { if (actx && actx.state === 'running') actx.suspend().catch(() => {}); }
 document.addEventListener('visibilitychange', () => {

@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B101 · 2026-12-17 · Starport halo jump: the crescendo now peaks exactly as the car lands
 - B100 · 2026-12-17 · Starport Loop: no more popping when you Ram over a halo jump or fly over a ship; cars carried out of shot by the track are only judged once they land
 - B99 · 2026-12-17 · Engines get more bass and a throttle blip with exhaust pops every few seconds; the Starport halo jump swells into a much bigger crescendo
 - B98 · 2026-12-17 · Camera: behind the cars by default, with a few swoops out to look at something and back; Beach swoops over the bay, round the lighthouse and down to the beach; Volcano swoops along the eruption bridge and round the foot
