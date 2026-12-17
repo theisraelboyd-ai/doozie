@@ -33,6 +33,7 @@ TUNING.camera = {
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
   railStrict: 1,         // camera track: 1 = stay on it while the leader fits (cars that drop out of the picture are knocked out); 0 = leave it to keep everyone in
+  railFastFrom: 45,      // ...above this speed (m/s) the spot leads the leader by the extra, so a runaway leader can't outrun it
   railWiden: 8,          // ...how far (degrees) the lens may still open past the key's own lens for the cars behind
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
   tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
@@ -179,6 +180,7 @@ TUNING_RANGES.camera = {
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
   railStrict: [0, 1, 1, 'Camera track: strict (1 = stays put, stragglers drop out)'],
+  railFastFrom: [20, 150, 1, 'Camera track: keeps up with leaders faster than (m/s)'],
   railWiden: [0, 30, 1, 'Camera track: lens may open this much for stragglers'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
   tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
@@ -780,7 +782,10 @@ function updateCamera(dt) {
       // the leader's place on the loop (if its place is stale, e.g. it was just put somewhere, find it again)
       const lp = P[((lead.idx % N) + N) % N];
       const u = (Math.hypot(lp.x - lead.pos.x, lp.z - lead.pos.z) > 40 ? nearestOnTrack(lead.pos.x, lead.pos.z).i : lead.idx) / N; camRailNow.lead = lead.pos;
-      let du = u - camRailU; du -= Math.round(du);
+      // (a very fast leader, e.g. boosting or rammed over a jump, would leave the sliding spot behind: lead it by the
+      // extra speed above railFastFrom, so the spot keeps up instead of lagging further and further back)
+      const uLead = u + Math.max(0, leadSpeed - CT.railFastFrom) / Math.max(0.1, CT.railSlide) / (N * SPACING);
+      let du = uLead - camRailU; du -= Math.round(du);
       // a new round or a car put somewhere else: jump straight there (a cut), no slide across the map
       if (camRailU < 0 || camRailNow.track !== curTrack.id || Math.abs(du) * SPACING * N > 80) { camRailU = u; camRailNow.cut = true; }
       else camRailU = (camRailU + du * ease(CT.railSlide, dt) + 1) % 1;
