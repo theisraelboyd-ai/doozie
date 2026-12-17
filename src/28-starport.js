@@ -70,7 +70,7 @@ function starportTick(dt, t) {
   // the corkscrew: cars inside it are drawn rolled round the tube with the road (the physics stays flat)
   if (S.tube) for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    const th = c.falling ? 0 : spRoll(c.idx), m = c.mesh.group;
+    const th = c.falling ? 0 : spRollAt(c.pos.x, c.pos.z), m = c.mesh.group;
     if (!th) { if (c.spRolled) { c.spRolled = false; m.rotation.z = 0; } continue; }
     const k = c.idx, lat = (c.pos.x - P[k].x) * NRM[k].x + (c.pos.z - P[k].z) * NRM[k].z, [l2, y2] = spRolled(th, lat, c.y || 0);
     m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
@@ -395,4 +395,4 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k) };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z) };

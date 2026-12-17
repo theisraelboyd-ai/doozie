@@ -37,6 +37,14 @@ function spRoll(k) {
   let d = k - t.k0; if (d < 0) d += N; if (d > t.len) return 0;
   const u = d / t.len; return Math.PI * 2 * u * u * (3 - 2 * u);
 }
+// the same, smooth: from a world position (the straight tube's own distance along, not the nearest sample,
+// which steps 12 degrees at a time and made cars and the camera judder round it)
+function spRollAt(x, z) {
+  const t = STARPORT.tube; if (!t) return 0;
+  const a = P[t.k0], d = (x - a.x) * TAN[t.k0].x + (z - a.z) * TAN[t.k0].z, L = t.len * SPACING;
+  if (d <= 0 || d >= L || Math.abs((x - a.x) * NRM[t.k0].x + (z - a.z) * NRM[t.k0].z) > 25) return 0;
+  const u = d / L; return Math.PI * 2 * u * u * (3 - 2 * u);
+}
 function spRolled(th, lat, y) { const r = STARPORT.tubeR, c = Math.cos(th), sn = Math.sin(th); return [lat * c - (y - r) * sn, lat * sn + (y - r) * c + r]; }
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
