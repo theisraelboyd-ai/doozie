@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B61 · 2026-12-17 · Starport Loop: the wall between the runs turns to glass before each warp turn and booster chevrons light the climb, so on the way down you see the track rise, turn and come back
 - B60 · 2026-12-17 · Starport Loop: big banked berms round the outside of both warp turns, so you can ride the bank flat out
 - B59 · 2026-12-16 · Camera track: Director rides each track's own camera track; press L3 (or K) mid-race to see and edit it on the TV
 - B58 · 2026-12-16 · Tsunami Beach washout fixed: the kicker after the wave really launches you over the gap (no more everyone dying there), plus a strip of road round the inside of Harbour corner
