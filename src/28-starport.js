@@ -261,7 +261,8 @@ function starportDrops(dt, m) {
 }
 
 // how far through the halo jump sample k is (0..1), or -1 if it isn't
-function spJumpU(k) { const j = STARPORT.jump; if (!j) return -1; let d = k - j.k0; if (d < 0) d += N; return d <= j.len ? d / j.len : -1; }
+function spJumpAt(k) { for (const j of STARPORT.jumps || []) { let d = k - j.k0; if (d < 0) d += N; if (d <= j.len) return { j, u: d / j.len }; } return null; }
+function spJumpU(k) { const h = spJumpAt(k); return h ? h.u : -1; }
 
 // ----- hooks into the shared game, kept here so the other lanes' files stay untouched -----
 // low gravity, and the hauler's deck carries whoever is on it
@@ -395,7 +396,7 @@ function spSafeStart(k) {
     if (BERM[j] > 0) return true;
     if (spRoll(j)) return true; // not in the corkscrew
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
-    { const J = STARPORT.jump; if (J) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } } // not in the halo jump or its landing
+    for (const J of STARPORT.jumps || []) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } // not in a halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
     for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
     return false;
@@ -419,7 +420,7 @@ modeAiTarget = function (car) {
 const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
-  if (spOn() && STARPORT.jump && spJumpU(k) >= 0) return (STARPORT.jump.k0 + STARPORT.jump.len + Math.round(30 / SPACING)) % N;
+  const jh = spOn() ? spJumpAt(k) : null; if (jh) return (jh.j.k0 + jh.j.len + Math.round(30 / SPACING)) % N;
   if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
