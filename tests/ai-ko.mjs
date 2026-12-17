@@ -28,6 +28,7 @@ try {
   let spun;
   for (let tryNo = 0; tryNo < 3; tryNo++) {
     await start({ weapons: false, slots: ['ai', 'ai', 'off', 'off'] });
+    await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 0; }); // two cars: don't let the other one drop out and end the round
     spun = await page.evaluate(async () => {
     const s = window.__shunt, cars = s.cars.filter(c => c.active && c.alive);
     const c = cars.sort((a, b) => b.prog - a.prog)[0]; // the leader, so the camera stays on it
@@ -54,6 +55,7 @@ try {
   if (spun.reversing <= 2 && spun.forwardFor >= 2) pass(`A spun computer car turns round (${spun.reversing} s going backwards) and drives on forwards`);
   else fail('Spun computer car: ' + JSON.stringify(spun));
 
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 40; });
   await start(); // fresh race for each check
   // 2) item hold: a computer car given an oil slick with a rival 10 m behind doesn't drop it at once
   const held = await page.evaluate(async () => {
