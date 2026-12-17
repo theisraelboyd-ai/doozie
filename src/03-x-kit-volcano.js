@@ -221,7 +221,7 @@ KITS.volcano = function (def) {
   curTrack.fallText = 'fell into the lava';
   curTrack.sky = { fancy: 0x6d6f9c, simple: 0x7a7aa8, fogNear: 520, fogFar: 1500 };
   const K = f => Math.round(f * N) % N;
-  VOLC.lapStarts = def.lapStarts.slice();
+  VOLC.lapStarts = def.lapStarts.slice(); VOLC.fresh = true; // 28-volcano.js starts the volcano sleepy
   const br0 = K(def.bridge[0]), br1 = K(def.bridge[1]), br1u = br1 < br0 ? br1 + N : br1;
   VOLC.bridgeK = [br0, br1];
   const secs = def.sections || [];
@@ -359,27 +359,33 @@ KITS.volcano = function (def) {
       const post = new T.Mesh(boxGeo, pierM); post.scale.set(0.4, 2.2, 0.4); post.position.copy(trackPoint(k, w, 0.9)); bridge.add(post);
     }
   }
-  // ---- the eruption's lava spills: on the eruption lap two streams pour down the mountain and pool
-  // across half the road on the run round the foot (inner half on the first, outer half on the second),
-  // so you pick your line. Driving through one bogs you down and spits sparks (28-volcano.js), no knock-out.
+  // ---- lava spills (28-volcano.js): the volcano spills a bit more lava onto the road each lap. A stream
+  // runs down the slope and pools across half the road, so you pick your line; driving through one bogs
+  // you down and spits sparks, no knock-out. lvl = how far through the three-lap cycle it comes out
+  // (1 = lap 2 starts, 2 = lap 3 starts): two on the top rings on lap 2 (from the summit cone, inner
+  // half), two on the run round the foot on lap 3 (from the rim, inner half then outer half).
   VOLC.spills = [];
   {
-    const sec = secs.find(x => x.name === 'Round the foot');
     const spillM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 2, roughness: 0.5 });
     spillM.userData.keep = true;
-    [[0.35, 1], [0.7, -1]].forEach(([at, side]) => {
-      const k = K(sec.from + (sec.to - sec.from) * at), g = new T.Group(); g.userData.dynamic = true;
-      // the pool across half the road
-      const pool = new T.Mesh(boxGeo, spillM); pool.scale.set(ROAD_W + 1, 0.25, 16);
+    const mk = (k, side, lvl, r0, r1) => {
+      const g = new T.Group(); g.userData.dynamic = true;
+      const pool = new T.Mesh(boxGeo, spillM); pool.scale.set(ROAD_W + 1, 0.25, 16); // across half the road
       pool.position.copy(trackPoint(k, side * (ROAD_W + 1) / 2, 0.1)); pool.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); g.add(pool);
-      // the stream from the rim down to the road (straight down the slope, towards the road edge)
-      const a = Math.atan2(P[k].z, P[k].x), r1 = Math.hypot(P[k].x, P[k].z), r0 = VOLC.RIM_R + 4;
-      for (let r = r0; r < r1 - ROAD_W; r += 4) {
+      const a = Math.atan2(P[k].z, P[k].x); // the stream: straight down the slope (radius r0 to r1) to the road edge
+      for (let r = r0; r < r1; r += 4) {
         const x = Math.cos(a) * r, z = Math.sin(a) * r, seg = new T.Mesh(boxGeo, spillM);
         seg.scale.set(3.2, 0.5, 4.4); seg.position.set(x, VOLC.ground(x, z) + 0.2, z); seg.rotation.y = -a + Math.PI / 2; g.add(seg);
       }
       g.visible = false; addTo(g);
-      VOLC.spills.push({ k, side, g, len: Math.round(8 / SPACING) });
+      VOLC.spills.push({ k, side, g, lvl, grow: 0, len: Math.round(8 / SPACING) });
+    };
+    const foot = secs.find(x => x.name === 'Round the foot');
+    [[0.35, 1], [0.7, -1]].forEach(([at, side]) => { const k = K(foot.from + (foot.to - foot.from) * at); mk(k, side, 2.05, VOLC.RIM_R + 4, Math.hypot(P[k].x, P[k].z) - ROAD_W); });
+    const top = secs.filter(x => x.name === 'Upper rings').pop();
+    [0.3, 0.75].forEach((at, n) => {
+      const k = K(top.from + (top.to - top.from) * at), inSide = NRM[k].x * -P[k].x + NRM[k].z * -P[k].z > 0 ? 1 : -1, r = Math.hypot(P[k].x, P[k].z) - ROAD_W - SH[k];
+      mk(k, inSide, 1.1 + n * 0.25, r - 24, r);
     });
   }
   // ---- the lava flow (28-volcano.js): after the eruption it pours out of the summit and chases the pack
