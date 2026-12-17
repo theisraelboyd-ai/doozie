@@ -53,6 +53,8 @@ function frame(now) {
   // knock-out by camera
   updateCamera(rdt);
   if (state === 'race' && raceT > 2) {
+    const KO = TUNING.ko, racing = activeCars().filter(c => c.alive && !c.falling);
+    const leadProg = racing.length ? Math.max(...racing.map(c => c.prog)) : 0;
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
       tmpV.set(c.pos.x, (c.gy || 0) + 1, c.pos.z).project(camera);
@@ -61,7 +63,11 @@ function frame(now) {
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
       if (e > 1.0) c.off += dt * (camSwing > 0.4 ? 0.45 : 1); else c.off = Math.max(0, c.off - dt * 2);
       if (c.warn > 0 && Math.floor(wt * 3) !== c.wb) { c.wb = Math.floor(wt * 3); rumble(c, 0.15, 0.35, 90); }
-      if (c.off > TUNING.ko.offGrace) knockOut(c, 'got left behind');
+      // too far behind the leader: out, wherever the camera is (c.off < 0 = a lane's own immunity, e.g. the seabed)
+      const gapM = KO.maxGap > 0 && racing.length > 1 && c.off >= 0 && !respawnMode() ? (leadProg - c.prog) * SPACING : 0;
+      if (gapM > KO.maxGap * KO.warnAt) c.warn = Math.max(c.warn, Math.min(1, (gapM / KO.maxGap - KO.warnAt) / (1 - KO.warnAt)));
+      if (c.off > KO.offGrace) knockOut(c, 'got left behind');
+      else if (gapM > KO.maxGap) knockOut(c, 'dropped too far back');
       if (state !== 'race') break;
     }
   }
@@ -117,4 +123,4 @@ function animateWorld(dt) {
 camTarget.copy(P[0]);
 applyGfx();
 requestAnimationFrame(frame);
-window.__shunt = { screen: (x, z) => { const v = new T.Vector3(x, 0.5, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, cars, settings, startMatch, knock: i => knockOut(cars[i], 'was zapped'), get state() { return state; }, get raceT() { return raceT; }, renderer, scene, camera, buildTrack };
+window.__shunt = { screen: (x, z) => { const v = new T.Vector3(x, 0.5, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, cars, settings, startMatch, knock: i => knockOut(cars[i], 'was zapped'), get state() { return state; }, get raceT() { return raceT; }, get spacing() { return SPACING; }, get N() { return N; }, trackPoint, tuning: TUNING, renderer, scene, camera, buildTrack };
