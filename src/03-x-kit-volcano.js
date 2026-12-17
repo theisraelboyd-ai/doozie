@@ -1,6 +1,6 @@
 // ---------- Volcano Run (Quentin's camera showpiece) ----------
 // Quentin's pitch: on laps 1 and 2 you spiral up INSIDE the volcano to the centre at the top. On lap 3
-// it blows: you cross a bridge that rises out of the summit, jump over the rim and go straight down
+// it blows: you cross a bridge out from the summit, jump over the rim and go straight down
 // the outside edge, then loop round the foot of the mountain and back in through the crater gate to
 // the start. It settles, and every third lap it blows again.
 //
@@ -18,7 +18,8 @@ const VOLC = {
   R0: 175, R1: 40, TURN: 630, TOP: 60, // the spiral: outer and inner radius, degrees turned, height at the top
   GATE: -150,                    // bearing of the crater gate and the start of the spiral (degrees, x = cos, z = sin)
   WALL_IN: 206, RIM_R: 240, RIM_Y: 74, FOOT_R: 370, // crater wall: inner foot, rim, outer foot
-  MOAT_Y: -3,                    // the lava moat round the foot of the cone, inside the crater wall
+  MOAT_Y: -3,                    // the lava moat round the foot of the cone, inside the crater wall (lava surface 1.4 m above)
+  MOAT_FLOOR: -11,               // the ground under the lava: deep, so the banks cross the lava surface steeply (no saw-tooth edge)
   VENT_R: 18, VENT_Y: 56,        // the lava vent in the middle of the summit
   crater: { x: 0, y: 56, z: 0 }, // where lava bombs and fountains come from (18-weapons)
   lapStarts: [0, 0, 0],          // sample fractions where laps 2 and 3 begin (filled in by volcanoLayout)
@@ -145,17 +146,17 @@ function volBaseHeight(x, z) {
   if (r <= VOLC.VENT_R) return VOLC.VENT_Y - 6;
   // the crater wall and the outside of the mountain
   if (r >= VOLC.WALL_IN) {
-    if (r <= VOLC.RIM_R) return VOLC.MOAT_Y + (VOLC.RIM_Y - VOLC.MOAT_Y) * smooth01((r - VOLC.WALL_IN) / (VOLC.RIM_R - VOLC.WALL_IN));
+    if (r <= VOLC.RIM_R) return VOLC.MOAT_FLOOR + (VOLC.RIM_Y - VOLC.MOAT_FLOOR) * smooth01((r - VOLC.WALL_IN) / (VOLC.RIM_R - VOLC.WALL_IN));
     return Math.max(0, VOLC.RIM_Y * (1 - Math.pow(Math.min(1, (r - VOLC.RIM_R) / (VOLC.FOOT_R - VOLC.RIM_R)), 0.8)));
   }
   let phi = Math.atan2(z, x) * 180 / Math.PI - VOLC.GATE; phi = ((phi % 360) + 360) % 360;
   const rings = [];
   for (let s = phi; s <= VOLC.TURN; s += 360) rings.push(volSpiral(s)); // outer ring first
   const W = ROAD_W + SHOULDER;
-  if (!rings.length) return VOLC.MOAT_Y;
+  if (!rings.length) return VOLC.MOAT_FLOOR;
   // between the outermost ring and the crater wall: a short steep bank down into the lava moat
   const o = rings[0];
-  if (r > o.r + W) return o.y + (VOLC.MOAT_Y - o.y) * smooth01((r - o.r - W) / 5);
+  if (r > o.r + W) return o.y + (VOLC.MOAT_FLOOR - o.y) * smooth01((r - o.r - W) / 6);
   // inside the innermost ring: up to a flat summit plateau just BELOW the summit road (Quentin, B48: the
   // old dome buried the road at the top so you couldn't see the turn), then down into the vent
   const inner = rings[rings.length - 1];
@@ -257,13 +258,14 @@ KITS.volcano = function (def) {
   tg.setIndex(idx); tg.computeVertexNormals();
   const terrain = new T.Mesh(tg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   terrain.receiveShadow = true; addTo(terrain);
-  const plain = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x2a2727, roughness: 1 }));
+  // the plain round the mountain: a ring, so it never covers the lava inside the crater (it hid the moat before)
+  const plain = new T.Mesh(new T.RingGeometry(VOLC.RIM_R + 10, 3000, 96, 1), new T.MeshStandardMaterial({ color: 0x2a2727, roughness: 1 }));
   plain.rotation.x = -Math.PI / 2; plain.position.y = -0.6; addTo(plain);
 
   // ---- lava: the moat round the cone, the summit vent, glow lights ----
   const lavaM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 1.6, roughness: 0.6 });
   lavaM.userData.keep = true;
-  const moat = new T.Mesh(new T.RingGeometry(VOLC.R0 + 8, VOLC.WALL_IN + 8, 120, 1), lavaM);
+  const moat = new T.Mesh(new T.CircleGeometry(VOLC.WALL_IN + 12, 120), lavaM); // one disc under the whole crater: the cone stands up out of it
   moat.rotation.x = -Math.PI / 2; moat.position.y = VOLC.MOAT_Y + 1.4; moat.userData.dynamic = true; addTo(moat);
   const vent = new T.Mesh(new T.CircleGeometry(VOLC.VENT_R + 3, 40), lavaM);
   vent.rotation.x = -Math.PI / 2; vent.position.set(0, VOLC.VENT_Y - 4.5, 0); vent.userData.dynamic = true; addTo(vent);
@@ -283,7 +285,7 @@ KITS.volcano = function (def) {
     grp.add(volRibbon(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, kerb));
     grp.add(volRibbon(k0, k1, () => -0.2, () => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine)));
   };
-  // everything but the bridge is solid road; the bridge is its own group so it can rise out of the summit
+  // everything but the bridge is solid road; the bridge is its own group so it can shudder while it erupts
   const ground = new T.Group(); addTo(ground);
   road(br1, br0 + N, ground);
   const bridge = new T.Group(); bridge.userData.dynamic = true; addTo(bridge);
@@ -358,7 +360,7 @@ KITS.volcano = function (def) {
     const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 });
     for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, 7, 1.2); m.position.copy(trackPoint(k, sg * w, 3.5)); addTo(m); }
     const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
-    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw + Math.PI / 2; addTo(top);
+    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); // across the road (it lay along it before: a floating bar)
   }
 
   // ---- smoke column from the vent (grows before an eruption) ----

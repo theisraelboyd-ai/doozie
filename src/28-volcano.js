@@ -1,17 +1,17 @@
 // ---------- Volcano Run: the eruption ----------
 // The route is fixed (see 03-x-kit-volcano.js): laps 1 and 2 spiral up inside the crater, lap 3 goes
 // over the bridge, off the rim and down the outside. This file plays the eruption around the leader:
-//   calm      lap 1 (and 4, 7...): thin smoke from the summit vent, the bridge is sunk out of sight
+//   calm      lap 1 (and 4, 7...): thin smoke from the summit vent
 //   building  partway up lap 2: the smoke column thickens, the ground rumbles, the camera pulls out
-//   erupting  as the leader nears the summit: lava fountains, red sky, the bridge rises out of the
-//             summit and everyone goes over it, off the rim and down the outside (all of lap 3)
+//   erupting  as the leader nears the summit: lava fountains, red sky, the bridge shudders and
+//             everyone goes over it, off the rim and down the outside (all of lap 3)
 //   calm      once the leader is back at the start; three laps later it blows again, bigger
 // window.__volcano = { phase, lap (1-3 within the cycle), erupted (count), heat (0..1), build (0..1),
 // crater, bombs } for the camera, sound, weapons and guest lanes.
 TUNING.volcano = {
   buildFrom: 0.3,    // the column starts to build this far round lap 2 (0 = the lap 2 arch)
   warnAt: 180,       // the eruption goes off when the leader is this many metres from the summit (the bridge rises then)
-  rise: 3,           // seconds the bridge takes to rise out of the summit
+  rise: 3,           // seconds the eruption takes to build to full (shudder, spills)
   skyHeat: 0.75,     // how red the sky goes during an eruption (0 = not at all)
   fountains: 1,      // lava fountain particles (x normal)
   rumble: 1,         // pad rumble and ground shake while it builds and blows (x normal)
@@ -70,7 +70,9 @@ function volcanoTick(dt, t) {
   }
   const blow0 = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (blow0 ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
-  if (VOLC.bridge) { const e = volc.rise * volc.rise * (3 - 2 * volc.rise); VOLC.bridge.position.y = -75 * (1 - e) + (blow0 && volc.rise < 1 ? Math.sin(t * 40) * 0.3 : 0); VOLC.bridge.visible = volc.rise > 0.01; }
+  // the bridge stays in place all race (Quentin, B56: a bridge sunk out of sight left a road missing at the
+  // summit and a stub of road hanging at the rim); it shudders while the volcano erupts
+  if (VOLC.bridge) { VOLC.bridge.visible = true; VOLC.bridge.position.y = blow0 ? Math.sin(t * 37) * 0.06 * (1 - volc.rise) : 0; }
   VOLC.bombs = volc.bombs = V.bombs >= 1;
   if (VOLC.spills) for (const sp of VOLC.spills) { sp.g.visible = volc.rise > 0.5; if (sp.g.visible) sp.g.children[0].scale.y = 0.2 + 0.05 * Math.sin(t * 6 + sp.k); }
   const blow = blow0, bigger = 1 + Math.min(2, VOLC.erupted) * 0.35; // each eruption a bit bigger
