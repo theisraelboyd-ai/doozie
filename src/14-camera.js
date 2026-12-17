@@ -32,6 +32,8 @@ TUNING.camera = {
   railMinHold: 1.5,      // camera track: shortest time on a zone before the next one can take over (s)
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
+  railStrict: 1,         // camera track: 1 = stay on it while the leader fits (cars that drop out of the picture are knocked out); 0 = leave it to keep everyone in
+  railWiden: 8,          // ...how far (degrees) the lens may still open past the key's own lens for the cars behind
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
   tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
   tubeRoll: 1,           // ...and turns with the road (1 = with it, 0 = stays level)
@@ -176,6 +178,8 @@ TUNING_RANGES.camera = {
   railMinHold: [0, 6, 0.1, 'Camera track: shortest zone (s)'],
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
+  railStrict: [0, 1, 1, 'Camera track: strict (1 = stays put, stragglers drop out)'],
+  railWiden: [0, 30, 1, 'Camera track: lens may open this much for stragglers'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
   tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
   tubeRoll: [0, 1, 0.05, 'Corkscrew tunnel cam: turns with the road'],
@@ -346,11 +350,11 @@ const CAM_RAILS = {};
 CAM_RAILS.beach = [
   { f: 0, s: -24.5, b: -44.7, h: 7, fov: 46 }, // Seafront promenade
   { f: 0.0374, s: -19.3, b: -34.5, h: 14, fov: 50, shot: 'close' }, // Beach-hut alley
-  { f: 0.1052, s: -80.1, b: 20.7, h: 40, fov: 50 }, // Beach-hut alley
-  { f: 0.146, s: -87, b: -33.5, h: 42, fov: 50 }, // Round the bay
-  { f: 0.1873, s: -37.7, b: -67.1, h: 24, fov: 50, shot: 'jump' }, // Lifeguard cliff jump
-  { f: 0.2755, s: 59, b: -9.9, h: 45, fov: 50 }, // Harbour corner
-  { f: 0.3293, s: -41.5, b: -43.8, h: 14, fov: 50 }, // Cliff road
+  { f: 0.1052, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay: land side, high, looking out over the bay and the sea
+  { f: 0.146, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay (Quentin 12-17: see the ramp and the jump ahead, and the wave come in)
+  { f: 0.1873, s: 35, b: 30, h: 22, fov: 58 }, // Lifeguard cliff jump
+  { f: 0.2755, s: 35, b: 30, h: 22, fov: 58 }, // Harbour corner
+  { f: 0.3293, s: 35, b: 30, h: 22, fov: 58 }, // Cliff road
   { f: 0.37, s: -45.9, b: -31.2, h: 13.8, fov: 50 }, // Cliff road
   { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse
   { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // Lighthouse
@@ -805,8 +809,9 @@ function updateCamera(dt) {
         const bk = ((back.idx % N) + N) % N, along = (back.pos.x - P[bk].x) * TAN[bk].x + (back.pos.z - P[bk].z) * TAN[bk].z; // (smooth, not sample by sample)
         camKeyWorld({ f: (bk + along / SPACING) / N - CT.tubeBack / (N * SPACING), s: 0, b: 0, h: STARPORT.tubeR || 9 }, camRailNow.pos);
         camRailNow.fov = 62; camRailNow.mode = 'rail';
-        const ck = ((Math.round(back.idx - CT.tubeBack / SPACING) % N) + N) % N;
-        camTubeRoll = typeof spRoll === 'function' ? spRoll(ck) : 0;
+        // the road's roll at the camera's own spot, blended between samples (stepping sample by sample shudders)
+        const cf = bk + along / SPACING - CT.tubeBack / SPACING, c0 = Math.floor(cf), ct = cf - c0, w = k => ((k % N) + N) % N;
+        camTubeRoll = typeof spRoll === 'function' ? spRoll(w(c0)) + wrapAng(spRoll(w(c0 + 1)) - spRoll(w(c0))) * ct : 0;
       }
     }
     const lavaWas = camLava;
@@ -870,6 +875,7 @@ function updateCamera(dt) {
     // the camera track: sit on it, opening the lens to keep everyone in; if even the widest lens can't
     // (a car right beside or behind the camera), let Director's own spot take over until it can
     let railWant = 0;
+    const railStrict = CT.railStrict && camRailNow.riding && !camTube && !camLava;
     if (camRailNow.riding) {
       // (the road ahead of the leader isn't counted: a camera set ahead of the pack looks back down it anyway)
       const lens = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts); camRailNow.lens = lens;
@@ -877,15 +883,21 @@ function updateCamera(dt) {
       camRailAhead.length = 0;
       alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + (c.vel.x - camRailVel.x) * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + (c.vel.y - camRailVel.z) * CT.railLook); camRailAhead.push(q); });
       const soon = camLava || camTube ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
-      if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
+      if (railStrict) {
+        // strict (Quentin 12-17: "be more ruthless"): the camera stays where its track says as long as the leader
+        // fits; the lens opens only a little for the rest, and a car that drops out of the picture is knocked out
+        const lensL = camRailLens([lead._camP]), soonL = camRailLens([camRailAheadP[alive.indexOf(lead)]]);
+        if (lensL > 0 && lensL <= CT.railFovMax && soonL > 0 && soonL <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lensL, Math.min(lens > 0 ? lens : fov, fov + CT.railWiden)); }
+      } else if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
       else if (camTube) { railWant = 1; camRailFit = CT.railFovMax; } // in the corkscrew the axis is the only safe place: stay on it, lens wide open
     }
-    if (camPanic > 0.5 && !camLavaCut && !camTube) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    if (camPanic > 0.5 && !camLavaCut && !camTube && !railStrict) railWant = 0; // a car near the edge anyway: Director's framing takes over
     if (camLavaCut) { if (railWant) { camRailBlend = 1; camRigOn = false; camPanic = 0; } else camLavaCut = false; }
     camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
     if (camRailBlend > 0.001) {
       // ...and while it travels on or off the track, the lens also covers everyone from where it really is now
-      const now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);
+      let now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);
+      if (railStrict) now = Math.max(Math.min(now > 0 ? now : fov, fov + CT.railWiden), camRailLens([lead._camP], camera.position));
       const want = Math.min(CT.railFovMax, Math.max(fov, camRailFit, now));
       fov += (want - fov) * Math.min(1, camRailBlend * 3);
     }
@@ -1050,6 +1062,9 @@ function camInputTick() {
     // dev builds: show the style, and in Director the shot it's on, so you can say which one you liked
     let t = '🎥 ' + (CAM_NAMES[settings.cam] || settings.cam);
     if (settings.cam === 'director' && state === 'race') t += ' · ' + (DIR_NAMES[camDir.shot] || '') + (camPick.shot ? ' ●' : '');
+    // ...and the numbered section the leader is in, so a shot can be asked for by section ("7: low behind")
+    const secs = curTrack && curTrack.sections, sf = camRailU >= 0 ? camRailU : -1;
+    if (secs && sf >= 0 && state === 'race') { const si = secs.findIndex(q => sf >= q.from && sf < q.to); if (si >= 0) t += ` · ${si + 1} ${secs[si].name}`; }
     if (camBtn.textContent !== t) camBtn.textContent = t;
   }
 }

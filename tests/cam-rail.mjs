@@ -119,19 +119,21 @@ try {
   const moved = Math.round((((pad.u - u0) % 1) + 1) % 1 * 1870);
   if (moved > 20 && n2 === pad.n + 1) pass(`On a controller: L3 opens, the stick slides ${moved} m along, A adds a key, B carries on racing`); else fail('Controller: ' + JSON.stringify({ u0, pad, n2 }));
 
-  // race on it: every car stays on screen
+  // race on it: the leader always stays on screen
   const run = await page.evaluate(async () => {
     const s = window.__shunt, R = window.__camRail, t0 = s.raceT; let worst = 0, n = 0, on = 0, off = 0;
     while (s.raceT - t0 < 45 && s.state === 'race') {
       await new Promise(r => requestAnimationFrame(r));
       for (const o of s.cars) o.off = Math.min(o.off || 0, -60);
-      for (const c of s.cars.filter(c => c.alive && !c.falling)) { const v = c.mesh.group.position.clone().project(s.camera); const e = Math.max(Math.abs(v.x), Math.abs(v.y)); worst = Math.max(worst, e); if (e > 1 && (window.__dbg = window.__dbg || []).length < 12) window.__dbg.push(`t=${(s.raceT - t0).toFixed(2)} e=${e.toFixed(2)} z=${v.z.toFixed(3)} car${c.i} shot=${R.dir.shot} blend=${R.blend.toFixed(2)} lens=${(R.now.lens || 0).toFixed(0)} soon=${(R.now.soon || 0).toFixed(0)} fov=${s.camera.fov.toFixed(0)} u=${R.u.toFixed(3)} cam=${s.camera.position.toArray().map(Math.round)} car=${[c.pos.x, c.gy, c.pos.z].map(Math.round)} air=${c.air}`); }
+      // the camera track is strict (railStrict): the leader must always be in the picture; cars far behind may drop out (and be knocked out)
+      const al = s.cars.filter(c => c.alive && !c.falling), ld = al.length ? [al.reduce((a, b) => b.prog > a.prog ? b : a)] : [];
+      for (const c of ld) { const v = c.mesh.group.position.clone().project(s.camera); const e = Math.max(Math.abs(v.x), Math.abs(v.y)); worst = Math.max(worst, e); if (e > 1 && (window.__dbg = window.__dbg || []).length < 12) window.__dbg.push(`t=${(s.raceT - t0).toFixed(2)} e=${e.toFixed(2)} z=${v.z.toFixed(3)} car${c.i} shot=${R.dir.shot} blend=${R.blend.toFixed(2)} lens=${(R.now.lens || 0).toFixed(0)} soon=${(R.now.soon || 0).toFixed(0)} fov=${s.camera.fov.toFixed(0)} u=${R.u.toFixed(3)} cam=${s.camera.position.toArray().map(Math.round)} car=${[c.pos.x, c.gy, c.pos.z].map(Math.round)} air=${c.air}`); }
       n++;
       if (R.dir.shot === 'rail' && R.blend > 0.9) { on++; off += s.camera.position.distanceTo(R.now.pos); }
     }
     return { worst: +worst.toFixed(2), n, rail: R.now.on, on, off: +(off / Math.max(1, on)).toFixed(1), dbg: window.__dbg };
   });
-  if (run.rail && run.worst < 1) pass(`45 s of racing on the saved camera track, every car on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
+  if (run.rail && run.worst < 1) pass(`45 s of racing on the saved camera track, the leader always on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
   // and the camera really sits where the camera track says (not Director's own spot)
   if (run.on > 20 && run.off < 12) pass(`On the camera track the camera sits ${run.off} m from its set spot on average`); else fail('Camera not on its track: ' + JSON.stringify(run));
 
