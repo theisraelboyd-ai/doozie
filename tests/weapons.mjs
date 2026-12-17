@@ -223,8 +223,12 @@ try {
     const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
     const al = s.cars.filter(c => c.active && c.alive && !c.falling); const me = al[0], o = al[1];
     const left = { x: Math.cos(me.h), z: -Math.sin(me.h) };
-    me.vel.set(0, 0); o.vel.set(0, 0); o.shield = 0; o.ghostT = 0; o.y = 0; o.vy = 0;
-    o.pos.x = me.pos.x + left.x * 3.5; o.pos.z = me.pos.z + left.z * 3.5; o.idx = me.idx;
+    // park the target alongside for a few frames first, so its height and mesh have caught up
+    const park = () => { me.vel.set(0, 0); o.vel.set(0, 0); o.shield = 0; o.ghostT = 0; o.spin = 0;
+      const lf = { x: Math.cos(me.h), z: -Math.sin(me.h) }; o.h = me.h; o.pos.x = me.pos.x + lf.x * 3.5; o.pos.z = me.pos.z + lf.z * 3.5; o.idx = me.idx;
+      for (const q of s.cars) q.off = Math.min(q.off, -60); };
+    for (let f = 0; f < 4; f++) { park(); await fr(); }
+    park(); left.x = Math.cos(me.h); left.z = -Math.sin(me.h);
     me.item = null; W.giveItem(me, 'punch'); me.holdT = 99; W.useItem(me);
     const v = o.vel.x * left.x + o.vel.y * left.z;
     await fr();
