@@ -33,6 +33,8 @@ TUNING.camera = {
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
+  tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
+  tubeRoll: 1,           // ...and turns with the road (1 = with it, 0 = stays level)
   blowPitch: 0.5,       // Volcano: the eruption shot (the mountain blowing while every car is on the straight): tilt...
   blowFov: 60,           // ...lens...
   blowDist: 90,          // ...and how far back
@@ -175,6 +177,8 @@ TUNING_RANGES.camera = {
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
+  tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
+  tubeRoll: [0, 1, 0.05, 'Corkscrew tunnel cam: turns with the road'],
   blowPitch: [0.05, 1, 0.01, 'Eruption shot: tilt'],
   blowFov: [40, 85, 1, 'Eruption shot: lens'],
   blowDist: [20, 200, 1, 'Eruption shot: distance'],
@@ -228,6 +232,7 @@ const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
 let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
+let camTube = false, camTubeRoll = 0, camTubeRollNow = 0; // Starport: cars in the anti-gravity corkscrew
 let camLava = false, camLavaCut = false; const camLavaP = new T.Vector3(), camBlowP = new T.Vector3(); let camBlowOn = false; // Volcano: the lava flow is chasing the pack down the face
 let camCutMid = null, camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
 const camRd = { climb: 0, drop: 0, crest: 0, bend: 0, hairpin: 0, slope: 0, turnDir: 1 }; let camSideT = 0, camYawOffV = 0, camPitchV = 0;
@@ -287,13 +292,14 @@ const DIR_SHOTS = {
   close:  () => ({ yaw: 0.6, pitch: 0.3, fov: 58, zoomMin: CT.closeDist }),              // tight and low on the pack
   jump:   () => ({ yaw: 1.4, pitch: 0.24, fov: 62 }),                                     // side on and low at a jump
   mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
+  tube:   () => ({ yaw: 0.2, pitch: 1.1, fov: 55, zoomMin: 45 }),                          // Starport corkscrew: on the axis down the tube (worked out in wantShot); this fallback stays well above it
   blow:   () => ({ yaw: 0.35, pitch: CT.blowPitch, fov: CT.blowFov, zoomMin: CT.blowDist }), // Volcano: high and wide behind the pack, the whole mountain going off ahead
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
   rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),
   lava:   () => ({ yaw: 2.6, pitch: 0.3, fov: CT.lavaFov, zoomMin: 40 }),                 // Volcano: low, ahead, looking back up at the pack and the lava flow (worked out in wantShot)                         // riding the track's own camera track (worked out in wantShot)
 };
-const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', blow: 'Eruption', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', tube: 'Tunnel cam', blow: 'Eruption', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -517,7 +523,9 @@ function dirPick(rd, alive, danger, f) {
   const can = camDir.t > CT.dirHold, canCut = camDir.t > CT.dirMinHold;
   const go = (name, side) => { if (camDir.shot !== name || (side && side !== camDir.side)) { camDir.last = camDir.shot; camDir.shot = name; camDir.t = 0; if (side && side !== camDir.side) { camDir.side = side; camSideT = 0; } } };
   const keepSide = () => camSideT > CT.dirSideHold ? -camDir.side : camDir.side;
-  // Duel is only for the last two: straight in when it's down to two, straight out otherwise
+  // Starport's corkscrew: only the tunnel cam on its axis (any other shot could end up inside the twisted road)
+  if (camTube) { if (camDir.shot !== 'tube') go('tube'); return; }
+  if (camDir.shot === 'tube') { camDir.shot = ''; camDir.t = CT.dirHold + 1; }
   if (alive === 2 && camDir.shot !== 'duel' && camDir.shot !== 'hurry') return go('duel', camDir.side);
   if (alive !== 2 && camDir.shot === 'duel') { camDir.t = CT.dirHold + 1; camDir.shot = ''; }
   // the last car is about to go out: a low look from behind the pack (the leader stays framed)
@@ -584,7 +592,7 @@ function wantShot(style, rd, speedK, dt, info) {
     const sh = DIR_SHOTS[camDir.shot]();
     // (a spot far from the leader is a mistake, or the cars were just moved: fly a plain shot instead)
     const rv = camRailNow.pos, lp = camRailNow.lead || camTarget, rd2 = Math.max(Math.hypot(camTarget.x - rv.x, camTarget.z - rv.z), Math.hypot(lp.x - rv.x, lp.z - rv.z));
-    if ((camDir.shot === 'rail' || (camDir.shot === 'lava' && camLava)) && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
+    if ((camDir.shot === 'rail' || (camDir.shot === 'lava' && camLava) || (camDir.shot === 'tube' && camTube)) && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
       // face the pack from the camera track's spot: the angle round, the tilt and the distance follow from it
       const v = camRailNow.pos, dx = camTarget.x - v.x, dy = camTarget.y - v.y, dz = camTarget.z - v.z, d = Math.hypot(dx, dy, dz) || 1;
       s.yawOff = wrapAng(Math.atan2(dx, dz) - camRoadYaw); s.pitch = Math.asin(clamp(-dy / d, -1, 1)); s.fov = camRailNow.fov;
@@ -675,7 +683,8 @@ function placeCamera(dist, dt) {
   heliWant.y += camLift;
   const flying = settings.cam !== 'classic';
   if (camRigOn) heliPrevWant.copy(heliLastWant); heliLastWant.copy(heliWant);
-  if (!flying || !camRigOn || heliPos.distanceTo(heliWant) > 150) {
+  // (in Starport's corkscrew the camera is fixed to the tube's axis, like a camera on a rig: any lag would put it in the road)
+  if (!flying || !camRigOn || heliPos.distanceTo(heliWant) > 150 || (camTube && camRailBlend > 0.99)) {
     heliPos.copy(heliWant); heliVel.set(0, 0, 0); heliLook.copy(camTarget); camRigOn = true; heliAcc.set(0, 0, 0); heliAccS.set(0, 0, 0); heliWantVel.set(0, 0, 0);
   } else {
     // a weighted helicopter chasing its spot: a spring with a little overshoot
@@ -693,7 +702,8 @@ function placeCamera(dist, dt) {
   // ...and never below the cars it is filming (looking up at them from under a bank loses them)
   // (except the lava flow shot, which looks back up the face from below on purpose)
   const floorY = Math.max(camRoadTop(heliPos.x, heliPos.z, 4), camLava ? -1e9 : camTarget.y) + CT.floorGap;
-  if (heliPos.y < floorY) { heliPos.y = floorY; if (heliVel.y < 0) heliVel.y = 0; }
+  // (not on the corkscrew's axis: it's clear by construction, and a road passing over the tube would lift it into the twisted deck)
+  if (heliPos.y < floorY && !(camTube && camRailBlend > 0.99)) { heliPos.y = floorY; if (heliVel.y < 0) heliVel.y = 0; }
   // a hill or bank between the camera and the cars: tilt up over it
   let blocked = 0;
   if (flying && CT.seeThrough) for (let k = 1; k <= 4; k++) { // (not right next to the cars: that is their own road)
@@ -716,8 +726,10 @@ function placeCamera(dist, dt) {
     wantRoll = clamp(-heliAccS.dot(camR) * CT.heliBank, -CT.bankMax, CT.bankMax) + Math.sin(camT * 0.8 + 3) * CT.swayTurn;
     wantTrim = clamp((heliAccS.x * Math.sin(camYaw) + heliAccS.z * Math.cos(camYaw)) * CT.heliTrim, -0.08, 0.08) + Math.sin(camT * 1.1) * CT.swayTurn * 0.6;
   }
+  // in Starport's corkscrew the camera turns with the road (stepped the short way round: a full turn is no turn)
+  camTubeRollNow += wrapAng(camTubeRoll * CT.tubeRoll - camTubeRollNow) * ease(3, dt); camTubeRollNow = wrapAng(camTubeRollNow);
   camRoll += (wantRoll - camRoll) * ease(1.5, dt); camTrim += (wantTrim - camTrim) * ease(1.5, dt);
-  if (camRoll) camera.rotateZ(camRoll);
+  if (camRoll || camTubeRollNow) camera.rotateZ(camRoll + camTubeRollNow);
   if (camTrim) camera.rotateX(-camTrim);
 }
 function setFov(f, dt) {
@@ -781,6 +793,22 @@ function updateCamera(dt) {
     // Volcano Run: while the lava flow chases the pack down the face, the camera's spot is low on the road
     // ahead of the pack (it slides along with them), looking back up at the cars and the lava behind them
     const vf = rk && curTrack.id === 'volcano' && window.__volcano, fl = vf && vf.flow;
+    // Starport: cars in the corkscrew: the camera rides its axis, behind the last car in it, looking down the tube
+    const tb = curTrack.id === 'starport' && typeof STARPORT !== 'undefined' && STARPORT.tube;
+    camTube = false; camTubeRoll = 0;
+    if (rk && tb) {
+      // (until the camera itself, tubeBack behind the last car, is out of the far end)
+      const inTube = k => { let d = k - tb.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; return d >= -15 / SPACING && d <= tb.len + (CT.tubeBack + 10) / SPACING; };
+      let back = null, any = false; for (const c of alive) { if (inTube(c.idx)) any = true; if (!back || c.prog < back.prog) back = c; }
+      if (any) {
+        camTube = true;
+        const bk = ((back.idx % N) + N) % N, along = (back.pos.x - P[bk].x) * TAN[bk].x + (back.pos.z - P[bk].z) * TAN[bk].z; // (smooth, not sample by sample)
+        camKeyWorld({ f: (bk + along / SPACING) / N - CT.tubeBack / (N * SPACING), s: 0, b: 0, h: STARPORT.tubeR || 9 }, camRailNow.pos);
+        camRailNow.fov = 62; camRailNow.mode = 'rail';
+        const ck = ((Math.round(back.idx - CT.tubeBack / SPACING) % N) + N) % N;
+        camTubeRoll = typeof spRoll === 'function' ? spRoll(ck) : 0;
+      }
+    }
     const lavaWas = camLava;
     camLava = !!(fl && vf.phase === 'erupting' && fl.on && !fl.done && lead.idx > fl.front && lead.idx <= fl.stop + 40 / SPACING);
     // (straight in with a cut: gliding there would fly the camera through the pack)
@@ -846,10 +874,11 @@ function updateCamera(dt) {
       // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
       camRailAhead.length = 0;
       alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + (c.vel.x - camRailVel.x) * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + (c.vel.y - camRailVel.z) * CT.railLook); camRailAhead.push(q); });
-      const soon = camLava ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
+      const soon = camLava || camTube ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
       if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
+      else if (camTube) { railWant = 1; camRailFit = CT.railFovMax; } // in the corkscrew the axis is the only safe place: stay on it, lens wide open
     }
-    if (camPanic > 0.5 && !camLavaCut) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    if (camPanic > 0.5 && !camLavaCut && !camTube) railWant = 0; // a car near the edge anyway: Director's framing takes over
     if (camLavaCut) { if (railWant) { camRailBlend = 1; camRigOn = false; camPanic = 0; } else camLavaCut = false; }
     camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
     if (camRailBlend > 0.001) {
