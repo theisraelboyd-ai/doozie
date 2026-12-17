@@ -85,7 +85,7 @@ function frame(now) {
     c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.order = 'YXZ'; // turn first, then tip the nose up or down the hill
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0; // set from the slope by the physics (09-physics.js)
+    if (!c.falling) carBodyPose(c); // slope, side tilt, body lean and air tumble (09b-body.js)
     c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
     c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope

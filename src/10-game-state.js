@@ -75,7 +75,7 @@ TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], 
 
 // A car moved by the game (grid, respawn) lands fresh: without this the physics read the jump in
 // road height between where it was and where it was put as the road shooting upwards, and launched it.
-function settleCar(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; }
+function settleCar(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; carBodyReset(c); }
 
 function knockOut(car, why) {
   if (respawnMode()) { if (state === 'race') respawnCar(car, why); return; }
