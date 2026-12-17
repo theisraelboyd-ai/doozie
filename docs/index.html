@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":110,"date":"2026-12-17","name":"11 funnier comedy characters, and each car gets a random one every match"};
+const BUILD = {"n":111,"date":"2026-12-17","name":"The sound studio page can make the game's sound effects on ElevenLabs too (three takes each, keep the ones you like); a recorded crowd replaces the synth cheer once made"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8415,7 +8415,7 @@ function sfxFilesLoad() {
     }
   }).catch(() => {});
 }
-const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall)/;
+const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
@@ -12566,6 +12566,7 @@ function boostSound(car) { if (actx) sfx('boost', car, car.human ? 1 : 0.55); }
 // crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {
   if (!actx || settings.sound === 'off') return;
+  if (typeof sfxFiles !== 'undefined' && sfxFiles.bufs.has('cheer')) { sfx('cheer', null, Math.min(1, 0.6 + 0.3 * size)); return; } // a recorded crowd, if there is one
   const t = actx.currentTime, dur = 2.4 * size, o = aG(sfxBus, TUNING.sound.sfx);
   for (const [f, q, v] of [[600, 0.8, 0.08], [1300, 1.2, 0.065], [2600, 1.5, 0.035]]) {
     const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t);
