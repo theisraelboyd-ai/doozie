@@ -64,7 +64,9 @@ try {
   await waitFor(page, () => { const h = window.__starport.hauler; return Math.abs(h.u) < 8 && h.v !== 0 && window.__shunt.state === 'race'; }, null, 120000, 'the hauler never crossed the road');
   const deck = await page.evaluate(async () => {
     await window.__h.ready(); // an earlier check's knock-out may have ended the round
-    const H = window.__h, h = window.__starport.hauler, g = h.gap, c = H.leader();
+    const H = window.__h, h = window.__starport.hauler, g = h.gap;
+    { const t0 = performance.now(); while (!(window.__shunt.state === 'race' && h.v !== 0 && Math.abs(h.u) < 8 && (h.v < 0 || h.u < 0)) && performance.now() - t0 < 120000) await H.frame(); } // on the road, with time left before it stops
+    const c = H.leader();
     const x = g.x + g.tx * g.len / 2 + g.nx * h.u, z = g.z + g.tz * g.len / 2 + g.nz * h.u;
     H.place(c, x, z, Math.atan2(g.nx * Math.sign(h.v), g.nz * Math.sign(h.v)), 0);
     let rode = false; const lat0 = (c.pos.x - g.x) * g.nx + (c.pos.z - g.z) * g.nz;
