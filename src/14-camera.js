@@ -32,6 +32,7 @@ TUNING.camera = {
   railMinHold: 1.5,      // camera track: shortest time on a zone before the next one can take over (s)
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
+  railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
   zoomMax: 75,           // furthest it gets (a car that needs more is getting left behind)
   zoomMargin: 4,         // extra room around the pack
   leadRoom: 40,          // metres of road ahead of the leader that always stay on screen
@@ -163,6 +164,7 @@ TUNING_RANGES.camera = {
   railMinHold: [0, 6, 0.1, 'Camera track: shortest zone (s)'],
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
+  railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
   dirHold: [1, 12, 0.1, 'Director: hold each shot (s)'],
   dirMinHold: [0.3, 6, 0.1, 'Director: big moments cut in after (s)'],
   dirBlend: [0.1, 4, 0.05, 'Director: glide speed'],
@@ -391,6 +393,7 @@ let camSavedRails = {};
 try { camSavedRails = JSON.parse(localStorage.getItem(CAM_RAILS_KEY) || '{}') || {}; } catch (e) {}
 const camRailNow = { on: false, fov: 50, pos: new T.Vector3(), key: -1, mode: '' };
 let camRailU = -1, camRailBlend = 0, camRailFit = 0;
+const camRailAhead = [], camRailAheadP = [];
 const camRf = new T.Vector3(), camRr = new T.Vector3(), camRu = new T.Vector3(), camRv = new T.Vector3();
 // the lens a camera at the track's spot needs to see every point (0 = can't: a car beside or behind it)
 function camRailLens(pts, from) {
@@ -764,7 +767,7 @@ function updateCamera(dt) {
     dist = clamp(needD, camZoomMin * CT.closeness, Math.max(camZoomMin, CT.zoomMax * (1 + camSplit * 0.3)) * CT.closeness); // a split may spread wider; a set wide shot may go past the usual limit
     // safety net: if the flying camera has let a car near the edge, pull back hard
     let worst = 0;
-    for (const p of camPts) { tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
+    for (const p of camPts) { if (p === camLeadP && camRailNow.riding) continue; tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
     camPanic += ((worst > CT.safeEdge ? 1 : 0) - camPanic) * ease(worst > CT.safeEdge ? 6 : 1.5, dt);
     dist *= 1 + camPanic * 0.25;
     // the camera track: sit on it, opening the lens to keep everyone in; if even the widest lens can't
@@ -773,9 +776,14 @@ function updateCamera(dt) {
     if (camRailNow.riding) {
       // (the road ahead of the leader isn't counted: a camera set ahead of the pack looks back down it anyway)
       const lens = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts); camRailNow.lens = lens;
-      if (lens > 0 && lens <= CT.railFovMax) { railWant = 1; camRailFit = Math.max(fov, lens); }
+      // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
+      camRailAhead.length = 0;
+      alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + c.vel.x * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + c.vel.y * CT.railLook); camRailAhead.push(q); });
+      const soon = camRailLens(camRailAhead); camRailNow.soon = soon;
+      if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
     }
-    camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 1.5, dt);
+    if (camPanic > 0.5) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
     if (camRailBlend > 0.001) {
       // ...and while it travels on or off the track, the lens also covers everyone from where it really is now
       const now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);

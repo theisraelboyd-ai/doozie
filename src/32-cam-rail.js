@@ -79,7 +79,7 @@ function camEdClose() {
   elBig.style.visibility = '';
   if (state === 'paused') state = camEd.prev;
   if (camEd.aim) camTarget.copy(camEd.aim);
-  camRailU = -1; camRigOn = false; // the race camera starts fresh from its new track
+  camRailU = -1; camRigOn = false; camRailBlend = 0; // the race camera starts fresh from its new track
   if (camSavedRails[camEd.track] && settings.cam !== 'director') { settings.cam = 'director'; if (typeof buildMenu === 'function') buildMenu(); }
   if (typeof toast === 'function') toast(camSavedRails[camEd.track] ? 'Camera track saved on this TV: <b>Director</b> rides it' : 'Camera track closed');
   // the main pad handler must not see the closing press as fresh
@@ -266,6 +266,7 @@ function camEdTick() {
   const now = performance.now(), dt = Math.min(0.1, (now - camEd.lastT) / 1000); camEd.lastT = now;
   if (!curTrack || curTrack.id !== camEd.track) { camEdClose(); return; }
   camEdInput(dt);
+  if (!camEd.open) return; // closed by a button just now: leave the race camera alone
   if (camEd.play) { camEd.u = (camEd.u + 28 * dt / camEdLen()) % 1; camEd.grab = null; }
   if (camEd.msgT > 0) { camEd.msgT -= dt; if (camEd.msgT <= 0) camEdPaint(); }
   camEdRefresh3d();

@@ -15,7 +15,6 @@ await page.addInitScript(() => {
   window.__padSet = (i, v) => { buttons[i] = { pressed: v > 0.5, touched: v > 0, value: v }; };
   window.__padAxis = (i, v) => { pad.axes[i] = v; };
 });
-const tap = async b => { await page.evaluate(b => window.__padSet(b, 1), b); await page.waitForTimeout(250); await page.evaluate(b => window.__padSet(b, 0), b); await page.waitForTimeout(250); };
 const start = t => page.evaluate(t => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.cam = 'director'; s.settings.track = t; s.settings.mode = 'knockout'; s.settings.weapons = false; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, t);
 try {
   await page.goto(site.url);
@@ -86,15 +85,20 @@ try {
   if (saved >= 2) pass(`Closing saves the camera track on this TV (${saved} keys) and the race carries on`); else fail('Not saved: ' + saved);
 
   // the same on a controller: L3 opens, the left stick slides along, A adds a key, B saves and carries on
-  await tap(10);
-  await waitFor(page, () => window.__camRail.ed.open, null, 5000, 'L3 did not open the camera track editor');
+  await page.evaluate(() => window.__padSet(10, 1));
+  await waitFor(page, () => window.__camRail.ed.open, null, 8000, 'L3 did not open the camera track editor');
+  await page.evaluate(() => window.__padSet(10, 0)); await page.waitForTimeout(400);
   const u0 = await page.evaluate(() => window.__camRail.ed.u);
   await page.evaluate(() => window.__padAxis(0, 1)); await page.waitForTimeout(1200); await page.evaluate(() => window.__padAxis(0, 0));
   const pad = await page.evaluate(() => ({ u: window.__camRail.ed.u, n: window.__camRail.ed.keys.length }));
-  await tap(0);
+  // (a press is held until the game has seen it: software graphics can take a while over a frame)
+  await page.evaluate(() => window.__padSet(0, 1));
+  await waitFor(page, n => window.__camRail.ed.keys.length > n, pad.n, 8000, 'A did not add a key').catch(() => {});
+  await page.evaluate(() => window.__padSet(0, 0)); await page.waitForTimeout(400);
   const n2 = await page.evaluate(() => window.__camRail.ed.keys.length);
-  await tap(1);
-  await waitFor(page, () => !window.__camRail.ed.open && window.__shunt.state === 'race', null, 5000, 'B did not close the editor');
+  await page.evaluate(() => window.__padSet(1, 1));
+  await waitFor(page, () => !window.__camRail.ed.open && window.__shunt.state === 'race', null, 8000, 'B did not close the editor');
+  await page.evaluate(() => window.__padSet(1, 0));
   const moved = Math.round((((pad.u - u0) % 1) + 1) % 1 * 1870);
   if (moved > 20 && n2 === pad.n + 1) pass(`On a controller: L3 opens, the stick slides ${moved} m along, A adds a key, B carries on racing`); else fail('Controller: ' + JSON.stringify({ u0, pad, n2 }));
 
@@ -104,11 +108,11 @@ try {
     while (s.raceT - t0 < 45 && s.state === 'race') {
       await new Promise(r => requestAnimationFrame(r));
       for (const o of s.cars) o.off = Math.min(o.off || 0, -60);
-      for (const c of s.cars.filter(c => c.alive && !c.falling)) { const v = c.mesh.group.position.clone().project(s.camera); worst = Math.max(worst, Math.abs(v.x), Math.abs(v.y)); }
+      for (const c of s.cars.filter(c => c.alive && !c.falling)) { const v = c.mesh.group.position.clone().project(s.camera); const e = Math.max(Math.abs(v.x), Math.abs(v.y)); worst = Math.max(worst, e); if (e > 1 && (window.__dbg = window.__dbg || []).length < 12) window.__dbg.push(`t=${(s.raceT - t0).toFixed(2)} e=${e.toFixed(2)} z=${v.z.toFixed(3)} car${c.i} shot=${R.dir.shot} blend=${R.blend.toFixed(2)} lens=${(R.now.lens || 0).toFixed(0)} soon=${(R.now.soon || 0).toFixed(0)} fov=${s.camera.fov.toFixed(0)} u=${R.u.toFixed(3)} cam=${s.camera.position.toArray().map(Math.round)} car=${[c.pos.x, c.gy, c.pos.z].map(Math.round)} air=${c.air}`); }
       n++;
       if (R.dir.shot === 'rail' && R.blend > 0.9) { on++; off += s.camera.position.distanceTo(R.now.pos); }
     }
-    return { worst: +worst.toFixed(2), n, rail: R.now.on, on, off: +(off / Math.max(1, on)).toFixed(1) };
+    return { worst: +worst.toFixed(2), n, rail: R.now.on, on, off: +(off / Math.max(1, on)).toFixed(1), dbg: window.__dbg };
   });
   if (run.rail && run.worst < 1) pass(`45 s of racing on the saved camera track, every car on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
   // and the camera really sits where the camera track says (not Director's own spot)
