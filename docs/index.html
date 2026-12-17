@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":70,"date":"2026-12-17","name":"Volcano camera: behind the cars off the rim and down the face; while the lava chases the pack, a cut to a low shot on the road ahead looking back up at the cars and the lava behind them"};
+const BUILD = {"n":71,"date":"2026-12-17","name":"Volcano Run lava flow stays right behind the last car down the mountain, so it's always in shot and catches anyone who slows down"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -14621,13 +14621,14 @@ TUNING.volcano = {
   flowSpeed: 24,     // the lava flow's speed on the level (m/s): after the eruption it chases the pack from the summit
   flowDownhill: 1.7, // ...and this much faster down the steep face (cars that land the jump badly get caught)
   flowCatch: 30,     // a car this close behind the front is swallowed (knocked out), metres
+  flowLag: 55,       // the front never falls further than this behind the last car on the face, metres: always right behind you
   flowCool: 25,      // seconds the flow takes to cool to dark crust once it has stopped
   bermKeep: 0.7,     // how much of your sideways speed a berm turns into forwards speed (0 = none, 1 = all)
   spillTop: 0.45,    // top speed while you're in a lava spill on the run round the foot (x normal)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down while it erupts. Quentin (B48): far too many, so off; the spills replace them
 };
 TUNING_RANGES.volcano = {
-  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'], flowSpeed: [5, 45, 1, 'Lava flow: speed (m/s)'], flowDownhill: [1, 3, 0.05, 'Lava flow: faster down the face (x)'], flowCatch: [5, 80, 1, 'Lava flow: catches cars this close (m)'], flowCool: [3, 60, 1, 'Lava flow: cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
+  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'], flowSpeed: [5, 45, 1, 'Lava flow: speed (m/s)'], flowDownhill: [1, 3, 0.05, 'Lava flow: faster down the face (x)'], flowCatch: [5, 80, 1, 'Lava flow: catches cars this close (m)'], flowLag: [20, 200, 5, 'Lava flow: most it falls behind the last car (m)'], flowCool: [3, 60, 1, 'Lava flow: cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0,
@@ -14680,6 +14681,11 @@ function volcanoFlowTick(dt, t, lead) {
   if (f.on && !f.done) {
     const k = Math.min(F.stop, Math.floor(f.front)), down = (GRADE[k] || 0) < -0.12;
     f.front += V.flowSpeed * (down ? V.flowDownhill : 1) * dt / SPACING;
+    // never fall too far behind the last car on the way down: the lava stays right behind the pack, so it
+    // only catches you when you slow down (a bad landing, a berm, a weapon), and it's always in the picture
+    let last = 1e9;
+    for (const c of activeCars()) if (c.alive && !c.falling && c.idx > f.front && c.idx <= F.stop) last = Math.min(last, c.idx);
+    if (last < 1e9) f.front = Math.max(f.front, last - V.flowLag / SPACING);
     if (f.front >= F.stop) { f.front = F.stop; f.done = true; F.fan.visible = true; burst(F.fan.position.x, F.fan.position.y + 2, F.fan.position.z, 0xff6a1f, 30, 14, 12, 1.4); }
     // swallow anyone just behind the front
     if (state === 'race') for (const c of activeCars()) {
