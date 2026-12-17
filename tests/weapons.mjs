@@ -90,7 +90,7 @@ try {
     c.item = null; W.giveItem(c, 'missile');
     const t0 = s.raceT; let big = 0;
     while (s.raceT - t0 < 0.5) { await new Promise(r => requestAnimationFrame(r)); for (const p of W.pops) if (p.car === c.i) big = Math.max(big, p.s); }
-    const strong = { homing: 1, mortar: 1, shock: 1, missile: 1, ram: 1, gun: 1, flame: 1, shield: 1 };
+    const strong = { homing: 1, mortar: 1, shock: 1, missile: 1, ram: 1, gun: 1, flame: 1, shield: 1, punch: 1 };
     let weak = 0; for (let k = 0; k < 200; k++) { const id = W.rollItem(c, true); if (!strong[id]) weak++; }
     return { big, weak };
   });
@@ -217,6 +217,22 @@ try {
     return { ring: tg ? tg : null };
   });
   if (nk.ring) pass('Firing the nuke puts a big red target on the road'); else fail('Nuke has no target: ' + JSON.stringify(nk));
+
+  // 14) side punch: a glove shoots out sideways and shoves the car alongside off its line
+  const pn = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling); const me = al[0], o = al[1];
+    const left = { x: Math.cos(me.h), z: -Math.sin(me.h) };
+    me.vel.set(0, 0); o.vel.set(0, 0); o.shield = 0; o.ghostT = 0; o.y = 0; o.vy = 0;
+    o.pos.x = me.pos.x + left.x * 3.5; o.pos.z = me.pos.z + left.z * 3.5; o.idx = me.idx;
+    me.item = null; W.giveItem(me, 'punch'); me.holdT = 99; W.useItem(me);
+    const v = o.vel.x * left.x + o.vel.y * left.z;
+    await fr();
+    const glove = W.attached.find(a => a.car === me.i);
+    return { v, ammo: me.ammo, glove: !!glove };
+  });
+  if (pn.v > 20) pass(`The side punch knocks the car alongside sideways at ${pn.v.toFixed(0)} m/s`); else fail('Side punch too weak or missed: ' + JSON.stringify(pn));
+  if (pn.ammo === 1) pass('The side punch has a second go left'); else fail('Punch ammo wrong: ' + JSON.stringify(pn));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();

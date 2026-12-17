@@ -14,15 +14,16 @@ const ITEMS = {
   shock:   { icon: '💥', name: 'Shockwave',     ammo: 1 },
   shield:  { icon: '🛡️', name: 'Shield',        ammo: 1 },
   ram:     { icon: '🐏', name: 'Ram boost',     ammo: 1 },
+  punch:   { icon: '🥊', name: 'Side punch',    ammo: 2 }, // a glove on a spring: shoves the car beside you sideways
   // super weapons: only turn up in the middle of the road for cars well behind (see pickupFor)
   nuke:    { icon: '☢️', name: 'Nuke',          ammo: 1, super: true },
   swarm:   { icon: '🐝', name: 'Missile swarm', ammo: 1, super: true },
 };
 // weights by race position: [leader … last]
 const ROLL = {
-  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1, nuke: 0, swarm: 0 },
-  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3, nuke: 0, swarm: 0 },
-  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2, nuke: 0, swarm: 0 }, // gold crates, whoever you are
+  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1, nuke: 0, swarm: 0, punch: 2 },
+  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3, nuke: 0, swarm: 0, punch: 2 },
+  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2, nuke: 0, swarm: 0, punch: 3 }, // gold crates, whoever you are
 };
 // Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
 const CRATE_SPOTS = [0.08, 0.25, 0.42, 0.58, 0.75, 0.92];
@@ -213,6 +214,15 @@ const WEAPON_MODEL = {
     for (const [x, y] of [[-0.32, 0.58], [0.32, 0.58], [-0.32, 0.22], [0.32, 0.22]]) { wmPart(g, wmCyl(0.15, 0.12, 10), WM.dark, x, y, 0.56, Math.PI / 2); rocketShape(g, x, y, 0.45, 0.6, 0.1, WM.white, WM.redGlow); }
     g.userData.blink = wmPart(g, new T.SphereGeometry(0.1, 8, 6), WM.redGlow, 0.55, 0.85, -0.4);
   },
+  punch(g) {
+    wmPart(g, new T.BoxGeometry(0.9, 0.3, 0.9), WM.dark, 0, 0.15, 0);
+    for (const sx of [-1, 1]) { // a glove each side, on a spring
+      for (let q = 0; q < 4; q++) wmPart(g, new T.TorusGeometry(0.16, 0.04, 5, 10), WM.steel, sx * (0.5 + q * 0.12), 0.5, 0, 0, Math.PI / 2);
+      const glove = wmPart(g, new T.SphereGeometry(0.32, 12, 10), WM.red, sx * 1.1, 0.5, 0); glove.scale.set(0.9, 1, 1.15);
+      wmPart(g, new T.SphereGeometry(0.14, 8, 6), WM.red, sx * 1.05, 0.62, 0.28); // thumb
+      wmPart(g, wmCyl(0.2, 0.18, 10), WM.white, sx * 0.86, 0.5, 0, 0, 0, Math.PI / 2); // cuff
+    }
+  },
   ram(g) {
     const w = wmPart(g, new T.CylinderGeometry(0, 0.9, 0.7, 3, 1), WM.orange, 0, 0.35, 0.3, Math.PI / 2, 0, Math.PI); w.scale.set(1, 1, 0.6);
     for (const x of [-0.45, 0.45]) wmPart(g, new T.BoxGeometry(0.12, 0.12, 1.2), WM.steel, x, 0.25, -0.3);
@@ -236,7 +246,7 @@ function animWeaponModel(g, t, dt) {
 // Good weapons sit off the racing line (outside edge or out on the verge); everyday ones sit on the road
 const PICKUPS = {
   plain: ['oil', 'mine', 'drum', 'shield', 'gun'],
-  good: ['homing', 'mortar', 'shock', 'missile', 'flame', 'ram'],
+  good: ['homing', 'mortar', 'shock', 'missile', 'flame', 'ram', 'punch'],
 };
 // ----- raised detours: the good weapons sit on a mound out on the verge. Climbing it costs speed. -----
 // The mound is part of the ground (groundYAt below), so cars, shots and blasts all ride over it.
@@ -321,6 +331,15 @@ function setupCrates() {
       crates.push({ m, x: p.x, z: p.z, y: 0, k, lat, gold, smart: kind === 'smart', base: item, item, gone: 0, grow: 1, ph: rnd() * 6 });
     }
   });
+  // Starport Loop: a good weapon at the outer edge of every swinging wing crossing (out over space).
+  // Wing data comes from the Starport lane (window.__starport.wings: x, z = near lip, tx, tz forwards,
+  // nx, nz = left, len, off = how far the middle swings left).
+  const wings = curTrack.theme === 'starport' && window.__starport && window.__starport.wings;
+  if (wings && wings.length) wings.forEach(w => {
+    const sm = w.len / 2, lat = w.off + Math.sign(w.off || 1) * 2.4, x = w.x + w.tx * sm + w.nx * lat, z = w.z + w.tz * sm + w.nz * lat;
+    const k = nearestOnTrack(x, z).i, item = pick(PICKUPS.good);
+    crates.push({ m: makePickup(item, true), x, z, y: 0, k, lat, gold: true, wing: true, base: item, item, gone: 0, grow: 1, ph: rnd() * 6 });
+  });
   // build the mounds, then sit every pickup on the ground (mounds included)
   mounds = MD;
   for (const md of MD) { const base = baseGroundYAtSafe(md.x, md.z, md.k); const mesh = makeMoundMesh(md, base); scene.add(mesh); moundMeshes.push(mesh); }
@@ -374,7 +393,7 @@ function resetWeapons() {
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0; clearWeaponFx();
   for (const p of pops) scene.remove(p.sp); pops.length = 0;
-  for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); c.bumpT = 0; }
+  for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); attach(c, 'gloveL', false); attach(c, 'gloveR', false); c.bumpT = 0; c.punchT = 0; }
   for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
@@ -581,6 +600,11 @@ function makeAttObj(kind) {
   if (kind === 'flame') {
     g.add(new T.Mesh(attGeo.flame, new T.MeshBasicMaterial({ color: 0xff5a00, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })));
     g.add(new T.Mesh(attGeo.flameCore, new T.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })));
+  } else if (kind === 'gloveL' || kind === 'gloveR') {
+    const sx = kind === 'gloveL' ? 1 : -1; // car's left is +x in its own frame
+    const arm = new T.Mesh(new T.BoxGeometry(1, 0.18, 0.18), new T.MeshStandardMaterial({ color: 0xb0bec5, metalness: 0.9, roughness: 0.3 }));
+    arm.geometry.translate(0.5 * sx, 0, 0); g.add(arm); g.userData.arm = arm;
+    const glove = new T.Mesh(new T.SphereGeometry(0.75, 14, 10), new T.MeshStandardMaterial({ color: 0xe53935, roughness: 0.4, emissive: 0x4a0000 })); glove.scale.set(1, 0.9, 1.15); g.add(glove); g.userData.glove = glove; g.userData.sx = sx;
   } else {
     g.add(new T.Mesh(attGeo.ram, new T.MeshStandardMaterial({ color: 0xff7043, emissive: 0xff3d00, emissiveIntensity: 1.2, transparent: true, opacity: 0.85, flatShading: true })));
   }
@@ -593,6 +617,10 @@ function attach(car, kind, on) {
   const m = car[key]; if (!m) return;
   const g = car.mesh.group; m.position.copy(g.position); m.position.y += 0.9; m.rotation.set(0, car.h, 0);
   if (kind === 'flame') m.scale.setScalar(0.85 + Math.random() * 0.3); // flicker
+  else if (m.userData.glove) { // shoots out to the side, then springs back
+    const u = Math.max(0, car.punchT || 0) / 0.45, reach = 1.4 + 3.4 * Math.sin(Math.min(1, (1 - u) * 2.2) * Math.PI / 2) * (u > 0.15 ? 1 : u / 0.15), sx = m.userData.sx;
+    m.userData.glove.position.set(sx * (1.1 + reach), 0, 0); m.userData.arm.scale.x = 1 + reach;
+  }
   else m.scale.setScalar(1 + 0.08 * Math.sin(performance.now() / 40));
 }
 function carY(car) { return car.mesh && car.mesh.group ? car.mesh.group.position.y : (car.gy || 0) + (car.y || 0); }
@@ -767,6 +795,23 @@ function useItem(car) {
       }
       wsfx('fire.swarm', car, 1, () => { for (let q = 0; q < 4; q++) setTimeout(() => tone(900 + q * 120, 0.3, 'sawtooth', 0.05, -500), q * 70); }); break;
     }
+    case 'punch': { // the nearest rival alongside (either side) gets a glove in the door
+      const left = { x: Math.cos(car.h), z: -Math.sin(car.h) }; // the car's left, in the world
+      let best = null, bd = 9, side = 1;
+      for (const o of aliveOthers(car)) {
+        const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, along = dx * f.x + dz * f.z, lat = dx * left.x + dz * left.z;
+        if (Math.abs(along) < 4.5 && Math.abs(lat) < bd && Math.abs(lat) > 0.5 && sameLevel(o, carY(car))) { bd = Math.abs(lat); best = o; side = lat > 0 ? 1 : -1; }
+      }
+      if (!best) { const o = rivalInCone(car, 1, 12, 0.3); if (o) { const lat = (o.pos.x - car.pos.x) * left.x + (o.pos.z - car.pos.z) * left.z; side = lat >= 0 ? 1 : -1; } }
+      car.punchT = 0.45; car.punchSide = side;
+      if (best) {
+        shove(best, left.x * side, left.z * side, 30, 3.5, 0.3);
+        burst(best.pos.x, carY(best) + 1, best.pos.z, 0xffffff, 10, 6, 4, 0.3); burst(best.pos.x, carY(best) + 1, best.pos.z, 0xffeb3b, 6, 4, 3, 0.25);
+        if (typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * 0.4);
+        wsfx('punch', best, 1, () => { noise(0.12, 0.3, 700); tone(140, 0.15, 'square', 0.1, -60); });
+      } else wsfx('punch.miss', car, 0.5, () => noise(0.15, 0.08, 2500));
+      break;
+    }
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
@@ -853,6 +898,9 @@ function updateWeapons(dt, now) {
     if (car.slip > 0) car.slip -= dt;
     if (car.ram > 0) { car.ram -= dt; if (Math.random() < 0.8) burst(car.pos.x, cy + 0.8, car.pos.z, Math.random() < 0.5 ? 0xff5722 : 0xffffff, 1, 3, 1, 0.3); }
     attach(car, 'ram', car.ram > 0 && car.alive && !car.falling);
+    if (car.punchT > 0) car.punchT -= dt;
+    attach(car, 'gloveL', car.punchT > 0 && car.punchSide > 0 && car.alive && !car.falling);
+    attach(car, 'gloveR', car.punchT > 0 && car.punchSide < 0 && car.alive && !car.falling);
     if (car.burn > 0) { car.burn -= dt; if (Math.random() < 0.7) burst(car.pos.x, cy + 1.4, car.pos.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 3, 0.6); }
     attach(car, 'flame', car.flameT > 0 && car.alive && !car.falling);
     if (!car.alive || car.falling) { car.gunT = car.flameT = 0; if (car.laser) lockOn(car, null); continue; }
@@ -980,6 +1028,7 @@ function aiWantsFire(car) {
     const r = rivalInCone(car, -1, 22, 0.7);
     return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
   }
+  if (id === 'punch') { const left = { x: Math.cos(car.h), z: -Math.sin(car.h) }, f = fwd(car); return aliveOthers(car).some(o => { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; return Math.abs(dx * f.x + dz * f.z) < 3.5 && Math.abs(dx * left.x + dz * left.z) < 7; }); }
   if (id === 'nuke' || id === 'swarm') return aliveOthers(car).length > 0;
   if (id === 'homing' || id === 'mortar') return !!rivalInCone(car, 1, 70, 0.3) || Math.random() < 0.004;
   return !!rivalInCone(car, 1, id === 'gun' ? 30 : 45, 0.94);
@@ -1002,10 +1051,10 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
     return null; },
   sample: k => (k >= 0 && k < N ? { x: P[k].x, y: P[k].y, z: P[k].z } : null),
   get mounts() { return cars.filter(c => c.mount).map(c => ({ car: c.i, id: c.mount.userData.id, y: c.mount.userData.model.position.y })); },
-  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, base: c.base, smart: !!c.smart, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
+  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, base: c.base, smart: !!c.smart, wing: !!c.wing, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
   get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
-  get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
+  get attached() { return cars.filter(c => c.att_flame || c.att_ram || c.att_gloveL || c.att_gloveR).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram, glove: !!(c.att_gloveL || c.att_gloveR) })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
   blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
