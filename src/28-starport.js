@@ -31,6 +31,7 @@ TUNING.starport = {
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
+  bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
   jumpCut: 140,      // halo jump: a car more than this many metres behind the leader when it reaches the launch is lost in space
 };
 TUNING_RANGES.starport = {
@@ -39,14 +40,61 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
 const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
 if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Flat out round a giant halo in space · always falling, jumps over and onto ships';
 
+// ----- bend the world (Quentin, 12-17: "is there a way to actually have the track continuously rising...
+// a clever trick... so it looks like we're actually traveling along a halo"). Everything on the track is
+// drawn wrapped round the halo's curve about the camera: a point dx metres along from the camera and h up
+// from the ring floor is drawn on a circle of radius R - h, dx / R round from the bottom. So the road ahead
+// climbs the ring just like the ring itself, while the physics, the camera's target and the driving all
+// stay on the straight road. The ring, the sky and the ships outside are real curved geometry already and
+// are left alone (noBend). Off this track uBendOn is 0 and every shader draws as before.
+const BEND = { on: { value: 0 }, c: { value: new T.Vector2() }, r: { value: HALO.R } };
+const BEND_VS = `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+#endif
+vec4 bendW = modelMatrix * mvPosition;
+if ( uBendOn > 0.5 ) {
+  float bendA = ( bendW.x - uBendC.x ) / uBendR, bendRad = uBendR - ( bendW.y - uBendC.y );
+  bendW.x = uBendC.x + bendRad * sin( bendA ); bendW.y = uBendC.y + uBendR - bendRad * cos( bendA );
+}
+mvPosition = viewMatrix * bendW;
+gl_Position = projectionMatrix * mvPosition;
+`;
+function spBendHook(mat) {
+  if (!mat || mat.userData.spBend !== undefined) return;
+  if (mat.userData.noBend || mat.isShaderMaterial || mat.isRawShaderMaterial) { mat.userData.spBend = false; return; }
+  mat.userData.spBend = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    if (!sh.vertexShader.includes('#include <project_vertex>')) return;
+    sh.uniforms.uBendOn = BEND.on; sh.uniforms.uBendC = BEND.c; sh.uniforms.uBendR = BEND.r;
+    sh.vertexShader = 'uniform float uBendOn;\nuniform vec2 uBendC;\nuniform float uBendR;\n' + sh.vertexShader.replace('#include <project_vertex>', BEND_VS);
+  };
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|spbend'; };
+  mat.needsUpdate = true;
+}
+function spNoBend(o) { if (o) o.traverse(x => { for (const m of [].concat(x.material || [])) m.userData.noBend = true; }); }
+let spBendScan = 0;
+function spBendTick() {
+  const S = STARPORT;
+  BEND.on.value = TUNING.starport.bend > 0 ? 1 : 0; BEND.r.value = HALO.R / Math.max(0.05, TUNING.starport.bend || 1);
+  BEND.c.value.set(camTarget.x, HALO.floor);
+  if (--spBendScan > 0) return; spBendScan = 20; // new things (weapons, sparks) get hooked within a third of a second
+  if (S.ring) spNoBend(S.ring.g); spNoBend(S.sky); for (const o of S.outside || []) spNoBend(o.g);
+  scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) spBendHook(m); if (!o.isPoints && !o.isSprite) o.frustumCulled = false; }); // (bent, things far ahead are drawn high up where their unbent bounds aren't)
+}
+
 function starportTick(dt, t) {
+  spBendTick();
   const S = STARPORT, C = TUNING.starport;
   sp.t += dt;
   // ---- scenery ----
@@ -70,7 +118,7 @@ function starportTick(dt, t) {
   // the corkscrew: cars inside it are drawn rolled round the tube with the road (the physics stays flat)
   if (S.tube) for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    const th = c.falling ? 0 : spRoll(c.idx), m = c.mesh.group;
+    const th = c.falling ? 0 : spRollAt(c.pos.x, c.pos.z), m = c.mesh.group;
     if (!th) { if (c.spRolled) { c.spRolled = false; m.rotation.z = 0; } continue; }
     const k = c.idx, lat = (c.pos.x - P[k].x) * NRM[k].x + (c.pos.z - P[k].z) * NRM[k].z, [l2, y2] = spRolled(th, lat, c.y || 0);
     m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
@@ -178,6 +226,17 @@ function starportTick(dt, t) {
       }
     }
   }
+  // ...and off the side of a docked ship's hull
+  if (state === 'race' && !(typeof netClient !== 'undefined' && netClient)) for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const hs = spShipAt(c.pos.x, c.pos.z, c.idx);
+    if (!hs || hs.s < hs.sh.ramp || hs.s > hs.sh.ramp + hs.sh.len) continue;
+    if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
+      c.falling = true; c.vy = Math.min(c.vy || 0, -1); spSfx('space.fall', c);
+      sp.lost.push({ gap: hs.sh.name + ' ship', speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: false });
+      knockOut(c, 'fell off the halo');
+    }
+  }
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
@@ -213,7 +272,8 @@ function starportDrops(dt, m) {
 }
 
 // how far through the halo jump sample k is (0..1), or -1 if it isn't
-function spJumpU(k) { const j = STARPORT.jump; if (!j) return -1; let d = k - j.k0; if (d < 0) d += N; return d <= j.len ? d / j.len : -1; }
+function spJumpAt(k) { for (const j of STARPORT.jumps || []) { let d = k - j.k0; if (d < 0) d += N; if (d <= j.len) return { j, u: d / j.len }; } return null; }
+function spJumpU(k) { const h = spJumpAt(k); return h ? h.u : -1; }
 
 // ----- hooks into the shared game, kept here so the other lanes' files stay untouched -----
 // low gravity, and the hauler's deck carries whoever is on it
@@ -327,7 +387,7 @@ edgeCheck = function (car, dt) {
 const spBaseBuildTrack = buildTrack;
 buildTrack = function (id) {
   spBaseBuildTrack(id);
-  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); }
+  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); BEND.on.value = 0; }
 };
 // ----- round starts and knock-outs (Quentin, 12-17: cars sometimes drop from the sky at the start, knocked-out
 // cars hang in the air, and sometimes a car never appears) -----
@@ -346,8 +406,9 @@ function spSafeStart(k) {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
     if (spRoll(j)) return true; // not in the corkscrew
+    for (const sh of STARPORT.ships) { let d = j - sh.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < sh.ramp + sh.len + 50) return true; } // not on a ship
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
-    { const J = STARPORT.jump; if (J) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } } // not in the halo jump or its landing
+    for (const J of STARPORT.jumps || []) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } // not in a halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
     for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
     return false;
@@ -359,6 +420,11 @@ function spSafeStart(k) {
 // computer cars line up on a wing crossing and follow its middle (left alone they wander across the road)
 const spBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
+  if (spOn()) for (const sh of STARPORT.ships) { // up the middle of a ship's ramp and along its deck
+    const [s, lat] = spLocal(sh, car.pos.x, car.pos.z);
+    if (s < -45 || s > sh.ramp + sh.len || Math.abs(lat) > 20) continue;
+    const t = Math.max(0, s) + 14; return { x: sh.x + sh.tx * t, y: 0, z: sh.z + sh.tz * t };
+  }
   if (spOn()) for (const g of STARPORT.wings) {
     const [s, lat] = spLocal(g, car.pos.x, car.pos.z);
     if (s < -50 || s > g.len || Math.abs(lat) > 20) continue;
@@ -371,7 +437,8 @@ modeAiTarget = function (car) {
 const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
-  if (spOn() && STARPORT.jump && spJumpU(k) >= 0) return (STARPORT.jump.k0 + STARPORT.jump.len + Math.round(30 / SPACING)) % N;
+  const jh = spOn() ? spJumpAt(k) : null; if (jh) return (jh.j.k0 + jh.j.len + Math.round(30 / SPACING)) % N;
+  if (spOn()) for (const sh of STARPORT.ships) { let d = k - sh.k0; if (d < 0) d += N; if (d * SPACING < sh.ramp + sh.len + 10) return (sh.kHole1 + Math.round(40 / SPACING)) % N; } // not on a ship's hull
   if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
@@ -395,4 +462,4 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k) };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z), bend: BEND };

@@ -122,20 +122,7 @@ try {
   await start(false);
   await waitFor(page, () => window.__shunt.state === 'race', null, 30000, 'halo-jump race never started');
   await page.evaluate(helpers);
-  // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
-  const berm = await page.evaluate(async () => {
-    await window.__h.ready(); // an earlier check's knock-out may have ended the round
-    const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
-    let k0 = 0; for (let k = 0; k < 900; k++) if (window.__sp.bermY(k, -9) > 1) { k0 = k; break; } // where the home warp's berm is up
-    const p = window.__tsuP((k0 + 895) % 900);
-    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 44);
-    const wasAi = window.__sp.noSteer; window.__sp.noSteer = c; // nobody at the wheel: it goes straight on into the bank
-    let up = 0, rode = false; const lat0 = 0;
-    await H.wait(4.5, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
-    window.__sp.noSteer = wasAi || null;
-    return { ok: c.alive && !c.falling && up > 0.8, up: +up.toFixed(1), rode, alive: c.alive, falling: c.falling, k0 };
-  });
-  if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
+  // (the berm check went with the home warp: both turns are halo jumps since 12-17)
 
   // a wing crossing: down the middle you make it across, off to the side you fall
   const wing = await page.evaluate(async () => {
@@ -158,6 +145,21 @@ try {
     return { ok: c.alive && !c.falling && maxRoll > 2.8 && top > 14 && Math.abs(c.mesh.group.rotation.z) < 0.01, roll: +maxRoll.toFixed(2), top: +top.toFixed(1), alive: c.alive, after: +c.mesh.group.rotation.z.toFixed(2) };
   });
   if (tube.ok) pass(`A car goes round the anti-gravity corkscrew (rolled ${tube.roll} rad, ${tube.top} m up at the top) and comes out on its wheels`); else fail('Corkscrew: ' + JSON.stringify(tube));
+
+  // a docked ship: up its nose ramp, along its deck over open space, off its tail; drive off its side and you fall
+  const ship = await page.evaluate(async () => {
+    await window.__h.ready();
+    const H = window.__h, s = window.__shunt, S = window.__starport.ships[0], c = s.cars[3];
+    H.place(c, S.x - S.tx * 20, S.z - S.tz * 20, Math.atan2(S.tx, S.tz), 38); window.__sp.noSteer = c; let onDeck = 0, past = false;
+    await H.wait(5, () => { const a = (c.pos.x - S.x) * S.tx + (c.pos.z - S.z) * S.tz, up = (c.gy || 0) + (c.y || 0) - window.__tsuP(c.idx).y; if (a > S.ramp + 5 && a < S.ramp + S.len && up > S.H - 1) onDeck++; if (a > S.ramp + S.len + 40) { past = true; return false; } if (!c.alive) return false; });
+    const across = past && c.alive && !c.falling && onDeck > 0;
+    const mid = S.ramp + S.len / 2, lat = S.half + 4;
+    H.place(c, S.x + S.tx * mid + S.nx * lat, S.z + S.tz * mid + S.nz * lat, Math.atan2(S.tx, S.tz), 10); c.y = 0;
+    let fell = false; await H.wait(3, () => { if (c.falling || !c.alive) { fell = true; return false; } });
+    window.__sp.noSteer = null;
+    return { ok: across && fell, onDeck, past, fell };
+  });
+  if (ship.ok) pass('A car drives up a docked ship, along its deck over open space and off its tail; off its side it falls off the halo'); else fail('Ship: ' + JSON.stringify(ship));
 
   // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
   // the leader is lost in space

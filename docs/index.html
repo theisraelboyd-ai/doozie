@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":88,"date":"2026-12-17","name":"Camera fix: on Starport the camera was held 15 to 20 m too high (Test Hill's ground counted as a floor on every track); it now sits where its camera track says, and the tunnel cam keeps the cars framed as they roll round the tube"};
+const BUILD = {"n":95,"date":"2026-12-17","name":"Starport Loop: two docked starships to drive over: up the nose ramp, along the hull over open space and off the tail; drive off the side and you fall off the halo"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4806,7 +4806,7 @@ TRACKS.push({
     ['S', 50, { name: 'Launch' }], ['S', 250, { name: 'Hauler drop' }], ['S', 350, { name: 'Shuttle run' }], ['S', 650, { name: 'Mothership dive' }],
     ['L', 180, HALO.turnR, { name: 'Halo jump' }], // no road: the cars are slung off this halo and land on the other (28-starport.js)
     ['S', 300, { name: 'Second run' }], ['S', 350, { name: 'Deck jumps' }], ['S', 400, { name: 'Planetfall' }], ['S', 350, { name: 'Last dive' }],
-    ['L', 180, HALO.turnR, { name: 'Home warp' }],
+    ['L', 180, HALO.turnR, { name: 'Home jump' }], // and slung back again (12-17: Quentin liked the space jump more than the concrete bridge)
     ['S', 100, { name: 'Grid' }], // the start grid sits on the first run's top 100 m, before the line
   ],
   // road heights: each straight run falls HALO.drop metres; each warp turn climbs back up (smoothed at the joins)
@@ -4816,7 +4816,7 @@ TRACKS.push({
     const raw = P.map((p, i) => {
       const d = i / P.length * L;
       // the halo jump arcs high out over the gap between the halos (a parabola on top of the climb)
-      const j0 = run - g; if (d > j0 && d < j0 + turn) { const s = (d - j0) / turn; return -HALO.drop * (1 - s) + 4 * HALO.jumpH * s * (1 - s); }
+      for (const j0 of [run - g, 2 * run - g + turn]) if (d > j0 && d < j0 + turn) { const s = (d - j0) / turn; return -HALO.drop * (1 - s) + 4 * HALO.jumpH * s * (1 - s); }
       for (let k = 1; k < knots.length; k++) if (d <= knots[k][0]) { const [d0, y0] = knots[k - 1], [d1, y1] = knots[k]; return y0 + (y1 - y0) * (d - d0) / (d1 - d0); }
       return 0;
     });
@@ -4826,9 +4826,13 @@ TRACKS.push({
     for (let pass = 0; pass < 3; pass++) { const o = []; for (let i = 0; i < y.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += y[(i + j + y.length) % y.length]; o.push(s / (2 * w + 1)); } y = o; }
     P.forEach((p, i) => { p.y = y[i]; });
   },
-  crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796, 0.885], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
+  crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
-         ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
+         ['Second run', 160, 14], ['Planetfall', 160, 14]],
+  // docked starships to drive over (Quentin, 12-17: "rising up and then going over onto a spaceship and then off
+  // a spaceship"): a ramp up its nose, its hull bridging open space, and off its tail back onto the road.
+  // [section, metres in (foot of the ramp), length of hull over space, deck height above the road]
+  ships: [['Deck jumps', 130, 60, 8], ['Last dive', 120, 70, 9]],
   // wing crossings (Quentin, 12-17: "narrow section (aircraft wings)"): no road, just a parked starship's wing,
   // narrowing to 6.8 m and swinging across: [section, metres in, length, how far its middle swings (+ = left)]
   wings: [['Shuttle run', 200, 60, 2], ['Planetfall', 300, 70, -2]],
@@ -6559,6 +6563,9 @@ const STARPORT = {
   gaps: [],        // { name, k0 (sample at the lip), x, z (lip centre), tx, tz, nx, nz, len }
   wings: [],       // narrow wing crossings: the same shape as a gap plus wing: true, off (how far the wing's middle swings across)
   wingMin: 3.4,    // half width of a wing at its narrowest, metres (the road's is 8)
+  ships: [],       // docked ships to drive over: { name, k0 (foot of the ramp), x, z, tx, tz, nx, nz, len (hull over space), H, ramp, half }
+  shipRamp: 34,    // length of the ramp up a ship's nose, metres
+  shipHalf: 6,     // half width of a ship's deck, metres
   tube: null,      // the anti-gravity corkscrew: { k0, len } (the road twists one full turn round a glass tube)
   tubeR: 9,        // how far above the road the corkscrew's axis runs, metres
   hauler: null,    // { g (group), gap, u (lateral offset of its middle from the road), half (half length), v (m/s), on }
@@ -6582,7 +6589,33 @@ function spRoll(k) {
   let d = k - t.k0; if (d < 0) d += N; if (d > t.len) return 0;
   const u = d / t.len; return Math.PI * 2 * u * u * (3 - 2 * u);
 }
+// the same, smooth: from a world position (the straight tube's own distance along, not the nearest sample,
+// which steps 12 degrees at a time and made cars and the camera judder round it)
+function spRollAt(x, z) {
+  const t = STARPORT.tube; if (!t) return 0;
+  const a = P[t.k0], d = (x - a.x) * TAN[t.k0].x + (z - a.z) * TAN[t.k0].z, L = t.len * SPACING;
+  if (d <= 0 || d >= L || Math.abs((x - a.x) * NRM[t.k0].x + (z - a.z) * NRM[t.k0].z) > 25) return 0;
+  const u = d / L; return Math.PI * 2 * u * u * (3 - 2 * u);
+}
 function spRolled(th, lat, y) { const r = STARPORT.tubeR, c = Math.cos(th), sn = Math.sin(th); return [lat * c - (y - r) * sn, lat * sn + (y - r) * c + r]; }
+// a docked ship near (x, z): { sh, s (metres from the foot of its ramp), lat } while you're over its ramp, hull or tail drop
+function spShipAt(x, z, k) {
+  for (const sh of STARPORT.ships) {
+    let dk = Math.abs(k - sh.k0); if (dk > N / 2) dk = N - dk;
+    if (dk * SPACING > sh.ramp + sh.len + 40) continue;
+    const [s, lat] = spLocal(sh, x, z);
+    if (s <= 0 || s > sh.ramp + sh.len + sh.H / 4 || Math.abs(lat) > ROAD_W + SHOULDER + 1.5) continue;
+    return { sh, s, lat };
+  }
+  return null;
+}
+// ground on a ship: up the ramp, along the deck (open space either side of it), then a smooth drop off the tail
+function spShipGround(hit, base) {
+  const { sh, s, lat } = hit, out = Math.abs(lat) - sh.half, top = base + sh.H;
+  if (s < sh.ramp) return base + sh.H * Math.sin(s / sh.ramp * Math.PI / 2);  // the nose ramp: curves up and levels out onto the deck (no launch off its top)
+  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space
+  return Math.max(base, top - 4 * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
+}
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
   const h = STARPORT.hauler;
@@ -6631,6 +6664,8 @@ function spBermSlope(k, lat) {
   return 2 * TUNING.starport.berm * b * u / (edge - BERM_FROM);
 }
 function starportGround(x, z, k) {
+  const sh = spShipAt(x, z, k);
+  if (sh) return spShipGround(sh, spRoadY(x, z, k));
   const hit = spGapAt(x, z, k);
   if (!hit) {
     const kk = ((Math.round(k) % N) + N) % N;
@@ -6676,10 +6711,16 @@ KITS.starport = function (def) {
   }
   S.tube = null;
   if (def.tube) { const [name, at, len] = def.tube, d = secAt(name, at); S.tube = { name, k0: kOf(d), len: Math.round(len / SPACING) }; }
+  S.ships = [];
+  for (const [name, at, len, H] of def.ships || []) {
+    const d = secAt(name, at), k0 = kOf(d), p = P[k0];
+    S.ships.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, H, ramp: S.shipRamp, half: S.shipHalf,
+      kHole0: kOf(d + S.shipRamp), kHole1: kOf(d + S.shipRamp + len) });
+  }
   trackGroundHook = starportGround;
   // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
   BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
-  for (const name of ['Home warp']) {
+  for (const name of []) { // (no turns on the road since the home jump: berms kept for any future bend)
     const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
     const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N), fade = Math.round(30 / SPACING);
     for (let k = k0 - fade; k <= k1 + fade; k++) { const u = k < k0 ? (k - (k0 - fade)) / fade : k > k1 ? ((k1 + fade) - k) / fade : 1; const kk = ((k % N) + N) % N; BERM[kk] = Math.max(BERM[kk], smooth01(u)); }
@@ -6687,10 +6728,12 @@ KITS.starport = function (def) {
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
   for (const g of S.gaps.concat(S.wings)) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
+  for (const sh of S.ships) for (let k = sh.kHole0 + 1; ; k++) { const kk = k % N; if (kk === sh.kHole1) break; hole[kk] = 1; } // open space under each ship's hull
   // the halo jump: no road at all (the cars fly it on a tractor line, 28-starport.js)
-  S.jump = null;
-  { const sc = (def.sections || []).find(x => x.name === 'Halo jump');
-    if (sc) { const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N); S.jump = { k0, len: k1 - k0 }; for (let k = k0 + 1; k < k1; k++) hole[k % N] = 1; } }
+  S.jumps = [];
+  for (const name of ['Halo jump', 'Home jump']) { const sc = (def.sections || []).find(x => x.name === name);
+    if (sc) { const k0 = Math.round(sc.from * N) % N, k1 = Math.round(sc.to * N); S.jumps.push({ name, k0, len: k1 - Math.round(sc.from * N) }); for (let k = k0 + 1; k < k1; k++) hole[k % N] = 1; } }
+  S.jump = S.jumps[0] || null;
 
   // ---- the platforms: deck plates, road, glowing edges, sides and underside, one run between gaps ----
   const runs = [];
@@ -6818,6 +6861,30 @@ KITS.starport = function (def) {
       const fin = new T.Mesh(boxGeo, hullM); fin.scale.set(1.2, 14, 18); fin.position.set(0, 10, -(g.len + 40) / 2 + 10); ship.add(fin);
       for (const ex of [-4, 4]) { const e = new T.Mesh(new T.CylinderGeometry(3, 3.6, 3, 12), engM); e.rotation.x = Math.PI / 2; e.position.set(ex, 0, -(g.len + 40) / 2 - 1.5); ship.add(e); }
       const root = new T.Mesh(boxGeo, wingM); root.scale.set(ROAD_W + 10, 1.2, g.len * 0.5); root.position.set(-side * (ROAD_W + 18) / 2 + side * 3, 4.2, 0); ship.add(root); // the wing's root, reaching out under the crossing
+    }
+  }
+
+  // ---- docked ships to drive over: a ramp up the nose, a flat deck on the hull, engines at the tail ----
+  {
+    const deckSM = mat(0x8a93ad, { metalness: 0.5 }), hullSM = mat(0x4b5470, { metalness: 0.6 }), rampM = mat(0x6d7896, { metalness: 0.4 });
+    const stripM = glow(0x3ee6ff), hazM2 = glow(0xffd23f), engM2 = glow(0xff7a3e);
+    for (const sh of S.ships) {
+      const f = new T.Group(); f.position.set(sh.x, P[sh.k0].y, sh.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[sh.k0]), Math.atan2(sh.tx, sh.tz), 0); addTo(f); // local +z along the road
+      const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, add = (geo, m, x, y, z, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = o.receiveShadow = true; f.add(o); return o; };
+      const ry = u => H * Math.sin(u * Math.PI / 2);
+      for (let i = 0; i < 8; i++) { // the curved nose ramp, in eight plates
+        const z0 = R0 * i / 8, z1 = R0 * (i + 1) / 8, y0 = ry(i / 8), y1 = ry((i + 1) / 8), ln = Math.hypot(z1 - z0, y1 - y0), a = -Math.atan2(y1 - y0, z1 - z0);
+        add(boxGeo, rampM, 0, (y0 + y1) / 2 - 0.3, (z0 + z1) / 2, W, 0.6, ln + 0.1).rotation.x = a;
+        for (const sx of [-1, 1]) { const e = add(boxGeo, stripM, sx * (sh.half - 0.25), (y0 + y1) / 2 + 0.02, (z0 + z1) / 2, 0.5, 0.1, ln + 0.1); e.rotation.x = a; e.castShadow = false; }
+      }
+      add(boxGeo, deckSM, 0, H - 0.3, R0 + L / 2, W, 0.6, L);                          // the deck you drive on
+      add(boxGeo, hullSM, 0, H - 6, R0 + L / 2 + 4, W + 5, 10.5, L + 8);               // the hull under it (clear of the road: it starts where the space does)
+      for (const sx of [-1, 1]) {
+        add(boxGeo, stripM, sx * (sh.half - 0.2), H + 0.02, R0 + L / 2, 0.4, 0.1, L).castShadow = false; // deck edge lights
+        add(boxGeo, hullSM, sx * (sh.half + 9), H - 5, R0 + L * 0.6, 14, 1.4, L * 0.4);                   // stub wings
+        const en = add(new T.CylinderGeometry(2.6, 3.2, 5, 14), engM2, sx * (sh.half - 1), H - 6, R0 + L + 9, 1, 1, 1); en.rotation.x = Math.PI / 2; en.castShadow = false; // engines at the tail
+      }
+      add(boxGeo, hazM2, 0, H + 0.03, R0 + L - 0.6, W, 0.1, 1.2).castShadow = false;   // hazard bar at the tail edge: off you go
     }
   }
 
@@ -6999,12 +7066,7 @@ KITS.starport = function (def) {
     batch(boxGeo, lampM, kinds.padA); batch(boxGeo, lampM2, kinds.padB);
     S.ring = { g: ring, spin, R, cz, bands: bands.map(b => b + cz) };
     ring.position.set(P[0].x, HALO.floor + R, cz);
-    // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
-    const pyM = mat(0x9aa3bd, { metalness: 0.5 });
-    for (let k = 0; k < N; k += 12) {
-      if (hole[k] || spRoll(k) || spRoll((k + 3) % N)) continue;
-      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), top = P[k].y - THICK, f = HALO.floor - 6; mesh(new T.CylinderGeometry(1.2, 1.8, top - f, 8), pyM, p.x, (top + f) / 2, p.z).castShadow = false; }
-    }
+    // (no pylons since 12-17: Quentin wanted no legs; the deck floats over the halo, drawn bent round it in 28-starport.js)
     // (the spine wall between the runs went in 12-17: each run has its own halo now)
     // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
     // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
@@ -7026,9 +7088,9 @@ KITS.starport = function (def) {
           }
         }
       };
-      for (const name of ['Halo jump', 'Home warp']) { // the launch strip into the jump, and up the home warp's climb
+      for (const name of ['Halo jump', 'Home jump']) { // the launch strip into each jump
         const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-        zone(Math.round(sc.from * N) - Math.round((name === 'Halo jump' ? 90 : 50) / SPACING), Math.round(sc.from * N) + Math.round((name === 'Halo jump' ? 0 : 60) / SPACING), true);
+        zone(Math.round(sc.from * N) - Math.round(90 / SPACING), Math.round(sc.from * N), true);
       }
       for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
       const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
@@ -7038,12 +7100,11 @@ KITS.starport = function (def) {
     }
     // the halo jump: a dotted line of light across space shows where the tractor line carries you, a launch
     // lip at the end of the road and a landing deck glowing on the other halo
-    if (S.jump) {
-      const { k0, len } = S.jump, dots = [], dm2 = new T.Object3D();
+    for (const J of S.jumps) {
+      const { k0, len } = J, dots = [], dm2 = new T.Object3D();
       for (let i = 2; i < len - 1; i += 2) for (const lat of [-4, 4]) { const k = (k0 + i) % N, p = trackPoint(k, lat, 0); dm2.position.copy(p); dm2.scale.setScalar(0.4); dm2.updateMatrix(); dots.push(dm2.matrix.clone()); }
       const dim = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, fog: false }), dots.length);
       dots.forEach((m, n) => dim.setMatrixAt(n, m)); addTo(dim);
-      S.jumpDots = dim;
       for (const [k, c] of [[k0, 0x3ee6ff], [(k0 + len) % N, 0x7dff9a]]) {
         const w = edgeW(k), bar = mesh(boxGeo, glow(c), ...at(k, 0, 0.1)); bar.scale.set(2 * w, 0.3, 1.6); bar.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); bar.castShadow = false;
         for (const sg of [-1, 1]) { const b = mesh(new T.CylinderGeometry(0.6, 0.6, 7, 8), glow(c), ...at(k, sg * (w + 0.5), 3.5)); b.castShadow = false; }
@@ -7593,8 +7654,7 @@ KITS.volcano = function (def) {
   // the rickety bits: wobbly plank decks on thin stilts, a mine shack over the trestle
   {
     const woodM = new T.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true });
-    const tinM = new T.MeshStandardMaterial({ color: 0x8a8f94, roughness: 0.6, metalness: 0.3, flatShading: true });
-    let shackAt = -1;
+        let shackAt = -1;
     for (let k = 0; k < N; k++) {
       if (!rick(k)) continue;
       const p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
@@ -7629,22 +7689,17 @@ KITS.volcano = function (def) {
         f.position.copy(trackPoint(k, ch.side * VOLC.CUTS[2] * (ROAD_W + SH[k]), 0)); f.userData.dynamic = true; f.userData.k = k; f.visible = false; addTo(f); ch.flames.push(f);
       }
     }
-    if (shackAt >= 0) { // the mine shack: posts, open sides, a tin roof over the road, halfway along the trestle
+    if (shackAt >= 0) { // the mine shack: just its corner posts and a sign beside the road. No roof or beams over
+      // the road (Quentin, 12-17: nothing may ever hide the cars from above)
       const sec = secs.find(x => x.name === 'Mine trestle'), mid = K((sec.from + sec.to) / 2), half = Math.round(14 / SPACING);
       for (let i = mid - half; i <= mid + half; i += Math.round(7 / SPACING)) {
         const k = (i + N) % N, yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] - 0.4;
-        for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.7, 7, 0.7); m.position.copy(trackPoint(k, sg * w, 3.4)); m.rotation.y = yaw; addTo(m); }
-        const beam = new T.Mesh(boxGeo, woodM); beam.scale.set(w * 2 + 1, 0.6, 0.6); beam.position.copy(trackPoint(k, 0, 6.8)); beam.rotation.y = yaw; addTo(beam);
-      }
-      for (let i = mid - half; i < mid + half; i += 2) { // the roof, in slightly crooked tin sheets
-        const k = (i + N) % N, yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
-        for (const sg of [1, -1]) {
-          const m = new T.Mesh(boxGeo, tinM); m.scale.set(w + 1, 0.15, SPACING * 2 + 0.3);
-          m.position.copy(trackPoint(k, sg * w / 2, 7.6 + (rnd() - 0.5) * 0.2)); m.rotation.set(0, yaw, -sg * 0.18 + (rnd() - 0.5) * 0.05); m.castShadow = true; addTo(m);
-        }
+        for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.7, 4, 0.7); m.position.copy(trackPoint(k, sg * (w + 1.2), 1.6)); m.rotation.y = yaw; addTo(m); }
       }
       const sign = new T.Mesh(new T.PlaneGeometry(6, 2.4), new T.MeshStandardMaterial({ map: signTexture(['MINE', 'SHACK'], '#c9a227'), side: T.DoubleSide }));
-      const k = (mid - half + N) % N; sign.position.copy(trackPoint(k, 0, 9)); sign.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); addTo(sign);
+      const k = (mid - half + N) % N, sd = VOLC.side[k] && VOLC.hole[k] && VOLC.hole[k].side ? -VOLC.hole[k].side : 1;
+      sign.position.copy(trackPoint(k, sd * (ROAD_W + SH[k] + 5), 4)); sign.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI; addTo(sign);
+      const sp = new T.Mesh(boxGeo, woodM); sp.scale.set(0.5, 4, 0.5); sp.position.copy(trackPoint(k, sd * (ROAD_W + SH[k] + 5), 1)); addTo(sp);
     }
   }
   // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral
@@ -9294,6 +9349,8 @@ TUNING.camera = {
   railMinHold: 1.5,      // camera track: shortest time on a zone before the next one can take over (s)
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
+  railStrict: 1,         // camera track: 1 = stay on it while the leader fits (cars that drop out of the picture are knocked out); 0 = leave it to keep everyone in
+  railWiden: 8,          // ...how far (degrees) the lens may still open past the key's own lens for the cars behind
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
   tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
   tubeRoll: 1,           // ...and turns with the road (1 = with it, 0 = stays level)
@@ -9438,6 +9495,8 @@ TUNING_RANGES.camera = {
   railMinHold: [0, 6, 0.1, 'Camera track: shortest zone (s)'],
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
+  railStrict: [0, 1, 1, 'Camera track: strict (1 = stays put, stragglers drop out)'],
+  railWiden: [0, 30, 1, 'Camera track: lens may open this much for stragglers'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
   tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
   tubeRoll: [0, 1, 0.05, 'Corkscrew tunnel cam: turns with the road'],
@@ -9579,8 +9638,8 @@ const CAM_CUES = {
   starport: { // two long falling runs joined by the halo jump and the home warp: shots that look ahead or up sell the rolling ring;
               // no side-on or low shots (they see the spine wall); neighbours share a shot (about 6 cuts a lap)
     'Grid': 'wide', 'Launch': 'wide', 'Hauler drop': 'wide',
-    'Shuttle run': 'chase', 'Mothership dive': 'chase', 'Halo jump': 'wide',
-    'Second run': 'reveal', 'Deck jumps': 'reveal', 'Planetfall': 'close', 'Last dive': 'close', 'Home warp': 'crane',
+    'Shuttle run': 'chase', 'Mothership dive': 'chase', 'Halo jump': 'chase',
+    'Second run': 'reveal', 'Deck jumps': 'reveal', 'Planetfall': 'close', 'Last dive': 'close', 'Home jump': 'chase',
   },
   test: {
     'Long straight': 'wide', 'S-bend': 'close', 'Steep climb': 'ground', 'Hilltop hairpin': 'crane',
@@ -9608,11 +9667,11 @@ const CAM_RAILS = {};
 CAM_RAILS.beach = [
   { f: 0, s: -24.5, b: -44.7, h: 7, fov: 46 }, // Seafront promenade
   { f: 0.0374, s: -19.3, b: -34.5, h: 14, fov: 50, shot: 'close' }, // Beach-hut alley
-  { f: 0.1052, s: -80.1, b: 20.7, h: 40, fov: 50 }, // Beach-hut alley
-  { f: 0.146, s: -87, b: -33.5, h: 42, fov: 50 }, // Round the bay
-  { f: 0.1873, s: -37.7, b: -67.1, h: 24, fov: 50, shot: 'jump' }, // Lifeguard cliff jump
-  { f: 0.2755, s: 59, b: -9.9, h: 45, fov: 50 }, // Harbour corner
-  { f: 0.3293, s: -41.5, b: -43.8, h: 14, fov: 50 }, // Cliff road
+  { f: 0.1052, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay: land side, high, looking out over the bay and the sea
+  { f: 0.146, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay (Quentin 12-17: see the ramp and the jump ahead, and the wave come in)
+  { f: 0.1873, s: 35, b: 30, h: 22, fov: 58 }, // Lifeguard cliff jump
+  { f: 0.2755, s: 35, b: 30, h: 22, fov: 58 }, // Harbour corner
+  { f: 0.3293, s: 35, b: 30, h: 22, fov: 58 }, // Cliff road
   { f: 0.37, s: -45.9, b: -31.2, h: 13.8, fov: 50 }, // Cliff road
   { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse
   { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // Lighthouse
@@ -9645,9 +9704,9 @@ CAM_RAILS.volcano = [
 ];
 // wide on the grid, high behind as the hauler crosses, low behind and a little to the open side down the
   // mothership dive, then low behind with a wider lens on the last ~300 m so the launch into the halo jump shows
-  // ahead; beside the cars all the way across the halo jump (keys every ~100 m: the camera track is a curve
+  // ahead; a chase cam behind the cars all the way across the halo jump (keys every ~100 m: the camera track is a curve
   // through its keys, so far-apart keys would cut straight across the arc), Crest reveal on the second run,
-  // side-on and high over the deck jumps, low behind for planetfall and the last dive, crane round the home warp
+  // side-on and high over the deck jumps, low behind for planetfall and the last dive, chase cam across the home jump
 CAM_RAILS.starport = [
   { f: 0, s: -20, b: 40, h: 25, fov: 50, shot: 'wide' }, // Launch
   { f: 0.012, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
@@ -9656,21 +9715,28 @@ CAM_RAILS.starport = [
   { f: 0.235, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
   { f: 0.255, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the launch
   { f: 0.305, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive
-  { f: 0.318, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.335, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.36, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.385, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.41, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.435, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.46, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.47, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.318, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.335, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.36, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.385, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.41, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.435, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.46, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.47, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.4761, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
   { f: 0.5478, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
   { f: 0.6315, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
   { f: 0.70, s: 15, b: 35, h: 8, fov: 62 }, // Planetfall: rim side
   { f: 0.74, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: look ahead to the warp
   { f: 0.805, s: 8, b: 42, h: 6, fov: 68 }, // Last dive
-  { f: 0.8108, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Home warp
+  { f: 0.818, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.835, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.86, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.885, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.91, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.935, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.96, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
+  { f: 0.97, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
 ];
 // a trackside camera at the end of the long straight, one at the top of the steep climb watching cars come up,
   // the old section cues in between, side-on down the back straight
@@ -10067,8 +10133,9 @@ function updateCamera(dt) {
         const bk = ((back.idx % N) + N) % N, along = (back.pos.x - P[bk].x) * TAN[bk].x + (back.pos.z - P[bk].z) * TAN[bk].z; // (smooth, not sample by sample)
         camKeyWorld({ f: (bk + along / SPACING) / N - CT.tubeBack / (N * SPACING), s: 0, b: 0, h: STARPORT.tubeR || 9 }, camRailNow.pos);
         camRailNow.fov = 62; camRailNow.mode = 'rail';
-        const ck = ((Math.round(back.idx - CT.tubeBack / SPACING) % N) + N) % N;
-        camTubeRoll = typeof spRoll === 'function' ? spRoll(ck) : 0;
+        // the road's roll at the camera's own spot, blended between samples (stepping sample by sample shudders)
+        const cf = bk + along / SPACING - CT.tubeBack / SPACING, c0 = Math.floor(cf), ct = cf - c0, w = k => ((k % N) + N) % N;
+        camTubeRoll = typeof spRoll === 'function' ? spRoll(w(c0)) + wrapAng(spRoll(w(c0 + 1)) - spRoll(w(c0))) * ct : 0;
       }
     }
     const lavaWas = camLava;
@@ -10132,6 +10199,7 @@ function updateCamera(dt) {
     // the camera track: sit on it, opening the lens to keep everyone in; if even the widest lens can't
     // (a car right beside or behind the camera), let Director's own spot take over until it can
     let railWant = 0;
+    const railStrict = CT.railStrict && camRailNow.riding && !camTube && !camLava;
     if (camRailNow.riding) {
       // (the road ahead of the leader isn't counted: a camera set ahead of the pack looks back down it anyway)
       const lens = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts); camRailNow.lens = lens;
@@ -10139,15 +10207,21 @@ function updateCamera(dt) {
       camRailAhead.length = 0;
       alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + (c.vel.x - camRailVel.x) * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + (c.vel.y - camRailVel.z) * CT.railLook); camRailAhead.push(q); });
       const soon = camLava || camTube ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
-      if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
+      if (railStrict) {
+        // strict (Quentin 12-17: "be more ruthless"): the camera stays where its track says as long as the leader
+        // fits; the lens opens only a little for the rest, and a car that drops out of the picture is knocked out
+        const lensL = camRailLens([lead._camP]), soonL = camRailLens([camRailAheadP[alive.indexOf(lead)]]);
+        if (lensL > 0 && lensL <= CT.railFovMax && soonL > 0 && soonL <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lensL, Math.min(lens > 0 ? lens : fov, fov + CT.railWiden)); }
+      } else if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
       else if (camTube) { railWant = 1; camRailFit = CT.railFovMax; } // in the corkscrew the axis is the only safe place: stay on it, lens wide open
     }
-    if (camPanic > 0.5 && !camLavaCut && !camTube) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    if (camPanic > 0.5 && !camLavaCut && !camTube && !railStrict) railWant = 0; // a car near the edge anyway: Director's framing takes over
     if (camLavaCut) { if (railWant) { camRailBlend = 1; camRigOn = false; camPanic = 0; } else camLavaCut = false; }
     camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
     if (camRailBlend > 0.001) {
       // ...and while it travels on or off the track, the lens also covers everyone from where it really is now
-      const now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);
+      let now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);
+      if (railStrict) now = Math.max(Math.min(now > 0 ? now : fov, fov + CT.railWiden), camRailLens([lead._camP], camera.position));
       const want = Math.min(CT.railFovMax, Math.max(fov, camRailFit, now));
       fov += (want - fov) * Math.min(1, camRailBlend * 3);
     }
@@ -10312,6 +10386,9 @@ function camInputTick() {
     // dev builds: show the style, and in Director the shot it's on, so you can say which one you liked
     let t = '🎥 ' + (CAM_NAMES[settings.cam] || settings.cam);
     if (settings.cam === 'director' && state === 'race') t += ' · ' + (DIR_NAMES[camDir.shot] || '') + (camPick.shot ? ' ●' : '');
+    // ...and the numbered section the leader is in, so a shot can be asked for by section ("7: low behind")
+    const secs = curTrack && curTrack.sections, sf = camRailU >= 0 ? camRailU : -1;
+    if (secs && sf >= 0 && state === 'race') { const si = secs.findIndex(q => sf >= q.from && sf < q.to); if (si >= 0) t += ` · ${si + 1} ${secs[si].name}`; }
     if (camBtn.textContent !== t) camBtn.textContent = t;
   }
 }
@@ -14661,6 +14738,7 @@ TUNING.starport = {
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
+  bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
   jumpCut: 140,      // halo jump: a car more than this many metres behind the leader when it reaches the launch is lost in space
 };
 TUNING_RANGES.starport = {
@@ -14669,14 +14747,61 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
 const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
 if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Flat out round a giant halo in space · always falling, jumps over and onto ships';
 
+// ----- bend the world (Quentin, 12-17: "is there a way to actually have the track continuously rising...
+// a clever trick... so it looks like we're actually traveling along a halo"). Everything on the track is
+// drawn wrapped round the halo's curve about the camera: a point dx metres along from the camera and h up
+// from the ring floor is drawn on a circle of radius R - h, dx / R round from the bottom. So the road ahead
+// climbs the ring just like the ring itself, while the physics, the camera's target and the driving all
+// stay on the straight road. The ring, the sky and the ships outside are real curved geometry already and
+// are left alone (noBend). Off this track uBendOn is 0 and every shader draws as before.
+const BEND = { on: { value: 0 }, c: { value: new T.Vector2() }, r: { value: HALO.R } };
+const BEND_VS = `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+#endif
+vec4 bendW = modelMatrix * mvPosition;
+if ( uBendOn > 0.5 ) {
+  float bendA = ( bendW.x - uBendC.x ) / uBendR, bendRad = uBendR - ( bendW.y - uBendC.y );
+  bendW.x = uBendC.x + bendRad * sin( bendA ); bendW.y = uBendC.y + uBendR - bendRad * cos( bendA );
+}
+mvPosition = viewMatrix * bendW;
+gl_Position = projectionMatrix * mvPosition;
+`;
+function spBendHook(mat) {
+  if (!mat || mat.userData.spBend !== undefined) return;
+  if (mat.userData.noBend || mat.isShaderMaterial || mat.isRawShaderMaterial) { mat.userData.spBend = false; return; }
+  mat.userData.spBend = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    if (!sh.vertexShader.includes('#include <project_vertex>')) return;
+    sh.uniforms.uBendOn = BEND.on; sh.uniforms.uBendC = BEND.c; sh.uniforms.uBendR = BEND.r;
+    sh.vertexShader = 'uniform float uBendOn;\nuniform vec2 uBendC;\nuniform float uBendR;\n' + sh.vertexShader.replace('#include <project_vertex>', BEND_VS);
+  };
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|spbend'; };
+  mat.needsUpdate = true;
+}
+function spNoBend(o) { if (o) o.traverse(x => { for (const m of [].concat(x.material || [])) m.userData.noBend = true; }); }
+let spBendScan = 0;
+function spBendTick() {
+  const S = STARPORT;
+  BEND.on.value = TUNING.starport.bend > 0 ? 1 : 0; BEND.r.value = HALO.R / Math.max(0.05, TUNING.starport.bend || 1);
+  BEND.c.value.set(camTarget.x, HALO.floor);
+  if (--spBendScan > 0) return; spBendScan = 20; // new things (weapons, sparks) get hooked within a third of a second
+  if (S.ring) spNoBend(S.ring.g); spNoBend(S.sky); for (const o of S.outside || []) spNoBend(o.g);
+  scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) spBendHook(m); if (!o.isPoints && !o.isSprite) o.frustumCulled = false; }); // (bent, things far ahead are drawn high up where their unbent bounds aren't)
+}
+
 function starportTick(dt, t) {
+  spBendTick();
   const S = STARPORT, C = TUNING.starport;
   sp.t += dt;
   // ---- scenery ----
@@ -14700,7 +14825,7 @@ function starportTick(dt, t) {
   // the corkscrew: cars inside it are drawn rolled round the tube with the road (the physics stays flat)
   if (S.tube) for (const c of cars) {
     if (!c.active || !c.mesh.group.visible) continue;
-    const th = c.falling ? 0 : spRoll(c.idx), m = c.mesh.group;
+    const th = c.falling ? 0 : spRollAt(c.pos.x, c.pos.z), m = c.mesh.group;
     if (!th) { if (c.spRolled) { c.spRolled = false; m.rotation.z = 0; } continue; }
     const k = c.idx, lat = (c.pos.x - P[k].x) * NRM[k].x + (c.pos.z - P[k].z) * NRM[k].z, [l2, y2] = spRolled(th, lat, c.y || 0);
     m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
@@ -14808,6 +14933,17 @@ function starportTick(dt, t) {
       }
     }
   }
+  // ...and off the side of a docked ship's hull
+  if (state === 'race' && !(typeof netClient !== 'undefined' && netClient)) for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const hs = spShipAt(c.pos.x, c.pos.z, c.idx);
+    if (!hs || hs.s < hs.sh.ramp || hs.s > hs.sh.ramp + hs.sh.len) continue;
+    if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
+      c.falling = true; c.vy = Math.min(c.vy || 0, -1); spSfx('space.fall', c);
+      sp.lost.push({ gap: hs.sh.name + ' ship', speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: false });
+      knockOut(c, 'fell off the halo');
+    }
+  }
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
@@ -14843,7 +14979,8 @@ function starportDrops(dt, m) {
 }
 
 // how far through the halo jump sample k is (0..1), or -1 if it isn't
-function spJumpU(k) { const j = STARPORT.jump; if (!j) return -1; let d = k - j.k0; if (d < 0) d += N; return d <= j.len ? d / j.len : -1; }
+function spJumpAt(k) { for (const j of STARPORT.jumps || []) { let d = k - j.k0; if (d < 0) d += N; if (d <= j.len) return { j, u: d / j.len }; } return null; }
+function spJumpU(k) { const h = spJumpAt(k); return h ? h.u : -1; }
 
 // ----- hooks into the shared game, kept here so the other lanes' files stay untouched -----
 // low gravity, and the hauler's deck carries whoever is on it
@@ -14957,7 +15094,7 @@ edgeCheck = function (car, dt) {
 const spBaseBuildTrack = buildTrack;
 buildTrack = function (id) {
   spBaseBuildTrack(id);
-  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); }
+  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); BEND.on.value = 0; }
 };
 // ----- round starts and knock-outs (Quentin, 12-17: cars sometimes drop from the sky at the start, knocked-out
 // cars hang in the air, and sometimes a car never appears) -----
@@ -14976,8 +15113,9 @@ function spSafeStart(k) {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
     if (spRoll(j)) return true; // not in the corkscrew
+    for (const sh of STARPORT.ships) { let d = j - sh.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < sh.ramp + sh.len + 50) return true; } // not on a ship
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
-    { const J = STARPORT.jump; if (J) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } } // not in the halo jump or its landing
+    for (const J of STARPORT.jumps || []) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } // not in a halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
     for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
     return false;
@@ -14989,6 +15127,11 @@ function spSafeStart(k) {
 // computer cars line up on a wing crossing and follow its middle (left alone they wander across the road)
 const spBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
+  if (spOn()) for (const sh of STARPORT.ships) { // up the middle of a ship's ramp and along its deck
+    const [s, lat] = spLocal(sh, car.pos.x, car.pos.z);
+    if (s < -45 || s > sh.ramp + sh.len || Math.abs(lat) > 20) continue;
+    const t = Math.max(0, s) + 14; return { x: sh.x + sh.tx * t, y: 0, z: sh.z + sh.tz * t };
+  }
   if (spOn()) for (const g of STARPORT.wings) {
     const [s, lat] = spLocal(g, car.pos.x, car.pos.z);
     if (s < -50 || s > g.len || Math.abs(lat) > 20) continue;
@@ -15001,7 +15144,8 @@ modeAiTarget = function (car) {
 const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
-  if (spOn() && STARPORT.jump && spJumpU(k) >= 0) return (STARPORT.jump.k0 + STARPORT.jump.len + Math.round(30 / SPACING)) % N;
+  const jh = spOn() ? spJumpAt(k) : null; if (jh) return (jh.j.k0 + jh.j.len + Math.round(30 / SPACING)) % N;
+  if (spOn()) for (const sh of STARPORT.ships) { let d = k - sh.k0; if (d < 0) d += N; if (d * SPACING < sh.ramp + sh.len + 10) return (sh.kHole1 + Math.round(40 / SPACING)) % N; } // not on a ship's hull
   if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
@@ -15025,7 +15169,7 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k) };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z), bend: BEND };
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the volcano wakes up a bit more each lap, then blows ----------

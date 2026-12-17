@@ -4,6 +4,13 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B95 · 2026-12-17 · Starport Loop: two docked starships to drive over: up the nose ramp, along the hull over open space and off the tail; drive off the side and you fall off the halo
+- B94 · 2026-12-17 · Starport camera: both halo jumps get a chase cam behind the cars all the way across
+- B93 · 2026-12-17 · Starport Loop: the concrete bridge turn is gone; both ends are now halo jumps across space, with stragglers lost at each
+- B92 · 2026-12-17 · Camera: holds the camera track spots you set while the leader fits, and cars that drop out of the picture are knocked out instead of the camera chasing them; Tsunami Beach shows round the bay to the cliff road from the land side; the dev camera label shows the numbered section; the corkscrew tunnel cam turns smoothly
+- B91 · 2026-12-17 · Starport Loop: the track is drawn bent round the halo, so the road ahead climbs the ring like the ring itself, and the support legs are gone
+- B90 · 2026-12-17 · Starport Loop: the corkscrew is smooth now: cars roll round it evenly instead of jumping 12 degrees at a time
+- B89 · 2026-12-17 · Volcano Run: mine shack roof taken off, so nothing hides the cars from above
 - B88 · 2026-12-17 · Camera fix: on Starport the camera was held 15 to 20 m too high (Test Hill's ground counted as a floor on every track); it now sits where its camera track says, and the tunnel cam keeps the cars framed as they roll round the tube
 - B87 · 2026-12-17 · Starport camera: a tunnel cam through the anti-gravity corkscrew that rides the middle of the tube behind the cars, looking down it and turning with the road
 - B86 · 2026-12-17 · New weapon, the Side punch: a boxing glove on a spring shoots out sideways and shoves the car beside you off its line (2 goes); Starport's wing crossings hold a good weapon out at the far edge of each wing

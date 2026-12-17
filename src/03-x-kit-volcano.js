@@ -481,8 +481,7 @@ KITS.volcano = function (def) {
   // the rickety bits: wobbly plank decks on thin stilts, a mine shack over the trestle
   {
     const woodM = new T.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true });
-    const tinM = new T.MeshStandardMaterial({ color: 0x8a8f94, roughness: 0.6, metalness: 0.3, flatShading: true });
-    let shackAt = -1;
+        let shackAt = -1;
     for (let k = 0; k < N; k++) {
       if (!rick(k)) continue;
       const p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
@@ -517,22 +516,17 @@ KITS.volcano = function (def) {
         f.position.copy(trackPoint(k, ch.side * VOLC.CUTS[2] * (ROAD_W + SH[k]), 0)); f.userData.dynamic = true; f.userData.k = k; f.visible = false; addTo(f); ch.flames.push(f);
       }
     }
-    if (shackAt >= 0) { // the mine shack: posts, open sides, a tin roof over the road, halfway along the trestle
+    if (shackAt >= 0) { // the mine shack: just its corner posts and a sign beside the road. No roof or beams over
+      // the road (Quentin, 12-17: nothing may ever hide the cars from above)
       const sec = secs.find(x => x.name === 'Mine trestle'), mid = K((sec.from + sec.to) / 2), half = Math.round(14 / SPACING);
       for (let i = mid - half; i <= mid + half; i += Math.round(7 / SPACING)) {
         const k = (i + N) % N, yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] - 0.4;
-        for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.7, 7, 0.7); m.position.copy(trackPoint(k, sg * w, 3.4)); m.rotation.y = yaw; addTo(m); }
-        const beam = new T.Mesh(boxGeo, woodM); beam.scale.set(w * 2 + 1, 0.6, 0.6); beam.position.copy(trackPoint(k, 0, 6.8)); beam.rotation.y = yaw; addTo(beam);
-      }
-      for (let i = mid - half; i < mid + half; i += 2) { // the roof, in slightly crooked tin sheets
-        const k = (i + N) % N, yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
-        for (const sg of [1, -1]) {
-          const m = new T.Mesh(boxGeo, tinM); m.scale.set(w + 1, 0.15, SPACING * 2 + 0.3);
-          m.position.copy(trackPoint(k, sg * w / 2, 7.6 + (rnd() - 0.5) * 0.2)); m.rotation.set(0, yaw, -sg * 0.18 + (rnd() - 0.5) * 0.05); m.castShadow = true; addTo(m);
-        }
+        for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.7, 4, 0.7); m.position.copy(trackPoint(k, sg * (w + 1.2), 1.6)); m.rotation.y = yaw; addTo(m); }
       }
       const sign = new T.Mesh(new T.PlaneGeometry(6, 2.4), new T.MeshStandardMaterial({ map: signTexture(['MINE', 'SHACK'], '#c9a227'), side: T.DoubleSide }));
-      const k = (mid - half + N) % N; sign.position.copy(trackPoint(k, 0, 9)); sign.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); addTo(sign);
+      const k = (mid - half + N) % N, sd = VOLC.side[k] && VOLC.hole[k] && VOLC.hole[k].side ? -VOLC.hole[k].side : 1;
+      sign.position.copy(trackPoint(k, sd * (ROAD_W + SH[k] + 5), 4)); sign.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI; addTo(sign);
+      const sp = new T.Mesh(boxGeo, woodM); sp.scale.set(0.5, 4, 0.5); sp.position.copy(trackPoint(k, sd * (ROAD_W + SH[k] + 5), 1)); addTo(sp);
     }
   }
   // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral

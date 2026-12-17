@@ -119,7 +119,7 @@ TRACKS.push({
     ['S', 50, { name: 'Launch' }], ['S', 250, { name: 'Hauler drop' }], ['S', 350, { name: 'Shuttle run' }], ['S', 650, { name: 'Mothership dive' }],
     ['L', 180, HALO.turnR, { name: 'Halo jump' }], // no road: the cars are slung off this halo and land on the other (28-starport.js)
     ['S', 300, { name: 'Second run' }], ['S', 350, { name: 'Deck jumps' }], ['S', 400, { name: 'Planetfall' }], ['S', 350, { name: 'Last dive' }],
-    ['L', 180, HALO.turnR, { name: 'Home warp' }],
+    ['L', 180, HALO.turnR, { name: 'Home jump' }], // and slung back again (12-17: Quentin liked the space jump more than the concrete bridge)
     ['S', 100, { name: 'Grid' }], // the start grid sits on the first run's top 100 m, before the line
   ],
   // road heights: each straight run falls HALO.drop metres; each warp turn climbs back up (smoothed at the joins)
@@ -129,7 +129,7 @@ TRACKS.push({
     const raw = P.map((p, i) => {
       const d = i / P.length * L;
       // the halo jump arcs high out over the gap between the halos (a parabola on top of the climb)
-      const j0 = run - g; if (d > j0 && d < j0 + turn) { const s = (d - j0) / turn; return -HALO.drop * (1 - s) + 4 * HALO.jumpH * s * (1 - s); }
+      for (const j0 of [run - g, 2 * run - g + turn]) if (d > j0 && d < j0 + turn) { const s = (d - j0) / turn; return -HALO.drop * (1 - s) + 4 * HALO.jumpH * s * (1 - s); }
       for (let k = 1; k < knots.length; k++) if (d <= knots[k][0]) { const [d0, y0] = knots[k - 1], [d1, y1] = knots[k]; return y0 + (y1 - y0) * (d - d0) / (d1 - d0); }
       return 0;
     });
@@ -139,9 +139,13 @@ TRACKS.push({
     for (let pass = 0; pass < 3; pass++) { const o = []; for (let i = 0; i < y.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += y[(i + j + y.length) % y.length]; o.push(s / (2 * w + 1)); } y = o; }
     P.forEach((p, i) => { p.y = y[i]; });
   },
-  crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796, 0.885], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
+  crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
-         ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
+         ['Second run', 160, 14], ['Planetfall', 160, 14]],
+  // docked starships to drive over (Quentin, 12-17: "rising up and then going over onto a spaceship and then off
+  // a spaceship"): a ramp up its nose, its hull bridging open space, and off its tail back onto the road.
+  // [section, metres in (foot of the ramp), length of hull over space, deck height above the road]
+  ships: [['Deck jumps', 130, 60, 8], ['Last dive', 120, 70, 9]],
   // wing crossings (Quentin, 12-17: "narrow section (aircraft wings)"): no road, just a parked starship's wing,
   // narrowing to 6.8 m and swinging across: [section, metres in, length, how far its middle swings (+ = left)]
   wings: [['Shuttle run', 200, 60, 2], ['Planetfall', 300, 70, -2]],
