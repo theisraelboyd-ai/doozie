@@ -100,16 +100,19 @@ try {
 
   // race on it: every car stays on screen
   const run = await page.evaluate(async () => {
-    const s = window.__shunt, t0 = s.raceT; let worst = 0, n = 0;
-    while (s.raceT - t0 < 25 && s.state === 'race') {
+    const s = window.__shunt, R = window.__camRail, t0 = s.raceT; let worst = 0, n = 0, on = 0, off = 0;
+    while (s.raceT - t0 < 45 && s.state === 'race') {
       await new Promise(r => requestAnimationFrame(r));
       for (const o of s.cars) o.off = Math.min(o.off || 0, -60);
       for (const c of s.cars.filter(c => c.alive && !c.falling)) { const v = c.mesh.group.position.clone().project(s.camera); worst = Math.max(worst, Math.abs(v.x), Math.abs(v.y)); }
       n++;
+      if (R.dir.shot === 'rail' && R.blend > 0.9) { on++; off += s.camera.position.distanceTo(R.now.pos); }
     }
-    return { worst: +worst.toFixed(2), n, rail: window.__camRail.now.on };
+    return { worst: +worst.toFixed(2), n, rail: R.now.on, on, off: +(off / Math.max(1, on)).toFixed(1) };
   });
-  if (run.rail && run.worst < 1) pass(`25 s of racing on the saved camera track, every car on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
+  if (run.rail && run.worst < 1) pass(`45 s of racing on the saved camera track, every car on screen (edge ${run.worst})`); else fail('Racing on it: ' + JSON.stringify(run));
+  // and the camera really sits where the camera track says (not Director's own spot)
+  if (run.on > 20 && run.off < 12) pass(`On the camera track the camera sits ${run.off} m from its set spot on average`); else fail('Camera not on its track: ' + JSON.stringify(run));
 
   if (errors.length) fail('Console errors: ' + errors.join(' | ')); else pass('No console errors');
 } catch (e) { fail(e.message); }
