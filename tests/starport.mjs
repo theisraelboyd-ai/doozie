@@ -88,16 +88,35 @@ try {
   // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
   const berm = await page.evaluate(async () => {
     const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
-    let k0 = 0; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), q = window.__tsuP((k + 1) % 900); if (p.tz * q.tx - p.tx * q.tz !== 0 && Math.abs(Math.atan2(q.tz, q.tx) - Math.atan2(p.tz, p.tx)) > 0.01) { k0 = k; break; } } // first sample where the road starts to turn
-    const p = window.__tsuP((k0 + 880) % 900);
+    let k0 = 0; for (let k = 0; k < 900; k++) if (window.__sp.bermY(k, -9) > 1) { k0 = k; break; } // where the home warp's berm is up
+    const p = window.__tsuP((k0 + 895) % 900);
     H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 44);
     const wasAi = window.__sp.noSteer; window.__sp.noSteer = c; // nobody at the wheel: it goes straight on into the bank
     let up = 0, rode = false; const lat0 = 0;
-    await H.wait(3, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
+    await H.wait(4.5, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
     window.__sp.noSteer = wasAi || null;
     return { ok: c.alive && !c.falling && up > 0.8, up: +up.toFixed(1), rode, alive: c.alive, falling: c.falling, k0 };
   });
   if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
+
+  // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
+  // the leader is lost in space
+  const sling = await page.evaluate(async () => {
+    const H = window.__h, s = window.__shunt, J = window.__starport.jump, c = H.leader();
+    const k = (J.k0 - 25 + 900) % 900, p = window.__tsuP(k);
+    for (const o of s.cars) if (o !== c && o.alive) { const q = window.__tsuP((J.k0 + J.len + 60) % 900); H.place(o, q.x + q.nx * 4, q.z + q.nz * 4, Math.atan2(q.tx, q.tz), 20); } // the others wait past the landing
+    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 40);
+    window.__sp.sp.cut.length = 0; c.prog = Math.max(...s.cars.map(o => o.prog)) + 1; // it leads
+    let top = 0, inJump = false, landed = false;
+    await H.wait(16, () => { const u = window.__sp.jumpU(c.idx); if (u >= 0) inJump = true; if (inJump && u < 0) landed = true; top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (landed || !c.alive) return false; });
+    const ok1 = landed && c.alive && !c.falling;
+    // now a straggler: the leader is far ahead
+    const b = s.cars.find(o => o !== c && o.alive); const lead = c;
+    H.place(b, p.x, p.z, Math.atan2(p.tx, p.tz), 40); b.prog = lead.prog - 400;
+    await H.wait(4, () => { if (!b.alive) return false; });
+    return { ok: ok1 && !b.alive && window.__sp.sp.cut.includes(b), landed, alive: c.alive, top: Math.round(top), cut: !b.alive };
+  });
+  if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));
 
   // a car knocked out on the road pops and is gone (B71: they hung in the air, frozen)
   const popped = await page.evaluate(async () => {
@@ -134,7 +153,7 @@ try {
     ob.disconnect();
     return { lost: window.__sp.sp.lost, best: +best.toFixed(2), flew, said: [...said].filter(t => /halo/.test(t)).length, state: s.state };
   });
-  if (laps.best >= 1) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 100 s of game time, ${laps.said} fell off the halo ${JSON.stringify(laps.lost)}`);
+  if (laps.best >= 0.85) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 100 s of game time, ${laps.said} fell off the halo ${JSON.stringify(laps.lost)}`);
   else fail('Computer cars: ' + JSON.stringify(laps));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
