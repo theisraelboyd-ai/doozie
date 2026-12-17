@@ -2,7 +2,8 @@
 //  - the track builds as one loop of three laps (spiral up inside, spiral to the summit, over the rim
 //    and down the outside) and the lap counter reads it right
 //  - a four-computer lap race: it builds on lap 2 and erupts at the summit, the bridge rises, the cars
-//    cross it, jump off the rim and get round without falling off, and the race ends after lap 3
+//    cross it, jump off the rim and get round, and the race ends after lap 3
+//  - berms keep a sliding car on the road; off a plank bridge it falls
 //   node tests/volcano.mjs [shotDir]   (shotDir: also save pictures along the plunge)
 import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
 import fs from 'node:fs';
@@ -19,10 +20,32 @@ try {
   const info = await page.evaluate(() => {
     const t = window.__volcano.track(), secs = window.__volcano.def().sections;
     const names = n => secs.filter(s => s.name === n).length;
-    return { N: t.N, starts: t.VOLC.lapStarts, climb: names('The climb'), bridge: names('Eruption bridge'), lap: window.__modes.lapOf(window.__shunt.cars[0]) };
+    return { N: t.N, starts: t.VOLC.lapStarts, climb: names('The climb'), bridge: names('Eruption bridge'), planks: names('Plank bridge'), trestle: names('Mine trestle'), lap: window.__modes.lapOf(window.__shunt.cars[0]) };
   });
-  if (info.N === 1400 && info.climb === 1 && info.bridge === 1 && info.starts[1] > 0.2 && info.starts[2] > info.starts[1] && info.lap === 1) pass('Volcano Run builds as one three-lap loop, lap counter on 1');
+  if (info.N === 1400 && info.climb === 2 && info.bridge === 1 && info.planks === 2 && info.trestle === 1 && info.starts[1] > 0.2 && info.starts[2] > info.starts[1] && info.lap === 1) pass('Volcano Run builds as one three-lap loop with two plank bridges and a mine trestle, lap counter on 1');
   else fail('Track layout: ' + JSON.stringify(info));
+
+  // edges: a car sliding sideways into a berm stays on the road and keeps going; off a plank bridge it falls
+  const edges = await page.evaluate(async () => {
+    const s = window.__shunt, t = window.__volcano.track(), V = t.VOLC, P = t.P, N = t.N;
+    const c = s.cars.filter(x => x.active).sort((a, b) => a.prog - b.prog)[0]; // the back car
+    const slide = (k, side) => { // put it on sample k, 1 m from the edge on that side (L = +1), sliding out at 15 m/s
+      const nx = -(P[(k + 1) % N].z - P[k].z), nz = P[(k + 1) % N].x - P[k].x, l = Math.hypot(nx, nz), lat = side * (8 + t.SH[k] - 1);
+      const d = k - c.idx; c.idx = k; c.prog += d; c.pos.set(P[k].x + nx / l * lat, 0, P[k].z + nz / l * lat);
+      c.vel.set(nx / l * side * 15 + nz / l * 15, nz / l * side * 15 - nx / l * 15); c.h = Math.atan2(nz / l, -nx / l);
+    };
+    let bk = -1, bs = 0; for (let k = 50; k < N && bk < 0; k++) for (const [sd, sg] of [['L', 1], ['R', -1]]) if (bk < 0 && V.side[k][sd] === 'berm' && !V.rickety(k)) { bk = k; bs = sg; }
+    slide(bk, bs);
+    for (let n = 0; n < 40; n++) { c.off = -60; await new Promise(r => requestAnimationFrame(r)); }
+    const berm = { falling: c.falling, alive: c.alive, speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1) };
+    let pk = -1; for (let k = 0; k < N && pk < 0; k++) if (V.rickety(k) && V.rickety((k + 10) % N)) pk = k + 5;
+    slide(pk, 1);
+    let fell = false; for (let n = 0; n < 60 && !fell; n++) { c.off = -60; await new Promise(r => requestAnimationFrame(r)); fell = c.falling || !c.alive; }
+    return { berm, fell };
+  });
+  if (!edges.berm.falling && edges.berm.alive && edges.berm.speed > 5) pass(`A car sliding into a berm stays on and keeps going (${edges.berm.speed} m/s)`);
+  else fail('Berm: ' + JSON.stringify(edges));
+  if (edges.fell) pass('A car sliding off a plank bridge falls off'); else fail('Plank bridge: car did not fall ' + JSON.stringify(edges));
 
   const r = await page.evaluate(async (wantShots) => {
     const s = window.__shunt, v = window.__volcano, t = v.track(), V = t.VOLC, [b0, b1] = V.bridgeK;
@@ -56,7 +79,7 @@ try {
   if (r.air > 1.5) pass(`They jump off the rim (${r.air} m in the air)`); else fail('No jump off the rim: ' + brief);
   if (r.bombs === 0) pass('No lava bombs during the eruption (Quentin: far too many)'); else fail(`${r.bombs} lava bombs flew`);
   if (r.spilled > 0) pass('The lava spills are out on the run round the foot and the cars drive past them'); else fail('No car went past a lava spill: ' + brief);
-  if (r.falls <= 1) pass(`They get round without falling off (${r.falls} falls)`);
+  if (r.falls <= 2) pass(`They get round with at most two falls (${r.falls}: the plank bridges and the trestle are the knock-off spots)`);
   else fail(`${r.falls} falls off: ` + brief);
   if (r.state !== 'race' && r.lapShown === 3) pass(`The lap race ends after lap 3 (${r.game} s of game time)`);
   else fail('Lap race did not end after lap 3: ' + brief);
