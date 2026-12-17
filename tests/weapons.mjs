@@ -181,6 +181,42 @@ try {
   if (mt2.on && mt2.on.id === 'missile' && !(mt2.after && mt2.after.id === 'missile')) pass('A held missile shows as a rocket pod on the roof, gone once fired');
   else fail('Roof weapon wrong: ' + JSON.stringify(mt2));
   if (mt2.models >= 11) pass(`Every weapon has its own model (${mt2.models})`); else fail('Missing weapon models: ' + mt2.models);
+
+  // 12) smart pickups: a road pickup offers the leader its everyday weapon, but turns into a super
+  //     weapon for a car far behind; the good weapons sit on raised mounds out on the verge
+  const sm = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
+    const lead = al[0], last = al[al.length - 1];
+    last.prog = lead.prog - 600; W.clearSuper();
+    const forLead = W.superFor(lead.i), forLast = W.superFor(last.i);
+    // park the last car just before a smart spot, empty-handed: the pickup changes to a super weapon
+    const spot = W.crateObjs().filter(c => c.smart && c.m.visible).sort((a, b) => Math.min(...s.cars.map(o => Math.hypot(o.pos.x - b.x, o.pos.z - b.z))) - Math.min(...s.cars.map(o => Math.hypot(o.pos.x - a.x, o.pos.z - a.z))))[0];
+    for (const c of s.cars) c.item = null;
+    last.item = null; const back = 8;
+    let shown = null;
+    for (let f = 0; f < 20; f++) {
+      last.prog = lead.prog - 600;
+      last.pos.x = spot.x - Math.sin(last.h) * back; last.pos.z = spot.z - Math.cos(last.h) * back; last.idx = spot.k; last.vel.set(0, 0);
+      for (const o of s.cars) o.off = Math.min(o.off, -60);
+      await fr(); shown = spot.item; window.__dbg = { sf: W.superFor(last.i), item: last.item, alive: last.alive, falling: last.falling, d: Math.hypot(spot.x - last.pos.x, spot.z - last.pos.z), st: s.state, gone: spot.gone };
+    }
+    const mound = W.mounds[0], top = mound ? W.moundAt(mound.x, mound.z) : 0;
+    return { dbg: window.__dbg, forLead, forLast, shown, base: spot.base, mounds: W.mounds.length, top, h: mound && mound.h };
+  });
+  if (!sm.forLead && (sm.forLast === 'nuke' || sm.forLast === 'swarm')) pass(`Road pickups give the leader nothing special, and a car far behind a ${sm.forLast}`);
+  else fail('Catch-up weapons wrong: ' + JSON.stringify(sm));
+  if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
+  else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
+  if (sm.mounds >= 1 && Math.abs(sm.top - sm.h) < 0.05) pass(`Good weapons sit on ${sm.mounds} raised mounds ${sm.h} m high`); else fail('No mounds: ' + JSON.stringify(sm));
+  // 13) the nuke: a big red target round the leader, then a very big bang
+  const nk = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
+    c.item = null; W.giveItem(c, 'nuke'); W.useItem(c);
+    const tg = W.targets.slice(-1)[0];
+    return { ring: tg ? tg : null };
+  });
+  if (nk.ring) pass('Firing the nuke puts a big red target on the road'); else fail('Nuke has no target: ' + JSON.stringify(nk));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();
