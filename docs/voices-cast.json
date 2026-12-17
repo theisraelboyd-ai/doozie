@@ -1,0 +1,73 @@
+{
+  "_about": "Doozie! character voices (Sound lane, 12-17). One character per car type. Lines are short barks for game moments; [tags] are ElevenLabs v3 audio tags. Edit freely, then regenerate in docs/voices.html.",
+  "events": {
+    "start": "the race starts (GO!)",
+    "pickup": "grabs a weapon crate",
+    "fire": "fires a weapon",
+    "hurt": "gets blasted or shoved",
+    "ko": "is knocked out",
+    "win": "wins the round"
+  },
+  "cast": {
+    "classic": {
+      "name": "Grandad Reg",
+      "voice": "An elderly, very proper British gentleman in his eighties, plummy accent, easily flustered, a bit wheezy, comedic and warm. Clear studio recording.",
+      "lines": {
+        "start": ["[clears throat] Right. Mirror, signal... MANOEUVRE!", "Tally-ho, chaps!", "Seatbelts on, if you please."],
+        "pickup": ["Ooh, a little parcel for me!", "Oh, how very kind.", "Now what's this, then?"],
+        "fire": ["Take THAT, you hooligan!", "Mind your manners!", "[gleeful] Bombs away, old bean!"],
+        "hurt": ["Good heavens!", "[outraged] I'll write to the council!", "Oh, my hip!"],
+        "ko": ["[falling away] Not again, not agaaain!", "Tell Margaret I loved her!", "I've been driving since nineteen fifty-twooo!"],
+        "win": ["[chuckles] Still got it!", "Experience, young people. Experience.", "Tea's on me, everyone!"]
+      }
+    },
+    "racer": {
+      "name": "Chase Velocity",
+      "voice": "A smug, over-confident young American race-car hotshot, cocky and showy like a sports-movie villain, fast talker, very energetic. Clear studio recording.",
+      "lines": {
+        "start": ["[smug] Try and keep up!", "Watch and learn, people!", "Speed is my middle name. Literally."],
+        "pickup": ["Ooh, shiny.", "Yeah, that's going to hurt somebody.", "[laughs] Jackpot!"],
+        "fire": ["Eat my exhaust!", "[laughs] Too easy!", "Bye bye!"],
+        "hurt": ["Hey! Not the paint job!", "That's a foul! FOUL!", "Do you know who I AM?!"],
+        "ko": ["[screams] My sponsors are watching!", "This isn't over! This isn't overrr!", "Noooo, I'm too pretty for thiiis!"],
+        "win": ["[smug] Was there ever any doubt?", "Champion. Again. Yawn.", "Autographs later, folks!"]
+      }
+    },
+    "buggy": {
+      "name": "Pip",
+      "voice": "A hyperactive, squeaky little gremlin creature, high-pitched and giggly, talks very fast, mischievous and chaotic. Clear studio recording.",
+      "lines": {
+        "start": ["[giggles] Wheeeee!", "Go go go go go!", "Zoomies! ZOOMIES!"],
+        "pickup": ["Mine mine mine!", "[gasps] PRESENT!", "Ooh, what's it do, what's it do?"],
+        "fire": ["[cackles] Boom boom!", "Surprise!", "Hehehe, oopsie!"],
+        "hurt": ["Ow ow owie!", "[squeaks] Hey!", "Rude!"],
+        "ko": ["Weeeeeeeee!", "[giggles] Again! Again!", "Pip go bye-byeee!"],
+        "win": ["I won? I WON! [giggles]", "Pip is the best! Pip is the BEST!", "Snack time!"]
+      }
+    },
+    "monster": {
+      "name": "Big Doug",
+      "voice": "A huge, slow, very deep-voiced gentle giant who tries hard to sound scary but is a big softie, booming low voice, slightly dim. Clear studio recording.",
+      "lines": {
+        "start": ["Doug... is... coming.", "[deep growl] Time to crush.", "Everyone, please move. Doug is big."],
+        "pickup": ["Ooh. Doug likes.", "[pleased hum] Big present.", "Doug has thing now."],
+        "fire": ["Doug SMASH!", "[booming] Sorry! Not sorry.", "Here. Have."],
+        "hurt": ["Ow. Doug felt that.", "[confused] Why?", "Hey! Doug is sensitive!"],
+        "ko": ["[sad] Doug... go... sleep now.", "Tell mum Doug was brave.", "Doooooooug fall doooown."],
+        "win": ["Doug... is... CHAMPION!", "[happy laugh] Doug did it!", "Doug wins. Doug hugs everyone now."]
+      }
+    },
+    "van": {
+      "name": "Maureen",
+      "voice": "A tired, sarcastic middle-aged delivery van driver from the north of England, dry deadpan humour, been on shift for twelve hours, unimpressed by everything. Clear studio recording.",
+      "lines": {
+        "start": ["[sighs] Right. Let's get this over with.", "I've got forty parcels to drop off, you know.", "Here we go again."],
+        "pickup": ["Is this signed for? Lovely.", "[flat] Oh good. More parcels.", "That's not mine, but I'll take it."],
+        "fire": ["Special delivery!", "Return to sender, love!", "[deadpan] Parcel for you."],
+        "hurt": ["Oi! I'm on a schedule!", "That's coming out of your wages.", "[sighs] Typical."],
+        "ko": ["[flat] Brilliant. Just brilliant.", "I'm putting in a complaint!", "Sod this, I'm going home."],
+        "win": ["Delivered. On time, for once.", "[surprised] Oh! Did I win? Lovely.", "Right. I'm having a brew."]
+      }
+    }
+  }
+}

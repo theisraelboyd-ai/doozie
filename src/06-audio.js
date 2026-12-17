@@ -382,8 +382,10 @@ const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|tea
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
-  s.playbackRate.value = 0.95 + Math.random() * 0.1;
-  const g = aG(out, Math.pow(k, 0.7) * TUNING.sound.samples); s.connect(g); s.start(t);
+  const said = name.startsWith('voice.'); // character voices keep their own pitch and level, and the music dips a little under them
+  s.playbackRate.value = said ? 1 : 0.95 + Math.random() * 0.1;
+  const g = aG(out, Math.pow(k, 0.7) * (said ? TUNING.sound.voices : TUNING.sound.samples)); s.connect(g); s.start(t);
+  if (said) duckMusic(0.35, s.buffer.duration * 0.8, 0.6);
   if (SFX_BIG.test(name)) duckMusic(name.startsWith('ko.') || name === 'explode' ? 0.7 : 1, 0.3, 1.2);
   return true;
 }

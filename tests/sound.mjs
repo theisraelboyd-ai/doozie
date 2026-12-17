@@ -64,6 +64,14 @@ try {
   await page.waitForTimeout(1500);
   const e = await page.evaluate(() => ({ n: window.__sound.engines.size, act: window.__shunt.cars.filter(c => c.active).length, song: (window.__sound.stems.playing || {}).name }));
   if (e.n === e.act) pass(`An engine for each of the ${e.act} cars`); else fail(`Engines ${e.n} for ${e.act} cars`);
+  // character voices: give car 0 a knock-out line, knock it out, and it speaks
+  const said = await page.evaluate(async () => {
+    const S = window.__shunt, c = S.cars.find(c => c.active && c.alive), ctx = window.__sound.ctx, b = ctx.createBuffer(1, 22050, 44100);
+    window.__voices.addClip('voice.' + c.type + '.ko', b); const before = window.__voices.state.last;
+    S.knock(c.i); await new Promise(r => setTimeout(r, 200));
+    return window.__voices.state.last > before;
+  });
+  if (said) pass('A car with a recorded voice speaks when it is knocked out'); else fail('Voice line did not play on knock-out');
   if (e.song === 'seaside') pass('Tsunami Beach plays its stems (seaside)'); else fail('Beach stems: ' + e.song);
   if (await page.evaluate(() => !!window.__tsu)) {
     try {

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doozie! voice studio</title>
+<style>
+  body { font: 16px/1.45 system-ui, sans-serif; background: #14161c; color: #eee; margin: 0; padding: 16px; max-width: 900px; margin: auto; }
+  h1 { font-size: 26px; margin: 4px 0 2px; } h2 { margin: 0; font-size: 20px; } small, .dim { color: #9aa; }
+  .card { background: #1f232c; border-radius: 12px; padding: 14px; margin: 14px 0; }
+  input[type=password], input[type=text], textarea { width: 100%; box-sizing: border-box; background: #0e1015; color: #eee; border: 1px solid #39404d; border-radius: 8px; padding: 9px; font: inherit; }
+  textarea { min-height: 64px; }
+  button { background: #ffb300; color: #111; border: 0; border-radius: 8px; padding: 9px 14px; font: 600 15px system-ui; margin: 6px 6px 0 0; cursor: pointer; }
+  button.alt { background: #39404d; color: #eee; } button:disabled { opacity: .45; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .line { display: flex; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid #2a2f3a; }
+  .line span { flex: 1; } .ok { color: #8bc34a; } .bad { color: #ff7043; }
+  #log { white-space: pre-wrap; font: 13px ui-monospace, monospace; color: #9aa; max-height: 160px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Doozie! voice studio</h1>
+<div class="dim">Makes the cars' character voices on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
+
+<div class="card">
+  <b>1. Your ElevenLabs API key</b>
+  <div class="dim">ElevenLabs → Developers → API keys. It stays in this browser and is only sent to ElevenLabs.</div>
+  <input id="key" type="password" placeholder="sk_..." autocomplete="off">
+  <label class="dim"><input type="checkbox" id="remember"> remember it on this device</label>
+</div>
+
+<div id="cast"></div>
+
+<div class="card">
+  <b>3. Make every line, then download</b>
+  <div class="dim">Uses the voices picked above. About 90 short lines; a few thousand credits.</div>
+  <div class="row"><button id="makeAll">Make all lines</button><button class="alt" id="zip" disabled>Download zip</button><span id="count" class="dim"></span></div>
+  <div id="log"></div>
+</div>
+
+<script>
+const API = 'https://api.elevenlabs.io/v1';
+const $ = s => document.querySelector(s);
+const store = { get: k => { try { return JSON.parse(localStorage.getItem('dz-voices-' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('dz-voices-' + k, JSON.stringify(v)) };
+const clips = new Map(); // path -> Uint8Array
+let CAST = null;
+const log = t => { $('#log').textContent += t + '\n'; $('#log').scrollTop = 1e9; };
+$('#key').value = store.get('key') || ''; $('#remember').checked = !!store.get('key');
+$('#key').onchange = $('#remember').onchange = () => store.set('key', $('#remember').checked ? $('#key').value.trim() : null);
+const key = () => { const k = $('#key').value.trim(); if (!k) { alert('Paste your ElevenLabs API key first (step 1).'); throw new Error('no key'); } return k; };
+async function api(path, body, binary) {
+  const r = await fetch(API + path, { method: 'POST', headers: { 'xi-api-key': key(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 200));
+  return binary ? new Uint8Array(await r.arrayBuffer()) : r.json();
+}
+const b64ToUrl = b => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'audio/mpeg' }));
+const play = url => new Audio(url).play();
+
+function renderCast() {
+  const box = $('#cast'); box.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'card';
+  head.innerHTML = '<b>2. Pick a voice for each car</b><div class="dim">Press "Design voices" to hear three takes, then "Use this one". Or paste a voice ID from your ElevenLabs voice library.</div>';
+  box.appendChild(head);
+  for (const [car, c] of Object.entries(CAST.cast)) {
+    const d = document.createElement('div'); d.className = 'card';
+    const vid = store.get('voice-' + car) || '';
+    d.innerHTML = `<h2>${c.name} <small>· the ${car}</small></h2>
+      <textarea data-k="voice">${c.voice}</textarea>
+      <div class="row"><button data-act="design">Design voices</button><input type="text" data-k="vid" placeholder="voice ID" value="${vid}" style="flex:1;min-width:180px"><span data-k="status" class="${vid ? 'ok' : 'dim'}">${vid ? 'voice picked' : 'no voice yet'}</span></div>
+      <div data-k="previews"></div>
+      <details><summary class="dim">lines</summary>${Object.entries(c.lines).map(([ev, ls]) => ls.map((l, i) => `<div class="line"><span><b>${ev}</b> · ${l}</span><button class="alt" data-play="${car}-${ev}-${i + 1}" disabled>▶</button></div>`).join('')).join('')}</details>`;
+    const status = d.querySelector('[data-k=status]'), vidIn = d.querySelector('[data-k=vid]');
+    vidIn.onchange = () => { store.set('voice-' + car, vidIn.value.trim()); status.textContent = vidIn.value.trim() ? 'voice picked' : 'no voice yet'; status.className = vidIn.value.trim() ? 'ok' : 'dim'; };
+    d.querySelector('[data-act=design]').onclick = async e => {
+      const btn = e.target; btn.disabled = true; status.textContent = 'designing…'; status.className = 'dim';
+      const prev = d.querySelector('[data-k=previews]'); prev.innerHTML = '';
+      try {
+        const desc = d.querySelector('[data-k=voice]').value.trim();
+        const sample = Object.values(c.lines).flat().map(l => l.replace(/\[[^\]]*\]\s*/g, '')).join(' ').slice(0, 400);
+        const r = await api('/text-to-voice/design', { voice_description: desc, text: sample.length >= 100 ? sample : sample + ' '.repeat(100 - sample.length), model_id: 'eleven_ttv_v3' }).catch(() => api('/text-to-voice/design', { voice_description: desc, auto_generate_text: true }));
+        r.previews.forEach((p, i) => {
+          const url = b64ToUrl(p.audio_base_64), row = document.createElement('div'); row.className = 'row';
+          row.innerHTML = `<button class="alt">▶ Take ${i + 1}</button><button>Use this one</button>`;
+          row.children[0].onclick = () => play(url);
+          row.children[1].onclick = async () => {
+            status.textContent = 'saving…';
+            try {
+              const v = await api('/text-to-voice', { voice_name: 'Doozie ' + c.name, voice_description: desc, generated_voice_id: p.generated_voice_id });
+              vidIn.value = v.voice_id; store.set('voice-' + car, v.voice_id); status.textContent = 'voice picked'; status.className = 'ok'; prev.innerHTML = '';
+            } catch (err) { status.textContent = 'could not save: ' + err.message; status.className = 'bad'; }
+          };
+          prev.appendChild(row);
+        });
+        status.textContent = 'listen, then pick one';
+      } catch (err) { status.textContent = 'failed: ' + err.message; status.className = 'bad'; }
+      btn.disabled = false;
+    };
+    box.appendChild(d);
+  }
+}
+
+async function speak(vid, text) {
+  try { return await api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text, model_id: 'eleven_v3' }, true); }
+  catch (e) { return api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text: text.replace(/\[[^\]]*\]\s*/g, ''), model_id: 'eleven_multilingual_v2' }, true); }
+}
+$('#makeAll').onclick = async () => {
+  key(); const btn = $('#makeAll'); btn.disabled = true;
+  let n = 0, total = 0, bad = 0;
+  for (const c of Object.values(CAST.cast)) for (const ls of Object.values(c.lines)) total += ls.length;
+  for (const [car, c] of Object.entries(CAST.cast)) {
+    const vid = store.get('voice-' + car);
+    if (!vid) { log(`${c.name}: no voice picked, skipped`); continue; }
+    for (const [ev, ls] of Object.entries(c.lines)) for (let i = 0; i < ls.length; i++) {
+      const name = `${car}-${ev}-${i + 1}`;
+      try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
+      catch (e) { bad++; log(`${name}: ${e.message}`); }
+      $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;
+    }
+  }
+  log(`done: ${clips.size} clips`); btn.disabled = false; $('#zip').disabled = !clips.size;
+};
+
+// a plain zip (stored, no compression: mp3 doesn't shrink anyway)
+const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
+const crc32 = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  for (const [name, data] of files) {
+    const nm = enc.encode(name), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(h, nm, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    dir.push(c, nm); off += 30 + nm.length + data.length;
+  }
+  const size = dir.reduce((a, p) => a + p.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, e], { type: 'application/zip' });
+}
+$('#zip').onclick = () => {
+  const files = [...clips], cast = new TextEncoder().encode(JSON.stringify(CAST, null, 2));
+  files.push(['voices-cast.json', cast]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'doozie-voices.zip'; a.click();
+};
+
+fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
+</script>
+</body>
+</html>
