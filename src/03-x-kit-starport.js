@@ -462,12 +462,7 @@ KITS.starport = function (def) {
     batch(boxGeo, lampM, kinds.padA); batch(boxGeo, lampM2, kinds.padB);
     S.ring = { g: ring, spin, R, cz, bands: bands.map(b => b + cz) };
     ring.position.set(P[0].x, HALO.floor + R, cz);
-    // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
-    const pyM = mat(0x9aa3bd, { metalness: 0.5 });
-    for (let k = 0; k < N; k += 12) {
-      if (hole[k] || spRoll(k) || spRoll((k + 3) % N)) continue;
-      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), top = P[k].y - THICK, f = HALO.floor - 6; mesh(new T.CylinderGeometry(1.2, 1.8, top - f, 8), pyM, p.x, (top + f) / 2, p.z).castShadow = false; }
-    }
+    // (no pylons since 12-17: Quentin wanted no legs; the deck floats over the halo, drawn bent round it in 28-starport.js)
     // (the spine wall between the runs went in 12-17: each run has its own halo now)
     // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
     // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
