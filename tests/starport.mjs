@@ -99,6 +99,27 @@ try {
   });
   if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
 
+  // a car knocked out on the road pops and is gone (B71: they hung in the air, frozen)
+  const popped = await page.evaluate(async () => {
+    const H = window.__h, s = window.__shunt, c = H.leader(), i = s.cars.indexOf(c);
+    c.y = 5; s.knock(i); await H.frame();
+    return { ok: !c.alive && !c.mesh.group.visible, alive: c.alive, visible: c.mesh.group.visible };
+  });
+  if (popped.ok) pass('A knocked-out car pops and disappears instead of hanging in the air'); else fail('Knock-out pop: ' + JSON.stringify(popped));
+
+  // a new round that would start on the last dive (where B71's cars launched 100 m up at the green light) starts on flat road, nobody leaves the ground
+  const grid = await page.evaluate(async () => {
+    const s = window.__shunt, H = window.__h; let top = 0;
+    for (const c of s.cars) { c.gyTick = -40; } // where they were before (lower down): the old glitch read this as the road shooting up
+    window.__sp.newRound(823);
+    const k0 = s.cars[0].idx, t0 = performance.now();
+    while (s.state !== 'race' && performance.now() - t0 < 30000) { for (const c of s.cars) if (c.alive) top = Math.max(top, c.y || 0); await H.frame(); }
+    const r0 = s.raceT; while (s.raceT - r0 < 1.5 && s.state === 'race') { for (const c of s.cars) if (c.alive) top = Math.max(top, c.y || 0); for (const o of s.cars) o.off = Math.min(o.off || 0, -60); await H.frame(); }
+    const all = s.cars.every(c => c.alive && c.mesh.group.visible);
+    return { ok: top < 1.5 && all, top: +top.toFixed(1), all, k0, safe: window.__sp.safeStart(823) };
+  });
+  if (grid.ok) pass(`A new round asked to start on the last dive starts on flat road (sample ${grid.k0}); every car is there and none leaves the ground (highest ${grid.top} m)`); else fail('Round start: ' + JSON.stringify(grid));
+
   // computer cars get round: a fresh race, 100 s of game time, count laps and who fell in the gaps.
   // Weapons off for this one: a missile mid-jump knocks cars off the halo (that's the game), and a round
   // that ends early leaves the leader short of a lap (B35: flaky on software graphics)
