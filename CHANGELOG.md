@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B79 · 2026-12-17 · Starport halo jump sound: a big slingshot whoomp, then a hum that rises through the whole flight
 - B78 · 2026-12-17 · Starport Loop halo jump: at the end of the first run every car is slung across space onto a second halo going the other way, and anyone too far behind the leader is lost in space
 - B77 · 2026-12-17 · Volcano Run build-up: glowing cracks in the road, lava rocks landing ahead from lap 2 (red ring warning, a shove, never aimed at cars), and the wooden bridges burning away a bit more each lap, all reset after the blow
 - B76 · 2026-12-17 · Volcano Run: the lava chase is gone; the volcano gets more active each lap (ash, rumble, spills, fountains) and blows only when every car is on the bottom straight, then resets
