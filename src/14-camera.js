@@ -33,6 +33,12 @@ TUNING.camera = {
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
+  lavaAhead: 38,         // Volcano lava flow shot: the camera sits this far down the face ahead of the pack (m)...
+  lavaSide: 4,           // ...this far to the left (+) / right (-) of the road...
+  lavaHigh: 4,           // ...this high above the road there, looking back up at the pack and the lava behind it
+  lavaFov: 62,
+  lavaAim: 0.3,          // how far the aim leans from the pack towards the lava front (0 = pack, 1 = lava)
+  lavaShow: 150,         // the lava front is kept in the picture while it is within this of the last car (m)
   zoomMax: 75,           // furthest it gets (a car that needs more is getting left behind)
   zoomMargin: 4,         // extra room around the pack
   leadRoom: 40,          // metres of road ahead of the leader that always stay on screen
@@ -165,6 +171,12 @@ TUNING_RANGES.camera = {
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
+  lavaAhead: [15, 120, 1, 'Lava flow shot: ahead of the pack (m)'],
+  lavaSide: [-30, 30, 1, 'Lava flow shot: left (+) / right (-) (m)'],
+  lavaHigh: [1, 30, 0.5, 'Lava flow shot: height above the road (m)'],
+  lavaFov: [40, 85, 1, 'Lava flow shot: lens'],
+  lavaAim: [0, 0.8, 0.05, 'Lava flow shot: aim leans to the lava'],
+  lavaShow: [0, 400, 10, 'Lava flow shot: show the lava within (m)'],
   dirHold: [1, 12, 0.1, 'Director: hold each shot (s)'],
   dirMinHold: [0.3, 6, 0.1, 'Director: big moments cut in after (s)'],
   dirBlend: [0.1, 4, 0.05, 'Director: glide speed'],
@@ -208,6 +220,7 @@ const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
 let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
+let camLava = false, camLavaCut = false; const camLavaP = new T.Vector3(); // Volcano: the lava flow is chasing the pack down the face
 let camCutMid = null, camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
 const camRd = { climb: 0, drop: 0, crest: 0, bend: 0, hairpin: 0, slope: 0, turnDir: 1 }; let camSideT = 0, camYawOffV = 0, camPitchV = 0;
 const camF = new T.Vector3(), camR = new T.Vector3(), camU = new T.Vector3();
@@ -268,9 +281,10 @@ const DIR_SHOTS = {
   mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
-  rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),                         // riding the track's own camera track (worked out in wantShot)
+  rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),
+  lava:   () => ({ yaw: 2.6, pitch: 0.3, fov: CT.lavaFov, zoomMin: 40 }),                 // Volcano: low, ahead, looking back up at the pack and the lava flow (worked out in wantShot)                         // riding the track's own camera track (worked out in wantShot)
 };
-const DIR_NAMES = { rail: 'Camera track', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -333,7 +347,8 @@ CAM_RAILS.beach = [
 ];
 // chase off the grid, a camera inside the crater watching cars come through the gate, wide and high
   // circling the climb and the upper rings (Whole mountain takes over as it builds), close on the summit,
-  // side-on along the eruption bridge, a camera at the foot watching cars jump the rim and come down the face, long sweep round the foot
+  // side-on along the eruption bridge, behind the cars off the rim and down the face (low in front looking back up while
+  // the lava flow chases them), long sweep round the foot
 CAM_RAILS.volcano = [
   { f: 0, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
   { f: 0.08, s: -22.4, b: -116.8, h: 32, fov: 50 }, // Crater gate
@@ -345,8 +360,8 @@ CAM_RAILS.volcano = [
   { f: 0.537, s: 20, b: 25, h: 20, fov: 50, shot: 'close' }, // Upper rings
   { f: 0.625, s: 40, b: 0, h: 6, fov: 55 }, // Eruption bridge
   { f: 0.7, s: 40, b: -5, h: 6, fov: 55 }, // Eruption bridge
-  { f: 0.716, s: 8.8, b: -180.1, h: -68.1, fov: 50 }, // Over the rim
-  { f: 0.78, s: 8.7, b: -23.7, h: 7, fov: 50 }, // Over the rim
+  { f: 0.7159, s: 0, b: 28, h: 8, fov: 58 }, // Over the rim: behind the car all the way down the face
+  { f: 0.775, s: 0, b: 28, h: 8, fov: 58 }, // Over the rim (the lava flow shot takes over while the lava chases the pack)
   { f: 0.82, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
   { f: 0.93, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
   { f: 0.9702, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
@@ -495,6 +510,8 @@ function dirPick(rd, alive, danger, f) {
   // cars split between a shortcut and the road: go high and wide over the middle, hold it till they rejoin
   if (camSplit > 0.5) { if (camDir.shot !== 'split') go('split'); return; }
   if (camDir.shot === 'split' && camSplit > 0.05) return;
+  // Volcano Run: the lava flow chasing the pack down the face: low in front, looking back up at it all
+  if (camLava) { if (camDir.shot !== 'lava') go('lava'); return; }
   // Volcano Run: as the eruption builds, pull right out to show the whole mountain
   const vol = curTrack && curTrack.id === 'volcano' && window.__volcano;
   if (vol && vol.phase === 'building') { if (camDir.shot !== 'mountain') go('mountain'); return; }
@@ -548,7 +565,7 @@ function wantShot(style, rd, speedK, dt, info) {
     const sh = DIR_SHOTS[camDir.shot]();
     // (a spot far from the leader is a mistake, or the cars were just moved: fly a plain shot instead)
     const rv = camRailNow.pos, lp = camRailNow.lead || camTarget, rd2 = Math.max(Math.hypot(camTarget.x - rv.x, camTarget.z - rv.z), Math.hypot(lp.x - rv.x, lp.z - rv.z));
-    if (camDir.shot === 'rail' && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
+    if ((camDir.shot === 'rail' || (camDir.shot === 'lava' && camLava)) && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
       // face the pack from the camera track's spot: the angle round, the tilt and the distance follow from it
       const v = camRailNow.pos, dx = camTarget.x - v.x, dy = camTarget.y - v.y, dz = camTarget.z - v.z, d = Math.hypot(dx, dy, dz) || 1;
       s.yawOff = wrapAng(Math.atan2(dx, dz) - camRoadYaw); s.pitch = Math.asin(clamp(-dy / d, -1, 1)); s.fov = camRailNow.fov;
@@ -655,7 +672,8 @@ function placeCamera(dist, dt) {
   }
   // hard floor: whatever the spring does, never inside the road, its banks or the ground
   // ...and never below the cars it is filming (looking up at them from under a bank loses them)
-  const floorY = Math.max(camRoadTop(heliPos.x, heliPos.z, 4), camTarget.y) + CT.floorGap;
+  // (except the lava flow shot, which looks back up the face from below on purpose)
+  const floorY = Math.max(camRoadTop(heliPos.x, heliPos.z, 4), camLava ? -1e9 : camTarget.y) + CT.floorGap;
   if (heliPos.y < floorY) { heliPos.y = floorY; if (heliVel.y < 0) heliVel.y = 0; }
   // a hill or bank between the camera and the cars: tilt up over it
   let blocked = 0;
@@ -738,6 +756,20 @@ function updateCamera(dt) {
       const r = camRailAt(rk, camRailU, camRailNow.pos);
       camRailNow.on = true; camRailNow.fov = r.fov; camRailNow.key = r.i; camRailNow.mode = r.mode; camRailNow.track = curTrack.id;
     } else { camRailNow.on = false; camRailU = -1; }
+    // Volcano Run: while the lava flow chases the pack down the face, the camera's spot is low on the road
+    // ahead of the pack (it slides along with them), looking back up at the cars and the lava behind them
+    const vf = rk && curTrack.id === 'volcano' && window.__volcano, fl = vf && vf.flow;
+    const lavaWas = camLava;
+    camLava = !!(fl && vf.phase === 'erupting' && fl.on && !fl.done && lead.idx > fl.front && lead.idx <= fl.stop + 40 / SPACING);
+    // (straight in with a cut: gliding there would fly the camera through the pack)
+    if (camLava && !lavaWas && settings.cam === 'director' && alive.length > 2) { camRailNow.cut = true; camLavaCut = true; }
+    if (camLava) {
+      camKeyWorld({ f: camRailU + CT.lavaAhead / (N * SPACING), s: CT.lavaSide, b: 0, h: CT.lavaHigh }, camRailNow.pos);
+      camRailNow.fov = CT.lavaFov; camRailNow.mode = 'rail';
+      const k = Math.min(N - 1, Math.max(0, Math.floor(fl.front)));
+      camLavaP.set(P[k].x, (P[k].y || 0) + 2, P[k].z);
+      if ((last.idx - fl.front) * SPACING > CT.lavaShow) camLavaP.y = NaN; // too far behind to show
+    }
     fov = steerCamera(dt, lead.idx, leadSpeed, { alive: alive.length, danger, f: lead.idx / N }) || 50;
     // aim: centre of the pack, pulled towards the leader (or the last car), leaning along the road
     const fx = Math.sin(camRoadYaw), fz = Math.cos(camRoadYaw);
@@ -748,7 +780,7 @@ function updateCamera(dt) {
     if (settings.cam === 'classic') {
       tx += clamp(lead.vel.x * 0.4, -12, 12); tz += clamp(lead.vel.y * 0.4, -12, 12);
     } else {
-      const lean = Math.min(CT.leanMax, leadSpeed * CT.lean) * (1 - camAimBias) * (1 - camSplit); tx += fx * lean; tz += fz * lean;
+      const lean = camLava ? 0 : Math.min(CT.leanMax, leadSpeed * CT.lean) * (1 - camAimBias) * (1 - camSplit); tx += fx * lean; tz += fz * lean;
     }
     tx += (last.pos.x + fx * 6 - tx) * camAimBias; tz += (last.pos.z + fz * 6 - tz) * camAimBias;
     let gy = 0; for (const c of alive) gy += camGroundY(c.idx); gy /= alive.length;
@@ -757,6 +789,8 @@ function updateCamera(dt) {
     wantY += (camGroundY(last.idx) - wantY) * camAimBias;
     // anchored on the shortcut's middle while cars are on it
     if (camCutMid && camSplit > 0.01) { tx += (camCutMid.x - tx) * camSplit * 0.5; tz += (camCutMid.z - tz) * camSplit * 0.5; }
+    // the lava flow shot: the aim leans back towards the lava front
+    if (camLava && !isNaN(camLavaP.y)) { tx += (camLavaP.x - tx) * CT.lavaAim; tz += (camLavaP.z - tz) * CT.lavaAim; wantY += (camLavaP.y - wantY) * CT.lavaAim; }
     want.set(tx, wantY, tz);
     // pull back until every car (at its real height) and the road ahead of the leader fit the frame
     camPts.length = 0;
@@ -765,6 +799,7 @@ function updateCamera(dt) {
       const ai = Math.round(lead.idx + CT.leadRoom / SPACING), ap = P[((ai % N) + N) % N];
       const p = (camLeadP = camLeadP || new T.Vector3()); p.set(ap.x, (ap.y || 0) + 0.6, ap.z); camPts.push(p);
     }
+    if (camLava && !isNaN(camLavaP.y)) camPts.push(camLavaP); // the lava front behind the pack
     // measured from where the camera is aiming now (it lags the pack), so the framing is never late
     const aim = tmpV.clone().copy(camTarget);
     const needD = frameDistance(camPts, aim) + CT.zoomMargin;
@@ -784,10 +819,11 @@ function updateCamera(dt) {
       // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
       camRailAhead.length = 0;
       alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + c.vel.x * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + c.vel.y * CT.railLook); camRailAhead.push(q); });
-      const soon = camRailLens(camRailAhead); camRailNow.soon = soon;
+      const soon = camLava ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
       if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
     }
-    if (camPanic > 0.5) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    if (camPanic > 0.5 && !camLavaCut) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    if (camLavaCut) { if (railWant) { camRailBlend = 1; camRigOn = false; camPanic = 0; } else camLavaCut = false; }
     camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
     if (camRailBlend > 0.001) {
       // ...and while it travels on or off the track, the lens also covers everyone from where it really is now
@@ -800,6 +836,7 @@ function updateCamera(dt) {
   const y0 = camTarget.y;
   camTarget.lerp(want, k);
   camTarget.y = y0 + (wantY - y0) * ease(CT.groundSpring, dt);
+  if (camLavaCut) { camTarget.set(want.x, wantY, want.z); camFov = fov; camLavaCut = false; } // the cut into the lava flow shot
   // pull out fast (never lose a car), settle back in slowly
   camDist += (dist - camDist) * ease(dist > camDist ? CT.zoomOutSpring : (camRailNow.riding ? Math.max(CT.zoomSpring, CT.railFollow) : CT.zoomSpring), dt);
   setFov(fov, dt);
