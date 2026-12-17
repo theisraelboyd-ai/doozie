@@ -539,7 +539,7 @@ function seabedCut() {
   const c = BEACH.cut;
   return { name: c.name, a: c.a, b: c.b, mid: c.mid, len: c.len, cars: cars.filter(x => x.alive && x.tsuSea) };
 }
-window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, C: TUNING.tsunami, wreck(l) { wreckReset(); tsu.layout = l; wreckApply(l); }, gapLen: GAP_LEN, gapSafe: GAP_SAFE, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
+window.__tsu = { tsu, reset: tsunamiReset, wrecks: WRECKS, C: TUNING.tsunami, ko: TUNING.ko, wreck(l) { wreckReset(); tsu.layout = l; wreckApply(l); }, gapLen: GAP_LEN, gapSafe: GAP_SAFE, onSeabed: tsuOnSeabed, open: () => tsuSeabedOpen(), now() { tsu.at = tsu.mt + TUNING.tsunami.clueLead; } }; // for tests and the dev menu
 window.__tsuP = k => ({ x: P[k].x, y: P[k].y, z: P[k].z, tx: TAN[k].x, tz: TAN[k].z, nx: NRM[k].x, nz: NRM[k].z }); // for the preview script
 // dev builds: Shift+W starts the wave sequence now
 addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW' && tsu.on && tsu.rel < -TUNING.tsunami.clueLead) window.__tsu.now(); });
