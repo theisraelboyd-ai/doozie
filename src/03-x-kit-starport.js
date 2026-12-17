@@ -362,15 +362,46 @@ KITS.starport = function (def) {
     }
     // the spine: a tall lit wall between the two runs, so each run feels like the only road in the world
     const spineM = mat(0x2a3048, { metalness: 0.6 }), spineGlow = glow(0x3ee6ff);
+    const glassM = new T.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide });
     let x0 = 1e9, x1 = -1e9; for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
     const midZ = HALO.turnR;
     for (let x = x0 + 40; x < x1 - 40; x += 40) {
       // 10 m above the higher of the two roads here: tall enough to hide the other run, no taller
       let hi = -1e9; for (const p of P) if (Math.abs(p.x - x) < 22) hi = Math.max(hi, p.y);
       const top = hi + 10;
+      // the last stretch before each warp turn is glass above the road, so on the way down you can see the
+      // track ahead climb, turn round and come back (Quentin, 12-17)
+      if (x - x0 < 340 || x1 - x < 340) {
+        let lo = 1e9; for (const p of P) if (Math.abs(p.x - x) < 22) lo = Math.min(lo, p.y);
+        const solidTop = lo - 3;
+        const base = mesh(boxGeo, spineM, x, (solidTop + HALO.floor) / 2, midZ); base.scale.set(40.5, solidTop - HALO.floor, 4);
+        const pane = new T.Mesh(boxGeo, glassM); pane.scale.set(40.5, top - solidTop, 0.6); pane.position.set(x, (top + solidTop) / 2, midZ); addTo(pane);
+        const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 1.2); strip.castShadow = false;
+        const sill = mesh(boxGeo, spineGlow, x, solidTop + 0.3, midZ); sill.scale.set(40.5, 0.6, 4.4); sill.castShadow = false;
+        const post = mesh(boxGeo, spineGlow, x - 20, (top + solidTop) / 2, midZ); post.scale.set(0.8, top - solidTop, 1.2); post.castShadow = false;
+        continue;
+      }
       const wall = mesh(boxGeo, spineM, x, (top + HALO.floor) / 2, midZ); wall.scale.set(40.5, top - HALO.floor, 4);
       const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
       if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
+    }
+    // booster chevrons up each warp turn, bright enough to read from the far end of the run
+    {
+      const chevM = glow(0xffd23f), list = [], dm = new T.Object3D();
+      for (const name of ['Warp turn', 'Home warp']) {
+        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+        const k0 = Math.round(sc.from * N) - Math.round(40 / SPACING), k1 = Math.round(sc.to * N);
+        for (let k = k0; k <= k1; k += Math.max(1, Math.round(9 / SPACING))) for (const side of [-1, 1]) {
+          const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
+          for (const lat of [-3.5, 3.5]) {
+            const p = trackPoint(kk, lat, 0.12);
+            dm.position.set(p.x - TAN[kk].x * 0.9 + NRM[kk].x * side * 1.1, p.y, p.z - TAN[kk].z * 0.9 + NRM[kk].z * side * 1.1);
+            dm.rotation.set(0, 0, 0); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw + side * 0.7, 0);
+            dm.scale.set(0.7, 0.06, 3); dm.updateMatrix(); list.push(dm.matrix.clone());
+          }
+        }
+      }
+      const im = new T.InstancedMesh(boxGeo, chevM, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); im.userData.dynamic = true; addTo(im);
     }
     // warp gates: glowing hoops at each end, round the turns that climb back up
     const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
