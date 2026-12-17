@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B74 · 2026-12-17 · Starport boost pads make an electric zap that rises into a whoosh
 - B73 · 2026-12-17 · Starport Loop: the arches are gone; boost pads are flat glowing chevrons on the floor that pulse forwards and shoot you up the warp turns
 - B72 · 2026-12-17 · Starport Loop: cars no longer launch into the sky at the start of a round, rounds start on flat road, and knocked-out cars pop instead of hanging in the air
 - B71 · 2026-12-17 · Volcano Run lava flow stays right behind the last car down the mountain, so it's always in shot and catches anyone who slows down
