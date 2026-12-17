@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":71,"date":"2026-12-17","name":"Volcano Run lava flow stays right behind the last car down the mountain, so it's always in shot and catches anyone who slows down"};
+const BUILD = {"n":72,"date":"2026-12-17","name":"Starport Loop: cars no longer launch into the sky at the start of a round, rounds start on flat road, and knocked-out cars pop instead of hanging in the air"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -14592,13 +14592,50 @@ buildTrack = function (id) {
   spBaseBuildTrack(id);
   if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); }
 };
+// ----- round starts and knock-outs (Quentin, 12-17: cars sometimes drop from the sky at the start, knocked-out
+// cars hang in the air, and sometimes a car never appears) -----
+// 1) Placing a car on the grid moved it without telling the physics, so a small height difference between where
+//    it was and the grid read as the road shooting upwards at 60 m/s: in this low gravity it flew 100 m up (and
+//    off screen, so it was out before the race began). Every placed car now counts as a fresh landing. (This
+//    wrap covers every track: the same glitch is there, just smaller in normal gravity.)
+function spSettle(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; c.spDeck = false; }
+const spBasePlaceCars = placeCars;
+placeCars = function (atIdx) { spBasePlaceCars(atIdx); for (const c of cars) spSettle(c); };
+if (typeof finishRespawn === 'function') { const base = finishRespawn; finishRespawn = function (car) { base(car); spSettle(car); }; }
+// 2) A round starts where the last winner was, which can be on a kicker, over a gap or round a warp turn here:
+//    move the grid back to the nearest flat stretch of road before it
+function spSafeStart(k) {
+  const bad = j => {
+    j = ((j % N) + N) % N;
+    if (BERM[j] > 0) return true;
+    for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
+    return false;
+  };
+  const span = Math.round(20 / SPACING); // the grid's two rows reach back about 7 m, plus room in front
+  for (let back = 0; back < N; back++) { const j = k - back; let ok = true; for (let o = -span; o <= span && ok; o++) if (bad(j + o)) ok = false; if (ok) return ((j % N) + N) % N; }
+  return k;
+}
+const spBaseNewRound = newRound;
+newRound = function (atIdx) { spBaseNewRound(spOn() ? spSafeStart(atIdx) : atIdx); };
+// 3) A car knocked out on the road (off the picture, not falling) stayed where it was, frozen, even in mid-air
+//    over a jump: on this track it pops in a burst of light and is gone
+const spBaseKnockOut = knockOut;
+knockOut = function (car, why) {
+  const was = car.alive;
+  spBaseKnockOut(car, why);
+  if (spOn() && was && !car.alive && !car.falling && !car.lost && car.mesh.group.visible) {
+    const y = (car.gy || 0) + (car.y || 0);
+    burst(car.pos.x, y + 1, car.pos.z, car.color.hex, 26, 12, 10, 1); burst(car.pos.x, y + 1, car.pos.z, 0xffffff, 14, 8, 8, 0.7);
+    car.mesh.group.visible = car.mesh.shadow.visible = car.mesh.ring.visible = false;
+  }
+};
 // for the camera lane: the gaps (where cars fly) and where the hauler is. null off this track.
 function starportJumps() {
   if (!spOn()) return null;
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k) };
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the eruption ----------
