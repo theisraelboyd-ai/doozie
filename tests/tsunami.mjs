@@ -67,9 +67,16 @@ try {
 
   // (Quentin, B53: after the wave every car kept dying at the washout and respawning in front of it)
   // with the washed-out road in place, slow cars go round it on the inside strip and a fast car jumps it
+  // in a fresh round, so no car is still counted as knocked out from earlier (one brought back while
+  // out stays falling); the wave is held off and the washout put in by hand
+  await page.evaluate(() => { window.__tsu.C.devRepeat = 0; window.__shunt.startMatch(); });
+  await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'no fresh round for the washout check');
   const gap = await page.evaluate(async () => {
     const s = window.__shunt, T = window.__tsu, t = T.tsu;
-    T.C.devRepeat = 0; // keep the wreck in place for this check
+    t.at = 1e9; T.C.devRepeat = 0; // no wave during this check, and keep the wreck in place
+    // the cars are placed away from where the camera is looking: don't knock them out as left behind
+    // before the camera catches up (this, not the washout, killed them at the first sample)
+    const grace = T.ko.offGrace; T.ko.offGrace = 99;
     T.wreck(1); // 'Washed-out road' at Harbour corner
     const f = t.features.find(x => x.kind === 'gap'), k = f.k0, P = window.__tsuP;
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
@@ -90,7 +97,7 @@ try {
         if (c.alive && !c.falling) { best[n] = Math.max(best[n], Math.round(sa)); if (sa > T.gapLen + 12) through[n] = true; }
         trail[n].push(`${Math.round(sa)},${(dx * p.nx + dz * p.nz).toFixed(0)},${c.vel.length().toFixed(0)}${c.falling ? 'F' : c.alive ? '' : 'X'}`); });
     }
-    ob.disconnect();
+    ob.disconnect(); T.ko.offGrace = grace;
     return { through, best, trail: trail.map((t, n) => through[n] ? '' : t.filter((_, j) => j % 3 === 0).slice(-25).join(' ')), washout: toasts.filter(x => /washout/.test(x)).length, state: s.state, toasts: toasts.slice(-6) };
   });
   if (gap.through.every(Boolean) && !gap.washout) pass('After the wave, slow cars squeeze round the washout on the inside and a fast car jumps it');
