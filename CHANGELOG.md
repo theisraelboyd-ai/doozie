@@ -4,6 +4,10 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B75 · 2026-12-17 · Starport Loop: the warp-turn berms look like part of the station: dark hull plating with glowing cyan seams, hazard stripes along the lip and lit vents
+- B74 · 2026-12-17 · Starport boost pads make an electric zap that rises into a whoosh
+- B73 · 2026-12-17 · Starport Loop: the arches are gone; boost pads are flat glowing chevrons on the floor that pulse forwards and shoot you up the warp turns
+- B72 · 2026-12-17 · Starport Loop: cars no longer launch into the sky at the start of a round, rounds start on flat road, and knocked-out cars pop instead of hanging in the air
 - B71 · 2026-12-17 · Volcano Run lava flow stays right behind the last car down the mountain, so it's always in shot and catches anyone who slows down
 - B70 · 2026-12-17 · Volcano camera: behind the cars off the rim and down the face; while the lava chases the pack, a cut to a low shot on the road ahead looking back up at the cars and the lava behind them
 - B69 · 2026-12-17 · Starport camera: on the last stretch of each run the camera drops low behind the pack with a wider lens, so the climb and the warp turn are in shot before you reach them; the side view of the station rim stays on the way down, now on both runs
