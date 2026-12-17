@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":79,"date":"2026-12-17","name":"Starport halo jump sound: a big slingshot whoomp, then a hum that rises through the whole flight"};
+const BUILD = {"n":80,"date":"2026-12-17","name":"Camera: Starport's camera track follows the halo jump and rides beside the cars as they fly across; Volcano gets a big wide shot of the mountain going off while it blows over the start straight"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9208,6 +9208,10 @@ TUNING.camera = {
   railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
   railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
+  blowPitch: 0.5,       // Volcano: the eruption shot (the mountain blowing while every car is on the straight): tilt...
+  blowFov: 60,           // ...lens...
+  blowDist: 90,          // ...and how far back
+  blowAim: 0.1,          // ...and how far the aim leans from the pack towards the crater (the crater is kept in the picture)
   lavaAhead: 38,         // Volcano lava flow shot: the camera sits this far down the face ahead of the pack (m)...
   lavaSide: 4,           // ...this far to the left (+) / right (-) of the road...
   lavaHigh: 4,           // ...this high above the road there, looking back up at the pack and the lava behind it
@@ -9346,6 +9350,10 @@ TUNING_RANGES.camera = {
   railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
   railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
+  blowPitch: [0.05, 1, 0.01, 'Eruption shot: tilt'],
+  blowFov: [40, 85, 1, 'Eruption shot: lens'],
+  blowDist: [20, 200, 1, 'Eruption shot: distance'],
+  blowAim: [0, 0.8, 0.05, 'Eruption shot: aim leans to the crater'],
   lavaAhead: [15, 120, 1, 'Lava flow shot: ahead of the pack (m)'],
   lavaSide: [-30, 30, 1, 'Lava flow shot: left (+) / right (-) (m)'],
   lavaHigh: [1, 30, 0.5, 'Lava flow shot: height above the road (m)'],
@@ -9395,7 +9403,7 @@ const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
 let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
-let camLava = false, camLavaCut = false; const camLavaP = new T.Vector3(); // Volcano: the lava flow is chasing the pack down the face
+let camLava = false, camLavaCut = false; const camLavaP = new T.Vector3(), camBlowP = new T.Vector3(); let camBlowOn = false; // Volcano: the lava flow is chasing the pack down the face
 let camCutMid = null, camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
 const camRd = { climb: 0, drop: 0, crest: 0, bend: 0, hairpin: 0, slope: 0, turnDir: 1 }; let camSideT = 0, camYawOffV = 0, camPitchV = 0;
 const camF = new T.Vector3(), camR = new T.Vector3(), camU = new T.Vector3();
@@ -9454,12 +9462,13 @@ const DIR_SHOTS = {
   close:  () => ({ yaw: 0.6, pitch: 0.3, fov: 58, zoomMin: CT.closeDist }),              // tight and low on the pack
   jump:   () => ({ yaw: 1.4, pitch: 0.24, fov: 62 }),                                     // side on and low at a jump
   mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
+  blow:   () => ({ yaw: 0.35, pitch: CT.blowPitch, fov: CT.blowFov, zoomMin: CT.blowDist }), // Volcano: high and wide behind the pack, the whole mountain going off ahead
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
   hurry:  () => ({ yaw: 0.05, pitch: CT.hurryPitch, fov: 64 }),                         // low behind the pack: the last car big in front, the leader still framed
   rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),
   lava:   () => ({ yaw: 2.6, pitch: 0.3, fov: CT.lavaFov, zoomMin: 40 }),                 // Volcano: low, ahead, looking back up at the pack and the lava flow (worked out in wantShot)                         // riding the track's own camera track (worked out in wantShot)
 };
-const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', blow: 'Eruption', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -9474,10 +9483,10 @@ const CAM_CUES = {
     'Crater gate': 'chase', 'The climb': 'wide', 'Upper rings': 'crane', 'Summit': 'close',
     'Eruption bridge': 'sweep', 'Over the rim': 'jump', 'Round the foot': 'wide',
   },
-  starport: { // two long falling runs joined by warp turns: shots that look ahead or up sell the rolling ring;
+  starport: { // two long falling runs joined by the halo jump and the home warp: shots that look ahead or up sell the rolling ring;
               // no side-on or low shots (they see the spine wall); neighbours share a shot (about 6 cuts a lap)
     'Grid': 'wide', 'Launch': 'wide', 'Hauler drop': 'wide',
-    'Shuttle run': 'chase', 'Mothership dive': 'chase', 'Warp turn': 'crane',
+    'Shuttle run': 'chase', 'Mothership dive': 'chase', 'Halo jump': 'wide',
     'Second run': 'reveal', 'Deck jumps': 'reveal', 'Planetfall': 'close', 'Last dive': 'close', 'Home warp': 'crane',
   },
   test: {
@@ -9541,26 +9550,34 @@ CAM_RAILS.volcano = [
   { f: 0.93, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
   { f: 0.9702, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
 ];
-// wide on the grid, high behind as the hauler crosses, low behind and a little to the open (station-rim) side
-  // down the mothership dive, then on the last ~300 m of each run low behind with a wider lens so the climb and
-  // the warp turn sit in the picture ahead; crane round the warps, Crest reveal on the second run, side-on and
-  // high over the deck jumps, low behind for planetfall, rim side (left on run 2) down the last dive
+// wide on the grid, high behind as the hauler crosses, low behind and a little to the open side down the
+  // mothership dive, then low behind with a wider lens on the last ~300 m so the launch into the halo jump shows
+  // ahead; beside the cars all the way across the halo jump (keys every ~100 m: the camera track is a curve
+  // through its keys, so far-apart keys would cut straight across the arc), Crest reveal on the second run,
+  // side-on and high over the deck jumps, low behind for planetfall and the last dive, crane round the home warp
 CAM_RAILS.starport = [
   { f: 0, s: -20, b: 40, h: 25, fov: 50, shot: 'wide' }, // Launch
-  { f: 0.0157, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
-  { f: 0.094, s: -20, b: 32, h: 12, fov: 58 }, // Shuttle run
-  { f: 0.205, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
-  { f: 0.30, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
-  { f: 0.33, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the climb
-  { f: 0.40, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: warp turn in view
-  { f: 0.4092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Warp turn
-  { f: 0.4685, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
-  { f: 0.563, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
-  { f: 0.673, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
-  { f: 0.78, s: 15, b: 35, h: 8, fov: 62 }, // Last dive: rim side
-  { f: 0.83, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: look ahead to the climb
-  { f: 0.90, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: home warp in view
-  { f: 0.9092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Home warp
+  { f: 0.012, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
+  { f: 0.0717, s: -20, b: 32, h: 12, fov: 58 }, // Shuttle run
+  { f: 0.1554, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.235, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.255, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the launch
+  { f: 0.305, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive
+  { f: 0.318, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.335, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.36, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.385, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.41, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.435, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.46, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.47, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.4761, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
+  { f: 0.5478, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
+  { f: 0.6315, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
+  { f: 0.70, s: 15, b: 35, h: 8, fov: 62 }, // Planetfall: rim side
+  { f: 0.74, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: look ahead to the warp
+  { f: 0.805, s: 8, b: 42, h: 6, fov: 68 }, // Last dive
+  { f: 0.8108, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Home warp
 ];
 // a trackside camera at the end of the long straight, one at the top of the steep climb watching cars come up,
   // the old section cues in between, side-on down the back straight
@@ -9587,7 +9604,7 @@ const CAM_RAILS_KEY = 'doozie-cam-rails';
 let camSavedRails = {};
 try { camSavedRails = JSON.parse(localStorage.getItem(CAM_RAILS_KEY) || '{}') || {}; } catch (e) {}
 const camRailNow = { on: false, fov: 50, pos: new T.Vector3(), key: -1, mode: '' };
-let camRailU = -1, camRailBlend = 0, camRailFit = 0;
+let camRailU = -1, camRailBlend = 0, camRailFit = 0; const camRailVel = new T.Vector3(), camRailPrev = new T.Vector3();
 const camRailAhead = [], camRailAheadP = [];
 const camRf = new T.Vector3(), camRr = new T.Vector3(), camRu = new T.Vector3(), camRv = new T.Vector3();
 // the lens a camera at the track's spot needs to see every point (0 = can't: a car beside or behind it)
@@ -9690,6 +9707,8 @@ function dirPick(rd, alive, danger, f) {
   // Volcano Run: as the eruption builds, pull right out to show the whole mountain
   const vol = curTrack && curTrack.id === 'volcano' && window.__volcano;
   if (vol && vol.phase === 'building') { if (camDir.shot !== 'mountain') go('mountain'); return; }
+  // ...and when it blows (everyone on the straight, driving at the crater): high and wide behind them, the whole mountain going off ahead
+  if (vol && vol.phase === 'blowing') { if (camDir.shot !== 'blow') go('blow'); return; }
   // the track's camera track: ride it, or the zone's shot, as the keys say
   const rm = camRailMode(f);
   if (rm === 'rail') { if (camDir.shot !== 'rail' && (camDir.t > CT.railMinHold || !camDir.shot)) go('rail'); return; }
@@ -9928,7 +9947,10 @@ function updateCamera(dt) {
       // a new round or a car put somewhere else: jump straight there (a cut), no slide across the map
       if (camRailU < 0 || camRailNow.track !== curTrack.id || Math.abs(du) * SPACING * N > 80) { camRailU = u; camRailNow.cut = true; }
       else camRailU = (camRailU + du * ease(CT.railSlide, dt) + 1) % 1;
+      camRailPrev.copy(camRailNow.pos);
       const r = camRailAt(rk, camRailU, camRailNow.pos);
+      // how fast the spot itself is moving (it slides along with the pack): the 'about to pass the camera' check allows for it
+      if (camRailNow.cut) camRailVel.set(0, 0, 0); else camRailVel.lerp(tmpV.subVectors(camRailNow.pos, camRailPrev).multiplyScalar(1 / Math.max(dt, 1e-4)), ease(4, dt));
       camRailNow.on = true; camRailNow.fov = r.fov; camRailNow.key = r.i; camRailNow.mode = r.mode; camRailNow.track = curTrack.id;
     } else { camRailNow.on = false; camRailU = -1; }
     // Volcano Run: while the lava flow chases the pack down the face, the camera's spot is low on the road
@@ -9964,6 +9986,10 @@ function updateCamera(dt) {
     wantY += (camGroundY(last.idx) - wantY) * camAimBias;
     // anchored on the shortcut's middle while cars are on it
     if (camCutMid && camSplit > 0.01) { tx += (camCutMid.x - tx) * camSplit * 0.5; tz += (camCutMid.z - tz) * camSplit * 0.5; }
+    // the eruption shot: the aim leans towards the crater going off, and the crater stays in the picture
+    const vt = curTrack.id === 'volcano' && window.__volcano && window.__volcano.track, cr = vt && camDir.shot === 'blow' && vt().VOLC.crater;
+    camBlowOn = !!cr;
+    if (cr) { camBlowP.set(cr.x, cr.y + 8, cr.z); tx += (cr.x - tx) * CT.blowAim; tz += (cr.z - tz) * CT.blowAim; wantY += (cr.y - wantY) * CT.blowAim; }
     // the lava flow shot: the aim leans back towards the lava front
     if (camLava && !isNaN(camLavaP.y)) { tx += (camLavaP.x - tx) * CT.lavaAim; tz += (camLavaP.z - tz) * CT.lavaAim; wantY += (camLavaP.y - wantY) * CT.lavaAim; }
     want.set(tx, wantY, tz);
@@ -9975,6 +10001,7 @@ function updateCamera(dt) {
       const p = (camLeadP = camLeadP || new T.Vector3()); p.set(ap.x, (ap.y || 0) + 0.6, ap.z); camPts.push(p);
     }
     if (camLava && !isNaN(camLavaP.y)) camPts.push(camLavaP); // the lava front behind the pack
+    if (camBlowOn) camPts.push(camBlowP); // the crater going off
     // measured from where the camera is aiming now (it lags the pack), so the framing is never late
     const aim = tmpV.clone().copy(camTarget);
     const needD = frameDistance(camPts, aim) + CT.zoomMargin;
@@ -9993,7 +10020,7 @@ function updateCamera(dt) {
       const lens = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts); camRailNow.lens = lens;
       // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
       camRailAhead.length = 0;
-      alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + c.vel.x * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + c.vel.y * CT.railLook); camRailAhead.push(q); });
+      alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + (c.vel.x - camRailVel.x) * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + (c.vel.y - camRailVel.z) * CT.railLook); camRailAhead.push(q); });
       const soon = camLava ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
       if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
     }
