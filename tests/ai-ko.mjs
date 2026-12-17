@@ -95,9 +95,9 @@ try {
       if (gOff < 0 && c.off > 0) gOff = s.raceT;
       if (!c.alive) { gOut = s.raceT; break; }
     }
-    return { out: !c.alive, falling: !!c.falling, ms: gOff >= 0 && gOut >= 0 ? Math.round((gOut - gOff) * 1000) : -1, gOff, gOut };
+    return { out: !c.alive, falling: !!c.falling, shown: c.mesh.group.visible, ms: gOff >= 0 && gOut >= 0 ? Math.round((gOut - gOff) * 1000) : -1, gOff, gOut };
   });
-  if (ko.out && !ko.falling && ko.ms >= 0 && ko.ms < 500) pass(`A car left behind is out ${ko.ms} ms (game time) after leaving the picture, no wait`);
+  if (ko.out && !ko.falling && !ko.shown && ko.ms >= 0 && ko.ms < 500) pass(`A car left behind is out ${ko.ms} ms (game time) after leaving the picture, no wait, and vanishes`);
   else fail('Knock-out: ' + JSON.stringify(ko));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors in the browser console');

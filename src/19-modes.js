@@ -39,10 +39,10 @@ function finishRespawn(car) {
   car.prog += d; car.idx = k;
   car.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat);
   car.h = Math.atan2(TAN[k].x, TAN[k].z);
-  car.vel.set(TAN[k].x * 12, TAN[k].z * 12); car.y = 0; car.vy = 0; car.spin = 0;
+  car.vel.set(TAN[k].x * 12, TAN[k].z * 12); car.y = 0; car.vy = 0; car.spin = 0; settleCar(car);
   car.alive = true; car.falling = false; car.lost = false; car.off = 0; car.warn = 0;
   car.ghostT = GHOST_T;
-  car.mesh.group.visible = car.mesh.ring.visible = true; car.mesh.group.rotation.set(0, car.h, 0);
+  car.mesh.group.visible = car.mesh.ring.visible = car.mesh.shadow.visible = true; car.mesh.group.rotation.set(0, car.h, 0);
   burst(car.pos.x, 1, car.pos.z, 0xffffff, 14, 6, 6, 0.6); sfx('respawn', car);
 }
 
