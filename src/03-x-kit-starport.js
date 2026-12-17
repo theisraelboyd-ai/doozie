@@ -142,7 +142,7 @@ KITS.starport = function (def) {
   trackGroundHook = starportGround;
   // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
   BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
-  for (const name of ['Home warp']) {
+  for (const name of []) { // (no turns on the road since the home jump: berms kept for any future bend)
     const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
     const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N), fade = Math.round(30 / SPACING);
     for (let k = k0 - fade; k <= k1 + fade; k++) { const u = k < k0 ? (k - (k0 - fade)) / fade : k > k1 ? ((k1 + fade) - k) / fade : 1; const kk = ((k % N) + N) % N; BERM[kk] = Math.max(BERM[kk], smooth01(u)); }
@@ -151,9 +151,10 @@ KITS.starport = function (def) {
   const hole = new Uint8Array(N);
   for (const g of S.gaps.concat(S.wings)) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
   // the halo jump: no road at all (the cars fly it on a tractor line, 28-starport.js)
-  S.jump = null;
-  { const sc = (def.sections || []).find(x => x.name === 'Halo jump');
-    if (sc) { const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N); S.jump = { k0, len: k1 - k0 }; for (let k = k0 + 1; k < k1; k++) hole[k % N] = 1; } }
+  S.jumps = [];
+  for (const name of ['Halo jump', 'Home jump']) { const sc = (def.sections || []).find(x => x.name === name);
+    if (sc) { const k0 = Math.round(sc.from * N) % N, k1 = Math.round(sc.to * N); S.jumps.push({ name, k0, len: k1 - Math.round(sc.from * N) }); for (let k = k0 + 1; k < k1; k++) hole[k % N] = 1; } }
+  S.jump = S.jumps[0] || null;
 
   // ---- the platforms: deck plates, road, glowing edges, sides and underside, one run between gaps ----
   const runs = [];
@@ -484,9 +485,9 @@ KITS.starport = function (def) {
           }
         }
       };
-      for (const name of ['Halo jump', 'Home warp']) { // the launch strip into the jump, and up the home warp's climb
+      for (const name of ['Halo jump', 'Home jump']) { // the launch strip into each jump
         const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-        zone(Math.round(sc.from * N) - Math.round((name === 'Halo jump' ? 90 : 50) / SPACING), Math.round(sc.from * N) + Math.round((name === 'Halo jump' ? 0 : 60) / SPACING), true);
+        zone(Math.round(sc.from * N) - Math.round(90 / SPACING), Math.round(sc.from * N), true);
       }
       for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
       const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
@@ -496,12 +497,11 @@ KITS.starport = function (def) {
     }
     // the halo jump: a dotted line of light across space shows where the tractor line carries you, a launch
     // lip at the end of the road and a landing deck glowing on the other halo
-    if (S.jump) {
-      const { k0, len } = S.jump, dots = [], dm2 = new T.Object3D();
+    for (const J of S.jumps) {
+      const { k0, len } = J, dots = [], dm2 = new T.Object3D();
       for (let i = 2; i < len - 1; i += 2) for (const lat of [-4, 4]) { const k = (k0 + i) % N, p = trackPoint(k, lat, 0); dm2.position.copy(p); dm2.scale.setScalar(0.4); dm2.updateMatrix(); dots.push(dm2.matrix.clone()); }
       const dim = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.4, fog: false }), dots.length);
       dots.forEach((m, n) => dim.setMatrixAt(n, m)); addTo(dim);
-      S.jumpDots = dim;
       for (const [k, c] of [[k0, 0x3ee6ff], [(k0 + len) % N, 0x7dff9a]]) {
         const w = edgeW(k), bar = mesh(boxGeo, glow(c), ...at(k, 0, 0.1)); bar.scale.set(2 * w, 0.3, 1.6); bar.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); bar.castShadow = false;
         for (const sg of [-1, 1]) { const b = mesh(new T.CylinderGeometry(0.6, 0.6, 7, 8), glow(c), ...at(k, sg * (w + 0.5), 3.5)); b.castShadow = false; }
