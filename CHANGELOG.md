@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B69 · 2026-12-17 · Starport camera: on the last stretch of each run the camera drops low behind the pack with a wider lens, so the climb and the warp turn are in shot before you reach them; the side view of the station rim stays on the way down, now on both runs
 - B68 · 2026-12-17 · Volcano Run lava flow: once the leader goes over the rim, lava pours out of the summit and chases the pack down the mountain (faster on the steep face), swallowing anyone it reaches, and spills off at the corner at the bottom
 - B67 · 2026-12-17 · Volcano Run: striped berms on every bend carry you round, rock walls elsewhere; the only places to fall off are two rickety plank bridges over the lava and a wooden trestle through a mine shack
 - B66 · 2026-12-17 · Camera track editor: right stick swings the camera round the spot it films and moves it nearer/further; whole-track view shows its line of sight
