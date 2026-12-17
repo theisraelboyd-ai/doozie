@@ -244,7 +244,7 @@ function camGroundY(i) { return P[((Math.round(i) % N) + N) % N].y || 0; }
 
 // Highest road (or bank top) within pad metres of the road edge around (x, z); the floor if none.
 function camRoadTop(x, z, pad) {
-  let top = typeof TEST_FLOOR === 'number' ? TEST_FLOOR : -1e9;
+  let top = typeof TEST_FLOOR === 'number' && curTrack && curTrack.id === 'test' ? TEST_FLOOR : -1e9; // (Test Hill's floor only: other tracks go lower)
   for (let i = 0; i < N; i += 2) {
     const p = P[i], r = ROAD_W + (SH[i] || SHOULDER) + pad, dx = x - p.x, dz = z - p.z;
     if (dx * dx + dz * dz < r * r && (p.y || 0) > top) top = p.y || 0;
@@ -849,6 +849,8 @@ function updateCamera(dt) {
     // pull back until every car (at its real height) and the road ahead of the leader fit the frame
     camPts.length = 0;
     for (const c of alive) { const p = (c._camP = c._camP || new T.Vector3()); p.set(c.pos.x, (c.gy || 0) + (c.y || 0) + 0.6, c.pos.z); camPts.push(p); }
+    // (in Starport's corkscrew the cars are drawn rolled round the tube: frame them where they're drawn)
+    if (camTube) for (const c of alive) if (c.spRolled && c.mesh) c._camP.copy(c.mesh.group.position);
     if (settings.cam !== 'classic' && CT.leadRoom > 0) {
       const ai = Math.round(lead.idx + CT.leadRoom / SPACING), ap = P[((ai % N) + N) % N];
       const p = (camLeadP = camLeadP || new T.Vector3()); p.set(ap.x, (ap.y || 0) + 0.6, ap.z); camPts.push(p);
