@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B91 · 2026-12-17 · Starport Loop: the track is drawn bent round the halo, so the road ahead climbs the ring like the ring itself, and the support legs are gone
 - B90 · 2026-12-17 · Starport Loop: the corkscrew is smooth now: cars roll round it evenly instead of jumping 12 degrees at a time
 - B89 · 2026-12-17 · Volcano Run: mine shack roof taken off, so nothing hides the cars from above
 - B88 · 2026-12-17 · Camera fix: on Starport the camera was held 15 to 20 m too high (Test Hill's ground counted as a floor on every track); it now sits where its camera track says, and the tunnel cam keeps the cars framed as they roll round the tube

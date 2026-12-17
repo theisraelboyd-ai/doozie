@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":90,"date":"2026-12-17","name":"Starport Loop: the corkscrew is smooth now: cars roll round it evenly instead of jumping 12 degrees at a time"};
+const BUILD = {"n":91,"date":"2026-12-17","name":"Starport Loop: the track is drawn bent round the halo, so the road ahead climbs the ring like the ring itself, and the support legs are gone"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7007,12 +7007,7 @@ KITS.starport = function (def) {
     batch(boxGeo, lampM, kinds.padA); batch(boxGeo, lampM2, kinds.padB);
     S.ring = { g: ring, spin, R, cz, bands: bands.map(b => b + cz) };
     ring.position.set(P[0].x, HALO.floor + R, cz);
-    // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
-    const pyM = mat(0x9aa3bd, { metalness: 0.5 });
-    for (let k = 0; k < N; k += 12) {
-      if (hole[k] || spRoll(k) || spRoll((k + 3) % N)) continue;
-      for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), top = P[k].y - THICK, f = HALO.floor - 6; mesh(new T.CylinderGeometry(1.2, 1.8, top - f, 8), pyM, p.x, (top + f) / 2, p.z).castShadow = false; }
-    }
+    // (no pylons since 12-17: Quentin wanted no legs; the deck floats over the halo, drawn bent round it in 28-starport.js)
     // (the spine wall between the runs went in 12-17: each run has its own halo now)
     // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
     // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
@@ -14663,6 +14658,7 @@ TUNING.starport = {
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
+  bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
   jumpCut: 140,      // halo jump: a car more than this many metres behind the leader when it reaches the launch is lost in space
 };
 TUNING_RANGES.starport = {
@@ -14671,14 +14667,61 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [40, 600, 10, 'Starport: halo jump cut-off behind leader (m)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
 const spSfx = (name, at) => { if (typeof sfx === 'function') try { sfx(name, at); } catch (e) {} };
 if (typeof TRACK_BLURB !== 'undefined') TRACK_BLURB.starport = 'Flat out round a giant halo in space · always falling, jumps over and onto ships';
 
+// ----- bend the world (Quentin, 12-17: "is there a way to actually have the track continuously rising...
+// a clever trick... so it looks like we're actually traveling along a halo"). Everything on the track is
+// drawn wrapped round the halo's curve about the camera: a point dx metres along from the camera and h up
+// from the ring floor is drawn on a circle of radius R - h, dx / R round from the bottom. So the road ahead
+// climbs the ring just like the ring itself, while the physics, the camera's target and the driving all
+// stay on the straight road. The ring, the sky and the ships outside are real curved geometry already and
+// are left alone (noBend). Off this track uBendOn is 0 and every shader draws as before.
+const BEND = { on: { value: 0 }, c: { value: new T.Vector2() }, r: { value: HALO.R } };
+const BEND_VS = `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+#endif
+vec4 bendW = modelMatrix * mvPosition;
+if ( uBendOn > 0.5 ) {
+  float bendA = ( bendW.x - uBendC.x ) / uBendR, bendRad = uBendR - ( bendW.y - uBendC.y );
+  bendW.x = uBendC.x + bendRad * sin( bendA ); bendW.y = uBendC.y + uBendR - bendRad * cos( bendA );
+}
+mvPosition = viewMatrix * bendW;
+gl_Position = projectionMatrix * mvPosition;
+`;
+function spBendHook(mat) {
+  if (!mat || mat.userData.spBend !== undefined) return;
+  if (mat.userData.noBend || mat.isShaderMaterial || mat.isRawShaderMaterial) { mat.userData.spBend = false; return; }
+  mat.userData.spBend = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    if (!sh.vertexShader.includes('#include <project_vertex>')) return;
+    sh.uniforms.uBendOn = BEND.on; sh.uniforms.uBendC = BEND.c; sh.uniforms.uBendR = BEND.r;
+    sh.vertexShader = 'uniform float uBendOn;\nuniform vec2 uBendC;\nuniform float uBendR;\n' + sh.vertexShader.replace('#include <project_vertex>', BEND_VS);
+  };
+  mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|spbend'; };
+  mat.needsUpdate = true;
+}
+function spNoBend(o) { if (o) o.traverse(x => { for (const m of [].concat(x.material || [])) m.userData.noBend = true; }); }
+let spBendScan = 0;
+function spBendTick() {
+  const S = STARPORT;
+  BEND.on.value = TUNING.starport.bend > 0 ? 1 : 0; BEND.r.value = HALO.R / Math.max(0.05, TUNING.starport.bend || 1);
+  BEND.c.value.set(camTarget.x, HALO.floor);
+  if (--spBendScan > 0) return; spBendScan = 20; // new things (weapons, sparks) get hooked within a third of a second
+  if (S.ring) spNoBend(S.ring.g); spNoBend(S.sky); for (const o of S.outside || []) spNoBend(o.g);
+  scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) spBendHook(m); if (!o.isPoints && !o.isSprite) o.frustumCulled = false; }); // (bent, things far ahead are drawn high up where their unbent bounds aren't)
+}
+
 function starportTick(dt, t) {
+  spBendTick();
   const S = STARPORT, C = TUNING.starport;
   sp.t += dt;
   // ---- scenery ----
@@ -14959,7 +15002,7 @@ edgeCheck = function (car, dt) {
 const spBaseBuildTrack = buildTrack;
 buildTrack = function (id) {
   spBaseBuildTrack(id);
-  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); }
+  if (!spOn()) { camera.far = 1000; camera.updateProjectionMatrix(); BEND.on.value = 0; }
 };
 // ----- round starts and knock-outs (Quentin, 12-17: cars sometimes drop from the sky at the start, knocked-out
 // cars hang in the air, and sometimes a car never appears) -----
@@ -15027,7 +15070,7 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z) };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY, newRound: k => newRound(k), safeStart: k => spSafeStart(k), jumpU: k => spJumpU(k), rollAt: (x, z) => spRollAt(x, z), bend: BEND };
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the volcano wakes up a bit more each lap, then blows ----------
