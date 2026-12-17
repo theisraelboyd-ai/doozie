@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B67 · 2026-12-17 · Volcano Run: striped berms on every bend carry you round, rock walls elsewhere; the only places to fall off are two rickety plank bridges over the lava and a wooden trestle through a mine shack
 - B66 · 2026-12-17 · Camera track editor: right stick swings the camera round the spot it films and moves it nearer/further; whole-track view shows its line of sight
 - B65 · 2026-12-17 · Camera track: Director now puts the camera where you set it on the camera track (it opens the lens to keep every car in)
 - B64 · 2026-12-17 · Volcano Run clean-up: the summit road no longer goes missing, no road stub at the rim, the lava moat is visible again, and the orange bar at the lap 2 arch spans the road
