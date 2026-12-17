@@ -378,7 +378,7 @@ function sfxFilesLoad() {
     }
   }).catch(() => {});
 }
-const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall)/;
+const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];

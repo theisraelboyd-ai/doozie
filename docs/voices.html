@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Doozie! voice studio</title>
+<title>Doozie! sound studio</title>
 <style>
   body { font: 16px/1.45 system-ui, sans-serif; background: #14161c; color: #eee; margin: 0; padding: 16px; max-width: 900px; margin: auto; }
   h1 { font-size: 26px; margin: 4px 0 2px; } h2 { margin: 0; font-size: 20px; } small, .dim { color: #9aa; }
@@ -19,8 +19,8 @@
 </style>
 </head>
 <body>
-<h1>Doozie! voice studio</h1>
-<div class="dim">Makes the characters. voices on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
+<h1>Doozie! sound studio</h1>
+<div class="dim">Makes the characters' voices and the game's sound effects on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
 
 <div class="card">
   <b>1. Your ElevenLabs API key</b>
@@ -32,7 +32,14 @@
 <div id="cast"></div>
 
 <div class="card">
-  <b>3. Make every line, then download</b>
+  <b>3. Sound effects</b>
+  <div class="dim">Each one makes three takes. Listen, untick any you don't like, and the ticked ones go in the zip (the game picks one at random each time). Edit the words to taste.</div>
+  <div class="row"><button id="makeFx">Make all effects</button><span id="fxCount" class="dim"></span></div>
+  <div id="fx"></div>
+</div>
+
+<div class="card">
+  <b>4. Make every voice line, then download everything (voices and ticked effects) as one zip</b>
   <div class="dim">Makes lines for every character that has a voice picked (you can do a few characters at a time). About 18 short lines each.</div>
   <div class="row"><button id="makeAll">Make all lines</button><button class="alt" id="zip" disabled>Download zip</button><span id="count" class="dim"></span></div>
   <div id="log"></div>
@@ -117,7 +124,7 @@ $('#makeAll').onclick = async () => {
       $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;
     }
   }
-  log(`done: ${clips.size} clips`); btn.disabled = false; $('#zip').disabled = !clips.size;
+  log(`done: ${clips.size} clips`); btn.disabled = false; updateZip();
 };
 
 // a plain zip (stored, no compression: mp3 doesn't shrink anyway)
@@ -136,13 +143,55 @@ function zip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...dir, e], { type: 'application/zip' });
 }
+// ----- sound effects (ElevenLabs Sound Effects): three takes per effect, keep the ticked ones -----
+const fxTakes = new Map(); // `${id}#${n}` -> { data, keep }
+function renderFx() {
+  const box = $('#fx'); box.innerHTML = '';
+  for (const [id, e] of Object.entries(CAST.effects || {})) {
+    const d = document.createElement('div'); d.style.margin = '10px 0';
+    d.innerHTML = `<b>${e.name}</b> <small class="dim">${e.secs} s</small><textarea data-p>${e.prompt}</textarea><div class="row"><button class="alt" data-go>Make 3 takes</button><span data-takes></span></div>`;
+    d.querySelector('[data-p]').onchange = ev => { e.prompt = ev.target.value; };
+    d.querySelector('[data-go]').onclick = () => makeFx(id, d);
+    box.appendChild(d);
+  }
+}
+async function makeFx(id, d) {
+  const e = CAST.effects[id], span = d.querySelector('[data-takes]'), btn = d.querySelector('[data-go]');
+  btn.disabled = true; span.innerHTML = '<span class="dim">making…</span>';
+  for (const k of [...fxTakes.keys()]) if (k.startsWith(id + '#')) fxTakes.delete(k);
+  const out = [];
+  for (let n = 1; n <= 3; n++) {
+    try {
+      const data = await api('/sound-generation?output_format=mp3_44100_128', { text: e.prompt, duration_seconds: e.secs, prompt_influence: 0.45 }, true);
+      fxTakes.set(id + '#' + n, { data, keep: true }); out.push(n);
+    } catch (err) { log(`${e.name} take ${n}: ${err.message}`); }
+  }
+  span.innerHTML = '';
+  for (const n of out) {
+    const t = fxTakes.get(id + '#' + n), u = URL.createObjectURL(new Blob([t.data], { type: 'audio/mpeg' }));
+    const w = document.createElement('span'); w.innerHTML = `<button class="alt">▶ ${n}</button><label class="dim"><input type="checkbox" checked> keep</label> `;
+    w.querySelector('button').onclick = () => play(u); w.querySelector('input').onchange = ev => { t.keep = ev.target.checked; updateZip(); };
+    span.appendChild(w);
+  }
+  if (!out.length) span.innerHTML = '<span class="bad">failed, see the log below</span>';
+  btn.disabled = false; updateZip();
+}
+$('#makeFx').onclick = async () => {
+  key(); const b = $('#makeFx'); b.disabled = true; let n = 0; const rows = [...$('#fx').children], ids = Object.keys(CAST.effects || {});
+  for (let i = 0; i < ids.length; i++) { await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
+  b.disabled = false;
+};
+function updateZip() { $('#zip').disabled = !clips.size && ![...fxTakes.values()].some(t => t.keep); }
+
 $('#zip').onclick = () => {
-  const files = [...clips], cast = new TextEncoder().encode(JSON.stringify(CAST, null, 2));
+  const files = [...clips];
+  const byId = {}; for (const [k, t] of fxTakes) if (t.keep) { const id = k.split('#')[0]; byId[id] = (byId[id] || 0) + 1; files.push([`fx/${id}-${byId[id]}.mp3`, t.data]); }
+  const cast = new TextEncoder().encode(JSON.stringify(CAST, null, 2));
   files.push(['voices-cast.json', cast]);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'doozie-voices.zip'; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'doozie-sounds.zip'; a.click();
 };
 
-fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
+fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); renderFx(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
 </script>
 </body>
 </html>

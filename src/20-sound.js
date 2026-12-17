@@ -173,6 +173,7 @@ function boostSound(car) { if (actx) sfx('boost', car, car.human ? 1 : 0.55); }
 // crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {
   if (!actx || settings.sound === 'off') return;
+  if (typeof sfxFiles !== 'undefined' && sfxFiles.bufs.has('cheer')) { sfx('cheer', null, Math.min(1, 0.6 + 0.3 * size)); return; } // a recorded crowd, if there is one
   const t = actx.currentTime, dur = 2.4 * size, o = aG(sfxBus, TUNING.sound.sfx);
   for (const [f, q, v] of [[600, 0.8, 0.08], [1300, 1.2, 0.065], [2600, 1.5, 0.035]]) {
     const g = aG(o, 0.0001); g.gain.setValueAtTime(0.0001, t);
