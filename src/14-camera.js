@@ -30,6 +30,9 @@ TUNING.camera = {
   railFollow: 2.2,       // camera track: how tightly the camera rides its track (glide speed)
   railSlide: 3,          // camera track: how quickly its spot slides along with the pack
   railMinHold: 1.5,      // camera track: shortest time on a zone before the next one can take over (s)
+  railHold: 1,           // camera track: 1 = the camera sits exactly where the track says (0 = Director's own spot)
+  railFovMax: 85,        // camera track: widest the lens may open to keep every car in (degrees)
+  railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
   zoomMax: 75,           // furthest it gets (a car that needs more is getting left behind)
   zoomMargin: 4,         // extra room around the pack
   leadRoom: 40,          // metres of road ahead of the leader that always stay on screen
@@ -159,6 +162,9 @@ TUNING_RANGES.camera = {
   railFollow: [0.3, 8, 0.05, 'Camera track: how tightly it rides the track'],
   railSlide: [0.3, 10, 0.1, 'Camera track: how quickly it slides with the pack'],
   railMinHold: [0, 6, 0.1, 'Camera track: shortest zone (s)'],
+  railHold: [0, 1, 0.05, 'Camera track: how exactly it sits on the track'],
+  railFovMax: [50, 100, 1, 'Camera track: widest lens to keep cars in'],
+  railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
   dirHold: [1, 12, 0.1, 'Director: hold each shot (s)'],
   dirMinHold: [0.3, 6, 0.1, 'Director: big moments cut in after (s)'],
   dirBlend: [0.1, 4, 0.05, 'Director: glide speed'],
@@ -386,7 +392,22 @@ const CAM_RAILS_KEY = 'doozie-cam-rails';
 let camSavedRails = {};
 try { camSavedRails = JSON.parse(localStorage.getItem(CAM_RAILS_KEY) || '{}') || {}; } catch (e) {}
 const camRailNow = { on: false, fov: 50, pos: new T.Vector3(), key: -1, mode: '' };
-let camRailU = -1;
+let camRailU = -1, camRailBlend = 0, camRailFit = 0;
+const camRailAhead = [], camRailAheadP = [];
+const camRf = new T.Vector3(), camRr = new T.Vector3(), camRu = new T.Vector3(), camRv = new T.Vector3();
+// the lens a camera at the track's spot needs to see every point (0 = can't: a car beside or behind it)
+function camRailLens(pts, from) {
+  const R = from || camRailNow.pos;
+  camRf.subVectors(camTarget, R); const d0 = camRf.length(); if (d0 < 3) return 0; camRf.multiplyScalar(1 / d0);
+  camRr.set(camRf.z, 0, -camRf.x); if (camRr.lengthSq() < 1e-6) camRr.set(1, 0, 0); camRr.normalize(); camRr.negate();
+  camRu.crossVectors(camRr, camRf);
+  let t = 0;
+  for (const p of pts) {
+    camRv.subVectors(p, R); const d = camRv.dot(camRf); if (d < 6) return 0;
+    t = Math.max(t, Math.abs(camRv.dot(camRr)) / (d * camera.aspect), Math.abs(camRv.dot(camRu)) / d);
+  }
+  return 2 * Math.atan(t / CT.frame) * 180 / Math.PI + 4;
+}
 // the keys for the track being raced (saved on this device first), sorted round the loop
 function camRailKeys(id) {
   id = id || (curTrack && curTrack.id);
@@ -604,8 +625,11 @@ function frameDistance(pts, tgt) {
 function placeCamera(dist, dt) {
   camAxes();
   heliWant.set(camTarget.x - camF.x * dist, camTarget.y - camF.y * dist, camTarget.z - camF.z * dist);
+  // riding the camera track: the camera goes where the track's points put it (it still looks at the pack)
+  if (camRailBlend > 0.001) heliWant.lerp(camRailNow.pos, camRailBlend * CT.railHold);
   // keep clear of the road under it (and of a hill behind it)
-  const need = Math.max(0, camRoadTop(heliWant.x, heliWant.z, 20) + CT.clearance - heliWant.y);
+  // (on the camera track only the hard floor below applies: the height there is what was set)
+  const need = Math.max(0, camRoadTop(heliWant.x, heliWant.z, 20) + CT.clearance - heliWant.y) * (1 - camRailBlend * CT.railHold);
   camLift += (need - camLift) * ease(CT.liftSpring, dt);
   heliWant.y += camLift;
   const flying = settings.cam !== 'classic';
@@ -655,7 +679,7 @@ function placeCamera(dist, dt) {
   if (camTrim) camera.rotateX(-camTrim);
 }
 function setFov(f, dt) {
-  camFov += (f - camFov) * ease(CT.fovSpring, dt);
+  camFov += (f - camFov) * ease(CT.fovSpring * (camRailBlend > 0.3 && f > camFov ? 3 : 1), dt); // on the camera track, open the lens quickly to keep cars in
   if (Math.abs(camera.fov - camFov) > 0.05) { camera.fov = camFov; camera.updateProjectionMatrix(); }
 }
 
@@ -743,10 +767,30 @@ function updateCamera(dt) {
     dist = clamp(needD, camZoomMin * CT.closeness, Math.max(camZoomMin, CT.zoomMax * (1 + camSplit * 0.3)) * CT.closeness); // a split may spread wider; a set wide shot may go past the usual limit
     // safety net: if the flying camera has let a car near the edge, pull back hard
     let worst = 0;
-    for (const p of camPts) { tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
+    for (const p of camPts) { if (p === camLeadP && camRailNow.riding) continue; tmpV.copy(p).project(camera); worst = Math.max(worst, Math.abs(tmpV.x), Math.abs(tmpV.y)); }
     camPanic += ((worst > CT.safeEdge ? 1 : 0) - camPanic) * ease(worst > CT.safeEdge ? 6 : 1.5, dt);
     dist *= 1 + camPanic * 0.25;
-  } else { want.copy(camTarget); dist = camDist; }
+    // the camera track: sit on it, opening the lens to keep everyone in; if even the widest lens can't
+    // (a car right beside or behind the camera), let Director's own spot take over until it can
+    let railWant = 0;
+    if (camRailNow.riding) {
+      // (the road ahead of the leader isn't counted: a camera set ahead of the pack looks back down it anyway)
+      const lens = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts); camRailNow.lens = lens;
+      // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
+      camRailAhead.length = 0;
+      alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + c.vel.x * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + c.vel.y * CT.railLook); camRailAhead.push(q); });
+      const soon = camRailLens(camRailAhead); camRailNow.soon = soon;
+      if (lens > 0 && lens <= CT.railFovMax && soon > 0 && soon <= CT.railFovMax + 10) { railWant = 1; camRailFit = Math.max(fov, lens); }
+    }
+    if (camPanic > 0.5) railWant = 0; // a car near the edge anyway: Director's framing takes over
+    camRailBlend += (railWant - camRailBlend) * ease(railWant ? CT.railFollow * 0.6 : CT.railFollow * 2.5, dt);
+    if (camRailBlend > 0.001) {
+      // ...and while it travels on or off the track, the lens also covers everyone from where it really is now
+      const now = camRailLens(camLeadP ? camPts.filter(p => p !== camLeadP) : camPts, camera.position);
+      const want = Math.min(CT.railFovMax, Math.max(fov, camRailFit, now));
+      fov += (want - fov) * Math.min(1, camRailBlend * 3);
+    }
+  } else { want.copy(camTarget); dist = camDist; camRailBlend = 0; }
   const k = ease(camFocus ? CT.focusSpring : CT.followSpring, dt);
   const y0 = camTarget.y;
   camTarget.lerp(want, k);

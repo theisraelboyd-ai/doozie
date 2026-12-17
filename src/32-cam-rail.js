@@ -79,7 +79,7 @@ function camEdClose() {
   elBig.style.visibility = '';
   if (state === 'paused') state = camEd.prev;
   if (camEd.aim) camTarget.copy(camEd.aim);
-  camRailU = -1; camRigOn = false; // the race camera starts fresh from its new track
+  camRailU = -1; camRigOn = false; camRailBlend = 0; // the race camera starts fresh from its new track
   if (camSavedRails[camEd.track] && settings.cam !== 'director') { settings.cam = 'director'; if (typeof buildMenu === 'function') buildMenu(); }
   if (typeof toast === 'function') toast(camSavedRails[camEd.track] ? 'Camera track saved on this TV: <b>Director</b> rides it' : 'Camera track closed');
   // the main pad handler must not see the closing press as fresh
@@ -142,6 +142,8 @@ function camEdJump(dir) {
 function camEdNudge(ds, db, dh, dfov) {
   if (!ds && !db && !dh && !dfov) return;
   const k = camEdSelKey();
+  // moving a point that hands over to a Director shot makes it a camera track point (else the move would do nothing)
+  if (k.shot && k.shot !== 'rail') { k.shot = 'rail'; camEdSay('This point now rides the camera track'); }
   k.s = +(k.s + ds).toFixed(1); k.b = +(k.b + db).toFixed(1); k.h = +Math.max(1, k.h + dh).toFixed(1);
   k.fov = clamp(Math.round((k.fov + dfov) * 10) / 10, 20, 100);
   camEd.dirty = true; camEd.stale = true;
@@ -264,6 +266,7 @@ function camEdTick() {
   const now = performance.now(), dt = Math.min(0.1, (now - camEd.lastT) / 1000); camEd.lastT = now;
   if (!curTrack || curTrack.id !== camEd.track) { camEdClose(); return; }
   camEdInput(dt);
+  if (!camEd.open) return; // closed by a button just now: leave the race camera alone
   if (camEd.play) { camEd.u = (camEd.u + 28 * dt / camEdLen()) % 1; camEd.grab = null; }
   if (camEd.msgT > 0) { camEd.msgT -= dt; if (camEd.msgT <= 0) camEdPaint(); }
   camEdRefresh3d();
@@ -389,6 +392,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   const ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2(m.x, m.y), camera);
   const hit = new T.Vector3(); if (!ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -w.y), hit)) return;
   const nk = camKeyFromWorld(k.f, hit, k.fov); k.s = nk.s; k.b = nk.b;
+  if (k.shot && k.shot !== 'rail') { k.shot = 'rail'; camEdSay('This point now rides the camera track'); }
   camEd.dirty = true; camEd.stale = true;
 });
 window.addEventListener('pointerup', () => { if (camEd.drag >= 0) { camEd.drag = -1; camEdPaint(); } });
@@ -427,4 +431,4 @@ function camEdDump() {
   const lh = typeof BEACH !== 'undefined' && BEACH.lighthouse ? { x: Math.round(BEACH.lighthouse.x), y: Math.round(BEACH.lighthouse.y), z: Math.round(BEACH.lighthouse.z) } : null;
   return { id: curTrack.id, N, len: Math.round(camEdLen()), secs, lighthouse: lh };
 }
-window.__camRail = { get u() { return camRailU; }, dir: camDir, fromWorld: (f, x, y, z, fov) => camKeyFromWorld(f, new T.Vector3(x, y, z), fov), setKeys: (k) => { camEd.keys = k; camEd.stale = true; camEd.dirty = true; }, dump: camEdDump, ed: camEd, open: camEdOpen, close: camEdClose, keys: () => camRailKeys(), text: () => camEd.keys && camEdText(), rails: CAM_RAILS, saved: () => camSavedRails, now: camRailNow, at: (u) => { const k = camRailKeys(); if (!k) return null; const w = new T.Vector3(); const r = camRailAt(k, u, w); return { x: w.x, y: w.y, z: w.z, fov: r.fov, mode: r.mode }; }, addKey: () => camEdAdd(false), mode: camEdMode, nudge: camEdNudge, jump: camEdJump, save: camEdSave };
+window.__camRail = { get blend() { return camRailBlend; }, get u() { return camRailU; }, dir: camDir, fromWorld: (f, x, y, z, fov) => camKeyFromWorld(f, new T.Vector3(x, y, z), fov), setKeys: (k) => { camEd.keys = k; camEd.stale = true; camEd.dirty = true; }, dump: camEdDump, ed: camEd, open: camEdOpen, close: camEdClose, keys: () => camRailKeys(), text: () => camEd.keys && camEdText(), rails: CAM_RAILS, saved: () => camSavedRails, now: camRailNow, at: (u) => { const k = camRailKeys(); if (!k) return null; const w = new T.Vector3(); const r = camRailAt(k, u, w); return { x: w.x, y: w.y, z: w.z, fov: r.fov, mode: r.mode }; }, addKey: () => camEdAdd(false), mode: camEdMode, nudge: camEdNudge, jump: camEdJump, save: camEdSave };
