@@ -69,6 +69,23 @@ try {
   if (edit.n1 === edit.n0 + 1 && edit.shot === 'wide' && edit.back === 'rail' && edit.moved > 5) pass(`A key added, switched to a Wide zone and back, and moving it moved the camera ${edit.moved} m`);
   else fail('Editing: ' + JSON.stringify(edit));
 
+  // the right stick swings the camera round the spot it films, keeping its distance
+  const orbit = await page.evaluate(async () => {
+    const R = window.__camRail, s = window.__shunt, ed = R.ed;
+    const g = R.ed.ghost.position.clone(), p0 = s.camera.position.clone();
+    const d0 = Math.hypot(p0.x - g.x, p0.z - g.z);
+    R.orbit(0.8, 0);
+    await new Promise(r => setTimeout(r, 400));
+    const p1 = s.camera.position.clone(), d1 = Math.hypot(p1.x - g.x, p1.z - g.z);
+    const turned = Math.abs(Math.atan2(p1.x - g.x, p1.z - g.z) - Math.atan2(p0.x - g.x, p0.z - g.z));
+    R.orbit(0, -10);
+    await new Promise(r => setTimeout(r, 400));
+    const p2 = s.camera.position.clone(), d2 = Math.hypot(p2.x - g.x, p2.z - g.z);
+    return { d0: +d0.toFixed(1), d1: +d1.toFixed(1), d2: +d2.toFixed(1), turned: +turned.toFixed(2) };
+  });
+  if (orbit.turned > 0.5 && Math.abs(orbit.d1 - orbit.d0) < 4 && orbit.d2 < orbit.d1 - 6) pass(`The camera swings round the spot it films (${orbit.turned} rad, distance kept at ${orbit.d1} m) and moves nearer (${orbit.d2} m)`);
+  else fail('Orbit: ' + JSON.stringify(orbit));
+
   // whole-track view and the copy text
   const view = await page.evaluate(async () => {
     const R = window.__camRail, s = window.__shunt; R.ed.overview = true;
