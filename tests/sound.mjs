@@ -39,19 +39,42 @@ try {
   const quiet = Object.entries(songs).filter(([k, p]) => p < 0.03), loud = Object.entries(songs).filter(([k, p]) => p > 1.01);
   if (quiet.length || loud.length) fail('Song levels off: ' + JSON.stringify(songs)); else pass('All songs render at sensible levels: ' + Object.keys(songs).length + ' song/intensity pairs');
 
+  // music files: stand-in stems made in the page, then the lobby plays them instead of the synth band
+  await page.evaluate(async () => {
+    const wav = async (f, drums) => {
+      const off = new OfflineAudioContext(1, 44100 * 2, 44100), o = off.createOscillator(), g = off.createGain();
+      o.frequency.value = f; g.gain.value = 0.2; if (drums) { o.type = 'square'; } o.connect(g); g.connect(off.destination); o.start();
+      const b = await off.startRendering(), d = b.getChannelData(0), n = d.length, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
+      const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, d[i] * 32767, true);
+      return URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+    };
+    const st = { drums: await wav(80, true), bass: await wav(55), melody: await wav(440), other: await wav(330) };
+    window.__sound.stems.use({ songs: { lobby: { stems: { mix: await wav(262) } }, seaside: { stems: st } } });
+  });
+  try {
+    await waitFor(page, () => { const p = window.__sound.stems.playing; return p && p.name === 'lobby'; }, null, 10000, 'lobby music file never played');
+    pass('Music files play when there are any (lobby stand-in)');
+  } catch (e) { fail(e.message); }
+
   // a race on Tsunami Beach: one engine per car, seaside tune, then the wave
-  await page.evaluate(() => { const s = window.__shunt; s.settings.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.mode = 'knockout'; s.startMatch(); });
+  await page.evaluate(() => { const s = window.__shunt; s.settings.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.mode = 'laps'; s.startMatch(); });
   await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'race never started');
   await page.waitForTimeout(1500);
-  const e = await page.evaluate(() => ({ n: window.__sound.engines.size, act: window.__shunt.cars.filter(c => c.active).length, song: window.__sound.mus.song }));
+  const e = await page.evaluate(() => ({ n: window.__sound.engines.size, act: window.__shunt.cars.filter(c => c.active).length, song: (window.__sound.stems.playing || {}).name }));
   if (e.n === e.act) pass(`An engine for each of the ${e.act} cars`); else fail(`Engines ${e.n} for ${e.act} cars`);
-  if (e.song === 'seaside') pass('Tsunami Beach plays the seaside tune'); else fail('Beach song is ' + e.song);
+  if (e.song === 'seaside') pass('Tsunami Beach plays its stems (seaside)'); else fail('Beach stems: ' + e.song);
   if (await page.evaluate(() => !!window.__tsu)) {
     try {
       await waitFor(page, () => window.__tsu.tsu.rel > -1 || window.__shunt.state !== 'race', null, 120000, 'wave never arrived');
       if (await page.evaluate(() => window.__shunt.state === 'race')) {
-        await waitFor(page, () => window.__sound.mus.song === 'storm' || window.__shunt.state !== 'race', null, 30000, 'storm tune never came');
-        pass('Wave arrives and the music turns to the storm tune');
+        await waitFor(page, () => (window.__sound.stems.playing || {}).dark || window.__shunt.state !== 'race', null, 30000, 'storm tune never came');
+        pass('Wave arrives and the beach stems turn dark and slow (the storm)');
+        // no files for a song: the synth band takes over again
+        await page.evaluate(() => window.__sound.stems.use({ songs: {} }));
+        await waitFor(page, () => !window.__sound.stems.playing && window.__sound.mus.song === 'storm', null, 10000, 'synth storm tune never came back');
+        pass('Without music files the synth band plays (storm tune)');
       } else pass('Round ended before the wave (skipped storm check)');
     } catch (err) { fail(err.message + ' ' + JSON.stringify(await page.evaluate(() => ({ st: window.__shunt.state, rel: window.__tsu.tsu.rel, on: window.__tsu.tsu.on })))); }
   }
