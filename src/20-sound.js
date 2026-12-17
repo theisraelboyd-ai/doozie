@@ -42,8 +42,9 @@ function engineBus() {
   if (!engBus || engBus.ctx !== actx) {
     const comp = actx.createDynamicsCompressor(); comp.threshold.value = -30; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.02; comp.release.value = 0.3; comp.connect(sfxBus);
     const dip = aF('peaking', 2800, 0.8, comp); dip.gain.value = -7; // the "fly" band
-    const lp = aF('lowpass', TUNING.sound.engineTone, 0.5, dip);
-    engBus = { ctx: actx, in: lp, lp };
+    const bass = aF('lowshelf', 160, null, dip); bass.gain.value = TUNING.sound.engineBass; // weight (Quentin 12-17: "a little more bass")
+    const lp = aF('lowpass', TUNING.sound.engineTone, 0.5, bass);
+    engBus = { ctx: actx, in: lp, lp, bass };
   }
   return engBus;
 }
@@ -55,7 +56,7 @@ function makeEngine(c) {
   const shaper = aShape(kit.drive, lp);
   const am = aG(shaper, 1 - kit.am);
   const o1 = actx.createOscillator(); o1.setPeriodicWave(engineWave(c.type)); o1.connect(am);
-  const o2 = actx.createOscillator(); o2.type = 'triangle'; o2.detune.value = 6; o2.connect(aG(am, 0.55)); // a soft sub growl an octave down
+  const o2 = actx.createOscillator(); o2.type = 'triangle'; o2.detune.value = 6; o2.connect(aG(am, 0.8)); // a sub growl an octave down
   // uneven firing: the loudness wobbles at a quarter of the firing rate
   const lfo = actx.createOscillator(), lfoD = aG(am.gain, kit.am); lfo.connect(lfoD);
   // intake / exhaust breath
@@ -71,7 +72,7 @@ function makeEngine(c) {
   const t = actx.currentTime; for (const o of [o1, o2, lfo, wh, nz]) o.start(t);
   // each car sits at a slightly different pitch, so a pack never drones in unison
   const spread = 1 + (((c.i * 0.618) % 1) - 0.5) * 0.16;
-  return { out, tyres, spread, wander: 0, cruise: 0, vol, lp, o1, o2, lfo, wh, whG, nz, inBp, inG, sq1, sq2, sqG, rl, rlG, kit, type: c.type, gear: 0, rpm: 0.1, shiftT: 0, lastSp: 0, thr: 0, popT: 0 };
+  return { out, tyres, spread, wander: 0, cruise: 0, vol, lp, o1, o2, lfo, wh, whG, nz, inBp, inG, sq1, sq2, sqG, rl, rlG, kit, type: c.type, gear: 0, rpm: 0.1, shiftT: 0, lastSp: 0, thr: 0, popT: 0, blipT: 2 + Math.random() * 4, rev: 0 };
 }
 function stopEngines() {
   for (const e of engines.values()) { try { for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(); e.out.disconnect(); e.tyres.disconnect(); } catch (err) {} }
@@ -103,6 +104,18 @@ function engineTick(dt) {
     if (state === 'countdown') rpm = 0.1 + (c.human ? 0.12 * Math.abs(Math.sin(performance.now() / 260 + c.i)) : 0); // impatient revs on the grid
     if (c.air || (c.y || 0) > 0.4) rpm = Math.min(1.2, rpm + 0.35); // wheels spin free in the air
     if (c.spin > 0) rpm = Math.min(1.2, rpm + 0.25);
+    // every few seconds a driver blips the throttle: a quick rev, then pops off the exhaust (TUNING.sound.blipEvery)
+    e.blipT -= dt; e.rev = Math.max(0, e.rev - dt);
+    if (e.blipT <= 0) {
+      const every = S.blipEvery * (c.human ? 1 : 1.8);
+      e.blipT = every * (0.7 + Math.random() * 0.6);
+      if (every > 0 && on && !netClient && state === 'race' && !c.air && sp > 8) {
+        e.rev = 0.28;
+        const n = 2 + Math.floor(Math.random() * 3), k0 = c.human ? 0.8 : 0.5;
+        for (let i = 0; i < n; i++) setTimeout(() => sfx('backfire', c, k0 * (0.6 + Math.random() * 0.4)), 260 + i * (55 + Math.random() * 80));
+      }
+    }
+    if (e.rev > 0) rpm = Math.min(1.25, rpm + 0.4 * Math.sin(Math.PI * e.rev / 0.28));
     e.rpm += (rpm - e.rpm) * Math.min(1, dt * 14);
     const load = thr > 0 ? 1 : thr < 0 ? 0.25 : 0.4;
     e.thr += (load - e.thr) * Math.min(1, dt * 10);
@@ -208,7 +221,7 @@ function soundTick() {
   const now = performance.now(), dt = Math.min(0.1, soundLastT ? (now - soundLastT) / 1000 : 0.016); soundLastT = now;
   if (state !== lastSoundState) { lastSoundState = state; applySoundSetting(); }
   sndMixTick();
-  if (engBus && engBus.ctx === actx) engBus.lp.frequency.setTargetAtTime(TUNING.sound.engineTone, actx.currentTime, 0.1);
+  if (engBus && engBus.ctx === actx) { engBus.lp.frequency.setTargetAtTime(TUNING.sound.engineTone, actx.currentTime, 0.1); engBus.bass.gain.setTargetAtTime(TUNING.sound.engineBass, actx.currentTime, 0.1); }
   engineTick(dt);
   waveRoarTick();
 }
