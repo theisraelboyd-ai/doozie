@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B92 · 2026-12-17 · Camera: holds the camera track spots you set while the leader fits, and cars that drop out of the picture are knocked out instead of the camera chasing them; Tsunami Beach shows round the bay to the cliff road from the land side; the dev camera label shows the numbered section; the corkscrew tunnel cam turns smoothly
 - B91 · 2026-12-17 · Starport Loop: the track is drawn bent round the halo, so the road ahead climbs the ring like the ring itself, and the support legs are gone
 - B90 · 2026-12-17 · Starport Loop: the corkscrew is smooth now: cars roll round it evenly instead of jumping 12 degrees at a time
 - B89 · 2026-12-17 · Volcano Run: mine shack roof taken off, so nothing hides the cars from above
