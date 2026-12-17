@@ -524,11 +524,13 @@ function updateMounts(dt) {
       scene.add(holder); car.mount = holder;
     }
     const h = car.mount, g = car.mesh.group, w = h.userData.model, type = car.type || 'classic';
-    h.position.copy(g.position); h.quaternion.copy(g.quaternion);
+    const b = g.userData.body; // ride on the sprung body so the weapon leans and bounces with the car (09b-body.js)
+    if (b) { b.updateWorldMatrix(true, false); b.matrixWorld.decompose(h.position, h.quaternion, h.scale); h.scale.set(1, 1, 1); }
+    else { h.position.copy(g.position); h.quaternion.copy(g.quaternion); }
     h.userData.t += dt;
     const pop = Math.min(1, h.userData.t / 0.25), s = pop < 1 ? 1.25 * Math.sin(pop * Math.PI / 2) : 1; // springs up onto the roof
     w.scale.setScalar(Math.max(0.01, s * 1.15));
-    w.position.set(0, MOUNT_Y[type] || 2, MOUNT_Z[type] || -0.3);
+    w.position.set(0, (MOUNT_Y[type] || 2) - (b ? b.userData.pivot : 0), MOUNT_Z[type] || -0.3);
     w.userData.firing = car.gunT > 0;
     animWeaponModel(w, mountT + car.i, dt);
   }

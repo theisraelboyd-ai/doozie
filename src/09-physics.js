@@ -100,7 +100,7 @@ function driveCar(car, inp, dt) {
   let n = Math.floor(car.tBank / h + 0.25);
   car.tBank -= n * h;
   if (n > 12) { n = 12; car.tBank = 0; } // a long stall (tab hidden) never fast-forwards
-  for (let i = 0; i < n; i++) driveTick(car, inp, h);
+  for (let i = 0; i < n; i++) { driveTick(car, inp, h); carBodyTick(car, inp, h); } // body lean / air tumble: looks only (09b-body.js)
 }
 
 // Tyre grip curve: grip rises with slide angle up to the peak, then fades gently to slideGrip,

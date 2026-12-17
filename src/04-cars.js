@@ -1,6 +1,9 @@
 // ---------- Cars ----------
 function makeCarMesh(color, type = 'classic') {
   const g = new T.Group(); g.rotation.order = 'YXZ'; // turn, then pitch nose up/down for hills
+  // the body sits on springs above the wheels: it leans, dips and bounces (09b-body.js); wheels stay in g
+  const body = new T.Group(); body.rotation.order = 'YXZ'; g.add(body);
+  const front = [];
   const paint = new T.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1c2a3a, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const chrome = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 });
@@ -8,11 +11,12 @@ function makeCarMesh(color, type = 'classic') {
   const tyre = new T.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
   const head = new T.MeshStandardMaterial({ color: 0xfff9c4, emissive: 0xfff3c4, emissiveIntensity: 4 });
   const tail = new T.MeshStandardMaterial({ color: 0xff5252, emissive: 0xff1744, emissiveIntensity: 3 });
-  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const add = (geo, mat, x, y, z, to = body) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; to.add(m); return m; };
   const B = (w, h, d, mat, x, y, z) => add(new T.BoxGeometry(w, h, d), mat, x, y, z);
   const wheel = (r, w, x, y, z) => {
-    const wg = new T.CylinderGeometry(r, r, w, 14); wg.rotateZ(Math.PI / 2); add(wg, tyre, x, y, z);
-    const hg = new T.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 10); hg.rotateZ(Math.PI / 2); add(hg, chrome, x, y, z);
+    const wg = new T.CylinderGeometry(r, r, w, 14); wg.rotateZ(Math.PI / 2); const t = add(wg, tyre, x, y, z, g);
+    const hg = new T.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 10); hg.rotateZ(Math.PI / 2); const hb = add(hg, chrome, x, y, z, g);
+    if (z > 0) front.push(t, hb); // front wheels turn with the steering
   };
   const lights = (y, zf, zr, spread = 0.65) => { for (const x of [-spread, spread]) { B(0.4, 0.25, 0.1, head, x, y, zf); B(0.4, 0.2, 0.1, tail, x, y, zr); } };
   let hlY = 1.0, hlZ = 2.0, shadowScale = [0.75, 1.1];
@@ -63,6 +67,11 @@ function makeCarMesh(color, type = 'classic') {
     for (const [x, z] of [[-1.1, 1.2], [1.1, 1.2], [-1.1, -1.2], [1.1, -1.2]]) wheel(0.45, 0.4, x, 0.45, z);
     lights(0.85, 1.92, -1.92);
   }
+  // the body leans round a point a little above the ground, not round the road surface
+  const pivot = type === 'monster' ? 1.6 : 0.6;
+  for (const o of body.children) o.position.y -= pivot;
+  body.position.y = pivot; body.userData.pivot = pivot;
+  g.userData.body = body; g.userData.front = front;
   const shadow = new T.Mesh(new T.CircleGeometry(2.1, 16), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.09; shadow.scale.set(shadowScale[0], shadowScale[1], 1);
   const ring = new T.Mesh(new T.RingGeometry(2.6, 3.1, 32), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }));

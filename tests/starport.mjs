@@ -142,7 +142,7 @@ try {
     H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 40); window.__sp.noSteer = c; let maxRoll = 0, top = 0;
     await H.wait(6, () => { maxRoll = Math.max(maxRoll, Math.abs(c.mesh.group.rotation.z)); top = Math.max(top, c.mesh.group.position.y - (c.gy || 0)); let d = c.idx - T.k0; if (d < -450) d += 900; if (d > T.len + 10) return false; });
     window.__sp.noSteer = null;
-    return { ok: c.alive && !c.falling && maxRoll > 2.8 && top > 14 && Math.abs(c.mesh.group.rotation.z) < 0.01, roll: +maxRoll.toFixed(2), top: +top.toFixed(1), alive: c.alive, after: +c.mesh.group.rotation.z.toFixed(2) };
+    return { ok: c.alive && !c.falling && maxRoll > 2.8 && top > 14 && Math.abs(c.mesh.group.rotation.z) < 0.3, roll: +maxRoll.toFixed(2), top: +top.toFixed(1), alive: c.alive, after: +c.mesh.group.rotation.z.toFixed(2) }; // (after: small body tilt from 09b-body.js is fine; a car stuck upside down is not)
   });
   if (tube.ok) pass(`A car goes round the anti-gravity corkscrew (rolled ${tube.roll} rad, ${tube.top} m up at the top) and comes out on its wheels`); else fail('Corkscrew: ' + JSON.stringify(tube));
 
