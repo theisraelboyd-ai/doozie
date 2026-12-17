@@ -388,33 +388,35 @@ KITS.starport = function (def) {
       const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
       if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
     }
-    // booster chevrons up each warp turn, bright enough to read from the far end of the run
+    // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
+    // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
+    // pushes you up to boost speed (28-starport.js). They sit on the run-in to every kicker and up each warp turn.
     {
-      const chevM = glow(0xffd23f), list = [], dm = new T.Object3D();
-      for (const name of ['Warp turn', 'Home warp']) {
-        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-        const k0 = Math.round(sc.from * N) - Math.round(40 / SPACING), k1 = Math.round(sc.to * N);
-        for (let k = k0; k <= k1; k += Math.max(1, Math.round(9 / SPACING))) for (const side of [-1, 1]) {
+      const sh = new T.Shape(); // a flat chevron pointing forwards (+z), 5 m wide
+      sh.moveTo(-2.6, -0.6); sh.lineTo(0, 1.4); sh.lineTo(2.6, -0.6); sh.lineTo(2.6, -1.8); sh.lineTo(0, 0.2); sh.lineTo(-2.6, -1.8); sh.closePath();
+      const geo = new T.ShapeGeometry(sh); geo.rotateX(Math.PI / 2); geo.scale(1, 1, -1); // lie flat, point along +z
+      const list = [], order = [], dm = new T.Object3D(); S.pads = [];
+      const zone = (k0, k1, full) => {
+        S.pads.push({ k0: ((k0 % N) + N) % N, len: k1 - k0, full });
+        let row = 0;
+        for (let k = k0; k <= k1; k += Math.max(1, Math.round(4 / SPACING)), row++) {
           const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
-          for (const lat of [-3.5, 3.5]) {
-            const p = trackPoint(kk, lat, 0.12);
-            dm.position.set(p.x - TAN[kk].x * 0.9 + NRM[kk].x * side * 1.1, p.y, p.z - TAN[kk].z * 0.9 + NRM[kk].z * side * 1.1);
-            dm.rotation.set(0, 0, 0); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw + side * 0.7, 0);
-            dm.scale.set(0.7, 0.06, 3); dm.updateMatrix(); list.push(dm.matrix.clone());
+          for (const lat of [-3.4, 3.4]) {
+            const p = trackPoint(kk, lat, 0.1);
+            dm.position.copy(p); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw, 0); dm.scale.set(1, 1, 1); dm.updateMatrix();
+            list.push(dm.matrix.clone()); order.push(row);
           }
         }
+      };
+      for (const name of ['Warp turn', 'Home warp']) {
+        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+        zone(Math.round(sc.from * N) - Math.round(50 / SPACING), Math.round(sc.from * N) + Math.round(60 / SPACING), true);
       }
-      const im = new T.InstancedMesh(boxGeo, chevM, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); im.userData.dynamic = true; addTo(im);
-    }
-    // warp gates: glowing hoops at each end, round the turns that climb back up
-    const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
-    for (const name of ['Warp turn', 'Home warp']) {
-      const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-      for (let f = 0; f <= 1.0001; f += 1 / 9) {
-        const k = Math.round((sc.from + (sc.to - sc.from) * f) * N) % N;
-        const h = new T.Mesh(new T.TorusGeometry(ROAD_W + SHOULDER + 3, f === 0 || f > 0.99 ? 1.1 : 0.5, 8, 40, Math.PI), f === 0 || f > 0.99 ? hoopM : hoop2);
-        h.position.set(P[k].x, P[k].y - 1, P[k].z); h.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI / 2; addTo(h);
-      }
+      for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
+      const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
+      const c = new T.Color(0xffd23f); list.forEach((m, n) => { im.setMatrixAt(n, m); im.setColorAt(n, c); });
+      im.userData.dynamic = true; addTo(im);
+      S.chev = { im, order };
     }
   }
   // stars and planets: they turn with the ring too (28-starport.js), seen past the rims and overhead
