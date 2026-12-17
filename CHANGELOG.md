@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B95 · 2026-12-17 · Starport Loop: two docked starships to drive over: up the nose ramp, along the hull over open space and off the tail; drive off the side and you fall off the halo
 - B94 · 2026-12-17 · Starport camera: both halo jumps get a chase cam behind the cars all the way across
 - B93 · 2026-12-17 · Starport Loop: the concrete bridge turn is gone; both ends are now halo jumps across space, with stragglers lost at each
 - B92 · 2026-12-17 · Camera: holds the camera track spots you set while the leader fits, and cars that drop out of the picture are knocked out instead of the camera chasing them; Tsunami Beach shows round the bay to the cliff road from the land side; the dev camera label shows the numbered section; the corkscrew tunnel cam turns smoothly

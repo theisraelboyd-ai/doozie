@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":94,"date":"2026-12-17","name":"Starport camera: both halo jumps get a chase cam behind the cars all the way across"};
+const BUILD = {"n":95,"date":"2026-12-17","name":"Starport Loop: two docked starships to drive over: up the nose ramp, along the hull over open space and off the tail; drive off the side and you fall off the halo"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4828,7 +4828,11 @@ TRACKS.push({
   },
   crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
-         ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
+         ['Second run', 160, 14], ['Planetfall', 160, 14]],
+  // docked starships to drive over (Quentin, 12-17: "rising up and then going over onto a spaceship and then off
+  // a spaceship"): a ramp up its nose, its hull bridging open space, and off its tail back onto the road.
+  // [section, metres in (foot of the ramp), length of hull over space, deck height above the road]
+  ships: [['Deck jumps', 130, 60, 8], ['Last dive', 120, 70, 9]],
   // wing crossings (Quentin, 12-17: "narrow section (aircraft wings)"): no road, just a parked starship's wing,
   // narrowing to 6.8 m and swinging across: [section, metres in, length, how far its middle swings (+ = left)]
   wings: [['Shuttle run', 200, 60, 2], ['Planetfall', 300, 70, -2]],
@@ -6559,6 +6563,9 @@ const STARPORT = {
   gaps: [],        // { name, k0 (sample at the lip), x, z (lip centre), tx, tz, nx, nz, len }
   wings: [],       // narrow wing crossings: the same shape as a gap plus wing: true, off (how far the wing's middle swings across)
   wingMin: 3.4,    // half width of a wing at its narrowest, metres (the road's is 8)
+  ships: [],       // docked ships to drive over: { name, k0 (foot of the ramp), x, z, tx, tz, nx, nz, len (hull over space), H, ramp, half }
+  shipRamp: 34,    // length of the ramp up a ship's nose, metres
+  shipHalf: 6,     // half width of a ship's deck, metres
   tube: null,      // the anti-gravity corkscrew: { k0, len } (the road twists one full turn round a glass tube)
   tubeR: 9,        // how far above the road the corkscrew's axis runs, metres
   hauler: null,    // { g (group), gap, u (lateral offset of its middle from the road), half (half length), v (m/s), on }
@@ -6591,6 +6598,24 @@ function spRollAt(x, z) {
   const u = d / L; return Math.PI * 2 * u * u * (3 - 2 * u);
 }
 function spRolled(th, lat, y) { const r = STARPORT.tubeR, c = Math.cos(th), sn = Math.sin(th); return [lat * c - (y - r) * sn, lat * sn + (y - r) * c + r]; }
+// a docked ship near (x, z): { sh, s (metres from the foot of its ramp), lat } while you're over its ramp, hull or tail drop
+function spShipAt(x, z, k) {
+  for (const sh of STARPORT.ships) {
+    let dk = Math.abs(k - sh.k0); if (dk > N / 2) dk = N - dk;
+    if (dk * SPACING > sh.ramp + sh.len + 40) continue;
+    const [s, lat] = spLocal(sh, x, z);
+    if (s <= 0 || s > sh.ramp + sh.len + sh.H / 4 || Math.abs(lat) > ROAD_W + SHOULDER + 1.5) continue;
+    return { sh, s, lat };
+  }
+  return null;
+}
+// ground on a ship: up the ramp, along the deck (open space either side of it), then a smooth drop off the tail
+function spShipGround(hit, base) {
+  const { sh, s, lat } = hit, out = Math.abs(lat) - sh.half, top = base + sh.H;
+  if (s < sh.ramp) return base + sh.H * Math.sin(s / sh.ramp * Math.PI / 2);  // the nose ramp: curves up and levels out onto the deck (no launch off its top)
+  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space
+  return Math.max(base, top - 4 * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
+}
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
   const h = STARPORT.hauler;
@@ -6639,6 +6664,8 @@ function spBermSlope(k, lat) {
   return 2 * TUNING.starport.berm * b * u / (edge - BERM_FROM);
 }
 function starportGround(x, z, k) {
+  const sh = spShipAt(x, z, k);
+  if (sh) return spShipGround(sh, spRoadY(x, z, k));
   const hit = spGapAt(x, z, k);
   if (!hit) {
     const kk = ((Math.round(k) % N) + N) % N;
@@ -6684,6 +6711,12 @@ KITS.starport = function (def) {
   }
   S.tube = null;
   if (def.tube) { const [name, at, len] = def.tube, d = secAt(name, at); S.tube = { name, k0: kOf(d), len: Math.round(len / SPACING) }; }
+  S.ships = [];
+  for (const [name, at, len, H] of def.ships || []) {
+    const d = secAt(name, at), k0 = kOf(d), p = P[k0];
+    S.ships.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, H, ramp: S.shipRamp, half: S.shipHalf,
+      kHole0: kOf(d + S.shipRamp), kHole1: kOf(d + S.shipRamp + len) });
+  }
   trackGroundHook = starportGround;
   // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
   BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
@@ -6695,6 +6728,7 @@ KITS.starport = function (def) {
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
   for (const g of S.gaps.concat(S.wings)) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
+  for (const sh of S.ships) for (let k = sh.kHole0 + 1; ; k++) { const kk = k % N; if (kk === sh.kHole1) break; hole[kk] = 1; } // open space under each ship's hull
   // the halo jump: no road at all (the cars fly it on a tractor line, 28-starport.js)
   S.jumps = [];
   for (const name of ['Halo jump', 'Home jump']) { const sc = (def.sections || []).find(x => x.name === name);
@@ -6827,6 +6861,30 @@ KITS.starport = function (def) {
       const fin = new T.Mesh(boxGeo, hullM); fin.scale.set(1.2, 14, 18); fin.position.set(0, 10, -(g.len + 40) / 2 + 10); ship.add(fin);
       for (const ex of [-4, 4]) { const e = new T.Mesh(new T.CylinderGeometry(3, 3.6, 3, 12), engM); e.rotation.x = Math.PI / 2; e.position.set(ex, 0, -(g.len + 40) / 2 - 1.5); ship.add(e); }
       const root = new T.Mesh(boxGeo, wingM); root.scale.set(ROAD_W + 10, 1.2, g.len * 0.5); root.position.set(-side * (ROAD_W + 18) / 2 + side * 3, 4.2, 0); ship.add(root); // the wing's root, reaching out under the crossing
+    }
+  }
+
+  // ---- docked ships to drive over: a ramp up the nose, a flat deck on the hull, engines at the tail ----
+  {
+    const deckSM = mat(0x8a93ad, { metalness: 0.5 }), hullSM = mat(0x4b5470, { metalness: 0.6 }), rampM = mat(0x6d7896, { metalness: 0.4 });
+    const stripM = glow(0x3ee6ff), hazM2 = glow(0xffd23f), engM2 = glow(0xff7a3e);
+    for (const sh of S.ships) {
+      const f = new T.Group(); f.position.set(sh.x, P[sh.k0].y, sh.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[sh.k0]), Math.atan2(sh.tx, sh.tz), 0); addTo(f); // local +z along the road
+      const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, add = (geo, m, x, y, z, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = o.receiveShadow = true; f.add(o); return o; };
+      const ry = u => H * Math.sin(u * Math.PI / 2);
+      for (let i = 0; i < 8; i++) { // the curved nose ramp, in eight plates
+        const z0 = R0 * i / 8, z1 = R0 * (i + 1) / 8, y0 = ry(i / 8), y1 = ry((i + 1) / 8), ln = Math.hypot(z1 - z0, y1 - y0), a = -Math.atan2(y1 - y0, z1 - z0);
+        add(boxGeo, rampM, 0, (y0 + y1) / 2 - 0.3, (z0 + z1) / 2, W, 0.6, ln + 0.1).rotation.x = a;
+        for (const sx of [-1, 1]) { const e = add(boxGeo, stripM, sx * (sh.half - 0.25), (y0 + y1) / 2 + 0.02, (z0 + z1) / 2, 0.5, 0.1, ln + 0.1); e.rotation.x = a; e.castShadow = false; }
+      }
+      add(boxGeo, deckSM, 0, H - 0.3, R0 + L / 2, W, 0.6, L);                          // the deck you drive on
+      add(boxGeo, hullSM, 0, H - 6, R0 + L / 2 + 4, W + 5, 10.5, L + 8);               // the hull under it (clear of the road: it starts where the space does)
+      for (const sx of [-1, 1]) {
+        add(boxGeo, stripM, sx * (sh.half - 0.2), H + 0.02, R0 + L / 2, 0.4, 0.1, L).castShadow = false; // deck edge lights
+        add(boxGeo, hullSM, sx * (sh.half + 9), H - 5, R0 + L * 0.6, 14, 1.4, L * 0.4);                   // stub wings
+        const en = add(new T.CylinderGeometry(2.6, 3.2, 5, 14), engM2, sx * (sh.half - 1), H - 6, R0 + L + 9, 1, 1, 1); en.rotation.x = Math.PI / 2; en.castShadow = false; // engines at the tail
+      }
+      add(boxGeo, hazM2, 0, H + 0.03, R0 + L - 0.6, W, 0.1, 1.2).castShadow = false;   // hazard bar at the tail edge: off you go
     }
   }
 
@@ -14875,6 +14933,17 @@ function starportTick(dt, t) {
       }
     }
   }
+  // ...and off the side of a docked ship's hull
+  if (state === 'race' && !(typeof netClient !== 'undefined' && netClient)) for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const hs = spShipAt(c.pos.x, c.pos.z, c.idx);
+    if (!hs || hs.s < hs.sh.ramp || hs.s > hs.sh.ramp + hs.sh.len) continue;
+    if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
+      c.falling = true; c.vy = Math.min(c.vy || 0, -1); spSfx('space.fall', c);
+      sp.lost.push({ gap: hs.sh.name + ' ship', speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: false });
+      knockOut(c, 'fell off the halo');
+    }
+  }
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
@@ -15044,6 +15113,7 @@ function spSafeStart(k) {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
     if (spRoll(j)) return true; // not in the corkscrew
+    for (const sh of STARPORT.ships) { let d = j - sh.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < sh.ramp + sh.len + 50) return true; } // not on a ship
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
     for (const J of STARPORT.jumps || []) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } // not in a halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
@@ -15057,6 +15127,11 @@ function spSafeStart(k) {
 // computer cars line up on a wing crossing and follow its middle (left alone they wander across the road)
 const spBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
+  if (spOn()) for (const sh of STARPORT.ships) { // up the middle of a ship's ramp and along its deck
+    const [s, lat] = spLocal(sh, car.pos.x, car.pos.z);
+    if (s < -45 || s > sh.ramp + sh.len || Math.abs(lat) > 20) continue;
+    const t = Math.max(0, s) + 14; return { x: sh.x + sh.tx * t, y: 0, z: sh.z + sh.tz * t };
+  }
   if (spOn()) for (const g of STARPORT.wings) {
     const [s, lat] = spLocal(g, car.pos.x, car.pos.z);
     if (s < -50 || s > g.len || Math.abs(lat) > 20) continue;
@@ -15070,6 +15145,7 @@ const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
   const jh = spOn() ? spJumpAt(k) : null; if (jh) return (jh.j.k0 + jh.j.len + Math.round(30 / SPACING)) % N;
+  if (spOn()) for (const sh of STARPORT.ships) { let d = k - sh.k0; if (d < 0) d += N; if (d * SPACING < sh.ramp + sh.len + 10) return (sh.kHole1 + Math.round(40 / SPACING)) % N; } // not on a ship's hull
   if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
