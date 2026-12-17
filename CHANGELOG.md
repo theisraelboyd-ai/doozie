@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B105 · 2026-12-17 · Quentin's own AI music plays on the menu, Tsunami Beach, Volcano Run and Starport Loop
 - B104 · 2026-12-17 · Ruthless knock-outs: a car more than 40 m of road behind the leader is out ("dropped too far back") even if the camera could still fit it, and its ring flashes from 28 m; slider in TUNING (off in lap and flag modes)
 - B103 · 2026-12-17 · Camera keeps up with a very fast leader (boost or ram) on Starport's jumps instead of falling behind
 - B102 · 2026-12-17 · The game can play real music files (Quentin's AI tracks) as stems, and keeps the current music until they arrive
