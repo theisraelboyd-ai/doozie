@@ -67,6 +67,17 @@ function starportTick(dt, t) {
       o.g.rotation.set(0, 0, o.swoop ? Math.sin((o.off + 1600) / 3200 * Math.PI * 2) * 0.4 : 0);
     }
   }
+  // the corkscrew: cars inside it are drawn rolled round the tube with the road (the physics stays flat)
+  if (S.tube) for (const c of cars) {
+    if (!c.active || !c.mesh.group.visible) continue;
+    const th = c.falling ? 0 : spRoll(c.idx), m = c.mesh.group;
+    if (!th) { if (c.spRolled) { c.spRolled = false; m.rotation.z = 0; } continue; }
+    const k = c.idx, lat = (c.pos.x - P[k].x) * NRM[k].x + (c.pos.z - P[k].z) * NRM[k].z, [l2, y2] = spRolled(th, lat, c.y || 0);
+    m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
+    const side = Math.cos(c.h) * NRM[k].x - Math.sin(c.h) * NRM[k].z; // the car's own +x against the road's left
+    m.rotation.z = th * (side >= 0 ? 1 : -1); c.spRolled = true;
+    c.mesh.shadow.visible = false; c.mesh.ring.visible = false;
+  }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const l of S.navLights || []) l.m.visible = Math.sin(t * 5 + l.ph * 4) > -0.2;
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
@@ -290,6 +301,14 @@ const spBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (spOn() && car.spDeck) return;
   if (spOn() && !car.falling && spJumpU(car.idx) >= 0) return; // on the tractor line: no edges to fall off
+  if (spOn() && !car.falling && spRoll(car.idx)) { // in the corkscrew the glass is a wall: slide along it
+    const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, lim = ROAD_W + SH[k] - 1;
+    if (Math.abs(lat) > lim) {
+      const d = Math.sign(lat) * lim - lat; car.pos.x += NRM[k].x * d; car.pos.z += NRM[k].z * d;
+      const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z; if (vn * lat > 0) { car.vel.x -= NRM[k].x * vn * 1.3; car.vel.y -= NRM[k].z * vn * 1.3; }
+    }
+    return;
+  }
   // the berm's top edge is a wall: slide along it, never over it
   if (spOn() && BERM[car.idx] > 0.3) {
     const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, wall = -(ROAD_W + SH[k] - 0.3);
@@ -326,6 +345,7 @@ function spSafeStart(k) {
   const bad = j => {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
+    if (spRoll(j)) return true; // not in the corkscrew
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
     { const J = STARPORT.jump; if (J) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } } // not in the halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)

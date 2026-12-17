@@ -14,6 +14,8 @@ const STARPORT = {
   gaps: [],        // { name, k0 (sample at the lip), x, z (lip centre), tx, tz, nx, nz, len }
   wings: [],       // narrow wing crossings: the same shape as a gap plus wing: true, off (how far the wing's middle swings across)
   wingMin: 3.4,    // half width of a wing at its narrowest, metres (the road's is 8)
+  tube: null,      // the anti-gravity corkscrew: { k0, len } (the road twists one full turn round a glass tube)
+  tubeR: 9,        // how far above the road the corkscrew's axis runs, metres
   hauler: null,    // { g (group), gap, u (lateral offset of its middle from the road), half (half length), v (m/s), on }
   shuttles: [],    // { g, trail, x, z, vx, vz, live }
   shuttleAt: null, // where the shuttle swarm crosses: { k, x, z, nx, nz, tx, tz }
@@ -28,6 +30,14 @@ function spLocal(g, x, z) { const dx = x - g.x, dz = z - g.z; return [dx * g.tx 
 // is the cargo hauler's deck under (lat) in gap g? (its middle sits u metres across the road)
 // (or, given how far along it is, on a starship wing that bridges a wing crossing)
 function spWingHalf(g, s) { const u = Math.max(0, Math.min(1, s / g.len)), b = Math.sin(Math.PI * u); return [g.off * b, ROAD_W - 0.5 - (ROAD_W - 0.5 - STARPORT.wingMin) * b]; } // [middle, half width]
+// the corkscrew: how far round (radians) the road has rolled at sample k (0 outside it), and where a point
+// lat metres left of the road's middle and y up from it really is once rolled: [lat, y]
+function spRoll(k) {
+  const t = STARPORT.tube; if (!t) return 0;
+  let d = k - t.k0; if (d < 0) d += N; if (d > t.len) return 0;
+  const u = d / t.len; return Math.PI * 2 * u * u * (3 - 2 * u);
+}
+function spRolled(th, lat, y) { const r = STARPORT.tubeR, c = Math.cos(th), sn = Math.sin(th); return [lat * c - (y - r) * sn, lat * sn + (y - r) * c + r]; }
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
   const h = STARPORT.hauler;
@@ -119,6 +129,8 @@ KITS.starport = function (def) {
     const d = secAt(name, at), k0 = kOf(d), p = P[k0];
     S.wings.push({ name, wing: true, off, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
   }
+  S.tube = null;
+  if (def.tube) { const [name, at, len] = def.tube, d = secAt(name, at); S.tube = { name, k0: kOf(d), len: Math.round(len / SPACING) }; }
   trackGroundHook = starportGround;
   // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
   BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
@@ -157,7 +169,7 @@ KITS.starport = function (def) {
     g.setIndex(idx); g.computeVertexNormals();
     const o = new T.Mesh(g, m); o.receiveShadow = true; return addTo(o);
   };
-  const at = (k, lat, y) => [P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat];
+  const at = (k, lat, y) => { const th = spRoll(k); if (th) [lat, y] = spRolled(th, lat, y); return [P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat]; }; // (rolled round the corkscrew where there is one)
   const cDeck = new T.Color(0x56658c), cDeck2 = new T.Color(0x4a587c), cRoad = new T.Color(0x6b7699), cLine = new T.Color(0xdfe6ff);
   const deckM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.6, metalness: 0.2, emissive: 0x1a2440, emissiveIntensity: 1 });
   const sideM = new T.MeshStandardMaterial({ color: 0x1c2133, side: T.DoubleSide, roughness: 0.7, metalness: 0.4 });
@@ -262,6 +274,17 @@ KITS.starport = function (def) {
       for (const ex of [-4, 4]) { const e = new T.Mesh(new T.CylinderGeometry(3, 3.6, 3, 12), engM); e.rotation.x = Math.PI / 2; e.position.set(ex, 0, -(g.len + 40) / 2 - 1.5); ship.add(e); }
       const root = new T.Mesh(boxGeo, wingM); root.scale.set(ROAD_W + 10, 1.2, g.len * 0.5); root.position.set(-side * (ROAD_W + 18) / 2 + side * 3, 4.2, 0); ship.add(root); // the wing's root, reaching out under the crossing
     }
+  }
+
+  // ---- the anti-gravity corkscrew (Quentin, 12-17: "anti gravity loops"): a glass tube, and inside it the
+  // road twists one full turn round its axis; cars stick to it all the way round (28-starport.js rolls them) ----
+  if (S.tube) {
+    const { k0, len } = S.tube, k1 = (k0 + len) % N, a = P[k0], b = P[k1], r = S.tubeR;
+    const L = Math.hypot(b.x - a.x, b.z - a.z), g = new T.Group(); g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + r, (a.z + b.z) / 2);
+    g.rotation.order = 'YXZ'; g.rotation.set(-Math.atan2(b.y - a.y, L), Math.atan2(TAN[k0].x, TAN[k0].z), 0); addTo(g);
+    const glass = new T.Mesh(new T.CylinderGeometry(r + 3, r + 3, L + 16, 40, 1, true), new T.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.07, depthWrite: false, side: T.DoubleSide }));
+    glass.rotation.x = Math.PI / 2; g.add(glass);
+    for (const z of [-(L + 16) / 2, (L + 16) / 2]) { const rim = new T.Mesh(new T.TorusGeometry(r + 3, 0.5, 8, 48), glow(0x3ee6ff)); rim.position.z = z; g.add(rim); } // a glowing ring at each mouth
   }
 
   // ---- kicker ramps and gap lips ----
@@ -434,7 +457,7 @@ KITS.starport = function (def) {
     // pylons from the deck down towards the floor (the floor sits HALO.floor below the start line)
     const pyM = mat(0x9aa3bd, { metalness: 0.5 });
     for (let k = 0; k < N; k += 12) {
-      if (hole[k]) continue;
+      if (hole[k] || spRoll(k) || spRoll((k + 3) % N)) continue;
       for (const sg of [-1, 1]) { const p = trackPoint(k, sg * (ROAD_W + SH[k] - 2.5)), top = P[k].y - THICK, f = HALO.floor - 6; mesh(new T.CylinderGeometry(1.2, 1.8, top - f, 8), pyM, p.x, (top + f) / 2, p.z).castShadow = false; }
     }
     // (the spine wall between the runs went in 12-17: each run has its own halo now)
