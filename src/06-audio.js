@@ -185,6 +185,11 @@ const SFX = {
     const wh = aEnv(aG(o), t, 0.1, 0.06 * k, 0.5); aO('sine', 900, t, 0.65, wh).frequency.exponentialRampToValueAtTime(3200, t + 0.55);
     const p = aEnv(aG(o), t, 0.001, 0.35 * k, 0.07); aN(t, 0.08, aF('lowpass', 900, 1, p));
   } },
+  'boost.pad': { gap: 0.15, v: 0.8, f(t, o, k) { // Starport chevron pads: an electric zap rising into a whoosh
+    const z = aEnv(aG(o), t, 0.005, 0.22 * k, 0.3); const s = aO('sawtooth', 300, t, 0.35, aF('lowpass', 3500, 3, z)); s.frequency.exponentialRampToValueAtTime(1800, t + 0.28); aLfo(45, t, 0.35, s.frequency, 90, 'square');
+    const w = aEnv(aG(o), t + 0.04, 0.06, 0.35 * k, 0.45); const bp = aF('bandpass', 800, 1.4, w); aSlide(bp.frequency, 700, 4200, t + 0.04, 0.4); aN(t + 0.04, 0.55, bp);
+    aBell(1568, t + 0.02, 0.25, 0.06 * k, o, 2, 0.8); aBell(2349, t + 0.1, 0.3, 0.05 * k, o, 2, 0.8);
+  } },
   backfire: { gap: 0.05, v: 0.7, f(t, o, k) { const p = aEnv(aG(o), t, 0.001, 0.35 * (0.4 + k), 0.06); aN(t, 0.07, aF('lowpass', 700 + 600 * Math.random(), 2, p)); const s = aEnv(aG(o), t, 0.001, 0.25 * k, 0.05); aO('square', 70, t, 0.06, aF('lowpass', 400, 1, s)); } },
   // --- items and weapons (names agreed with the weapons lane) ---
   pickup: { gap: 0.05, v: 1.1, f(t, o) { // crate cracks open + a sparkle
