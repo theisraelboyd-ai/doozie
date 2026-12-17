@@ -185,6 +185,14 @@ const SFX = {
     const wh = aEnv(aG(o), t, 0.1, 0.06 * k, 0.5); aO('sine', 900, t, 0.65, wh).frequency.exponentialRampToValueAtTime(3200, t + 0.55);
     const p = aEnv(aG(o), t, 0.001, 0.35 * k, 0.07); aN(t, 0.08, aF('lowpass', 900, 1, p));
   } },
+  'halo.sling': { gap: 0.2, v: 0.9, f(t, o, k) { // Starport halo jump: a big slingshot whoomp, then a hum that rises through the long flight
+    const th = aEnv(aG(o), t, 0.003, 0.8 * k, 0.45); aO('sine', 110, t, 0.5, th).frequency.exponentialRampToValueAtTime(36, t + 0.4);
+    const tw = aEnv(aG(o), t, 0.002, 0.18 * k, 0.5); const s = aO('triangle', 180, t, 0.55, aF('lowpass', 2000, 4, tw)); s.frequency.exponentialRampToValueAtTime(70, t + 0.45); aLfo(28, t, 0.55, s.frequency, 25);
+    const w = aEnv(aG(o), t, 0.04, 0.45 * k, 1.1); const bp = aF('bandpass', 300, 1.1, w); aSlide(bp.frequency, 250, 3200, t, 0.5); aN(t, 1.3, bp);
+    const hum = aG(o, 0.0001); hum.gain.setValueAtTime(0.0001, t + 0.1); hum.gain.exponentialRampToValueAtTime(0.12 * k, t + 1.5); hum.gain.setValueAtTime(0.12 * k, t + 6.5); hum.gain.exponentialRampToValueAtTime(0.0001, t + 9);
+    const lp = aF('lowpass', 900, 2, hum); for (const [f, d] of [[110, 1], [165, 1.004], [220, 0.997]]) { const h = aO('sawtooth', f * d, t + 0.1, 9, aG(lp, 0.35)); h.frequency.setValueAtTime(f * d, t + 0.1); h.frequency.exponentialRampToValueAtTime(f * d * 2, t + 8.5); }
+    lp.frequency.setValueAtTime(500, t + 0.1); lp.frequency.exponentialRampToValueAtTime(2600, t + 8.5); aLfo(5, t + 0.1, 9, lp.frequency, 250);
+  } },
   'boost.pad': { gap: 0.15, v: 0.8, f(t, o, k) { // Starport chevron pads: an electric zap rising into a whoosh
     const z = aEnv(aG(o), t, 0.005, 0.22 * k, 0.3); const s = aO('sawtooth', 300, t, 0.35, aF('lowpass', 3500, 3, z)); s.frequency.exponentialRampToValueAtTime(1800, t + 0.28); aLfo(45, t, 0.35, s.frequency, 90, 'square');
     const w = aEnv(aG(o), t + 0.04, 0.06, 0.35 * k, 0.45); const bp = aF('bandpass', 800, 1.4, w); aSlide(bp.frequency, 700, 4200, t + 0.04, 0.4); aN(t + 0.04, 0.55, bp);
