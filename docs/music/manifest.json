@@ -1,3 +1,36 @@
 {
-  "songs": {}
+  "songs": {
+    "lobby": {
+      "stems": {
+        "mix": "lobby/mix.m4a"
+      },
+      "gain": 1,
+      "loopStart": 35.039,
+      "loopEnd": 217.896
+    },
+    "seaside": {
+      "stems": {
+        "mix": "seaside/mix.m4a"
+      },
+      "gain": 1,
+      "loopStart": 10.937,
+      "loopEnd": 150.28
+    },
+    "volcano": {
+      "stems": {
+        "mix": "volcano/mix.m4a"
+      },
+      "gain": 1,
+      "loopStart": 37.802,
+      "loopEnd": 152.207
+    },
+    "starport": {
+      "stems": {
+        "mix": "starport/mix.m4a"
+      },
+      "gain": 1,
+      "loopStart": 39.729,
+      "loopEnd": 137.369
+    }
+  }
 }
