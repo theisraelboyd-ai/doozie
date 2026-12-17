@@ -246,4 +246,4 @@ function songRender(name, bars = 8, inten = 1, opts = {}) {
   });
 }
 function sfxRender(name, k = 1, secs = 3) { return soundRender(secs, () => { const s = SFX[name]; s.f(0.05, sndOut(null, s.v != null ? s.v : 1), k); }); }
-Object.assign(window.__sound, { mus, songs: () => Object.keys(SONGS), songRender, sfxRender });
+Object.assign(window.__sound, { engineRender: (...a) => engineRender(...a), mus, songs: () => Object.keys(SONGS), songRender, sfxRender });
