@@ -1,25 +1,26 @@
 // ---------- Volcano Run: the eruption ----------
 // The route is fixed (see 03-x-kit-volcano.js): laps 1 and 2 spiral up inside the crater, lap 3 goes
 // over the bridge, off the rim and down the outside. This file plays the eruption around the leader:
-//   calm      lap 1 (and 4, 7...): thin smoke from the summit vent, the bridge is sunk out of sight
+//   calm      lap 1 (and 4, 7...): thin smoke from the summit vent
 //   building  partway up lap 2: the smoke column thickens, the ground rumbles, the camera pulls out
-//   erupting  as the leader nears the summit: lava fountains, red sky, the bridge rises out of the
-//             summit and everyone goes over it, off the rim and down the outside (all of lap 3)
+//   erupting  as the leader nears the summit: lava fountains, red sky, the bridge shudders and
+//             everyone goes over it, off the rim and down the outside (all of lap 3)
 //   calm      once the leader is back at the start; three laps later it blows again, bigger
 // window.__volcano = { phase, lap (1-3 within the cycle), erupted (count), heat (0..1), build (0..1),
 // crater, bombs } for the camera, sound, weapons and guest lanes.
 TUNING.volcano = {
   buildFrom: 0.3,    // the column starts to build this far round lap 2 (0 = the lap 2 arch)
   warnAt: 180,       // the eruption goes off when the leader is this many metres from the summit (the bridge rises then)
-  rise: 3,           // seconds the bridge takes to rise out of the summit
+  rise: 3,           // seconds the eruption takes to build to full (shudder, spills)
   skyHeat: 0.75,     // how red the sky goes during an eruption (0 = not at all)
   fountains: 1,      // lava fountain particles (x normal)
   rumble: 1,         // pad rumble and ground shake while it builds and blows (x normal)
+  bermKeep: 0.7,     // how much of your sideways speed a berm turns into forwards speed (0 = none, 1 = all)
   spillTop: 0.45,    // top speed while you're in a lava spill on the run round the foot (x normal)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down while it erupts. Quentin (B48): far too many, so off; the spills replace them
 };
 TUNING_RANGES.volcano = {
-  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
+  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0 };
@@ -70,7 +71,9 @@ function volcanoTick(dt, t) {
   }
   const blow0 = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (blow0 ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
-  if (VOLC.bridge) { const e = volc.rise * volc.rise * (3 - 2 * volc.rise); VOLC.bridge.position.y = -75 * (1 - e) + (blow0 && volc.rise < 1 ? Math.sin(t * 40) * 0.3 : 0); VOLC.bridge.visible = volc.rise > 0.01; }
+  // the bridge stays in place all race (Quentin, B56: a bridge sunk out of sight left a road missing at the
+  // summit and a stub of road hanging at the rim); it shudders while the volcano erupts
+  if (VOLC.bridge) { VOLC.bridge.visible = true; VOLC.bridge.position.y = blow0 ? Math.sin(t * 37) * 0.06 * (1 - volc.rise) : 0; }
   VOLC.bombs = volc.bombs = V.bombs >= 1;
   if (VOLC.spills) for (const sp of VOLC.spills) { sp.g.visible = volc.rise > 0.5; if (sp.g.visible) sp.g.children[0].scale.y = 0.2 + 0.05 * Math.sin(t * 6 + sp.k); }
   const blow = blow0, bigger = 1 + Math.min(2, VOLC.erupted) * 0.35; // each eruption a bit bigger
@@ -112,12 +115,14 @@ function volcanoTick(dt, t) {
   }
 }
 
-// Edges: the mountain side of the spiral, the tube and the notch are rock walls you bounce off;
-// the outer edge of the spiral, the lava lake and the plunge drop you off (knock-out).
+// Edges (Quentin, B56): every edge keeps you on the road except the rickety bits. A berm on the outside of a
+// bend carries you round it (no bounce, most of your speed kept); a rock wall bounces you; on the plank
+// bridges and the mine trestle there are no sides, and over you go (even with falling-off set to Bouncy:
+// those are the knock-off spots).
 const volBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (!curTrack || curTrack.id !== 'volcano' || !VOLC.side) return volBaseEdgeCheck(car, dt);
-  const k = car.idx, side = VOLC.side[k];
+  const k = car.idx, sd = VOLC.side[k];
   const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, edge = ROAD_W + SH[k];
   // in a lava spill (eruption lap, the run round the foot): bogged down, sparks, a shudder
   if (VOLC.spills && volc.rise > 0.5) for (const sp of VOLC.spills) {
@@ -129,15 +134,25 @@ edgeCheck = function (car, dt) {
       if (car.human && Math.random() < dt * 3) rumble(car, 0.3, 0.5, 150);
     }
   }
-  const wall = Math.abs(lat) > edge && (side === 'walls' || (side === 'wallL' && lat > 0) || (side === 'wallR' && lat < 0));
-  if (!wall) return volBaseEdgeCheck(car, dt);
-  const s = Math.sign(lat), push = Math.abs(lat) - edge;
+  if (Math.abs(lat) <= edge || !sd) return;
+  const s = Math.sign(lat), kind = sd[s > 0 ? 'L' : 'R'];
+  if (kind === 'drop') {
+    if (Math.abs(lat) > edge + 0.6 && !car.falling && car.alive) { car.falling = true; car.vy = 2; knockOut(car, VOLC.rickety && Math.hypot(P[k].x, P[k].z) < VOLC.WALL_IN ? 'fell off the plank bridge' : 'fell off the mine trestle'); }
+    return;
+  }
+  const push = Math.abs(lat) - edge;
   car.pos.x -= NRM[k].x * s * push; car.pos.z -= NRM[k].z * s * push;
   const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
-  if (vn * s > 0) {
-    car.vel.x -= NRM[k].x * vn * 1.5; car.vel.y -= NRM[k].z * vn * 1.5;
-    if (Math.abs(vn) > 8) { burst(car.pos.x, (car.gy || P[k].y) + 0.8, car.pos.z, 0x5b4a40, 6, 5, 4, 0.5); rumble(car, 0.4, 0.3, 120); }
+  if (vn * s <= 0) return;
+  if (kind === 'berm') { // banked: the sideways speed turns into forwards speed
+    const vt = car.vel.x * TAN[k].x + car.vel.y * TAN[k].z, keep = TUNING.volcano.bermKeep;
+    const nt = Math.sign(vt || 1) * Math.sqrt(vt * vt + keep * vn * vn);
+    car.vel.x = TAN[k].x * nt; car.vel.y = TAN[k].z * nt;
+    if (Math.abs(vn) > 10 && car.human) rumble(car, 0.2, 0.3, 90);
+    return;
   }
+  car.vel.x -= NRM[k].x * vn * 1.5; car.vel.y -= NRM[k].z * vn * 1.5;
+  if (Math.abs(vn) > 8) { burst(car.pos.x, (car.gy || P[k].y) + 0.8, car.pos.z, 0x5b4a40, 6, 5, 4, 0.5); rumble(car, 0.4, 0.3, 120); }
 };
 
 // Respawn: the laps share the same road, so pick the copy of the respawn spot on the leader's lap,
