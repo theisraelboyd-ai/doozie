@@ -5,7 +5,7 @@
 // camera sees from its track when the pack is there. The yellow line is the camera track
 // (cyan where a key hands over to a Director shot, grey where Director chooses).
 //   Left stick ◀▶ ......... slide along the track (D-pad ◀▶ jumps key to key)
-//   Right stick ........... move the camera: left/right, nearer/further
+//   Right stick ........... swing the camera round the spot it films (◀▶), nearer / further (▲▼)
 //   RT / LT ............... camera up / down        RB / LB ... zoom in / out (lens)
 //   A ..................... add a key here (just after opening: pins the view you had)
 //   X ..................... delete this key         Y ......... what this key does: Camera track,
@@ -13,7 +13,7 @@
 //   D-pad ▲ ............... whole-track view (drag keys with the mouse there)
 //   D-pad ▼ ............... play: drive the ghost round at race speed
 //   B / L3 / Start ........ save on this TV and carry on racing
-// Keyboard: ←→ slide, ,. key to key, A/D W/S R/F move the camera, [ ] lens, Enter add, Delete,
+// Keyboard: ←→ slide, ,. key to key, A/D swing round, W/S nearer/further, R/F up/down, [ ] lens, Enter add, Delete,
 // M mode, O view, Space play, Esc close. Mouse: buttons on the panel, drag keys, click the track.
 // "Copy" gives text for Claude to build the track in (CAM_RAILS in src/14-camera.js).
 const CAM_ED_MODES = ['rail', 'wide', 'close', 'chase', 'sweep', 'flyby', 'ground', 'crane', 'reveal', 'jump', 'auto'];
@@ -148,6 +148,19 @@ function camEdNudge(ds, db, dh, dfov) {
   k.fov = clamp(Math.round((k.fov + dfov) * 10) / 10, 20, 100);
   camEd.dirty = true; camEd.stale = true;
 }
+// swing the camera round the spot it films (the race line at its point), or move it nearer / further
+function camEdOrbit(dAng, dDist) {
+  if (!dAng && !dDist) return;
+  const k = camEdSelKey();
+  if (k.shot && k.shot !== 'rail') { k.shot = 'rail'; camEdSay('This point now rides the camera track'); }
+  const w = camKeyWorld(k, new T.Vector3()), g = camRaceLine(k.f).clone();
+  let vx = w.x - g.x, vz = w.z - g.z, r = Math.hypot(vx, vz);
+  if (r < 0.5) { vx = -camRlT.x; vz = -camRlT.z; r = 1; } // right on the spot: start from behind it
+  const a = Math.atan2(vx, vz) + dAng, r2 = Math.max(5, r + dDist);
+  w.x = g.x + Math.sin(a) * r2; w.z = g.z + Math.cos(a) * r2;
+  const nk = camKeyFromWorld(k.f, w, k.fov); k.s = nk.s; k.b = nk.b;
+  camEd.dirty = true; camEd.stale = true;
+}
 function camEdReset() {
   delete camSavedRails[camEd.track];
   try { localStorage.setItem(CAM_RAILS_KEY, JSON.stringify(camSavedRails)); } catch (e) {}
@@ -210,9 +223,9 @@ function camEdPaint() {
     ${camEd.copied ? `<div style="margin-top:4px;color:#8f8">${camEd.copied}</div>` : ''}
     <textarea id="camEdText" readonly style="display:${camEd.copied ? 'block' : 'none'};width:100%;height:110px;margin-top:6px;background:#000;color:#cfe;border:1px solid #456;border-radius:6px;font:12px monospace">${camEd.copied ? camEdText().replace(/</g, '&lt;') : ''}</textarea>
     <div style="margin-top:8px;font-size:12.5px;opacity:.7;line-height:1.45">
-      Pad: left stick slide · D-pad ◀▶ key to key · right stick move camera · RT/LT up/down · RB/LB zoom ·
+      Pad: left stick slide · D-pad ◀▶ key to key · right stick ◀▶ swing round the spot, ▲▼ nearer/further · RT/LT up/down · RB/LB zoom ·
       A add · X delete · Y what it does · D-pad ▲ whole track · ▼ play · B save &amp; race<br>
-      Keys: ←→ slide · , . key to key · A D W S R F move · [ ] zoom · Enter add · Del · M · O · Space · Esc
+      Keys: ←→ slide · , . key to key · A D swing · W S nearer/further · R F up/down · [ ] zoom · Enter add · Del · M · O · Space · Esc
     </div>`;
 }
 // the camera track drawn into the world while editing
@@ -225,6 +238,8 @@ function camEdBuild3d() {
     camEd.tethers.renderOrder = 998; camEd.tethers.frustumCulled = false;
     camEd.group.add(camEd.line, camEd.tethers);
     const ball = (c, r) => { const m = new T.Mesh(new T.SphereGeometry(r, 12, 8), new T.MeshBasicMaterial({ color: c, depthTest: false, transparent: true })); m.renderOrder = 1000; return m; };
+    camEd.view = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineBasicMaterial({ color: 0xff5050, depthTest: false, transparent: true, opacity: 0.9 }));
+    camEd.view.renderOrder = 1001; camEd.view.frustumCulled = false; camEd.group.add(camEd.view);
     camEd.ghost = ball(0xff3030, 0.7); camEd.ghost.material.opacity = 0.75; camEd.camDot = ball(0xffffff, 1.4); camEd.group.add(camEd.ghost, camEd.camDot);
     camEd.ball = ball;
   }
@@ -310,12 +325,15 @@ function camEdTick() {
     camera.lookAt(look);
   }
   camEd.camDot.visible = camEd.overview;
+  // the line of sight: from the camera to what it films (whole-track view)
+  camEd.view.visible = camEd.overview;
+  if (camEd.overview) { const a = camEd.view.geometry.attributes.position; a.setXYZ(0, camEd.pos.x, camEd.pos.y, camEd.pos.z); a.setXYZ(1, look.x, look.y, look.z); a.needsUpdate = true; }
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (camEd.paintT === undefined || (camEd.paintT -= dt) <= 0) { camEd.paintT = 0.2; camEdPaint(); }
 }
 function camEdInput(dt) {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
-  let scrub = 0, ds = 0, db = 0, dh = 0, dfov = 0;
+  let scrub = 0, ds = 0, db = 0, dh = 0, dfov = 0, orb = 0, near = 0;
   const dz = v => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);
   for (let i = 0; i < (ps ? ps.length : 0); i++) {
     const p = ps[i]; if (!p || !p.connected) continue;
@@ -323,7 +341,7 @@ function camEdInput(dt) {
     const hit = q => nowB[q] && !prev[q];
     camEd.padPrev[i] = nowB;
     scrub += dz(p.axes[0] || 0);
-    ds -= dz(p.axes[2] || 0); db += dz(p.axes[3] || 0);
+    orb += dz(p.axes[2] || 0); near += dz(p.axes[3] || 0);
     dh += btn(p, 7) - btn(p, 6);
     dfov += (pressed(p, 4) ? 1 : 0) - (pressed(p, 5) ? 1 : 0);
     if (hit(0)) camEdAdd(!!camEd.grab);
@@ -338,11 +356,15 @@ function camEdInput(dt) {
   }
   const K = camEdKeys;
   scrub += (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0);
-  ds += (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0); db += (K.KeyS ? 1 : 0) - (K.KeyW ? 1 : 0); dh += (K.KeyR ? 1 : 0) - (K.KeyF ? 1 : 0);
+  orb += (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); near += (K.KeyS ? 1 : 0) - (K.KeyW ? 1 : 0); dh += (K.KeyR ? 1 : 0) - (K.KeyF ? 1 : 0);
+  // J / L slide the camera sideways along the road, I / , in front / behind (the old moves)
+  ds += (K.KeyJ ? 1 : 0) - (K.KeyL ? 1 : 0); db += (K.KeyI ? -1 : 0);
   dfov += (K.BracketLeft ? 1 : 0) - (K.BracketRight ? 1 : 0);
   if (scrub) { camEd.u = (camEd.u + scrub * dt * 60 / camEdLen() + 1) % 1; camEd.grab = null; }
   // the camera moves the way the stick points on screen: sideways is left/right of the road
   camEdNudge(ds * 22 * dt, db * 22 * dt, dh * 14 * dt, dfov * 20 * dt);
+  // right stick: swing round the spot it films (about 70° a second) and move nearer / further
+  camEdOrbit(-orb * 1.2 * dt, near * 25 * dt);
 }
 const camEdKeys = {};
 window.addEventListener('keydown', e => {
@@ -431,4 +453,4 @@ function camEdDump() {
   const lh = typeof BEACH !== 'undefined' && BEACH.lighthouse ? { x: Math.round(BEACH.lighthouse.x), y: Math.round(BEACH.lighthouse.y), z: Math.round(BEACH.lighthouse.z) } : null;
   return { id: curTrack.id, N, len: Math.round(camEdLen()), secs, lighthouse: lh };
 }
-window.__camRail = { get blend() { return camRailBlend; }, get u() { return camRailU; }, dir: camDir, fromWorld: (f, x, y, z, fov) => camKeyFromWorld(f, new T.Vector3(x, y, z), fov), setKeys: (k) => { camEd.keys = k; camEd.stale = true; camEd.dirty = true; }, dump: camEdDump, ed: camEd, open: camEdOpen, close: camEdClose, keys: () => camRailKeys(), text: () => camEd.keys && camEdText(), rails: CAM_RAILS, saved: () => camSavedRails, now: camRailNow, at: (u) => { const k = camRailKeys(); if (!k) return null; const w = new T.Vector3(); const r = camRailAt(k, u, w); return { x: w.x, y: w.y, z: w.z, fov: r.fov, mode: r.mode }; }, addKey: () => camEdAdd(false), mode: camEdMode, nudge: camEdNudge, jump: camEdJump, save: camEdSave };
+window.__camRail = { get blend() { return camRailBlend; }, get u() { return camRailU; }, dir: camDir, fromWorld: (f, x, y, z, fov) => camKeyFromWorld(f, new T.Vector3(x, y, z), fov), setKeys: (k) => { camEd.keys = k; camEd.stale = true; camEd.dirty = true; }, dump: camEdDump, ed: camEd, open: camEdOpen, close: camEdClose, keys: () => camRailKeys(), text: () => camEd.keys && camEdText(), rails: CAM_RAILS, saved: () => camSavedRails, now: camRailNow, at: (u) => { const k = camRailKeys(); if (!k) return null; const w = new T.Vector3(); const r = camRailAt(k, u, w); return { x: w.x, y: w.y, z: w.z, fov: r.fov, mode: r.mode }; }, addKey: () => camEdAdd(false), orbit: camEdOrbit, mode: camEdMode, nudge: camEdNudge, jump: camEdJump, save: camEdSave };
