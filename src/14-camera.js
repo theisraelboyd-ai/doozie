@@ -387,7 +387,7 @@ CAM_RAILS.volcano = [
 ];
 // wide on the grid, high behind as the hauler crosses, low behind and a little to the open side down the
   // mothership dive, then low behind with a wider lens on the last ~300 m so the launch into the halo jump shows
-  // ahead; beside the cars all the way across the halo jump (keys every ~100 m: the camera track is a curve
+  // ahead; a chase cam behind the cars all the way across the halo jump (keys every ~100 m: the camera track is a curve
   // through its keys, so far-apart keys would cut straight across the arc), Crest reveal on the second run,
   // side-on and high over the deck jumps, low behind for planetfall and the last dive, crane round the home warp
 CAM_RAILS.starport = [
@@ -398,14 +398,14 @@ CAM_RAILS.starport = [
   { f: 0.235, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
   { f: 0.255, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the launch
   { f: 0.305, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive
-  { f: 0.318, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.335, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.36, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.385, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.41, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.435, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.46, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
-  { f: 0.47, s: 25, b: 0, h: 8, fov: 60 }, // Halo jump: beside the cars, space below
+  { f: 0.318, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.335, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.36, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.385, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.41, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.435, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.46, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
+  { f: 0.47, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.4761, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
   { f: 0.5478, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
   { f: 0.6315, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
