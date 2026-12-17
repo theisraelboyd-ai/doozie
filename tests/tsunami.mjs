@@ -22,7 +22,7 @@ try {
   // put the keyboard car (no one pressing anything) out on the open seabed
   const sat = await page.evaluate(async () => {
     const s = window.__shunt, t = window.__tsu.tsu, c = s.cars[0];
-    c.pos.x = t.origin.x; c.pos.z = t.origin.z; c.vel.set(0, 0); c.alive = true; c.falling = false;
+    c.pos.x = t.origin.x; c.pos.z = t.origin.z; c.vel.set(0, 0); c.alive = true; c.falling = false; c.mesh.group.visible = true; // a knocked-out car is hidden now: show it again
     c.idx = t.bk;
     await new Promise(r => setTimeout(r, 600));
     return { alive: c.alive, falling: c.falling, gy: c.gy };
@@ -40,7 +40,7 @@ try {
     t.freeze = true; // hold the wave clock still (seabed open) while the car makes its run
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
     // 30 m before the boat ramp, on the shortcut line, at speed
-    c.alive = true; c.falling = false; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
+    c.alive = true; c.falling = false; c.mesh.group.visible = true; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
     let bi = 0, bd = 1e18; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), d = (p.x - c.pos.x) ** 2 + (p.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = k; } } c.idx = bi;
     c.h = Math.atan2(r.dx, r.dz); c.vel.set(r.dx * 28, r.dz * 28); t.greedy.add(c);
     let air = 0, sea = false, back = false, wet = false, t0 = performance.now();
@@ -67,14 +67,21 @@ try {
 
   // (Quentin, B53: after the wave every car kept dying at the washout and respawning in front of it)
   // with the washed-out road in place, slow cars go round it on the inside strip and a fast car jumps it
+  // in a fresh round, so no car is still counted as knocked out from earlier (one brought back while
+  // out stays falling); the wave is held off and the washout put in by hand
+  await page.evaluate(() => { window.__tsu.C.devRepeat = 0; window.__shunt.startMatch(); });
+  await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'no fresh round for the washout check');
   const gap = await page.evaluate(async () => {
     const s = window.__shunt, T = window.__tsu, t = T.tsu;
-    T.C.devRepeat = 0; // keep the wreck in place for this check
+    t.at = 1e9; T.C.devRepeat = 0; // no wave during this check, and keep the wreck in place
+    // the cars are placed away from where the camera is looking: don't knock them out as left behind
+    // before the camera catches up (this, not the washout, killed them at the first sample)
+    const grace = T.ko.offGrace; T.ko.offGrace = 99;
     T.wreck(1); // 'Washed-out road' at Harbour corner
     const f = t.features.find(x => x.kind === 'gap'), k = f.k0, P = window.__tsuP;
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
     const p = P(k), place = (c, back, lat, v) => {
-      c.alive = true; c.falling = false; c.respawnT = 0; c.ghostT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0;
+      c.alive = true; c.falling = false; c.mesh.group.visible = true; c.respawnT = 0; c.ghostT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0;
       c.pos.x = p.x - p.tx * back + p.nx * lat; c.pos.z = p.z - p.tz * back + p.nz * lat; c.h = Math.atan2(p.tx, p.tz); c.vel.set(p.tx * v, p.tz * v);
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - c.pos.x) ** 2 + (q.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
     };
@@ -90,7 +97,7 @@ try {
         if (c.alive && !c.falling) { best[n] = Math.max(best[n], Math.round(sa)); if (sa > T.gapLen + 12) through[n] = true; }
         trail[n].push(`${Math.round(sa)},${(dx * p.nx + dz * p.nz).toFixed(0)},${c.vel.length().toFixed(0)}${c.falling ? 'F' : c.alive ? '' : 'X'}`); });
     }
-    ob.disconnect();
+    ob.disconnect(); T.ko.offGrace = grace;
     return { through, best, trail: trail.map((t, n) => through[n] ? '' : t.filter((_, j) => j % 3 === 0).slice(-25).join(' ')), washout: toasts.filter(x => /washout/.test(x)).length, state: s.state, toasts: toasts.slice(-6) };
   });
   if (gap.through.every(Boolean) && !gap.washout) pass('After the wave, slow cars squeeze round the washout on the inside and a fast car jumps it');

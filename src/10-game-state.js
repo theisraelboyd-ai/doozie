@@ -21,7 +21,7 @@ function placeCars(atIdx) {
     const w = side * 3.6;
     c.idx = k; c.pos.set(P[k].x + NRM[k].x * w, 0, P[k].z + NRM[k].z * w);
     c.h = Math.atan2(TAN[k].x, TAN[k].z);
-    c.vel.set(0, 0); c.y = 0; c.vy = 0; c.alive = true; c.falling = false; c.lost = false; c.off = 0; c.warn = 0; c.spin = 0; c.boostCd = 0;
+    c.vel.set(0, 0); c.y = 0; c.vy = 0; settleCar(c); c.alive = true; c.falling = false; c.lost = false; c.off = 0; c.warn = 0; c.spin = 0; c.boostCd = 0;
     c.mesh.group.visible = c.mesh.shadow.visible = c.mesh.ring.visible = true;
     c.mesh.group.rotation.set(0, c.h, 0);
     c.prog = atIdx - row * Math.round(7 / SPACING);
@@ -73,6 +73,10 @@ function newRound(atIdx) {
 TUNING.ko = { offGrace: 0.15, slowmo: 0 };
 TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'] };
 
+// A car moved by the game (grid, respawn) lands fresh: without this the physics read the jump in
+// road height between where it was and where it was put as the road shooting upwards, and launched it.
+function settleCar(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; }
+
 function knockOut(car, why) {
   if (respawnMode()) { if (state === 'race') respawnCar(car, why); return; }
   if (outOrder.includes(car)) return;
@@ -89,7 +93,10 @@ function knockOut(car, why) {
     koSound(car);
     burst(car.pos.x, -0.5, car.pos.z, 0xe3f2fd, 26, 7, 10, 1);
   } else {
-    burst(car.pos.x, 1, car.pos.z, car.color.hex, 20, 9, 8, 1);
+    // left behind (or zapped) on the road: pop in a burst and vanish, instead of sitting there frozen
+    const y = (car.gy || 0) + (car.y || 0);
+    burst(car.pos.x, y + 1, car.pos.z, car.color.hex, 26, 12, 10, 1); burst(car.pos.x, y + 1, car.pos.z, 0xffffff, 14, 8, 8, 0.7);
+    car.mesh.group.visible = car.mesh.shadow.visible = car.mesh.ring.visible = false;
     koSound(car);
   }
   if (remaining >= 1 && TUNING.ko.slowmo > 0) { slowT = TUNING.ko.slowmo; }
