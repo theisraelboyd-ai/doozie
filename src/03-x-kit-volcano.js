@@ -233,6 +233,21 @@ KITS.volcano = function (def) {
   // L is the +NRM side (the inside of a left-hand bend).
   const rick = k => { const f = k / N; return (def.rickety || []).some(z => z.from < z.to ? f >= z.from && f < z.to : f >= z.from || f < z.to); };
   VOLC.rickety = rick;
+  // burning bridges (28-volcano.js): the plank bridges and the trestle lose planks as the volcano wakes up.
+  // Each is cut into 10 m pieces; every other piece (never the ends) can burn away from one side, the sides
+  // taking turns, in three steps. VOLC.CUTS[d] = the share of the half-width left on that side at damage d.
+  VOLC.CUTS = [1, 0.65, 0.42, 0.25]; // at the worst there's still a strip down the middle, a bit wider than a car
+  VOLC.hole = new Array(N).fill(null); VOLC.rickBridges = [];
+  for (const z of def.rickety || []) {
+    const k0 = K(z.from), k1 = K(z.to), br = { name: z.name, k0, k1, dmg: 0, chunks: [] }, n = Math.round(10 / SPACING);
+    for (let a = k0, j = 0; a < k1; a += n, j++) {
+      if (j % 2 === 0 || a + n > k1 - 2) continue;
+      const ch = { k0: a, k1: a + n, side: (j >> 1) % 2 ? 1 : -1, strips: [], flames: [], br };
+      for (let k = ch.k0; k <= ch.k1; k++) VOLC.hole[k] = ch;
+      br.chunks.push(ch);
+    }
+    VOLC.rickBridges.push(br);
+  }
   VOLC.side = new Array(N);
   for (let k = 0; k < N; k++) {
     if (rick(k)) { VOLC.side[k] = { L: 'drop', R: 'drop' }; continue; }
@@ -324,11 +339,14 @@ KITS.volcano = function (def) {
   const kerb = (k, i) => ((i >> 1) % 2 ? cOrange : cBlack);
   const cWood = new T.Color(0x7a5532), cWood2 = new T.Color(0x5c3d22);
   const plank = (k, i) => ((i >> 0) % 3 ? cWood : cWood2);
+  // on a burnable piece of bridge the fixed planks stop short on the hole's side (the rest are strips that burn away)
+  const clip = (k, v) => { const ch = VOLC.hole[k]; if (!ch) return v; const lim = VOLC.CUTS[3] * (ROAD_W + SH[k]); return ch.side > 0 ? Math.min(v, lim) : Math.max(v, -lim); };
+  const rb = (k0, k1, a, b, y, col) => volRibbon(k0, k1, k => clip(k, a(k)), k => clip(k, b(k)), y, col);
   const road = (k0, k1, grp) => {
-    grp.add(volRibbon(k0, k1, k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, (k, i) => (rick(k) ? plank(k, i) : cVerge)));
-    grp.add(volRibbon(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, (k, i) => (rick(k) ? plank(k, i) : cRoad)));
-    grp.add(volRibbon(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
-    grp.add(volRibbon(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
+    grp.add(rb(k0, k1, k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, (k, i) => (rick(k) ? plank(k, i) : cVerge)));
+    grp.add(rb(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, (k, i) => (rick(k) ? plank(k, i) : cRoad)));
+    grp.add(rb(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
+    grp.add(rb(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
     grp.add(volRibbon(k0, k1, () => -0.2, () => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine)));
   };
   // everything but the bridge is solid road; the bridge is its own group so it can shudder while it erupts
@@ -468,8 +486,10 @@ KITS.volcano = function (def) {
     for (let k = 0; k < N; k++) {
       if (!rick(k)) continue;
       const p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
-      if (k % 2 === 0) { // the deck under the planks
-        const d = new T.Mesh(boxGeo, woodM); d.scale.set(w * 2, 0.5, 1); d.position.set(p.x, p.y - 0.3, p.z);
+      if (k % 2 === 0) { // the deck under the planks (on a burnable piece, only under the fixed planks)
+        const ch = VOLC.hole[k], cut = VOLC.CUTS[3], d = new T.Mesh(boxGeo, woodM);
+        if (ch) { d.scale.set(w * (1 + cut), 0.5, 1); d.position.copy(trackPoint(k, ch.side * w * (cut - 1) / 2, -0.3)); }
+        else { d.scale.set(w * 2, 0.5, 1); d.position.set(p.x, p.y - 0.3, p.z); }
         d.rotation.z = (rnd() - 0.5) * 0.04; volAlong(d, k, SPACING * 2 * 0.9); addTo(d);
       }
       if (k % 7 === 0) for (const sg of [1, -1]) { // stilts down to the floor, a bit crooked
@@ -482,6 +502,20 @@ KITS.volcano = function (def) {
         m.position.copy(trackPoint(k, sg * (w + 0.6), -0.15)); m.rotation.set(0, yaw + (rnd() - 0.5) * 0.4, sg * 0.15); addTo(m);
       }
       if (shackAt < 0 && inSec(k, 'Mine trestle')) shackAt = k;
+    }
+    // the planks that burn away (28-volcano.js hides them a strip at a time), and the flames along the burnt edge
+    const flameM = new T.MeshBasicMaterial({ color: 0xff7a1f, transparent: true, opacity: 0.85, depthWrite: false });
+    const flameG = new T.ConeGeometry(0.9, 3, 6); flameG.translate(0, 1.5, 0);
+    for (const br of VOLC.rickBridges) for (const ch of br.chunks) {
+      for (let s2 = 1; s2 <= 3; s2++) {
+        const a2 = VOLC.CUTS[s2], b2 = VOLC.CUTS[s2 - 1];
+        const m = volRibbon(ch.k0, ch.k1, k => ch.side * a2 * (ROAD_W + SH[k]), k => ch.side * b2 * (ROAD_W + SH[k]), 0.03, (k, i) => plank(k, i));
+        m.userData.dynamic = true; addTo(m); ch.strips.push(m);
+      }
+      for (let n = 0; n < 3; n++) {
+        const k = ch.k0 + Math.round((n + 0.5) / 3 * (ch.k1 - ch.k0)), f = new T.Mesh(flameG, flameM);
+        f.position.copy(trackPoint(k, ch.side * VOLC.CUTS[2] * (ROAD_W + SH[k]), 0)); f.userData.dynamic = true; f.userData.k = k; f.visible = false; addTo(f); ch.flames.push(f);
+      }
     }
     if (shackAt >= 0) { // the mine shack: posts, open sides, a tin roof over the road, halfway along the trestle
       const sec = secs.find(x => x.name === 'Mine trestle'), mid = K((sec.from + sec.to) / 2), half = Math.round(14 / SPACING);
@@ -509,6 +543,30 @@ KITS.volcano = function (def) {
     const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
     top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); // across the road (it lay along it before: a floating bar)
   }
+
+  // ---- cracks in the road (28-volcano.js): glowing cracks open up as the volcano wakes, three sets, each
+  // with the level it opens at (0..3 through the three laps)
+  VOLC.crackM = new T.MeshBasicMaterial({ color: 0xff5a14, side: T.DoubleSide }); VOLC.crackM.userData.keep = true;
+  VOLC.cracks = [0.4, 1.2, 2.1].map(lvl => {
+    const pos = [], idx = [];
+    for (let c = 0; c < 45; c++) {
+      let k = Math.floor(rnd() * N);
+      if (bridgeIn(k) || rick(k)) continue;
+      let lat = (rnd() * 2 - 1) * (ROAD_W - 1.5), dir = rnd() < 0.5 ? 1 : -1, prev = trackPoint(k, lat, 0.07);
+      for (let st = 0; st < 5; st++) {
+        k = (k + 1 + Math.floor(rnd() * 2)) % N; if (bridgeIn(k) || rick(k)) break;
+        lat = Math.max(-ROAD_W + 1, Math.min(ROAD_W - 1, lat + dir * (0.8 + rnd() * 1.8))); if (rnd() < 0.8) dir = -dir;
+        const q = trackPoint(k, lat, 0.07), dx = q.x - prev.x, dz = q.z - prev.z, l = Math.hypot(dx, dz) || 1, wd = 0.24 - st * 0.035;
+        const ox = -dz / l * wd, oz = dx / l * wd, b = pos.length / 3;
+        pos.push(prev.x + ox, prev.y, prev.z + oz, prev.x - ox, prev.y, prev.z - oz, q.x + ox, q.y, q.z + oz, q.x - ox, q.y, q.z - oz);
+        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        prev = q;
+      }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const m = new T.Mesh(g, VOLC.crackM); m.userData.dynamic = true; m.visible = false; m.frustumCulled = false; addTo(m);
+    return { m, lvl };
+  });
 
   // ---- smoke column from the vent (grows before an eruption) ----
   const smokeTex = softTexture(70, 64, 62), smoke = [];

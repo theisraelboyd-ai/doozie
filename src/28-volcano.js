@@ -36,11 +36,12 @@ TUNING_RANGES.volcano = {
   flowSpeed: [5, 60, 1, 'Volcano: lava down the face after the blow (m/s)'], flowDownhill: [1, 3, 0.05, 'Volcano: lava faster down the face (x)'], flowCool: [3, 60, 1, 'Volcano: lava cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
-const volc = { phase: 'calm', lap: 1, level: 0, stage: 'build', armed: false, cyc: 0, blowT: 0, blowK: 0, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0, blows: 0,
+const volc = { phase: 'calm', lap: 1, level: 0, stage: 'build', armed: false, cyc: 0, blowT: 0, blowK: 0, rockHits: 0, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0, blows: 0,
   flow: { on: false, done: false, front: 0, stop: 0, coolT: 0 } };
 window.__volcano = volc;
 volc.track = () => ({ P, N, SPACING, VOLC, SH }); // for tests and tools
 volc.def = () => curTrack;
+volc.setDamage = (br, d) => volcanoSetDamage(br, d); // for tests and tools
 volc.crater = VOLC.crater; // where lava bombs launch from (18-weapons)
 const volSky = new T.Color(), volRed = new T.Color(0x9a2c12);
 
@@ -125,7 +126,7 @@ function volcanoFlowTick(dt, t) {
 }
 
 function volcanoTick(dt, t) {
-  if (!curTrack || curTrack.id !== 'volcano') return;
+  if (!curTrack || curTrack.id !== 'volcano') { if (volRocks.length) volcanoRocksClear(); return; }
   const V = TUNING.volcano, lead = volcanoLeader();
   // a new match (or the track just built): start sleepy
   if (VOLC.fresh || (state === 'countdown' && roundNo === 1 && (volc.stage !== 'build' || volc.armed || volc.phase !== 'calm'))) { VOLC.fresh = false; volcanoReset(); volcanoSetPhase('calm'); }
@@ -237,13 +238,15 @@ edgeCheck = function (car, dt) {
       if (car.human && Math.random() < dt * 3) rumble(car, 0.3, 0.5, 150);
     }
   }
-  if (Math.abs(lat) <= edge || !sd) return;
-  const s = Math.sign(lat), kind = sd[s > 0 ? 'L' : 'R'];
+  // a burnt piece of bridge: the planks stop short on that side
+  const s = Math.sign(lat) || 1, ch = VOLC.hole && VOLC.hole[k], burnt = ch && ch.side === s && ch.br.dmg > 0, e = burnt ? VOLC.CUTS[ch.br.dmg] * edge : edge;
+  if (Math.abs(lat) <= e || !sd) return;
+  const kind = sd[s > 0 ? 'L' : 'R'];
   if (kind === 'drop') {
-    if (Math.abs(lat) > edge + 0.6 && !car.falling && car.alive) { car.falling = true; car.vy = 2; knockOut(car, VOLC.rickety && Math.hypot(P[k].x, P[k].z) < VOLC.WALL_IN ? 'fell off the plank bridge' : 'fell off the mine trestle'); }
+    if (Math.abs(lat) > e + 0.6 && !car.falling && car.alive) { car.falling = true; car.vy = 2; knockOut(car, burnt ? 'fell through the burnt planks' : Math.hypot(P[k].x, P[k].z) < VOLC.WALL_IN ? 'fell off the plank bridge' : 'fell off the mine trestle'); }
     return;
   }
-  const push = Math.abs(lat) - edge;
+  const push = Math.abs(lat) - e;
   car.pos.x -= NRM[k].x * s * push; car.pos.z -= NRM[k].z * s * push;
   const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
   if (vn * s <= 0) return;
@@ -270,4 +273,153 @@ respawnPoint = function () {
     if (d < best) { best = d; bi = k; }
   }
   return ((bi - Math.round(10 / SPACING)) % N + N) % N;
+};
+
+// ---------- the build-up (Quentin 12-17): cracks, burning bridges and lava rocks, more each lap ----------
+//  - glowing cracks open in the road in three sets (VOLC.cracks, each with the level it opens at)
+//  - the plank bridges and the mine trestle burn away a strip at a time from alternate sides (VOLC.rickBridges,
+//    VOLC.CUTS): the first plank bridge has lost its edges by the time you reach it on lap 1, the second is
+//    half gone and on fire on lap 2, the trestle is down to a strip down the middle on lap 3. The middle is always
+//    solid (VOLC.CUTS[3]): keep to it.
+//    A bridge only changes when nobody is on it or near it.
+//  - lava rocks arc out of the crater onto the road ahead of the pack from lap 2 (a red ring shows where; they
+//    aim at the road, not at cars, and a hit only shoves you), and rain on the mountainside when it blows
+// All of it goes back to new when the volcano resets after the blow.
+Object.assign(TUNING.volcano, {
+  burn1: 0.5,       // the bridges lose their outer planks at this level (0..3 through the three laps; lap 2 starts at 1)
+  burn2: 1.25,      // ...half the planks on one side, on fire
+  burn3: 2.15,      // ...all but a strip down the middle
+  rocks2: 8,        // lava rocks a minute on lap 2
+  rocks3: 16,       // lava rocks a minute on lap 3
+  rockFlight: 1.8,  // seconds a lava rock is in the air (the red ring shows where it lands)
+  rockRadius: 5,    // a rock shoves cars this close to where it lands (m)
+  rockPush: 9,      // how hard (m/s)
+  rockStay: 5,      // seconds a landed rock glows on the road before it sinks in
+});
+Object.assign(TUNING_RANGES.volcano, {
+  burn1: [0, 3, 0.05, 'Volcano: bridges lose edge planks at level'], burn2: [0, 3, 0.05, 'Volcano: bridges half burnt at level'], burn3: [0, 3, 0.05, 'Volcano: bridges down to a strip at level'],
+  rocks2: [0, 60, 1, 'Volcano: lava rocks a minute on lap 2'], rocks3: [0, 60, 1, 'Volcano: lava rocks a minute on lap 3'], rockFlight: [0.6, 4, 0.1, 'Volcano: lava rock flight time (s)'],
+  rockRadius: [1, 12, 0.5, 'Volcano: lava rock shove radius (m)'], rockPush: [0, 30, 1, 'Volcano: lava rock shove (m/s)'], rockStay: [0, 15, 0.5, 'Volcano: lava rock stays on the road (s)'],
+});
+const volRocks = [];
+let volRockT = 1, volRockGeo = null, volRockM = null, volFlameT = 0;
+function volcanoCarNear(k0, k1) { // any car on samples k0..k1 (no wrapping: the bridges are mid-loop)
+  return activeCars().some(c => c.alive && c.idx >= k0 && c.idx <= k1);
+}
+function volcanoSetDamage(br, d) {
+  const was = br.dmg; br.dmg = d;
+  for (const ch of br.chunks) {
+    ch.strips.forEach((m, n) => { m.visible = d < n + 1; });
+    ch.flames.forEach(f => { f.visible = d >= 2; if (d >= 2) { const k = f.userData.k; f.position.copy(trackPoint(k, ch.side * VOLC.CUTS[d] * (ROAD_W + SH[k]), 0)); } });
+    if (d > was) { // planks falling away in a shower of sparks
+      const m = Math.floor((ch.k0 + ch.k1) / 2), w = ROAD_W + SH[m], p = trackPoint(m, ch.side * VOLC.CUTS[d] * w, 0.5);
+      burst(p.x, p.y, p.z, 0x6b4a2b, 10, 5, 3, 0.8); burst(p.x, p.y, p.z, 0xff6a1f, 8, 6, 6, 0.6);
+    }
+  }
+  if (d > was && typeof sfx === 'function') { const m = P[Math.floor((br.k0 + br.k1) / 2)]; sfx('rock.impact', { x: m.x, z: m.z }, 0.4); }
+}
+function volcanoRocksClear() { for (const r of volRocks) { scene.remove(r.m); if (r.ring) scene.remove(r.ring); } volRocks.length = 0; }
+function volcanoRockSpawn(p, road) {
+  const V = TUNING.volcano, g = VOLC.crater;
+  if (!volRockGeo) { volRockGeo = new T.DodecahedronGeometry(1.4, 0); volRockM = new T.MeshStandardMaterial({ color: 0x3a2a24, emissive: 0xff4d00, emissiveIntensity: 1.3, roughness: 0.9, flatShading: true }); }
+  const m = new T.Mesh(volRockGeo, volRockM); m.position.set(g.x, g.y, g.z); m.castShadow = true; scene.add(m);
+  let ring = null;
+  if (road && typeof makeTargetMesh === 'function') { ring = makeTargetMesh(false); ring.position.set(p.x, p.y + 0.15, p.z); ring.scale.setScalar(V.rockRadius); scene.add(ring); }
+  const dur = V.rockFlight * (road ? 1 : 0.7 + Math.random() * 0.8);
+  volRocks.push({ m, ring, sx: g.x, sy: g.y + 2, sz: g.z, tx: p.x, ty: p.y, tz: p.z, t: 0, dur, road, stay: -1, apex: 25 + Math.hypot(p.x - g.x, p.z - g.z) * 0.3 });
+}
+function volcanoRockPick(lead) { // a spot on the road ahead of the leader, this side of the start line, away from every car
+  for (let n = 0; n < 8; n++) {
+    const k = lead.idx + Math.round((50 + Math.random() * 110) / SPACING);
+    if (k >= N || VOLC.rickety(k) || (VOLC.hole && VOLC.hole[k])) continue;
+    const p = trackPoint(k, (Math.random() * 2 - 1) * (ROAD_W - 2), 0).clone();
+    if (activeCars().some(c => c.alive && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 10)) continue;
+    return p;
+  }
+  return null;
+}
+function volcanoRocksTick(dt, t, lead) {
+  const V = TUNING.volcano, blow = volc.phase === 'blowing';
+  // new rocks: onto the road ahead on laps 2 and 3, onto the mountainside (not the road) when it blows
+  const perMin = blow ? 300 : volc.stage === 'blown' || volc.level < 1 ? 0 : volc.level < 2 ? V.rocks2 : V.rocks3;
+  volRockT -= dt;
+  if (perMin > 0 && volRockT <= 0 && (state === 'race' || blow) && lead) {
+    volRockT = 60 / perMin * (0.5 + Math.random());
+    if (blow) {
+      const a = Math.random() * 6.283, r = VOLC.WALL_IN * 0.5 + Math.random() * (VOLC.FOOT_R - VOLC.WALL_IN * 0.5), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (minTrackDist(x, z) > ROAD_W + 12) volcanoRockSpawn({ x, y: VOLC.ground(x, z), z }, false);
+    } else { const p = volcanoRockPick(lead); if (p) volcanoRockSpawn(p, true); }
+  }
+  for (let i = volRocks.length - 1; i >= 0; i--) {
+    const r = volRocks[i];
+    if (r.stay < 0) { // in the air
+      r.t += dt; const f = Math.min(1, r.t / r.dur);
+      r.m.position.set(r.sx + (r.tx - r.sx) * f, r.sy + (r.ty + 1 - r.sy) * f + Math.sin(f * Math.PI) * r.apex, r.sz + (r.tz - r.sz) * f);
+      r.m.rotation.x += dt * 4; r.m.rotation.z += dt * 3;
+      if (Math.random() < dt * 30) burst(r.m.position.x, r.m.position.y, r.m.position.z, Math.random() < 0.5 ? 0xff6d00 : 0x3a3030, 1, 1.5, 1, 0.7);
+      if (r.ring) r.ring.visible = f < 0.75 || Math.sin(r.t * 40) > 0;
+      if (f < 1) continue;
+      // it lands
+      if (r.ring) { scene.remove(r.ring); r.ring = null; }
+      r.stay = r.road ? V.rockStay : 1.5;
+      if (r.road) volc.rockHits++;
+      burst(r.tx, r.ty + 0.8, r.tz, 0xff6a1f, r.road ? 16 : 8, 9, 8, 0.8); burst(r.tx, r.ty + 0.8, r.tz, 0x2a2220, 8, 6, 6, 1);
+      if (typeof sfx === 'function' && (r.road || Math.random() < 0.25)) sfx('rock.impact', { x: r.tx, z: r.tz }, r.road ? 0.8 : 0.5);
+      if (r.road) {
+        if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.12);
+        for (const c of activeCars()) {
+          if (!c.alive || c.falling) continue;
+          const dx = c.pos.x - r.tx, dz = c.pos.z - r.tz, d = Math.hypot(dx, dz);
+          if (d > V.rockRadius) continue;
+          const k = V.rockPush * (1 - d / V.rockRadius * 0.5) / (d || 1);
+          c.vel.x = c.vel.x * 0.8 + dx * k; c.vel.y = c.vel.y * 0.8 + dz * k;
+          if (c.human) rumble(c, 0.6, 0.5, 300);
+        }
+      }
+      continue;
+    }
+    r.stay -= dt; // glowing on the ground, then sinking in
+    if (r.stay < 1) r.m.position.y = r.ty + 1 - (1 - Math.max(0, r.stay)) * 2;
+    if (r.stay <= 0) { scene.remove(r.m); volRocks.splice(i, 1); }
+  }
+}
+function volcanoExtraTick(dt, t) {
+  const V = TUNING.volcano, lvl = volc.stage === 'blown' ? -1 : volc.level;
+  if (VOLC.cracks) {
+    for (const c of VOLC.cracks) c.m.visible = lvl >= c.lvl;
+    VOLC.crackM.color.setRGB(1, 0.32 + 0.12 * Math.sin(t * 3), 0.06);
+  }
+  if (VOLC.rickBridges) for (const br of VOLC.rickBridges) {
+    const want = lvl < 0 ? br.dmg : (lvl >= V.burn1) + (lvl >= V.burn2) + (lvl >= V.burn3);
+    if (want > br.dmg && !volcanoCarNear(br.k0 - Math.round(25 / SPACING), br.k1 + Math.round(10 / SPACING))) volcanoSetDamage(br, br.dmg + 1);
+    if (br.dmg >= 2) for (const ch of br.chunks) ch.flames.forEach((f, n) => { // flicker
+      const s = 0.8 + 0.35 * Math.sin(t * 13 + n * 2.1 + ch.k0) + 0.15 * Math.sin(t * 31 + n);
+      f.scale.set(s, s * (1.1 + 0.3 * Math.sin(t * 9 + n)), s);
+    });
+  }
+  // embers off the burning bridges now and then
+  volFlameT -= dt;
+  if (volFlameT <= 0 && VOLC.rickBridges) {
+    volFlameT = 0.15;
+    for (const br of VOLC.rickBridges) if (br.dmg >= 2) { const ch = br.chunks[Math.floor(Math.random() * br.chunks.length)], f = ch && ch.flames[0]; if (f) burst(f.position.x, f.position.y + 2, f.position.z, Math.random() < 0.5 ? 0xffd166 : 0xff4d00, 2, 2, 5, 0.8); }
+  }
+  volcanoRocksTick(dt, t, volcanoLeader());
+}
+function volcanoResetHook() {
+  volcanoRocksClear();
+  if (VOLC.rickBridges) for (const br of VOLC.rickBridges) volcanoSetDamage(br, 0);
+  if (VOLC.cracks) for (const c of VOLC.cracks) c.m.visible = false;
+}
+// computer cars keep to the solid side of a burnt bridge
+const volBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  if (curTrack && curTrack.id === 'volcano' && VOLC.hole) {
+    // the middle is always solid: hold it, leaning a little away from the nearest burnt side
+    const look = Math.round(35 / SPACING);
+    for (let o = -2; o < look; o++) {
+      const ch = VOLC.hole[(car.idx + o + N) % N];
+      if (ch && ch.br.dmg > 0) { const tk = (car.idx + Math.round(14 / SPACING)) % N, la = -ch.side * 0.8; return { x: P[tk].x + NRM[tk].x * la, y: 0, z: P[tk].z + NRM[tk].z * la }; }
+    }
+  }
+  return volBaseAiTarget(car);
 };
