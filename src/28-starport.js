@@ -26,6 +26,7 @@ TUNING.starport = {
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
   berm: 5,           // height of the banked berm on the outside of the warp turns, metres
   bermPush: 26,      // how hard the berm turns a car back in (m/s² per unit of slope)
+  padBoost: 1.25,    // boost pads push you up to this much of top speed
   speed: 1.35,       // top speed and acceleration on this track (x normal): it's the fast one
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
 };
@@ -34,7 +35,7 @@ TUNING_RANGES.starport = {
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -64,6 +65,15 @@ function starportTick(dt, t) {
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
+  // boost pads: a wave of light runs forwards along each strip of chevrons
+  if (S.chev) {
+    const { im, order } = S.chev, c = sp.col || (sp.col = new T.Color());
+    for (let n = 0; n < order.length; n++) {
+      const w = Math.max(0, Math.sin(t * 9 - order[n] * 0.8));
+      c.setRGB(0.35 + 0.65 * w, 0.22 + 0.6 * w, 0.05 + 0.3 * w * w); im.setColorAt(n, c);
+    }
+    im.instanceColor.needsUpdate = true;
+  }
 
   // ---- the cargo hauler: across, wait, back again ----
   const h = S.hauler;
@@ -214,6 +224,23 @@ driveCar = function (car, inp, dt) {
       car.pos.x += h.gap.nx * h.v * dt; car.pos.z += h.gap.nz * h.v * dt;
     }
   }
+  // boost pads: on a strip of chevrons, pointing forwards, you're pushed up to boost speed
+  if (!car.air && car.alive && STARPORT.pads) {
+    const k = car.idx, F2 = TUNING.feel;
+    for (const pd of STARPORT.pads) {
+      let d = k - pd.k0; if (d < 0) d += N;
+      if (d > pd.len) continue;
+      const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z;
+      if (Math.abs(lat) > ROAD_W) break;
+      const fx = TAN[k].x, fz = TAN[k].z, f = car.vel.x * fx + car.vel.y * fz, want = F2.topSpeed * C.speed * (pd.full ? C.padBoost : 1);
+      if (Math.sin(car.h) * fx + Math.cos(car.h) * fz > 0.5 && f < want) {
+        const add = Math.min(want - f, 70 * dt); car.vel.x += fx * add; car.vel.y += fz * add;
+        if (!car.spPad) { car.spPad = true; spSfx('boost.pad', car); }
+      }
+      break;
+    }
+    if (car.spPad && !STARPORT.pads.some(pd => { let d = car.idx - pd.k0; if (d < 0) d += N; return d <= pd.len; })) car.spPad = false;
+  }
   // the berm on the warp turns pushes you back in, harder the steeper the bank where you are
   {
     const k = car.idx;
@@ -265,6 +292,7 @@ function spSafeStart(k) {
   const bad = j => {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
+    for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
     for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
     return false;
   };
