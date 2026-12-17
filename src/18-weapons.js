@@ -14,12 +14,15 @@ const ITEMS = {
   shock:   { icon: '💥', name: 'Shockwave',     ammo: 1 },
   shield:  { icon: '🛡️', name: 'Shield',        ammo: 1 },
   ram:     { icon: '🐏', name: 'Ram boost',     ammo: 1 },
+  // super weapons: only turn up in the middle of the road for cars well behind (see pickupFor)
+  nuke:    { icon: '☢️', name: 'Nuke',          ammo: 1, super: true },
+  swarm:   { icon: '🐝', name: 'Missile swarm', ammo: 1, super: true },
 };
 // weights by race position: [leader … last]
 const ROLL = {
-  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1 },
-  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3 },
-  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2 }, // gold crates, whoever you are
+  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1, nuke: 0, swarm: 0 },
+  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3, nuke: 0, swarm: 0 },
+  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2, nuke: 0, swarm: 0 }, // gold crates, whoever you are
 };
 // Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
 const CRATE_SPOTS = [0.08, 0.25, 0.42, 0.58, 0.75, 0.92];
@@ -35,6 +38,23 @@ TUNING_RANGES.weapons = {
   flash: [0, 2, 0.05, 'Blast flash size'],
   ring: [0, 2, 0.05, 'Blast shockwave ring size'],
   scorch: [0, 30, 1, 'Scorch mark time (s)'],
+};
+// Smart pickups: what a pickup on the road turns into depends on who's driving up to it.
+TUNING.pickups = {
+  look: 45,         // metres: a road pickup shows the weapon for the nearest car coming up to it within this
+  superFrom: 0.5,   // share of the field you must be behind before road pickups offer super weapons (0.5 = back half)
+  superGap: 25,     // ...and at least this many metres behind the leader
+  superEvery: 14,   // seconds between super weapons for the whole race (so they stay special)
+  mound: 2.2,       // height of the raised detour the good weapons sit on, metres (0 = flat)
+  moundR: 8,        // radius of that mound, metres
+};
+TUNING_RANGES.pickups = {
+  look: [10, 120, 1, 'Pickup: changes for cars within (m)'],
+  superFrom: [0, 1, 0.05, 'Super weapons from (share of field behind)'],
+  superGap: [0, 150, 1, 'Super weapons: metres behind leader'],
+  superEvery: [0, 60, 1, 'Super weapon every (s)'],
+  mound: [0, 5, 0.1, 'Detour mound height (m)'],
+  moundR: [4, 14, 0.5, 'Detour mound size (m)'],
 };
 // Sound: the sound lane's sfx(name, at, strength) when it's there, else the old beeps
 function wsfx(name, at, k, fallback) {
@@ -180,6 +200,19 @@ const WEAPON_MODEL = {
     wmPart(g, new T.SphereGeometry(0.75, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), WM.bubble, 0, 0.15, 0);
     wmPart(g, new T.SphereGeometry(0.18, 10, 8), WM.blueGlow, 0, 0.45, 0);
   },
+  nuke(g) {
+    wmPart(g, new T.BoxGeometry(1.2, 0.3, 1.6), WM.dark, 0, 0.15, 0);
+    wmPart(g, wmCyl(0.42, 1.5, 16), WM.yellow, 0, 0.75, 0, Math.PI / 2);
+    wmPart(g, new T.SphereGeometry(0.42, 16, 10), WM.yellow, 0, 0.75, 0.75);
+    wmPart(g, new T.ConeGeometry(0.42, 0.5, 16), WM.dark, 0, 0.75, -0.98, -Math.PI / 2);
+    for (let q = 0; q < 3; q++) wmPart(g, new T.BoxGeometry(0.06, 0.5, 0.25), WM.dark, Math.sin(q * 2.1) * 0.42, 0.75 + Math.cos(q * 2.1) * 0.42, 0.1, 0, 0, -q * 2.1); // trefoil stripes
+    g.userData.blink = wmPart(g, new T.SphereGeometry(0.14, 8, 6), WM.redGlow, 0, 1.25, 0.3);
+  },
+  swarm(g) {
+    wmPart(g, new T.BoxGeometry(1.3, 0.8, 1.1), WM.olive, 0, 0.4, 0);
+    for (const [x, y] of [[-0.32, 0.58], [0.32, 0.58], [-0.32, 0.22], [0.32, 0.22]]) { wmPart(g, wmCyl(0.15, 0.12, 10), WM.dark, x, y, 0.56, Math.PI / 2); rocketShape(g, x, y, 0.45, 0.6, 0.1, WM.white, WM.redGlow); }
+    g.userData.blink = wmPart(g, new T.SphereGeometry(0.1, 8, 6), WM.redGlow, 0.55, 0.85, -0.4);
+  },
   ram(g) {
     const w = wmPart(g, new T.CylinderGeometry(0, 0.9, 0.7, 3, 1), WM.orange, 0, 0.35, 0.3, Math.PI / 2, 0, Math.PI); w.scale.set(1, 1, 0.6);
     for (const x of [-0.45, 0.45]) wmPart(g, new T.BoxGeometry(0.12, 0.12, 1.2), WM.steel, x, 0.25, -0.3);
@@ -205,6 +238,42 @@ const PICKUPS = {
   plain: ['oil', 'mine', 'drum', 'shield', 'gun'],
   good: ['homing', 'mortar', 'shock', 'missile', 'flame', 'ram'],
 };
+// ----- raised detours: the good weapons sit on a mound out on the verge. Climbing it costs speed. -----
+// The mound is part of the ground (groundYAt below), so cars, shots and blasts all ride over it.
+let mounds = [];
+function moundAt(x, z) {
+  let h = 0;
+  for (const m of mounds) {
+    const d = Math.hypot(x - m.x, z - m.z); if (d >= m.r) continue;
+    const u = Math.max(0, (d - m.top) / (m.r - m.top)); // flat top, then a smooth slope down to the ground
+    h = Math.max(h, m.h * (0.5 + 0.5 * Math.cos(Math.PI * u)));
+  }
+  return h;
+}
+if (typeof groundYAt === 'function') {
+  const baseGroundYAt = groundYAt;
+  groundYAt = function (x, z, k) { const g = baseGroundYAt(x, z, k); return mounds.length ? g + moundAt(x, z) : g; };
+}
+const moundMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+function makeMoundMesh(m, base) {
+  const geo = new T.CircleGeometry(m.r, 40, 0, Math.PI * 2).rotateX(-Math.PI / 2);
+  // more rings so it bends smoothly
+  const rings = 8, segs = 40, pos = [], col = [], idx = [];
+  const cTop = new T.Color(0xffd740), cSide = new T.Color(curTrack.theme === 'beach' ? 0xe8c98a : curTrack.theme === 'volcano' ? 0x5d4037 : 0x7cb342), cStripe = new T.Color(0xffffff);
+  for (let r = 0; r <= rings; r++) for (let a = 0; a <= segs; a++) {
+    const rr = m.r * r / rings, ang = a / segs * Math.PI * 2, x = m.x + Math.sin(ang) * rr, z = m.z + Math.cos(ang) * rr;
+    pos.push(x - m.x, baseGroundYAtSafe(x, z, m.k) + moundAt(x, z) - base + 0.04, z - m.z);
+    const c = rr < m.top ? cTop : ((a % 8) < 1 && rr < m.r * 0.92 ? cStripe : cSide); col.push(c.r, c.g, c.b);
+  }
+  for (let r = 0; r < rings; r++) for (let a = 0; a < segs; a++) { const i0 = r * (segs + 1) + a, i1 = i0 + segs + 1; idx.push(i0, i1, i0 + 1, i0 + 1, i1, i1 + 1); }
+  geo.dispose();
+  const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g2.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g2.setIndex(idx); g2.computeVertexNormals();
+  const mesh = new T.Mesh(g2, moundMat); mesh.position.set(m.x, base, m.z); mesh.receiveShadow = true; mesh.castShadow = true;
+  return mesh;
+}
+// the ground without the mounds (for building the mound mesh itself)
+function baseGroundYAtSafe(x, z, k) { const saved = mounds; mounds = []; try { return groundYAt(x, z, nearestIdx({ pos: { x, z }, idx: k }, false)); } finally { mounds = saved; } }
+let moundMeshes = [];
 function seededRand(seedStr) { let h = 2166136261; for (const ch of seedStr) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 const haloGeo = new T.CircleGeometry(1.9, 28).rotateX(-Math.PI / 2);
 const haloMat = { plain: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }), good: new T.MeshBasicMaterial({ color: 0xffd740, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending }) };
@@ -217,6 +286,8 @@ function makePickup(id, good) {
 function setupCrates() {
   for (const c of crates) scene.remove(c.m);
   crates = [];
+  for (const m of moundMeshes) scene.remove(m); moundMeshes = []; mounds = [];
+  const MD = [];
   // Rows take turns: three everyday weapons across the road, then a "choose your line" row with two
   // everyday ones on the inside of the bend and a good one off the racing line on the outside. Each
   // spot always has the same weapon (seeded by the track), so players learn where the good ones are.
@@ -236,18 +307,69 @@ function setupCrates() {
     // the good one: out on the verge where there's a proper one to drive on, else right on the edge
     const out = roomy && (SH[k] || 0) >= 4.5 && !(NARROW[k] > 0.2) ? ROAD_W + Math.min(SH[k] - 1.5, 3.5) : 6.6;
     const plain = PICKUPS.plain.slice().sort(() => rnd() - 0.5);
-    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1]], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-out * inside, pick(PICKUPS.good), 'gold']];
+    // full rows: the middle one is the catch-up spot (super weapons for cars well behind, see pickupFor)
+    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1], 'smart'], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-out * inside, pick(PICKUPS.good), 'gold']];
     for (const [lat, item, kind] of row) {
       const gold = kind === 'gold', m = makePickup(item, gold);
-      const p = trackPoint(i, lat, gold ? 1.7 : 1.4); p.y = groundAt(p.x, p.z, k) + (gold ? 1.7 : 1.4); m.position.copy(p); scene.add(m);
-      crates.push({ m, x: p.x, z: p.z, y: p.y, k, gold, item, gone: 0, grow: 1, ph: rnd() * 6 }); // y: the pickup's height, on hills too
+      const p = trackPoint(i, lat, 0);
+      // a good weapon out on a proper verge sits on a raised mound: a detour that costs you speed
+      if (gold && roomy && Math.abs(lat) > ROAD_W && TUNING.pickups.mound > 0) {
+        const md = { x: p.x, z: p.z, k, r: TUNING.pickups.moundR, top: 2.2, h: TUNING.pickups.mound };
+        // keep the mound off the far side of the road and off other bits of track
+        if (!MD.some(o => Math.hypot(o.x - md.x, o.z - md.z) < 30)) MD.push(md);
+      }
+      crates.push({ m, x: p.x, z: p.z, y: 0, k, lat, gold, smart: kind === 'smart', base: item, item, gone: 0, grow: 1, ph: rnd() * 6 });
     }
   });
+  // build the mounds, then sit every pickup on the ground (mounds included)
+  mounds = MD;
+  for (const md of MD) { const base = baseGroundYAtSafe(md.x, md.z, md.k); const mesh = makeMoundMesh(md, base); scene.add(mesh); moundMeshes.push(mesh); }
+  for (const c of crates) { c.y = groundAt(c.x, c.z, c.k) + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); scene.add(c.m); }
   crateTrack = curTrack.id;
+}
+// What a road pickup offers the car coming up to it. Leaders get the everyday weapon on that spot;
+// a car in the back half and well behind may find a super weapon or a homing missile instead.
+let superT = 0;
+function superFor(car) {
+  const P2 = TUNING.pickups, { r, n } = rankOf(car); if (n < 2) return null;
+  const k = r / (n - 1), lead = activeCars().filter(c => c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0];
+  const gapM = lead && lead !== car ? (lead.prog - car.prog) * SPACING : 0; // prog counts road samples
+  if (k < P2.superFrom || r === 0) return null;
+  if (gapM < P2.superGap && k < 0.99) return 'homing'; // behind, but not far: a homing missile
+  if (superT > 0) return 'homing';
+  return k > 0.99 && gapM > P2.superGap * 2 ? 'nuke' : (car.i + Math.floor(raceT / 7)) % 2 ? 'swarm' : 'nuke';
+}
+function pickupFor(c, car) { return (c.smart && car && superFor(car)) || c.base; }
+// show a pickup as a different weapon (a puff, then the new model); sent to joined laptops too
+function morphPickup(ci, id) {
+  const c = crates[ci]; if (!c || !ITEMS[id] || c.item === id) return;
+  const old = c.m.userData.model; c.m.remove(old);
+  const w = makeWeaponModel(id), sup = ITEMS[id].super;
+  w.scale.setScalar(sup ? 2.4 : c.gold ? 2.1 : 1.8); w.position.y = -0.7; c.m.add(w); c.m.userData.model = w;
+  c.m.userData.halo.material = sup || id === 'homing' && c.smart ? superHalo : (c.gold ? haloMat.good : haloMat.plain);
+  c.item = id; c.grow = 0;
+  if (c.m.visible) burst(c.x, c.y, c.z, sup ? 0xff1744 : 0xffffff, 10, 5, 5, 0.4);
+}
+const superHalo = new T.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.75, depthWrite: false, blending: T.AdditiveBlending });
+function smartPickups() {
+  const P2 = TUNING.pickups;
+  crates.forEach((c, ci) => {
+    if (!c.smart || c.gone > 0) return;
+    // the nearest car coming towards it, empty-handed (a full car will drive through anyway)
+    let best = null, bd = P2.look;
+    for (const car of activeCars()) {
+      if (!car.alive || car.falling || car.item) continue;
+      const dx = c.x - car.pos.x, dz = c.z - car.pos.z, d = Math.hypot(dx, dz);
+      if (d < bd && (dx * Math.sin(car.h) + dz * Math.cos(car.h)) > -2) { bd = d; best = car; }
+    }
+    const want = pickupFor(c, best);
+    if (want !== c.item) morphPickup(ci, want);
+  });
 }
 function resetWeapons() {
   if (crateTrack !== curTrack.id) setupCrates();
-  for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; }
+  for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; if (c.base && c.item !== c.base) morphPickup(crates.indexOf(c), c.base); }
+  superT = 0;
   for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0; clearWeaponFx();
@@ -619,6 +741,32 @@ function useItem(car) {
       lockOn(car, null);
       wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500)); break;
     }
+    case 'nuke': { // lobbed high at the leader: a huge red target, a long whistle, then a very big bang
+      const tgt = aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
+      const tx = tgt ? tgt.pos.x + tgt.vel.x * 2.2 : car.pos.x + f.x * 60, tz = tgt ? tgt.pos.z + tgt.vel.y * 2.2 : car.pos.z + f.z * 60;
+      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 2.6, life: 2.6, yRef: carY(tgt || car) + 3, R: 17, power: 34, apex: 45, nuke: true });
+      sh.m.scale.setScalar(2.4);
+      if (typeof makeTargetMesh === 'function') {
+        const ty = groundAt(tx, tz, undefined, sh.yRef) + 0.12;
+        sh.ring = netMark(makeTargetMesh(false), 'tgt'); sh.fill = netMark(makeTargetMesh(true), 'tgtfill');
+        for (const m of [sh.ring, sh.fill]) { m.position.set(tx, ty, tz); scene.add(m); }
+        sh.ring.scale.setScalar(17); sh.fill.scale.setScalar(0.01);
+      }
+      if (tgt) rumble(tgt, 0.4, 0.8, 600);
+      toast('☢️ NUKE INCOMING!');
+      wsfx('fire.nuke', car, 1, () => tone(1200, 2.4, 'sine', 0.08, -1000)); break;
+    }
+    case 'swarm': { // four little homing missiles, one at each rival ahead (or several at the leader)
+      const ahead = aliveOthers(car).filter(o => o.prog > car.prog).sort((a, b) => b.prog - a.prog);
+      const targets = ahead.length ? ahead : aliveOthers(car);
+      for (let q = 0; q < 4; q++) {
+        const target = targets[q % Math.max(1, targets.length)] || null, a = (q - 1.5) * 0.35;
+        const sh = addShot('homing', car, { speed: 50 + q * 3, life: 4, target, vx: Math.sin(car.h + a), vz: Math.cos(car.h + a), small: true });
+        sh.m.scale.setScalar(0.6);
+        if (target && q < targets.length) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); }
+      }
+      wsfx('fire.swarm', car, 1, () => { for (let q = 0; q < 4; q++) setTimeout(() => tone(900 + q * 120, 0.3, 'sawtooth', 0.05, -500), q * 70); }); break;
+    }
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
@@ -653,6 +801,8 @@ function useItem(car) {
 // ----- per-frame update -----
 function updateWeapons(dt, now) {
   if (!settings.weapons) return;
+  if (superT > 0) superT -= dt;
+  if (state === 'race') smartPickups();
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
     if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; } continue; }
@@ -671,7 +821,9 @@ function updateWeapons(dt, now) {
         c.gone = c.gold ? 9 : 4; c.m.visible = false;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }
         else { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9); } // the crate bursts into planks
-        if (!car.item) giveItem(car, c.item || rollItem(car, c.gold));
+        // a catch-up spot is re-checked for the car that actually got there first
+        const got = c.item ? (c.smart ? pickupFor(c, car) : c.item) : rollItem(car, c.gold);
+        if (!car.item) { giveItem(car, got); if (ITEMS[got].super) { superT = TUNING.pickups.superEvery; toast(`${car.color ? `<b style="color:${car.color.css}">${car.color.name}</b>` : 'Someone'} grabbed a ${ITEMS[got].name.toUpperCase()}!`); } }
         else wsfx('pickup', car, 0.3);
         break;
       }
@@ -745,10 +897,18 @@ function updateWeapons(dt, now) {
     else if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
       if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz, undefined, s.yRef); }
-      if (s.fill) s.fill.scale.setScalar(Math.max(0.01, 9 * f2));
+      if (s.fill) s.fill.scale.setScalar(Math.max(0.01, (s.R || 9) * f2));
       if (s.ring) s.ring.visible = f2 < 0.7 || Math.sin(s.t * 40) > 0; // flashes just before it lands
-      s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * 18, s.sz + (s.tz - s.sz) * f2);
-      if (f2 >= 1) { blast(s.tx, s.tz, 9, 18, undefined, s.ty); done = true; }
+      s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * (s.apex || 18), s.sz + (s.tz - s.sz) * f2);
+      if (s.nuke && Math.random() < 0.9) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xffeb3b, 1, 1, 0, 0.5);
+      if (f2 >= 1) {
+        blast(s.tx, s.tz, s.R || 9, s.power || 18, s.nuke ? 0xffeb3b : undefined, s.ty); done = true;
+        if (s.nuke) { // a mushroom of smoke and a huge flash
+          boomFx(s.tx, s.ty, s.tz, 26, 0xffffff);
+          for (let q = 0; q < 4; q++) burst(s.tx, s.ty + 4 + q * 4, s.tz, q < 2 ? 0xff6d00 : 0x757575, 18, 6 + q * 2, 10, 1.6);
+          if (typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * 2.2);
+        }
+      }
     } else {
       if (s.kind === 'homing' && s.target && s.target.alive && !s.target.falling) {
         const dx = s.target.pos.x - s.m.position.x, dz = s.target.pos.z - s.m.position.z, d = Math.hypot(dx, dz) || 1;
@@ -786,7 +946,7 @@ function updateWeapons(dt, now) {
             rumble(hitCar, 0.15, 0.4, 60);
           }
         }
-        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : 7, s.kind === 'drum' ? 22 : 18, undefined, s.m.position.y - s.lift);
+        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : s.small ? 5 : 7, s.kind === 'drum' ? 22 : s.small ? 14 : 18, undefined, s.m.position.y - s.lift);
       } else if (done && s.kind === 'drum') blast(s.m.position.x, s.m.position.z, 10, 20, undefined, s.m.position.y - s.lift);
     }
     if (s.kind === 'homing' && s.lock && s.target && (!s.target.alive || s.target.falling)) { scene.remove(s.lock); s.lock = null; }
@@ -820,6 +980,7 @@ function aiWantsFire(car) {
     const r = rivalInCone(car, -1, 22, 0.7);
     return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
   }
+  if (id === 'nuke' || id === 'swarm') return aliveOthers(car).length > 0;
   if (id === 'homing' || id === 'mortar') return !!rivalInCone(car, 1, 70, 0.3) || Math.random() < 0.004;
   return !!rivalInCone(car, 1, id === 'gun' ? 30 : 45, 0.94);
 }
@@ -841,7 +1002,8 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
     return null; },
   sample: k => (k >= 0 && k < N ? { x: P[k].x, y: P[k].y, z: P[k].z } : null),
   get mounts() { return cars.filter(c => c.mount).map(c => ({ car: c.i, id: c.mount.userData.id, y: c.mount.userData.model.position.y })); },
-  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
+  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, base: c.base, smart: !!c.smart, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
+  get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
   get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },

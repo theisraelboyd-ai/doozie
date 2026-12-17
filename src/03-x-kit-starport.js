@@ -47,8 +47,30 @@ function spRoadY(x, z, k) {
   const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
   return p.y + (q.y - p.y) * u;
 }
+// Berms on the warp turns (Quentin, 12-17: "some really strong berms on that section"): the outside of the
+// road curls up into a banked wall, so you can ride round the turn flat out. BERM[k] is 0..1 along the lap
+// (faded in and out at each end of a warp turn); the bank starts bermFrom metres out from the middle of
+// the road and reaches TUNING.starport.berm metres high at the outer edge.
+const BERM = [], BERM_FROM = 3;
+function spBermY(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return TUNING.starport.berm * b * u * u;
+}
+// how steep the berm is at a point: rise per metre outwards (0 off it)
+function spBermSlope(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return 2 * TUNING.starport.berm * b * u / (edge - BERM_FROM);
+}
 function starportGround(x, z, k) {
-  const hit = spGapAt(x, z, k); if (!hit) return null;
+  const hit = spGapAt(x, z, k);
+  if (!hit) {
+    const kk = ((Math.round(k) % N) + N) % N;
+    if (!BERM[kk]) return null;
+    const lat = (x - P[kk].x) * NRM[kk].x + (z - P[kk].z) * NRM[kk].z, b = spBermY(kk, lat);
+    return b ? spRoadY(x, z, kk) + b : null;
+  }
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
@@ -78,6 +100,13 @@ KITS.starport = function (def) {
     S.gaps.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
   }
   trackGroundHook = starportGround;
+  // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
+  BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
+  for (const name of ['Warp turn', 'Home warp']) {
+    const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+    const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N), fade = Math.round(30 / SPACING);
+    for (let k = k0 - fade; k <= k1 + fade; k++) { const u = k < k0 ? (k - (k0 - fade)) / fade : k > k1 ? ((k1 + fade) - k) / fade : 1; const kk = ((k % N) + N) % N; BERM[kk] = Math.max(BERM[kk], smooth01(u)); }
+  }
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
   for (const g of S.gaps) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
@@ -129,6 +158,44 @@ KITS.starport = function (def) {
     for (let i = r[0] + 6; i < r[1] - 4; i += 22) {
       const k = (base + i) % N;
       for (const s of [-1, 1]) { const t = mesh(new T.CylinderGeometry(0.9, 1.3, 1.2, 10), glow(0x6fb8ff), ...at(k, s * (edgeW(k) - 3), -THICK - 0.6)); t.castShadow = false; }
+    }
+  }
+
+  // ---- berm walls on the warp turns: a banked surface over the outer half of the road ----
+  {
+    const n = 10, bermM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5, metalness: 0.2, emissive: 0x141c33, emissiveIntensity: 1 });
+    const cA = new T.Color(0xff4fa0), cB = new T.Color(0xe8ecff), cBase = new T.Color(0x6b7699);
+    const ks = []; for (let k = 0; k < N; k++) if (BERM[k] > 0.001) ks.push(k);
+    // runs of consecutive samples with a berm
+    const runsB = []; let cur = null;
+    for (const k of ks) { if (cur && k === cur[cur.length - 1] + 1) cur.push(k); else { cur = [k]; runsB.push(cur); } }
+    for (const run of runsB) {
+      const pos = [], col = [], idx = [], lip = [], lipIdx = [];
+      run.forEach((k, i) => {
+        const edge = ROAD_W + SH[k];
+        for (let j = 0; j <= n; j++) {
+          const lat = -BERM_FROM - (edge - BERM_FROM) * j / n, y = P[k].y + 0.09 + spBermY(k, lat);
+          pos.push(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat);
+          const c = j < 3 ? cBase : ((i >> 2) % 2 ? cA : cB); col.push(c.r, c.g, c.b);
+        }
+        // the lip: a glowing band along the top edge, and the back face down to the deck underside
+        const top = P[k].y + spBermY(k, -edge) + 0.1;
+        lip.push(P[k].x - NRM[k].x * edge, top, P[k].z - NRM[k].z * edge, P[k].x - NRM[k].x * edge, P[k].y - THICK, P[k].z - NRM[k].z * edge);
+        if (i < run.length - 1) {
+          const a = i * (n + 1), b = a + n + 1;
+          for (let j = 0; j < n; j++) idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+          lipIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        }
+      });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new T.Mesh(g, bermM); m.receiveShadow = true; addTo(m);
+      const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lip, 3)); lg.setIndex(lipIdx); lg.computeVertexNormals();
+      addTo(new T.Mesh(lg, sideM));
+      // glowing rail along the top of the berm
+      const rail = []; run.forEach(k => { const e = ROAD_W + SH[k], y = P[k].y + spBermY(k, -e); rail.push(P[k].x - NRM[k].x * e, y + 0.12, P[k].z - NRM[k].z * e, P[k].x - NRM[k].x * e, y + 0.9, P[k].z - NRM[k].z * e); });
+      const ri = []; for (let i = 0; i < run.length - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rail, 3)); rg.setIndex(ri);
+      addTo(new T.Mesh(rg, edgeGlow));
     }
   }
 
@@ -227,7 +294,7 @@ KITS.starport = function (def) {
   // into the sky ahead and behind. 28-starport.js keeps its lowest line under the camera and turns it
   // (and the sky) as the race moves, so the straight runs read as riding round the ring. ----
   {
-    const R = HALO.R, W = 1400, cz = S.mother.home.z;
+    const R = HALO.R, W = HALO.width, cz = S.mother.home.z; // a narrow band: the rims run right beside the track (Quentin, 12-17)
     const ring = new T.Group(); ring.userData.dynamic = true; addTo(ring); // centred on the ring's axis; 28-starport.js moves and turns it
     const spin = new T.Group(); ring.add(spin);                            // everything fixed to the ring goes in here
     // floor: dark metal panels, seams and glowing light lines, painted on a tile repeated round the ring
@@ -240,7 +307,7 @@ KITS.starport = function (def) {
     c.fillStyle = '#3ee6ff'; for (const y of [120, 480, 860]) c.fillRect(0, y, 1024, 5);                 // light lines running round the ring
     c.fillStyle = '#ff4fa0'; for (const x of [200, 700]) c.fillRect(x, 0, 4, 1024);                       // and across it
     for (let i = 0; i < 300; i++) { c.fillStyle = rnd() < 0.5 ? '#9fe8ff' : '#ffe6a0'; c.fillRect(rnd() * 1024, rnd() * 1024, 3, 3); } // little lights
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, 2); tex.anisotropy = 4;
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, W / 700); tex.anisotropy = 4;
     // (B49 lag on the TV box: the ring is kilometres away and huge on screen, so it uses unlit or simply lit
     // materials, and its hundreds of structures are drawn as a handful of instanced batches)
     const floor = new T.Mesh(new T.CylinderGeometry(R, R, W, 360, 1, true), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false }));
@@ -248,8 +315,10 @@ KITS.starport = function (def) {
     // rim walls either side, lit along their tops (seen from inside, so no outer hull is needed)
     const rimM = new T.MeshLambertMaterial({ color: 0xb4bccf, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
     for (const sz of [-1, 1]) {
-      const rim = new T.Mesh(new T.RingGeometry(R - 240, R + 30, 180, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
-      const lt = new T.Mesh(new T.RingGeometry(R - 242, R - 232, 180, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
+      // a low rim wall (its top stays below the road, so you see over it), then a faint force-field up to the hub side
+      const rim = new T.Mesh(new T.RingGeometry(R - HALO.rimH, R + 30, 180, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
+      const lt = new T.Mesh(new T.RingGeometry(R - HALO.rimH - 2, R - HALO.rimH + 2, 180, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
+      const field = new T.Mesh(new T.RingGeometry(R - 260, R - HALO.rimH, 180, 1), new T.MeshBasicMaterial({ color: 0x5fc8ff, transparent: true, opacity: 0.05, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false })); field.position.z = sz * W / 2; spin.add(field);
     }
     // a hub on the axis and spokes out to the rim, outside the rims
     const hub = new T.Mesh(new T.CylinderGeometry(80, 80, W + 500, 24), new T.MeshLambertMaterial({ color: 0x9aa3bd, emissive: 0x1a2030, fog: false }));
@@ -274,9 +343,10 @@ KITS.starport = function (def) {
     for (let n = 0; n < 520; n++) {
       const ang = rnd() * Math.PI * 2, z = (rnd() - 0.5) * (W - 80) + cz, inDeck = z > deckZ0 && z < deckZ1;
       const r = rnd();
-      if (r < 0.35 && !inDeck) { const h = 30 + rnd() * 90, w = 5 + rnd() * 5; put('tower', ang, z - cz, h / 2, w, h, w); put(rnd() < 0.5 ? 'lampA' : 'lampB', ang, z - cz, h + 2, 2, 2, 2); }
-      else if (r < 0.6) { const h = inDeck ? 4 + rnd() * 6 : 10 + rnd() * 30; put('fin', ang, z - cz, h / 2, 3, h, 30 + rnd() * 50); }
-      else if (r < 0.75 && !inDeck) { const d = 20 + rnd() * 30; put('dome', ang, z - cz, 0, d, d, d); }
+      // everything stays under 26 m tall: the whole band passes under the decks (the floor is 75 m below the start line)
+      if (r < 0.3) { const h = 10 + rnd() * 16, w = 3 + rnd() * 3; put('tower', ang, z - cz, h / 2, w, h, w); put(rnd() < 0.5 ? 'lampA' : 'lampB', ang, z - cz, h + 1.5, 1.5, 1.5, 1.5); }
+      else if (r < 0.6) { const h = 4 + rnd() * (inDeck ? 6 : 14); put('fin', ang, z - cz, h / 2, 3, h, 20 + rnd() * 40); }
+      else if (r < 0.72) { const d = 8 + rnd() * 12; put('dome', ang, z - cz, 0, d, d, d); }
       else put(rnd() < 0.5 ? 'padA' : 'padB', ang, z - cz, 0.5, 6, 1, 6);
     }
     const batch = (geo, m, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, m, list.length); list.forEach((mx, n) => im.setMatrixAt(n, mx)); im.frustumCulled = false; im.userData.dynamic = true; spin.add(im); };
@@ -295,15 +365,46 @@ KITS.starport = function (def) {
     }
     // the spine: a tall lit wall between the two runs, so each run feels like the only road in the world
     const spineM = mat(0x2a3048, { metalness: 0.6 }), spineGlow = glow(0x3ee6ff);
+    const glassM = new T.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide });
     let x0 = 1e9, x1 = -1e9; for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
     const midZ = HALO.turnR;
     for (let x = x0 + 40; x < x1 - 40; x += 40) {
       // 10 m above the higher of the two roads here: tall enough to hide the other run, no taller
       let hi = -1e9; for (const p of P) if (Math.abs(p.x - x) < 22) hi = Math.max(hi, p.y);
       const top = hi + 10;
+      // the last stretch before each warp turn is glass above the road, so on the way down you can see the
+      // track ahead climb, turn round and come back (Quentin, 12-17)
+      if (x - x0 < 340 || x1 - x < 340) {
+        let lo = 1e9; for (const p of P) if (Math.abs(p.x - x) < 22) lo = Math.min(lo, p.y);
+        const solidTop = lo - 3;
+        const base = mesh(boxGeo, spineM, x, (solidTop + HALO.floor) / 2, midZ); base.scale.set(40.5, solidTop - HALO.floor, 4);
+        const pane = new T.Mesh(boxGeo, glassM); pane.scale.set(40.5, top - solidTop, 0.6); pane.position.set(x, (top + solidTop) / 2, midZ); addTo(pane);
+        const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 1.2); strip.castShadow = false;
+        const sill = mesh(boxGeo, spineGlow, x, solidTop + 0.3, midZ); sill.scale.set(40.5, 0.6, 4.4); sill.castShadow = false;
+        const post = mesh(boxGeo, spineGlow, x - 20, (top + solidTop) / 2, midZ); post.scale.set(0.8, top - solidTop, 1.2); post.castShadow = false;
+        continue;
+      }
       const wall = mesh(boxGeo, spineM, x, (top + HALO.floor) / 2, midZ); wall.scale.set(40.5, top - HALO.floor, 4);
       const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
       if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
+    }
+    // booster chevrons up each warp turn, bright enough to read from the far end of the run
+    {
+      const chevM = glow(0xffd23f), list = [], dm = new T.Object3D();
+      for (const name of ['Warp turn', 'Home warp']) {
+        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+        const k0 = Math.round(sc.from * N) - Math.round(40 / SPACING), k1 = Math.round(sc.to * N);
+        for (let k = k0; k <= k1; k += Math.max(1, Math.round(9 / SPACING))) for (const side of [-1, 1]) {
+          const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
+          for (const lat of [-3.5, 3.5]) {
+            const p = trackPoint(kk, lat, 0.12);
+            dm.position.set(p.x - TAN[kk].x * 0.9 + NRM[kk].x * side * 1.1, p.y, p.z - TAN[kk].z * 0.9 + NRM[kk].z * side * 1.1);
+            dm.rotation.set(0, 0, 0); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw + side * 0.7, 0);
+            dm.scale.set(0.7, 0.06, 3); dm.updateMatrix(); list.push(dm.matrix.clone());
+          }
+        }
+      }
+      const im = new T.InstancedMesh(boxGeo, chevM, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); im.userData.dynamic = true; addTo(im);
     }
     // warp gates: glowing hoops at each end, round the turns that climb back up
     const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
@@ -338,6 +439,32 @@ KITS.starport = function (def) {
     planet(500, ['#2f6f9f', '#3d86b8', '#5aa7c9', '#244d73', '#6fc0d8'], -2600, -1800, 2900, false);
     planet(260, ['#8a5fc9', '#a982e0', '#6c45a8', '#c3a6ef'], 3800, 300, 1500, false);
     S.sky = sky;
+  }
+  // ships out in space past the rims: freighters cruising alongside, fighters overtaking, some swooping over the top
+  {
+    S.outside = [];
+    const hullM = new T.MeshLambertMaterial({ color: 0x9aa3bd, emissive: 0x1a2030, fog: false }), darkM = new T.MeshLambertMaterial({ color: 0x3b4152, fog: false });
+    const jetM = new T.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, fog: false });
+    const pinkM = new T.MeshBasicMaterial({ color: 0xff4fa0, fog: false });
+    const part = (g, geo, m, x, y, z, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; };
+    const freighter = len => { const g = new T.Group(); // nose along +x
+      part(g, boxGeo, hullM, 0, 0, 0, len, len * 0.16, len * 0.22);
+      for (let i = 0; i < 5; i++) part(g, boxGeo, i % 2 ? darkM : hullM, -len * 0.3 + i * len * 0.14, len * 0.13, 0, len * 0.11, len * 0.1, len * 0.18); // containers
+      part(g, boxGeo, darkM, len * 0.42, len * 0.1, 0, len * 0.12, len * 0.12, len * 0.14); // bridge
+      for (const s of [-1, 1]) { const j = part(g, new T.ConeGeometry(1, 1, 10, 1, true), jetM, -len * 0.5 - len * 0.12, 0, s * len * 0.06, len * 0.05, len * 0.25, len * 0.05); j.rotation.z = Math.PI / 2; }
+      for (let i = 0; i < 6; i++) part(g, boxGeo, pinkM, -len * 0.4 + i * len * 0.16, -len * 0.08, len * 0.112, len * 0.03, len * 0.015, 0.3);
+      return g; };
+    const fighter = () => { const g = new T.Group();
+      const b = part(g, new T.ConeGeometry(1, 1, 4), hullM, 0, 0, 0, 1.8, 9, 1); b.rotation.z = -Math.PI / 2;
+      part(g, boxGeo, pinkM, -1.5, 0, 0, 2.5, 0.2, 9);
+      const j = part(g, new T.ConeGeometry(1, 1, 8, 1, true), jetM, -6.5, 0, 0, 0.8, 5, 0.8); j.rotation.z = Math.PI / 2;
+      return g; };
+    // { g, side (-1 open side of run 1, +1 open side of run 2), off (m along x from the camera), v (m/s relative to the camera), y, out (m beyond the rim), swoop }
+    const add = (g, o) => { g.userData.dynamic = true; addTo(g); S.outside.push({ g, ...o }); };
+    add(freighter(160), { side: -1, off: 300, v: -6, y: -10, out: 110 });
+    add(freighter(110), { side: 1, off: -500, v: 9, y: 25, out: 140 });
+    add(freighter(220), { side: -1, off: -1200, v: 4, y: 60, out: 320 });
+    for (let i = 0; i < 6; i++) add(fighter(), { side: i % 2 ? 1 : -1, off: -800 + i * 330, v: 30 + i * 6, y: -20 + i * 9, out: 50 + i * 25, swoop: i % 3 === 0 });
   }
   // a sign on the launch pad
   const wk = Math.round(14 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);

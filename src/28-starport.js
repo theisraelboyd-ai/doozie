@@ -24,6 +24,8 @@ TUNING.starport = {
   swarmShove: 13,    // how hard a shuttle shoves a car sideways, m/s
   swarmWarn: 1.8,    // seconds of flashing blue lights before a swarm
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
+  berm: 5,           // height of the banked berm on the outside of the warp turns, metres
+  bermPush: 26,      // how hard the berm turns a car back in (m/s² per unit of slope)
   speed: 1.35,       // top speed and acceleration on this track (x normal): it's the fast one
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
 };
@@ -32,7 +34,7 @@ TUNING_RANGES.starport = {
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -49,6 +51,16 @@ function starportTick(dt, t) {
     const x = camTarget.x, ang = -x / S.ring.R;
     S.ring.g.position.set(x, HALO.floor + S.ring.R, S.ring.cz); S.ring.spin.rotation.z = ang;
     if (S.sky) { S.sky.position.copy(camera.position); S.sky.rotation.z = ang + sp.t * 0.004; }
+    // ships outside the rims: they keep pace with the camera, drifting forwards or back past it; fighters
+    // that swoop climb up over the ring and drop back down the other side
+    const W = HALO.width, cz = S.ring.cz;
+    for (const o of S.outside || []) {
+      o.off += o.v * dt; if (o.off > 1600) o.off -= 3200; if (o.off < -1600) o.off += 3200;
+      let z = cz + o.side * (W / 2 + o.out), y = camera.position.y + o.y;
+      if (o.swoop) { const u = (o.off + 1600) / 3200, a = Math.sin(u * Math.PI); z = cz + o.side * (W / 2 + o.out) * Math.cos(u * Math.PI); y += a * 140; }
+      o.g.position.set(x + o.off, y, z);
+      o.g.rotation.set(0, 0, o.swoop ? Math.sin((o.off + 1600) / 3200 * Math.PI * 2) * 0.4 : 0);
+    }
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
@@ -179,6 +191,7 @@ function starportDrops(dt, m) {
 const spBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
+  if (window.__sp.noSteer === car) inp = { thr: 1, st: 0, boost: false }; // tests: hold one car straight, foot down
   const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
   F.gravity = C.gravity; F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
   try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
@@ -201,6 +214,14 @@ driveCar = function (car, inp, dt) {
       car.pos.x += h.gap.nx * h.v * dt; car.pos.z += h.gap.nz * h.v * dt;
     }
   }
+  // the berm on the warp turns pushes you back in, harder the steeper the bank where you are
+  {
+    const k = car.idx;
+    if (!car.air && BERM[k]) {
+      const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, sl = spBermSlope(k, lat);
+      if (sl > 0) { const a = TUNING.starport.bermPush * sl * dt; car.vel.x += NRM[k].x * a; car.vel.y += NRM[k].z * a; }
+    }
+  }
   if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
   if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
 };
@@ -208,6 +229,15 @@ driveCar = function (car, inp, dt) {
 const spBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (spOn() && car.spDeck) return;
+  // the berm's top edge is a wall: slide along it, never over it
+  if (spOn() && BERM[car.idx] > 0.3) {
+    const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, wall = -(ROAD_W + SH[k] - 0.3);
+    if (lat < wall) {
+      car.pos.x += NRM[k].x * (wall - lat); car.pos.z += NRM[k].z * (wall - lat);
+      const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
+      if (vn < 0) { car.vel.x -= NRM[k].x * vn * 1.2; car.vel.y -= NRM[k].z * vn * 1.2; }
+    }
+  }
   const was = car.falling;
   spBaseEdgeCheck(car, dt);
   if (spOn() && car.falling && !was) { const f = car.idx / N, sec = (curTrack.sections || []).find(x => f >= x.from && f < x.to); sp.lost.push({ edge: sec ? sec.name : '?', air: !!car.air, speed: +Math.hypot(car.vel.x, car.vel.y).toFixed(1) }); }
@@ -225,4 +255,4 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY };

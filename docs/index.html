@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":59,"date":"2026-12-16","name":"Camera track: Director rides each track's own camera track; press L3 (or K) mid-race to see and edit it on the TV"};
+const BUILD = {"n":63,"date":"2026-12-17","name":"Starport Loop: the station edge runs right beside the track, low enough to see over, with freighters and fighters cruising, overtaking and swooping past among the stars and planets"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4798,7 +4798,7 @@ TRACKS.push({
 // src/28-starport.js: the giant ring (and the sky) turns under and around the camera as the race moves,
 // so the straight reads as riding round the ring. Gaps to jump on both runs; ships cross them.
 //   gaps: [section name, metres into it, gap length]: each gap has a kicker ramp just before it
-const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45 }; // ring radius, ring floor height, run length, warp-turn radius, height each run falls
+const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45, width: 260, rimH: 38 }; // ... width of the ring's floor band (the rims run 50-60 m outside the track), rim wall height // ring radius, ring floor height, run length, warp-turn radius, height each run falls
 TRACKS.push({
   id: 'starport', name: 'Starport Loop', theme: 'starport',
   path: [
@@ -6584,8 +6584,30 @@ function spRoadY(x, z, k) {
   const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
   return p.y + (q.y - p.y) * u;
 }
+// Berms on the warp turns (Quentin, 12-17: "some really strong berms on that section"): the outside of the
+// road curls up into a banked wall, so you can ride round the turn flat out. BERM[k] is 0..1 along the lap
+// (faded in and out at each end of a warp turn); the bank starts bermFrom metres out from the middle of
+// the road and reaches TUNING.starport.berm metres high at the outer edge.
+const BERM = [], BERM_FROM = 3;
+function spBermY(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return TUNING.starport.berm * b * u * u;
+}
+// how steep the berm is at a point: rise per metre outwards (0 off it)
+function spBermSlope(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return 2 * TUNING.starport.berm * b * u / (edge - BERM_FROM);
+}
 function starportGround(x, z, k) {
-  const hit = spGapAt(x, z, k); if (!hit) return null;
+  const hit = spGapAt(x, z, k);
+  if (!hit) {
+    const kk = ((Math.round(k) % N) + N) % N;
+    if (!BERM[kk]) return null;
+    const lat = (x - P[kk].x) * NRM[kk].x + (z - P[kk].z) * NRM[kk].z, b = spBermY(kk, lat);
+    return b ? spRoadY(x, z, kk) + b : null;
+  }
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
@@ -6615,6 +6637,13 @@ KITS.starport = function (def) {
     S.gaps.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
   }
   trackGroundHook = starportGround;
+  // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
+  BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
+  for (const name of ['Warp turn', 'Home warp']) {
+    const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+    const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N), fade = Math.round(30 / SPACING);
+    for (let k = k0 - fade; k <= k1 + fade; k++) { const u = k < k0 ? (k - (k0 - fade)) / fade : k > k1 ? ((k1 + fade) - k) / fade : 1; const kk = ((k % N) + N) % N; BERM[kk] = Math.max(BERM[kk], smooth01(u)); }
+  }
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
   for (const g of S.gaps) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
@@ -6666,6 +6695,44 @@ KITS.starport = function (def) {
     for (let i = r[0] + 6; i < r[1] - 4; i += 22) {
       const k = (base + i) % N;
       for (const s of [-1, 1]) { const t = mesh(new T.CylinderGeometry(0.9, 1.3, 1.2, 10), glow(0x6fb8ff), ...at(k, s * (edgeW(k) - 3), -THICK - 0.6)); t.castShadow = false; }
+    }
+  }
+
+  // ---- berm walls on the warp turns: a banked surface over the outer half of the road ----
+  {
+    const n = 10, bermM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5, metalness: 0.2, emissive: 0x141c33, emissiveIntensity: 1 });
+    const cA = new T.Color(0xff4fa0), cB = new T.Color(0xe8ecff), cBase = new T.Color(0x6b7699);
+    const ks = []; for (let k = 0; k < N; k++) if (BERM[k] > 0.001) ks.push(k);
+    // runs of consecutive samples with a berm
+    const runsB = []; let cur = null;
+    for (const k of ks) { if (cur && k === cur[cur.length - 1] + 1) cur.push(k); else { cur = [k]; runsB.push(cur); } }
+    for (const run of runsB) {
+      const pos = [], col = [], idx = [], lip = [], lipIdx = [];
+      run.forEach((k, i) => {
+        const edge = ROAD_W + SH[k];
+        for (let j = 0; j <= n; j++) {
+          const lat = -BERM_FROM - (edge - BERM_FROM) * j / n, y = P[k].y + 0.09 + spBermY(k, lat);
+          pos.push(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat);
+          const c = j < 3 ? cBase : ((i >> 2) % 2 ? cA : cB); col.push(c.r, c.g, c.b);
+        }
+        // the lip: a glowing band along the top edge, and the back face down to the deck underside
+        const top = P[k].y + spBermY(k, -edge) + 0.1;
+        lip.push(P[k].x - NRM[k].x * edge, top, P[k].z - NRM[k].z * edge, P[k].x - NRM[k].x * edge, P[k].y - THICK, P[k].z - NRM[k].z * edge);
+        if (i < run.length - 1) {
+          const a = i * (n + 1), b = a + n + 1;
+          for (let j = 0; j < n; j++) idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+          lipIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        }
+      });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new T.Mesh(g, bermM); m.receiveShadow = true; addTo(m);
+      const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lip, 3)); lg.setIndex(lipIdx); lg.computeVertexNormals();
+      addTo(new T.Mesh(lg, sideM));
+      // glowing rail along the top of the berm
+      const rail = []; run.forEach(k => { const e = ROAD_W + SH[k], y = P[k].y + spBermY(k, -e); rail.push(P[k].x - NRM[k].x * e, y + 0.12, P[k].z - NRM[k].z * e, P[k].x - NRM[k].x * e, y + 0.9, P[k].z - NRM[k].z * e); });
+      const ri = []; for (let i = 0; i < run.length - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rail, 3)); rg.setIndex(ri);
+      addTo(new T.Mesh(rg, edgeGlow));
     }
   }
 
@@ -6764,7 +6831,7 @@ KITS.starport = function (def) {
   // into the sky ahead and behind. 28-starport.js keeps its lowest line under the camera and turns it
   // (and the sky) as the race moves, so the straight runs read as riding round the ring. ----
   {
-    const R = HALO.R, W = 1400, cz = S.mother.home.z;
+    const R = HALO.R, W = HALO.width, cz = S.mother.home.z; // a narrow band: the rims run right beside the track (Quentin, 12-17)
     const ring = new T.Group(); ring.userData.dynamic = true; addTo(ring); // centred on the ring's axis; 28-starport.js moves and turns it
     const spin = new T.Group(); ring.add(spin);                            // everything fixed to the ring goes in here
     // floor: dark metal panels, seams and glowing light lines, painted on a tile repeated round the ring
@@ -6777,7 +6844,7 @@ KITS.starport = function (def) {
     c.fillStyle = '#3ee6ff'; for (const y of [120, 480, 860]) c.fillRect(0, y, 1024, 5);                 // light lines running round the ring
     c.fillStyle = '#ff4fa0'; for (const x of [200, 700]) c.fillRect(x, 0, 4, 1024);                       // and across it
     for (let i = 0; i < 300; i++) { c.fillStyle = rnd() < 0.5 ? '#9fe8ff' : '#ffe6a0'; c.fillRect(rnd() * 1024, rnd() * 1024, 3, 3); } // little lights
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, 2); tex.anisotropy = 4;
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(48, W / 700); tex.anisotropy = 4;
     // (B49 lag on the TV box: the ring is kilometres away and huge on screen, so it uses unlit or simply lit
     // materials, and its hundreds of structures are drawn as a handful of instanced batches)
     const floor = new T.Mesh(new T.CylinderGeometry(R, R, W, 360, 1, true), new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false }));
@@ -6785,8 +6852,10 @@ KITS.starport = function (def) {
     // rim walls either side, lit along their tops (seen from inside, so no outer hull is needed)
     const rimM = new T.MeshLambertMaterial({ color: 0xb4bccf, emissive: 0x2a3040, side: T.DoubleSide, fog: false });
     for (const sz of [-1, 1]) {
-      const rim = new T.Mesh(new T.RingGeometry(R - 240, R + 30, 180, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
-      const lt = new T.Mesh(new T.RingGeometry(R - 242, R - 232, 180, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
+      // a low rim wall (its top stays below the road, so you see over it), then a faint force-field up to the hub side
+      const rim = new T.Mesh(new T.RingGeometry(R - HALO.rimH, R + 30, 180, 1), rimM); rim.position.z = sz * W / 2; spin.add(rim);
+      const lt = new T.Mesh(new T.RingGeometry(R - HALO.rimH - 2, R - HALO.rimH + 2, 180, 1), new T.MeshBasicMaterial({ color: 0x9fe8ff, side: T.DoubleSide, fog: false })); lt.position.z = sz * (W / 2 - 1); spin.add(lt);
+      const field = new T.Mesh(new T.RingGeometry(R - 260, R - HALO.rimH, 180, 1), new T.MeshBasicMaterial({ color: 0x5fc8ff, transparent: true, opacity: 0.05, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, fog: false })); field.position.z = sz * W / 2; spin.add(field);
     }
     // a hub on the axis and spokes out to the rim, outside the rims
     const hub = new T.Mesh(new T.CylinderGeometry(80, 80, W + 500, 24), new T.MeshLambertMaterial({ color: 0x9aa3bd, emissive: 0x1a2030, fog: false }));
@@ -6811,9 +6880,10 @@ KITS.starport = function (def) {
     for (let n = 0; n < 520; n++) {
       const ang = rnd() * Math.PI * 2, z = (rnd() - 0.5) * (W - 80) + cz, inDeck = z > deckZ0 && z < deckZ1;
       const r = rnd();
-      if (r < 0.35 && !inDeck) { const h = 30 + rnd() * 90, w = 5 + rnd() * 5; put('tower', ang, z - cz, h / 2, w, h, w); put(rnd() < 0.5 ? 'lampA' : 'lampB', ang, z - cz, h + 2, 2, 2, 2); }
-      else if (r < 0.6) { const h = inDeck ? 4 + rnd() * 6 : 10 + rnd() * 30; put('fin', ang, z - cz, h / 2, 3, h, 30 + rnd() * 50); }
-      else if (r < 0.75 && !inDeck) { const d = 20 + rnd() * 30; put('dome', ang, z - cz, 0, d, d, d); }
+      // everything stays under 26 m tall: the whole band passes under the decks (the floor is 75 m below the start line)
+      if (r < 0.3) { const h = 10 + rnd() * 16, w = 3 + rnd() * 3; put('tower', ang, z - cz, h / 2, w, h, w); put(rnd() < 0.5 ? 'lampA' : 'lampB', ang, z - cz, h + 1.5, 1.5, 1.5, 1.5); }
+      else if (r < 0.6) { const h = 4 + rnd() * (inDeck ? 6 : 14); put('fin', ang, z - cz, h / 2, 3, h, 20 + rnd() * 40); }
+      else if (r < 0.72) { const d = 8 + rnd() * 12; put('dome', ang, z - cz, 0, d, d, d); }
       else put(rnd() < 0.5 ? 'padA' : 'padB', ang, z - cz, 0.5, 6, 1, 6);
     }
     const batch = (geo, m, list) => { if (!list.length) return; const im = new T.InstancedMesh(geo, m, list.length); list.forEach((mx, n) => im.setMatrixAt(n, mx)); im.frustumCulled = false; im.userData.dynamic = true; spin.add(im); };
@@ -6832,15 +6902,46 @@ KITS.starport = function (def) {
     }
     // the spine: a tall lit wall between the two runs, so each run feels like the only road in the world
     const spineM = mat(0x2a3048, { metalness: 0.6 }), spineGlow = glow(0x3ee6ff);
+    const glassM = new T.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide });
     let x0 = 1e9, x1 = -1e9; for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
     const midZ = HALO.turnR;
     for (let x = x0 + 40; x < x1 - 40; x += 40) {
       // 10 m above the higher of the two roads here: tall enough to hide the other run, no taller
       let hi = -1e9; for (const p of P) if (Math.abs(p.x - x) < 22) hi = Math.max(hi, p.y);
       const top = hi + 10;
+      // the last stretch before each warp turn is glass above the road, so on the way down you can see the
+      // track ahead climb, turn round and come back (Quentin, 12-17)
+      if (x - x0 < 340 || x1 - x < 340) {
+        let lo = 1e9; for (const p of P) if (Math.abs(p.x - x) < 22) lo = Math.min(lo, p.y);
+        const solidTop = lo - 3;
+        const base = mesh(boxGeo, spineM, x, (solidTop + HALO.floor) / 2, midZ); base.scale.set(40.5, solidTop - HALO.floor, 4);
+        const pane = new T.Mesh(boxGeo, glassM); pane.scale.set(40.5, top - solidTop, 0.6); pane.position.set(x, (top + solidTop) / 2, midZ); addTo(pane);
+        const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 1.2); strip.castShadow = false;
+        const sill = mesh(boxGeo, spineGlow, x, solidTop + 0.3, midZ); sill.scale.set(40.5, 0.6, 4.4); sill.castShadow = false;
+        const post = mesh(boxGeo, spineGlow, x - 20, (top + solidTop) / 2, midZ); post.scale.set(0.8, top - solidTop, 1.2); post.castShadow = false;
+        continue;
+      }
       const wall = mesh(boxGeo, spineM, x, (top + HALO.floor) / 2, midZ); wall.scale.set(40.5, top - HALO.floor, 4);
       const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
       if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
+    }
+    // booster chevrons up each warp turn, bright enough to read from the far end of the run
+    {
+      const chevM = glow(0xffd23f), list = [], dm = new T.Object3D();
+      for (const name of ['Warp turn', 'Home warp']) {
+        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+        const k0 = Math.round(sc.from * N) - Math.round(40 / SPACING), k1 = Math.round(sc.to * N);
+        for (let k = k0; k <= k1; k += Math.max(1, Math.round(9 / SPACING))) for (const side of [-1, 1]) {
+          const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
+          for (const lat of [-3.5, 3.5]) {
+            const p = trackPoint(kk, lat, 0.12);
+            dm.position.set(p.x - TAN[kk].x * 0.9 + NRM[kk].x * side * 1.1, p.y, p.z - TAN[kk].z * 0.9 + NRM[kk].z * side * 1.1);
+            dm.rotation.set(0, 0, 0); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw + side * 0.7, 0);
+            dm.scale.set(0.7, 0.06, 3); dm.updateMatrix(); list.push(dm.matrix.clone());
+          }
+        }
+      }
+      const im = new T.InstancedMesh(boxGeo, chevM, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); im.userData.dynamic = true; addTo(im);
     }
     // warp gates: glowing hoops at each end, round the turns that climb back up
     const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
@@ -6875,6 +6976,32 @@ KITS.starport = function (def) {
     planet(500, ['#2f6f9f', '#3d86b8', '#5aa7c9', '#244d73', '#6fc0d8'], -2600, -1800, 2900, false);
     planet(260, ['#8a5fc9', '#a982e0', '#6c45a8', '#c3a6ef'], 3800, 300, 1500, false);
     S.sky = sky;
+  }
+  // ships out in space past the rims: freighters cruising alongside, fighters overtaking, some swooping over the top
+  {
+    S.outside = [];
+    const hullM = new T.MeshLambertMaterial({ color: 0x9aa3bd, emissive: 0x1a2030, fog: false }), darkM = new T.MeshLambertMaterial({ color: 0x3b4152, fog: false });
+    const jetM = new T.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, fog: false });
+    const pinkM = new T.MeshBasicMaterial({ color: 0xff4fa0, fog: false });
+    const part = (g, geo, m, x, y, z, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; };
+    const freighter = len => { const g = new T.Group(); // nose along +x
+      part(g, boxGeo, hullM, 0, 0, 0, len, len * 0.16, len * 0.22);
+      for (let i = 0; i < 5; i++) part(g, boxGeo, i % 2 ? darkM : hullM, -len * 0.3 + i * len * 0.14, len * 0.13, 0, len * 0.11, len * 0.1, len * 0.18); // containers
+      part(g, boxGeo, darkM, len * 0.42, len * 0.1, 0, len * 0.12, len * 0.12, len * 0.14); // bridge
+      for (const s of [-1, 1]) { const j = part(g, new T.ConeGeometry(1, 1, 10, 1, true), jetM, -len * 0.5 - len * 0.12, 0, s * len * 0.06, len * 0.05, len * 0.25, len * 0.05); j.rotation.z = Math.PI / 2; }
+      for (let i = 0; i < 6; i++) part(g, boxGeo, pinkM, -len * 0.4 + i * len * 0.16, -len * 0.08, len * 0.112, len * 0.03, len * 0.015, 0.3);
+      return g; };
+    const fighter = () => { const g = new T.Group();
+      const b = part(g, new T.ConeGeometry(1, 1, 4), hullM, 0, 0, 0, 1.8, 9, 1); b.rotation.z = -Math.PI / 2;
+      part(g, boxGeo, pinkM, -1.5, 0, 0, 2.5, 0.2, 9);
+      const j = part(g, new T.ConeGeometry(1, 1, 8, 1, true), jetM, -6.5, 0, 0, 0.8, 5, 0.8); j.rotation.z = Math.PI / 2;
+      return g; };
+    // { g, side (-1 open side of run 1, +1 open side of run 2), off (m along x from the camera), v (m/s relative to the camera), y, out (m beyond the rim), swoop }
+    const add = (g, o) => { g.userData.dynamic = true; addTo(g); S.outside.push({ g, ...o }); };
+    add(freighter(160), { side: -1, off: 300, v: -6, y: -10, out: 110 });
+    add(freighter(110), { side: 1, off: -500, v: 9, y: 25, out: 140 });
+    add(freighter(220), { side: -1, off: -1200, v: 4, y: 60, out: 320 });
+    for (let i = 0; i < 6; i++) add(fighter(), { side: i % 2 ? 1 : -1, off: -800 + i * 330, v: 30 + i * 6, y: -20 + i * 9, out: 50 + i * 25, swoop: i % 3 === 0 });
   }
   // a sign on the launch pad
   const wk = Math.round(14 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);
@@ -10249,12 +10376,15 @@ const ITEMS = {
   shock:   { icon: '💥', name: 'Shockwave',     ammo: 1 },
   shield:  { icon: '🛡️', name: 'Shield',        ammo: 1 },
   ram:     { icon: '🐏', name: 'Ram boost',     ammo: 1 },
+  // super weapons: only turn up in the middle of the road for cars well behind (see pickupFor)
+  nuke:    { icon: '☢️', name: 'Nuke',          ammo: 1, super: true },
+  swarm:   { icon: '🐝', name: 'Missile swarm', ammo: 1, super: true },
 };
 // weights by race position: [leader … last]
 const ROLL = {
-  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1 },
-  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3 },
-  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2 }, // gold crates, whoever you are
+  front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1, nuke: 0, swarm: 0 },
+  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3, nuke: 0, swarm: 0 },
+  gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2, nuke: 0, swarm: 0 }, // gold crates, whoever you are
 };
 // Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
 const CRATE_SPOTS = [0.08, 0.25, 0.42, 0.58, 0.75, 0.92];
@@ -10270,6 +10400,23 @@ TUNING_RANGES.weapons = {
   flash: [0, 2, 0.05, 'Blast flash size'],
   ring: [0, 2, 0.05, 'Blast shockwave ring size'],
   scorch: [0, 30, 1, 'Scorch mark time (s)'],
+};
+// Smart pickups: what a pickup on the road turns into depends on who's driving up to it.
+TUNING.pickups = {
+  look: 45,         // metres: a road pickup shows the weapon for the nearest car coming up to it within this
+  superFrom: 0.5,   // share of the field you must be behind before road pickups offer super weapons (0.5 = back half)
+  superGap: 25,     // ...and at least this many metres behind the leader
+  superEvery: 14,   // seconds between super weapons for the whole race (so they stay special)
+  mound: 2.2,       // height of the raised detour the good weapons sit on, metres (0 = flat)
+  moundR: 8,        // radius of that mound, metres
+};
+TUNING_RANGES.pickups = {
+  look: [10, 120, 1, 'Pickup: changes for cars within (m)'],
+  superFrom: [0, 1, 0.05, 'Super weapons from (share of field behind)'],
+  superGap: [0, 150, 1, 'Super weapons: metres behind leader'],
+  superEvery: [0, 60, 1, 'Super weapon every (s)'],
+  mound: [0, 5, 0.1, 'Detour mound height (m)'],
+  moundR: [4, 14, 0.5, 'Detour mound size (m)'],
 };
 // Sound: the sound lane's sfx(name, at, strength) when it's there, else the old beeps
 function wsfx(name, at, k, fallback) {
@@ -10415,6 +10562,19 @@ const WEAPON_MODEL = {
     wmPart(g, new T.SphereGeometry(0.75, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), WM.bubble, 0, 0.15, 0);
     wmPart(g, new T.SphereGeometry(0.18, 10, 8), WM.blueGlow, 0, 0.45, 0);
   },
+  nuke(g) {
+    wmPart(g, new T.BoxGeometry(1.2, 0.3, 1.6), WM.dark, 0, 0.15, 0);
+    wmPart(g, wmCyl(0.42, 1.5, 16), WM.yellow, 0, 0.75, 0, Math.PI / 2);
+    wmPart(g, new T.SphereGeometry(0.42, 16, 10), WM.yellow, 0, 0.75, 0.75);
+    wmPart(g, new T.ConeGeometry(0.42, 0.5, 16), WM.dark, 0, 0.75, -0.98, -Math.PI / 2);
+    for (let q = 0; q < 3; q++) wmPart(g, new T.BoxGeometry(0.06, 0.5, 0.25), WM.dark, Math.sin(q * 2.1) * 0.42, 0.75 + Math.cos(q * 2.1) * 0.42, 0.1, 0, 0, -q * 2.1); // trefoil stripes
+    g.userData.blink = wmPart(g, new T.SphereGeometry(0.14, 8, 6), WM.redGlow, 0, 1.25, 0.3);
+  },
+  swarm(g) {
+    wmPart(g, new T.BoxGeometry(1.3, 0.8, 1.1), WM.olive, 0, 0.4, 0);
+    for (const [x, y] of [[-0.32, 0.58], [0.32, 0.58], [-0.32, 0.22], [0.32, 0.22]]) { wmPart(g, wmCyl(0.15, 0.12, 10), WM.dark, x, y, 0.56, Math.PI / 2); rocketShape(g, x, y, 0.45, 0.6, 0.1, WM.white, WM.redGlow); }
+    g.userData.blink = wmPart(g, new T.SphereGeometry(0.1, 8, 6), WM.redGlow, 0.55, 0.85, -0.4);
+  },
   ram(g) {
     const w = wmPart(g, new T.CylinderGeometry(0, 0.9, 0.7, 3, 1), WM.orange, 0, 0.35, 0.3, Math.PI / 2, 0, Math.PI); w.scale.set(1, 1, 0.6);
     for (const x of [-0.45, 0.45]) wmPart(g, new T.BoxGeometry(0.12, 0.12, 1.2), WM.steel, x, 0.25, -0.3);
@@ -10440,6 +10600,42 @@ const PICKUPS = {
   plain: ['oil', 'mine', 'drum', 'shield', 'gun'],
   good: ['homing', 'mortar', 'shock', 'missile', 'flame', 'ram'],
 };
+// ----- raised detours: the good weapons sit on a mound out on the verge. Climbing it costs speed. -----
+// The mound is part of the ground (groundYAt below), so cars, shots and blasts all ride over it.
+let mounds = [];
+function moundAt(x, z) {
+  let h = 0;
+  for (const m of mounds) {
+    const d = Math.hypot(x - m.x, z - m.z); if (d >= m.r) continue;
+    const u = Math.max(0, (d - m.top) / (m.r - m.top)); // flat top, then a smooth slope down to the ground
+    h = Math.max(h, m.h * (0.5 + 0.5 * Math.cos(Math.PI * u)));
+  }
+  return h;
+}
+if (typeof groundYAt === 'function') {
+  const baseGroundYAt = groundYAt;
+  groundYAt = function (x, z, k) { const g = baseGroundYAt(x, z, k); return mounds.length ? g + moundAt(x, z) : g; };
+}
+const moundMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+function makeMoundMesh(m, base) {
+  const geo = new T.CircleGeometry(m.r, 40, 0, Math.PI * 2).rotateX(-Math.PI / 2);
+  // more rings so it bends smoothly
+  const rings = 8, segs = 40, pos = [], col = [], idx = [];
+  const cTop = new T.Color(0xffd740), cSide = new T.Color(curTrack.theme === 'beach' ? 0xe8c98a : curTrack.theme === 'volcano' ? 0x5d4037 : 0x7cb342), cStripe = new T.Color(0xffffff);
+  for (let r = 0; r <= rings; r++) for (let a = 0; a <= segs; a++) {
+    const rr = m.r * r / rings, ang = a / segs * Math.PI * 2, x = m.x + Math.sin(ang) * rr, z = m.z + Math.cos(ang) * rr;
+    pos.push(x - m.x, baseGroundYAtSafe(x, z, m.k) + moundAt(x, z) - base + 0.04, z - m.z);
+    const c = rr < m.top ? cTop : ((a % 8) < 1 && rr < m.r * 0.92 ? cStripe : cSide); col.push(c.r, c.g, c.b);
+  }
+  for (let r = 0; r < rings; r++) for (let a = 0; a < segs; a++) { const i0 = r * (segs + 1) + a, i1 = i0 + segs + 1; idx.push(i0, i1, i0 + 1, i0 + 1, i1, i1 + 1); }
+  geo.dispose();
+  const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g2.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g2.setIndex(idx); g2.computeVertexNormals();
+  const mesh = new T.Mesh(g2, moundMat); mesh.position.set(m.x, base, m.z); mesh.receiveShadow = true; mesh.castShadow = true;
+  return mesh;
+}
+// the ground without the mounds (for building the mound mesh itself)
+function baseGroundYAtSafe(x, z, k) { const saved = mounds; mounds = []; try { return groundYAt(x, z, nearestIdx({ pos: { x, z }, idx: k }, false)); } finally { mounds = saved; } }
+let moundMeshes = [];
 function seededRand(seedStr) { let h = 2166136261; for (const ch of seedStr) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 const haloGeo = new T.CircleGeometry(1.9, 28).rotateX(-Math.PI / 2);
 const haloMat = { plain: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }), good: new T.MeshBasicMaterial({ color: 0xffd740, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending }) };
@@ -10452,6 +10648,8 @@ function makePickup(id, good) {
 function setupCrates() {
   for (const c of crates) scene.remove(c.m);
   crates = [];
+  for (const m of moundMeshes) scene.remove(m); moundMeshes = []; mounds = [];
+  const MD = [];
   // Rows take turns: three everyday weapons across the road, then a "choose your line" row with two
   // everyday ones on the inside of the bend and a good one off the racing line on the outside. Each
   // spot always has the same weapon (seeded by the track), so players learn where the good ones are.
@@ -10471,18 +10669,69 @@ function setupCrates() {
     // the good one: out on the verge where there's a proper one to drive on, else right on the edge
     const out = roomy && (SH[k] || 0) >= 4.5 && !(NARROW[k] > 0.2) ? ROAD_W + Math.min(SH[k] - 1.5, 3.5) : 6.6;
     const plain = PICKUPS.plain.slice().sort(() => rnd() - 0.5);
-    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1]], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-out * inside, pick(PICKUPS.good), 'gold']];
+    // full rows: the middle one is the catch-up spot (super weapons for cars well behind, see pickupFor)
+    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1], 'smart'], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-out * inside, pick(PICKUPS.good), 'gold']];
     for (const [lat, item, kind] of row) {
       const gold = kind === 'gold', m = makePickup(item, gold);
-      const p = trackPoint(i, lat, gold ? 1.7 : 1.4); p.y = groundAt(p.x, p.z, k) + (gold ? 1.7 : 1.4); m.position.copy(p); scene.add(m);
-      crates.push({ m, x: p.x, z: p.z, y: p.y, k, gold, item, gone: 0, grow: 1, ph: rnd() * 6 }); // y: the pickup's height, on hills too
+      const p = trackPoint(i, lat, 0);
+      // a good weapon out on a proper verge sits on a raised mound: a detour that costs you speed
+      if (gold && roomy && Math.abs(lat) > ROAD_W && TUNING.pickups.mound > 0) {
+        const md = { x: p.x, z: p.z, k, r: TUNING.pickups.moundR, top: 2.2, h: TUNING.pickups.mound };
+        // keep the mound off the far side of the road and off other bits of track
+        if (!MD.some(o => Math.hypot(o.x - md.x, o.z - md.z) < 30)) MD.push(md);
+      }
+      crates.push({ m, x: p.x, z: p.z, y: 0, k, lat, gold, smart: kind === 'smart', base: item, item, gone: 0, grow: 1, ph: rnd() * 6 });
     }
   });
+  // build the mounds, then sit every pickup on the ground (mounds included)
+  mounds = MD;
+  for (const md of MD) { const base = baseGroundYAtSafe(md.x, md.z, md.k); const mesh = makeMoundMesh(md, base); scene.add(mesh); moundMeshes.push(mesh); }
+  for (const c of crates) { c.y = groundAt(c.x, c.z, c.k) + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); scene.add(c.m); }
   crateTrack = curTrack.id;
+}
+// What a road pickup offers the car coming up to it. Leaders get the everyday weapon on that spot;
+// a car in the back half and well behind may find a super weapon or a homing missile instead.
+let superT = 0;
+function superFor(car) {
+  const P2 = TUNING.pickups, { r, n } = rankOf(car); if (n < 2) return null;
+  const k = r / (n - 1), lead = activeCars().filter(c => c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0];
+  const gapM = lead && lead !== car ? (lead.prog - car.prog) * SPACING : 0; // prog counts road samples
+  if (k < P2.superFrom || r === 0) return null;
+  if (gapM < P2.superGap && k < 0.99) return 'homing'; // behind, but not far: a homing missile
+  if (superT > 0) return 'homing';
+  return k > 0.99 && gapM > P2.superGap * 2 ? 'nuke' : (car.i + Math.floor(raceT / 7)) % 2 ? 'swarm' : 'nuke';
+}
+function pickupFor(c, car) { return (c.smart && car && superFor(car)) || c.base; }
+// show a pickup as a different weapon (a puff, then the new model); sent to joined laptops too
+function morphPickup(ci, id) {
+  const c = crates[ci]; if (!c || !ITEMS[id] || c.item === id) return;
+  const old = c.m.userData.model; c.m.remove(old);
+  const w = makeWeaponModel(id), sup = ITEMS[id].super;
+  w.scale.setScalar(sup ? 2.4 : c.gold ? 2.1 : 1.8); w.position.y = -0.7; c.m.add(w); c.m.userData.model = w;
+  c.m.userData.halo.material = sup || id === 'homing' && c.smart ? superHalo : (c.gold ? haloMat.good : haloMat.plain);
+  c.item = id; c.grow = 0;
+  if (c.m.visible) burst(c.x, c.y, c.z, sup ? 0xff1744 : 0xffffff, 10, 5, 5, 0.4);
+}
+const superHalo = new T.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.75, depthWrite: false, blending: T.AdditiveBlending });
+function smartPickups() {
+  const P2 = TUNING.pickups;
+  crates.forEach((c, ci) => {
+    if (!c.smart || c.gone > 0) return;
+    // the nearest car coming towards it, empty-handed (a full car will drive through anyway)
+    let best = null, bd = P2.look;
+    for (const car of activeCars()) {
+      if (!car.alive || car.falling || car.item) continue;
+      const dx = c.x - car.pos.x, dz = c.z - car.pos.z, d = Math.hypot(dx, dz);
+      if (d < bd && (dx * Math.sin(car.h) + dz * Math.cos(car.h)) > -2) { bd = d; best = car; }
+    }
+    const want = pickupFor(c, best);
+    if (want !== c.item) morphPickup(ci, want);
+  });
 }
 function resetWeapons() {
   if (crateTrack !== curTrack.id) setupCrates();
-  for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; }
+  for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; if (c.base && c.item !== c.base) morphPickup(crates.indexOf(c), c.base); }
+  superT = 0;
   for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
   for (const h of hazards) scene.remove(h.m);
   shots.length = 0; hazards.length = 0; clearWeaponFx();
@@ -10854,6 +11103,32 @@ function useItem(car) {
       lockOn(car, null);
       wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500)); break;
     }
+    case 'nuke': { // lobbed high at the leader: a huge red target, a long whistle, then a very big bang
+      const tgt = aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
+      const tx = tgt ? tgt.pos.x + tgt.vel.x * 2.2 : car.pos.x + f.x * 60, tz = tgt ? tgt.pos.z + tgt.vel.y * 2.2 : car.pos.z + f.z * 60;
+      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 2.6, life: 2.6, yRef: carY(tgt || car) + 3, R: 17, power: 34, apex: 45, nuke: true });
+      sh.m.scale.setScalar(2.4);
+      if (typeof makeTargetMesh === 'function') {
+        const ty = groundAt(tx, tz, undefined, sh.yRef) + 0.12;
+        sh.ring = netMark(makeTargetMesh(false), 'tgt'); sh.fill = netMark(makeTargetMesh(true), 'tgtfill');
+        for (const m of [sh.ring, sh.fill]) { m.position.set(tx, ty, tz); scene.add(m); }
+        sh.ring.scale.setScalar(17); sh.fill.scale.setScalar(0.01);
+      }
+      if (tgt) rumble(tgt, 0.4, 0.8, 600);
+      toast('☢️ NUKE INCOMING!');
+      wsfx('fire.nuke', car, 1, () => tone(1200, 2.4, 'sine', 0.08, -1000)); break;
+    }
+    case 'swarm': { // four little homing missiles, one at each rival ahead (or several at the leader)
+      const ahead = aliveOthers(car).filter(o => o.prog > car.prog).sort((a, b) => b.prog - a.prog);
+      const targets = ahead.length ? ahead : aliveOthers(car);
+      for (let q = 0; q < 4; q++) {
+        const target = targets[q % Math.max(1, targets.length)] || null, a = (q - 1.5) * 0.35;
+        const sh = addShot('homing', car, { speed: 50 + q * 3, life: 4, target, vx: Math.sin(car.h + a), vz: Math.cos(car.h + a), small: true });
+        sh.m.scale.setScalar(0.6);
+        if (target && q < targets.length) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); }
+      }
+      wsfx('fire.swarm', car, 1, () => { for (let q = 0; q < 4; q++) setTimeout(() => tone(900 + q * 120, 0.3, 'sawtooth', 0.05, -500), q * 70); }); break;
+    }
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
@@ -10888,6 +11163,8 @@ function useItem(car) {
 // ----- per-frame update -----
 function updateWeapons(dt, now) {
   if (!settings.weapons) return;
+  if (superT > 0) superT -= dt;
+  if (state === 'race') smartPickups();
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
     if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; } continue; }
@@ -10906,7 +11183,9 @@ function updateWeapons(dt, now) {
         c.gone = c.gold ? 9 : 4; c.m.visible = false;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }
         else { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9); } // the crate bursts into planks
-        if (!car.item) giveItem(car, c.item || rollItem(car, c.gold));
+        // a catch-up spot is re-checked for the car that actually got there first
+        const got = c.item ? (c.smart ? pickupFor(c, car) : c.item) : rollItem(car, c.gold);
+        if (!car.item) { giveItem(car, got); if (ITEMS[got].super) { superT = TUNING.pickups.superEvery; toast(`${car.color ? `<b style="color:${car.color.css}">${car.color.name}</b>` : 'Someone'} grabbed a ${ITEMS[got].name.toUpperCase()}!`); } }
         else wsfx('pickup', car, 0.3);
         break;
       }
@@ -10980,10 +11259,18 @@ function updateWeapons(dt, now) {
     else if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
       if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz, undefined, s.yRef); }
-      if (s.fill) s.fill.scale.setScalar(Math.max(0.01, 9 * f2));
+      if (s.fill) s.fill.scale.setScalar(Math.max(0.01, (s.R || 9) * f2));
       if (s.ring) s.ring.visible = f2 < 0.7 || Math.sin(s.t * 40) > 0; // flashes just before it lands
-      s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * 18, s.sz + (s.tz - s.sz) * f2);
-      if (f2 >= 1) { blast(s.tx, s.tz, 9, 18, undefined, s.ty); done = true; }
+      s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * (s.apex || 18), s.sz + (s.tz - s.sz) * f2);
+      if (s.nuke && Math.random() < 0.9) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xffeb3b, 1, 1, 0, 0.5);
+      if (f2 >= 1) {
+        blast(s.tx, s.tz, s.R || 9, s.power || 18, s.nuke ? 0xffeb3b : undefined, s.ty); done = true;
+        if (s.nuke) { // a mushroom of smoke and a huge flash
+          boomFx(s.tx, s.ty, s.tz, 26, 0xffffff);
+          for (let q = 0; q < 4; q++) burst(s.tx, s.ty + 4 + q * 4, s.tz, q < 2 ? 0xff6d00 : 0x757575, 18, 6 + q * 2, 10, 1.6);
+          if (typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * 2.2);
+        }
+      }
     } else {
       if (s.kind === 'homing' && s.target && s.target.alive && !s.target.falling) {
         const dx = s.target.pos.x - s.m.position.x, dz = s.target.pos.z - s.m.position.z, d = Math.hypot(dx, dz) || 1;
@@ -11021,7 +11308,7 @@ function updateWeapons(dt, now) {
             rumble(hitCar, 0.15, 0.4, 60);
           }
         }
-        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : 7, s.kind === 'drum' ? 22 : 18, undefined, s.m.position.y - s.lift);
+        else blast(s.m.position.x, s.m.position.z, s.kind === 'drum' ? 10 : s.small ? 5 : 7, s.kind === 'drum' ? 22 : s.small ? 14 : 18, undefined, s.m.position.y - s.lift);
       } else if (done && s.kind === 'drum') blast(s.m.position.x, s.m.position.z, 10, 20, undefined, s.m.position.y - s.lift);
     }
     if (s.kind === 'homing' && s.lock && s.target && (!s.target.alive || s.target.falling)) { scene.remove(s.lock); s.lock = null; }
@@ -11055,6 +11342,7 @@ function aiWantsFire(car) {
     const r = rivalInCone(car, -1, 22, 0.7);
     return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
   }
+  if (id === 'nuke' || id === 'swarm') return aliveOthers(car).length > 0;
   if (id === 'homing' || id === 'mortar') return !!rivalInCone(car, 1, 70, 0.3) || Math.random() < 0.004;
   return !!rivalInCone(car, 1, id === 'gun' ? 30 : 45, 0.94);
 }
@@ -11076,7 +11364,8 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
     return null; },
   sample: k => (k >= 0 && k < N ? { x: P[k].x, y: P[k].y, z: P[k].z } : null),
   get mounts() { return cars.filter(c => c.mount).map(c => ({ car: c.i, id: c.mount.userData.id, y: c.mount.userData.model.position.y })); },
-  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
+  get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, base: c.base, smart: !!c.smart, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
+  get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
   get attached() { return cars.filter(c => c.att_flame || c.att_ram).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
@@ -11757,7 +12046,7 @@ function netWrap(name, fn, mapArgs) {
 }
 burst = netWrap('burst', burst); tone = netWrap('tone', tone); noise = netWrap('noise', noise);
 toast = netWrap('toast', toast); bigMsg = netWrap('bigMsg', bigMsg); cheer = netWrap('cheer', cheer);
-boomFx = netWrap('boomFx', boomFx); scream = netWrap('scream', scream); wail = netWrap('wail', wail); owl = netWrap('owl', owl); crow = netWrap('crow', crow); wind = netWrap('wind', wind);
+boomFx = netWrap('boomFx', boomFx); morphPickup = netWrap('morphPickup', morphPickup); scream = netWrap('scream', scream); wail = netWrap('wail', wail); owl = netWrap('owl', owl); crow = netWrap('crow', crow); wind = netWrap('wind', wind);
 showCheer = netWrap('showCheer', showCheer, a => [a[0]]);
 boostSound = netWrap('boostSound', boostSound, a => [a[0].i]);
 // named sounds (src/06-audio.js): a car goes as its number, a spot as {x, z}
@@ -11982,6 +12271,7 @@ function onSnap(m) {
       else if (name === 'showCheer') showCheer(String(a[0]).slice(0, 4), null);
       else if (['burst', 'tone', 'noise', 'cheer', 'scream', 'wail', 'owl', 'crow', 'wind'].includes(name)) ({ burst, tone, noise, cheer, scream, wail, owl, crow, wind })[name](...a);
       else if (name === 'sfx') sfx(String(a[0]), typeof a[1] === 'number' ? cars[a[1]] : a[1], a[2]);
+      else if (name === 'morphPickup') morphPickup(+a[0], String(a[1])); // a road pickup changes weapon (18-weapons.js)
       else if (name === 'boomFx') boomFx(+a[0], +a[1], +a[2], Math.min(30, +a[3]), +a[4] || 0xff6f00); // explosion flash/ring/scorch (18-weapons.js)
       else if (name === 'tsu') tsunamiSync(...a); // Tsunami Beach wave timing (src/27-tsunami.js)
     } catch (e) {}
@@ -13848,6 +14138,8 @@ TUNING.starport = {
   swarmShove: 13,    // how hard a shuttle shoves a car sideways, m/s
   swarmWarn: 1.8,    // seconds of flashing blue lights before a swarm
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
+  berm: 5,           // height of the banked berm on the outside of the warp turns, metres
+  bermPush: 26,      // how hard the berm turns a car back in (m/s² per unit of slope)
   speed: 1.35,       // top speed and acceleration on this track (x normal): it's the fast one
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
 };
@@ -13856,7 +14148,7 @@ TUNING_RANGES.starport = {
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -13873,6 +14165,16 @@ function starportTick(dt, t) {
     const x = camTarget.x, ang = -x / S.ring.R;
     S.ring.g.position.set(x, HALO.floor + S.ring.R, S.ring.cz); S.ring.spin.rotation.z = ang;
     if (S.sky) { S.sky.position.copy(camera.position); S.sky.rotation.z = ang + sp.t * 0.004; }
+    // ships outside the rims: they keep pace with the camera, drifting forwards or back past it; fighters
+    // that swoop climb up over the ring and drop back down the other side
+    const W = HALO.width, cz = S.ring.cz;
+    for (const o of S.outside || []) {
+      o.off += o.v * dt; if (o.off > 1600) o.off -= 3200; if (o.off < -1600) o.off += 3200;
+      let z = cz + o.side * (W / 2 + o.out), y = camera.position.y + o.y;
+      if (o.swoop) { const u = (o.off + 1600) / 3200, a = Math.sin(u * Math.PI); z = cz + o.side * (W / 2 + o.out) * Math.cos(u * Math.PI); y += a * 140; }
+      o.g.position.set(x + o.off, y, z);
+      o.g.rotation.set(0, 0, o.swoop ? Math.sin((o.off + 1600) / 3200 * Math.PI * 2) * 0.4 : 0);
+    }
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
@@ -14003,6 +14305,7 @@ function starportDrops(dt, m) {
 const spBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
+  if (window.__sp.noSteer === car) inp = { thr: 1, st: 0, boost: false }; // tests: hold one car straight, foot down
   const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
   F.gravity = C.gravity; F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
   try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
@@ -14025,6 +14328,14 @@ driveCar = function (car, inp, dt) {
       car.pos.x += h.gap.nx * h.v * dt; car.pos.z += h.gap.nz * h.v * dt;
     }
   }
+  // the berm on the warp turns pushes you back in, harder the steeper the bank where you are
+  {
+    const k = car.idx;
+    if (!car.air && BERM[k]) {
+      const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, sl = spBermSlope(k, lat);
+      if (sl > 0) { const a = TUNING.starport.bermPush * sl * dt; car.vel.x += NRM[k].x * a; car.vel.y += NRM[k].z * a; }
+    }
+  }
   if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
   if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
 };
@@ -14032,6 +14343,15 @@ driveCar = function (car, inp, dt) {
 const spBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (spOn() && car.spDeck) return;
+  // the berm's top edge is a wall: slide along it, never over it
+  if (spOn() && BERM[car.idx] > 0.3) {
+    const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, wall = -(ROAD_W + SH[k] - 0.3);
+    if (lat < wall) {
+      car.pos.x += NRM[k].x * (wall - lat); car.pos.z += NRM[k].z * (wall - lat);
+      const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
+      if (vn < 0) { car.vel.x -= NRM[k].x * vn * 1.2; car.vel.y -= NRM[k].z * vn * 1.2; }
+    }
+  }
   const was = car.falling;
   spBaseEdgeCheck(car, dt);
   if (spOn() && car.falling && !was) { const f = car.idx / N, sec = (curTrack.sections || []).find(x => f >= x.from && f < x.to); sp.lost.push({ edge: sec ? sec.name : '?', air: !!car.air, speed: +Math.hypot(car.vel.x, car.vel.y).toFixed(1) }); }
@@ -14049,7 +14369,7 @@ function starportJumps() {
   const h = STARPORT.hauler;
   return { gaps: STARPORT.gaps.map(g => ({ name: g.name, k: g.k0, x: g.x, z: g.z, len: g.len })), hauler: h ? { x: h.g.position.x, z: h.g.position.z, crossing: Math.abs(h.u) < h.half + ROAD_W + SHOULDER } : null };
 }
-window.__sp = { sp, jumps: starportJumps };
+window.__sp = { sp, jumps: starportJumps, bermY: spBermY };
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the eruption ----------
