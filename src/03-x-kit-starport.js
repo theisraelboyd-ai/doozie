@@ -163,20 +163,29 @@ KITS.starport = function (def) {
 
   // ---- berm walls on the warp turns: a banked surface over the outer half of the road ----
   {
-    const n = 10, bermM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5, metalness: 0.2, emissive: 0x141c33, emissiveIntensity: 1 });
-    const cA = new T.Color(0xff4fa0), cB = new T.Color(0xe8ecff), cBase = new T.Color(0x6b7699);
+    // styled like the station (Quentin, 12-17): dark hull plating with glowing cyan seams, a lit vent row
+    // and amber hazard bars along the foot, drawn once on a canvas and tiled along the bank
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const cx = cv.getContext('2d');
+    cx.fillStyle = '#1d2238'; cx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2; i++) { cx.fillStyle = i ? '#262d48' : '#222942'; cx.fillRect(i * 128 + 4, 30, 120, 196); } // two plates
+    cx.fillStyle = '#3ee6ff'; cx.fillRect(0, 0, 256, 6); cx.fillRect(0, 250, 256, 6); cx.fillRect(126, 30, 4, 196); // seams
+    cx.fillStyle = 'rgba(62,230,255,0.35)'; cx.fillRect(0, 6, 256, 6); cx.fillRect(0, 244, 256, 6);
+    for (let i = 0; i < 8; i++) { cx.fillStyle = '#ffd23f'; cx.beginPath(); cx.moveTo(i * 32, 30); cx.lineTo(i * 32 + 16, 30); cx.lineTo(i * 32 + 32, 14); cx.lineTo(i * 32 + 16, 14); cx.fill(); } // hazard bars
+    for (let i = 0; i < 6; i++) { cx.fillStyle = '#0b0e1a'; cx.fillRect(20 + i * 38, 150, 26, 40); cx.fillStyle = '#ff4fa0'; for (let v = 0; v < 4; v++) cx.fillRect(22 + i * 38, 154 + v * 10, 22, 3); } // lit vents
+    const btex = new T.CanvasTexture(cv); btex.colorSpace = T.SRGBColorSpace; btex.wrapS = T.RepeatWrapping; btex.anisotropy = 4;
+    const n = 10, bermM = new T.MeshBasicMaterial({ map: btex, side: T.DoubleSide });
     const ks = []; for (let k = 0; k < N; k++) if (BERM[k] > 0.001) ks.push(k);
     // runs of consecutive samples with a berm
     const runsB = []; let cur = null;
     for (const k of ks) { if (cur && k === cur[cur.length - 1] + 1) cur.push(k); else { cur = [k]; runsB.push(cur); } }
     for (const run of runsB) {
-      const pos = [], col = [], idx = [], lip = [], lipIdx = [];
+      const pos = [], uv = [], idx = [], lip = [], lipIdx = [];
       run.forEach((k, i) => {
         const edge = ROAD_W + SH[k];
         for (let j = 0; j <= n; j++) {
           const lat = -BERM_FROM - (edge - BERM_FROM) * j / n, y = P[k].y + 0.09 + spBermY(k, lat);
           pos.push(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat);
-          const c = j < 3 ? cBase : ((i >> 2) % 2 ? cA : cB); col.push(c.r, c.g, c.b);
+          uv.push(i * SPACING / 14, j / n); // one tile every 14 m along the bank, foot to top
         }
         // the lip: a glowing band along the top edge, and the back face down to the deck underside
         const top = P[k].y + spBermY(k, -edge) + 0.1;
@@ -187,8 +196,8 @@ KITS.starport = function (def) {
           lipIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
         }
       });
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const m = new T.Mesh(g, bermM); m.receiveShadow = true; addTo(m);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      addTo(new T.Mesh(g, bermM));
       const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lip, 3)); lg.setIndex(lipIdx); lg.computeVertexNormals();
       addTo(new T.Mesh(lg, sideM));
       // glowing rail along the top of the berm
@@ -388,33 +397,35 @@ KITS.starport = function (def) {
       const strip = mesh(boxGeo, spineGlow, x, top - 0.5, midZ); strip.scale.set(40.5, 1, 4.4); strip.castShadow = false;
       if (Math.round(x / 40) % 3 === 0) for (const sz of [-1, 1]) { const st = mesh(boxGeo, spineGlow, x, (top + HALO.floor) / 2, midZ + sz * 2.3); st.scale.set(1, top - HALO.floor, 0.2); st.castShadow = false; }
     }
-    // booster chevrons up each warp turn, bright enough to read from the far end of the run
+    // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
+    // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
+    // pushes you up to boost speed (28-starport.js). They sit on the run-in to every kicker and up each warp turn.
     {
-      const chevM = glow(0xffd23f), list = [], dm = new T.Object3D();
-      for (const name of ['Warp turn', 'Home warp']) {
-        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-        const k0 = Math.round(sc.from * N) - Math.round(40 / SPACING), k1 = Math.round(sc.to * N);
-        for (let k = k0; k <= k1; k += Math.max(1, Math.round(9 / SPACING))) for (const side of [-1, 1]) {
+      const sh = new T.Shape(); // a flat chevron pointing forwards (+z), 5 m wide
+      sh.moveTo(-2.6, -0.6); sh.lineTo(0, 1.4); sh.lineTo(2.6, -0.6); sh.lineTo(2.6, -1.8); sh.lineTo(0, 0.2); sh.lineTo(-2.6, -1.8); sh.closePath();
+      const geo = new T.ShapeGeometry(sh); geo.rotateX(Math.PI / 2); geo.scale(1, 1, -1); // lie flat, point along +z
+      const list = [], order = [], dm = new T.Object3D(); S.pads = [];
+      const zone = (k0, k1, full) => {
+        S.pads.push({ k0: ((k0 % N) + N) % N, len: k1 - k0, full });
+        let row = 0;
+        for (let k = k0; k <= k1; k += Math.max(1, Math.round(4 / SPACING)), row++) {
           const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
-          for (const lat of [-3.5, 3.5]) {
-            const p = trackPoint(kk, lat, 0.12);
-            dm.position.set(p.x - TAN[kk].x * 0.9 + NRM[kk].x * side * 1.1, p.y, p.z - TAN[kk].z * 0.9 + NRM[kk].z * side * 1.1);
-            dm.rotation.set(0, 0, 0); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw + side * 0.7, 0);
-            dm.scale.set(0.7, 0.06, 3); dm.updateMatrix(); list.push(dm.matrix.clone());
+          for (const lat of [-3.4, 3.4]) {
+            const p = trackPoint(kk, lat, 0.1);
+            dm.position.copy(p); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw, 0); dm.scale.set(1, 1, 1); dm.updateMatrix();
+            list.push(dm.matrix.clone()); order.push(row);
           }
         }
+      };
+      for (const name of ['Warp turn', 'Home warp']) {
+        const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+        zone(Math.round(sc.from * N) - Math.round(50 / SPACING), Math.round(sc.from * N) + Math.round(60 / SPACING), true);
       }
-      const im = new T.InstancedMesh(boxGeo, chevM, list.length); list.forEach((m, n) => im.setMatrixAt(n, m)); im.userData.dynamic = true; addTo(im);
-    }
-    // warp gates: glowing hoops at each end, round the turns that climb back up
-    const hoopM = glow(0xff4fa0, { transparent: true, opacity: 0.85 }), hoop2 = glow(0x3ee6ff, { transparent: true, opacity: 0.6 });
-    for (const name of ['Warp turn', 'Home warp']) {
-      const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
-      for (let f = 0; f <= 1.0001; f += 1 / 9) {
-        const k = Math.round((sc.from + (sc.to - sc.from) * f) * N) % N;
-        const h = new T.Mesh(new T.TorusGeometry(ROAD_W + SHOULDER + 3, f === 0 || f > 0.99 ? 1.1 : 0.5, 8, 40, Math.PI), f === 0 || f > 0.99 ? hoopM : hoop2);
-        h.position.set(P[k].x, P[k].y - 1, P[k].z); h.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI / 2; addTo(h);
-      }
+      for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
+      const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
+      const c = new T.Color(0xffd23f); list.forEach((m, n) => { im.setMatrixAt(n, m); im.setColorAt(n, c); });
+      im.userData.dynamic = true; addTo(im);
+      S.chev = { im, order };
     }
   }
   // stars and planets: they turn with the ring too (28-starport.js), seen past the rims and overhead
