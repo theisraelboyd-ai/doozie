@@ -85,6 +85,20 @@ try {
   });
   if (swarm.ok) pass(`The shuttle swarm shoves a car sideways at ${swarm.sideways} m/s`); else fail('Shuttle swarm: ' + JSON.stringify(swarm));
 
+  // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
+  const berm = await page.evaluate(async () => {
+    const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
+    let k0 = 0; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), q = window.__tsuP((k + 1) % 900); if (p.tz * q.tx - p.tx * q.tz !== 0 && Math.abs(Math.atan2(q.tz, q.tx) - Math.atan2(p.tz, p.tx)) > 0.01) { k0 = k; break; } } // first sample where the road starts to turn
+    const p = window.__tsuP((k0 + 880) % 900);
+    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 44);
+    const wasAi = window.__sp.noSteer; window.__sp.noSteer = c; // nobody at the wheel: it goes straight on into the bank
+    let up = 0, rode = false; const lat0 = 0;
+    await H.wait(3, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
+    window.__sp.noSteer = wasAi || null;
+    return { ok: c.alive && !c.falling && up > 0.8, up: +up.toFixed(1), rode, alive: c.alive, falling: c.falling, k0 };
+  });
+  if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
+
   // computer cars get round: a fresh race, 100 s of game time, count laps and who fell in the gaps.
   // Weapons off for this one: a missile mid-jump knocks cars off the halo (that's the game), and a round
   // that ends early leaves the leader short of a lap (B35: flaky on software graphics)

@@ -47,8 +47,30 @@ function spRoadY(x, z, k) {
   const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
   return p.y + (q.y - p.y) * u;
 }
+// Berms on the warp turns (Quentin, 12-17: "some really strong berms on that section"): the outside of the
+// road curls up into a banked wall, so you can ride round the turn flat out. BERM[k] is 0..1 along the lap
+// (faded in and out at each end of a warp turn); the bank starts bermFrom metres out from the middle of
+// the road and reaches TUNING.starport.berm metres high at the outer edge.
+const BERM = [], BERM_FROM = 3;
+function spBermY(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return TUNING.starport.berm * b * u * u;
+}
+// how steep the berm is at a point: rise per metre outwards (0 off it)
+function spBermSlope(k, lat) {
+  const b = BERM[k] || 0; if (!b || lat > -BERM_FROM) return 0;
+  const edge = ROAD_W + SH[k], u = Math.min(1, (-lat - BERM_FROM) / (edge - BERM_FROM));
+  return 2 * TUNING.starport.berm * b * u / (edge - BERM_FROM);
+}
 function starportGround(x, z, k) {
-  const hit = spGapAt(x, z, k); if (!hit) return null;
+  const hit = spGapAt(x, z, k);
+  if (!hit) {
+    const kk = ((Math.round(k) % N) + N) % N;
+    if (!BERM[kk]) return null;
+    const lat = (x - P[kk].x) * NRM[kk].x + (z - P[kk].z) * NRM[kk].z, b = spBermY(kk, lat);
+    return b ? spRoadY(x, z, kk) + b : null;
+  }
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
@@ -78,6 +100,13 @@ KITS.starport = function (def) {
     S.gaps.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
   }
   trackGroundHook = starportGround;
+  // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
+  BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
+  for (const name of ['Warp turn', 'Home warp']) {
+    const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
+    const k0 = Math.round(sc.from * N), k1 = Math.round(sc.to * N), fade = Math.round(30 / SPACING);
+    for (let k = k0 - fade; k <= k1 + fade; k++) { const u = k < k0 ? (k - (k0 - fade)) / fade : k > k1 ? ((k1 + fade) - k) / fade : 1; const kk = ((k % N) + N) % N; BERM[kk] = Math.max(BERM[kk], smooth01(u)); }
+  }
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
   for (const g of S.gaps) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
@@ -129,6 +158,44 @@ KITS.starport = function (def) {
     for (let i = r[0] + 6; i < r[1] - 4; i += 22) {
       const k = (base + i) % N;
       for (const s of [-1, 1]) { const t = mesh(new T.CylinderGeometry(0.9, 1.3, 1.2, 10), glow(0x6fb8ff), ...at(k, s * (edgeW(k) - 3), -THICK - 0.6)); t.castShadow = false; }
+    }
+  }
+
+  // ---- berm walls on the warp turns: a banked surface over the outer half of the road ----
+  {
+    const n = 10, bermM = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.5, metalness: 0.2, emissive: 0x141c33, emissiveIntensity: 1 });
+    const cA = new T.Color(0xff4fa0), cB = new T.Color(0xe8ecff), cBase = new T.Color(0x6b7699);
+    const ks = []; for (let k = 0; k < N; k++) if (BERM[k] > 0.001) ks.push(k);
+    // runs of consecutive samples with a berm
+    const runsB = []; let cur = null;
+    for (const k of ks) { if (cur && k === cur[cur.length - 1] + 1) cur.push(k); else { cur = [k]; runsB.push(cur); } }
+    for (const run of runsB) {
+      const pos = [], col = [], idx = [], lip = [], lipIdx = [];
+      run.forEach((k, i) => {
+        const edge = ROAD_W + SH[k];
+        for (let j = 0; j <= n; j++) {
+          const lat = -BERM_FROM - (edge - BERM_FROM) * j / n, y = P[k].y + 0.09 + spBermY(k, lat);
+          pos.push(P[k].x + NRM[k].x * lat, y, P[k].z + NRM[k].z * lat);
+          const c = j < 3 ? cBase : ((i >> 2) % 2 ? cA : cB); col.push(c.r, c.g, c.b);
+        }
+        // the lip: a glowing band along the top edge, and the back face down to the deck underside
+        const top = P[k].y + spBermY(k, -edge) + 0.1;
+        lip.push(P[k].x - NRM[k].x * edge, top, P[k].z - NRM[k].z * edge, P[k].x - NRM[k].x * edge, P[k].y - THICK, P[k].z - NRM[k].z * edge);
+        if (i < run.length - 1) {
+          const a = i * (n + 1), b = a + n + 1;
+          for (let j = 0; j < n; j++) idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+          lipIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        }
+      });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new T.Mesh(g, bermM); m.receiveShadow = true; addTo(m);
+      const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lip, 3)); lg.setIndex(lipIdx); lg.computeVertexNormals();
+      addTo(new T.Mesh(lg, sideM));
+      // glowing rail along the top of the berm
+      const rail = []; run.forEach(k => { const e = ROAD_W + SH[k], y = P[k].y + spBermY(k, -e); rail.push(P[k].x - NRM[k].x * e, y + 0.12, P[k].z - NRM[k].z * e, P[k].x - NRM[k].x * e, y + 0.9, P[k].z - NRM[k].z * e); });
+      const ri = []; for (let i = 0; i < run.length - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rail, 3)); rg.setIndex(ri);
+      addTo(new T.Mesh(rg, edgeGlow));
     }
   }
 
