@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B110 · 2026-12-17 · 11 funnier comedy characters, and each car gets a random one every match
 - B109 · 2026-12-17 · No more old synth tune before the real music: a DOOZIE! loading screen shows at start-up and before a race until the music is in
 - B108 · 2026-12-17 · Each car gets a comedy character voice (silent until Quentin records them in the voice studio page, /dev/voices.html)
 - B107 · 2026-12-17 · Car body movement dialled down: about half the lean in corners, much less nose dip and squat when braking or accelerating, less wobble

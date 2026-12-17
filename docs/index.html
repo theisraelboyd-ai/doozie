@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":109,"date":"2026-12-17","name":"No more old synth tune before the real music: a DOOZIE! loading screen shows at start-up and before a race until the music is in"};
+const BUILD = {"n":110,"date":"2026-12-17","name":"11 funnier comedy characters, and each car gets a random one every match"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -13079,9 +13079,10 @@ Object.assign(window.__sound, {
 // ===== src/20-v-voices.js =====
 // ---------- Character voices (Sound lane) ----------
 // Quentin (12-17): "Mashed had some great overdubbed voices for each character... we have the AI voices now
-// for some comedy action". Each car type is a character (cast and lines: docs/voices-cast.json, recorded in
-// docs/voices.html on ElevenLabs). Clips are named sounds voice.<car>.<event> in docs/sfx/manifest.json and
-// play through sfx(). Until a car has recordings it simply stays quiet.
+// for some comedy action", then "we need more characters... comedy above all". The cast is in
+// docs/voices-cast.json (recorded in docs/voices.html on ElevenLabs); every match each car gets a different
+// random character that has recordings (car.voiceId). Clips are named sounds voice.<character>.<event> in
+// docs/sfx/manifest.json and play through sfx(). With no recordings the cars stay quiet.
 // Events: start, pickup, fire, hurt, ko, win. Kept sparse: one voice at a time, a gap between lines, and the
 // everyday ones (pickup, fire, hurt) only some of the time. Your own car talks more than the computer's.
 TUNING.sound.voices = 1.2;     // voice level
@@ -13092,9 +13093,18 @@ TUNING_RANGES.sound.voiceGap = [0.5, 10, 0.5, 'Sound: least gap between voice li
 TUNING_RANGES.sound.voiceChat = [0, 1, 0.05, 'Sound: how chatty the cars are'];
 const VOICE_MUST = { ko: 1, win: 1, start: 1 };
 const voice_ = { last: -99, carLast: new Map(), busyTill: 0 };
+function voiceCast() { // characters that have any recordings
+  const ids = new Set(); if (typeof sfxFiles !== 'undefined') for (const k of sfxFiles.bufs.keys()) if (k.startsWith('voice.')) ids.add(k.split('.')[1]);
+  return [...ids];
+}
+function voiceAssign(car) { // a character nobody else in this match has, if there is one left
+  const taken = new Set(cars.filter(c => c !== car && c.active).map(c => c.voiceId)), all = voiceCast(), free = all.filter(id => !taken.has(id));
+  const pool = free.length ? free : all; car.voiceId = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
 function carSays(car, ev) {
   if (!actx || actx.state !== 'running' || !car || settings.sound === 'off' || netClient) return;
-  const name = `voice.${car.type}.${ev}`, list = typeof sfxFiles !== 'undefined' && sfxFiles.bufs.get(name);
+  if (!car.voiceId || !sfxFiles.bufs.has(`voice.${car.voiceId}.ko`) && !voiceCast().includes(car.voiceId)) voiceAssign(car);
+  const name = `voice.${car.voiceId}.${ev}`, list = typeof sfxFiles !== 'undefined' && sfxFiles.bufs.get(name);
   if (!list || !list.length) return;
   const now = actx.currentTime, S = TUNING.sound, must = VOICE_MUST[ev];
   if (!must) {
@@ -13114,8 +13124,18 @@ function carSays(car, ev) {
   const baseKo = knockOut; knockOut = function (car) { const was = car.alive; const r = baseKo.apply(this, arguments); if (was) carSays(car, 'ko'); return r; };
   const baseEnd = endRound; endRound = function () { const r = baseEnd.apply(this, arguments); if (state === 'roundEnd' && lastWinner) setTimeout(() => carSays(lastWinner, 'win'), 700); return r; };
 }
+// new match: shuffle the cast onto the cars, and say who's who (called as the first countdown starts)
+function voiceNewMatch() {
+  if (netClient || !voiceCast().length) return;
+  for (const c of cars) c.voiceId = null;
+  for (const c of activeCars()) voiceAssign(c);
+  const names = window.__voiceNames || {};
+  toast(activeCars().map(c => `<b style="color:${c.color.css}">${c.color.name}</b> ${names[c.voiceId] || c.voiceId}`).join(' · '));
+}
+fetch('voices-cast.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.cast) window.__voiceNames = Object.fromEntries(Object.entries(j.cast).map(([id, c]) => [id, c.name])); }).catch(() => {});
 let voiceStateWas = '';
 setInterval(() => { // GO!: one car (yours if you're playing) shouts as the race starts
+  if (state === 'countdown' && voiceStateWas !== 'countdown' && roundNo <= 1) voiceNewMatch();
   if (state === 'race' && voiceStateWas === 'countdown') {
     const act = activeCars(), mine = act.filter(c => c.human), pool = mine.length ? mine : act;
     if (pool.length) carSays(pool[Math.floor(Math.random() * pool.length)], 'start');
