@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":97,"date":"2026-12-17","name":"Cars lean, dip, bounce and tumble: the body sits on springs, leans in corners and rocks on knocks; cars fly free over jumps (nose follows the arc) and slap back down. Looks only, the driving is unchanged"};
+const BUILD = {"n":98,"date":"2026-12-17","name":"Camera: behind the cars by default, with a few swoops out to look at something and back; Beach swoops over the bay, round the lighthouse and down to the beach; Volcano swoops along the eruption bridge and round the foot"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9800,46 +9800,35 @@ const WIDE_SHOTS = ['wide', 'sweep', 'crane', 'reveal'];
 // Edit them on the TV with the camera track editor (src/32-cam-rail.js, dev builds: L3 or K).
 // Keys are saved on the device first; "Copy" gives the text to paste in here.
 const CAM_RAILS = {};
-// low on the sea side as the race starts, close through the hut alley, high and wide out over the bay,
-  // side-on jump, over the harbour corner, from the sea up the cliff road, the big sweep round the lighthouse
-  // (Quentin's favourite), then chase, crane on the hairpins and Crest reveal down to the beach
+// Quentin 12-17: "behind the cars, then swoop out to look at something, then back right behind them" (not a stream
+  // of side views). So: chase behind the cars by default, with a few swoops: out over the bay to the sea and the ramp
+  // (land side, high), the sweep round the lighthouse onto the cliff top, and the reveal down to the beach
 CAM_RAILS.beach = [
-  { f: 0, s: -24.5, b: -44.7, h: 7, fov: 46 }, // Seafront promenade
-  { f: 0.0374, s: -19.3, b: -34.5, h: 14, fov: 50, shot: 'close' }, // Beach-hut alley
-  { f: 0.1052, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay: land side, high, looking out over the bay and the sea
-  { f: 0.146, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay (Quentin 12-17: see the ramp and the jump ahead, and the wave come in)
+  { f: 0, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Seafront promenade: behind
+  { f: 0.1052, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay: swoop out, land side, high, looking out over the bay and the sea
+  { f: 0.146, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay (see the ramp and the jump ahead, and the wave come in)
   { f: 0.1873, s: 35, b: 30, h: 22, fov: 58 }, // Lifeguard cliff jump
   { f: 0.2755, s: 35, b: 30, h: 22, fov: 58 }, // Harbour corner
-  { f: 0.3293, s: 35, b: 30, h: 22, fov: 58 }, // Cliff road
-  { f: 0.37, s: -45.9, b: -31.2, h: 13.8, fov: 50 }, // Cliff road
-  { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse
+  { f: 0.3293, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Cliff road: back behind
+  { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse: swoop round it
   { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // Lighthouse
   { f: 0.4515, s: -76.5, b: 31.7, h: 28, fov: 50 }, // Cliff top
   { f: 0.5, s: -60, b: 23.3, h: 20.3, fov: 50 }, // Cliff top
-  { f: 0.53, s: -39.3, b: 19.5, h: 16.7, fov: 50, shot: 'chase' }, // Cliff top
-  { f: 0.7214, s: 23.4, b: 25.8, h: 28, fov: 50, shot: 'crane' }, // Cliff hairpins
-  { f: 0.8595, s: 19.9, b: 33.4, h: 32, fov: 50, shot: 'reveal' }, // Down to the beach
+  { f: 0.53, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Cliff top: back behind, through the hairpins
+  { f: 0.8595, s: 19.9, b: 33.4, h: 32, fov: 50, shot: 'reveal' }, // Down to the beach: look down at it
+  { f: 0.93, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Down to the beach: back behind
 ];
-// chase off the grid, a camera inside the crater watching cars come through the gate, wide and high
-  // circling the climb and the upper rings (Whole mountain takes over as it builds), close on the summit,
-  // side-on along the eruption bridge, behind the cars off the rim and down the face (low in front looking back up while
-  // the lava flow chases them), long sweep round the foot
+// behind the cars by default (Quentin 12-17), with swoops: side-on along the eruption bridge, and one high wide
+  // look round the foot after the descent (behind all the way down the face); Whole mountain / Eruption take over
+  // as the volcano builds and blows
 CAM_RAILS.volcano = [
-  { f: 0, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
-  { f: 0.08, s: -22.4, b: -116.8, h: 32, fov: 50 }, // Crater gate
-  { f: 0.137, s: 2.6, b: 16.3, h: 32, fov: 50 }, // Crater gate
-  { f: 0.17, s: -60, b: 25, h: 45, fov: 50 }, // The climb
-  { f: 0.25, s: -60, b: 25, h: 45, fov: 50 }, // The climb
-  { f: 0.329, s: -45, b: 30, h: 55, fov: 50 }, // Upper rings
-  { f: 0.43, s: -45, b: 30, h: 55, fov: 50 }, // Upper rings
-  { f: 0.537, s: 20, b: 25, h: 20, fov: 50, shot: 'close' }, // Upper rings
-  { f: 0.625, s: 40, b: 0, h: 6, fov: 55 }, // Eruption bridge
+  { f: 0, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate: behind, up the climb and the upper rings
+  { f: 0.625, s: 40, b: 0, h: 6, fov: 55 }, // Eruption bridge: swoop out side-on
   { f: 0.7, s: 40, b: -5, h: 6, fov: 55 }, // Eruption bridge
   { f: 0.7159, s: 0, b: 28, h: 8, fov: 58 }, // Over the rim: behind the car all the way down the face
-  { f: 0.775, s: 0, b: 28, h: 8, fov: 58 }, // Over the rim (the lava flow shot takes over while the lava chases the pack)
-  { f: 0.82, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
-  { f: 0.93, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
-  { f: 0.9702, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
+  { f: 0.775, s: 0, b: 28, h: 8, fov: 58 }, // Over the rim
+  { f: 0.82, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot: one high wide look
+  { f: 0.86, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Round the foot: back behind
 ];
 // wide on the grid, high behind as the hauler crosses, low behind and a little to the open side down the
   // mothership dive, then low behind with a wider lens on the last ~300 m so the launch into the halo jump shows
@@ -9862,7 +9851,7 @@ CAM_RAILS.starport = [
   { f: 0.435, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.46, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.47, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
-  { f: 0.4761, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
+  { f: 0.4761, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Second run: behind
   { f: 0.5478, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
   { f: 0.6315, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
   { f: 0.70, s: 15, b: 35, h: 8, fov: 62 }, // Planetfall: rim side

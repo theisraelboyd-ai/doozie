@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B98 · 2026-12-17 · Camera: behind the cars by default, with a few swoops out to look at something and back; Beach swoops over the bay, round the lighthouse and down to the beach; Volcano swoops along the eruption bridge and round the foot
 - B97 · 2026-12-17 · Cars lean, dip, bounce and tumble: the body sits on springs, leans in corners and rocks on knocks; cars fly free over jumps (nose follows the arc) and slap back down. Looks only, the driving is unchanged
 - B96 · 2026-12-17 · Softer engines: no more fly-buzz with 3 or 4 cars flat out; the cars blend into a low growl
 - B95 · 2026-12-17 · Starport Loop: two docked starships to drive over: up the nose ramp, along the hull over open space and off the tail; drive off the side and you fall off the halo
