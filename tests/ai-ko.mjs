@@ -28,6 +28,7 @@ try {
   let spun;
   for (let tryNo = 0; tryNo < 3; tryNo++) {
     await start({ weapons: false, slots: ['ai', 'ai', 'off', 'off'] });
+    await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 0; }); // two cars: don't let the other one drop out and end the round
     spun = await page.evaluate(async () => {
     const s = window.__shunt, cars = s.cars.filter(c => c.active && c.alive);
     const c = cars.sort((a, b) => b.prog - a.prog)[0]; // the leader, so the camera stays on it
@@ -54,6 +55,7 @@ try {
   if (spun.reversing <= 2 && spun.forwardFor >= 2) pass(`A spun computer car turns round (${spun.reversing} s going backwards) and drives on forwards`);
   else fail('Spun computer car: ' + JSON.stringify(spun));
 
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 40; });
   await start(); // fresh race for each check
   // 2) item hold: a computer car given an oil slick with a rival 10 m behind doesn't drop it at once
   const held = await page.evaluate(async () => {
@@ -99,6 +101,29 @@ try {
   });
   if (ko.out && !ko.falling && !ko.shown && ko.ms >= 0 && ko.ms < 500) pass(`A car left behind is out ${ko.ms} ms (game time) after leaving the picture, no wait, and vanishes`);
   else fail('Knock-out: ' + JSON.stringify(ko));
+
+  // 4) too far back (Quentin, 12-17): a car more than TUNING.ko.maxGap metres of road behind the leader is out,
+  //    even while the camera could still fit it. Off-screen knock-outs are switched off for this check.
+  await start({ weapons: false, slots: ['ai', 'ai', 'ai', 'off'] });
+  const far = await page.evaluate(async () => {
+    const s = window.__shunt, ko = s.tuning.ko;
+    const keep = ko.offGrace; ko.offGrace = 1e9;
+    try {
+      const act = s.cars.filter(c => c.active && c.alive).sort((a, b) => b.prog - a.prog);
+      const lead = act[0], near = act[1], back = act[2], N = s.N;
+      const put = (c, metres) => { const k = ((lead.idx - Math.round(metres / s.spacing)) % N + N) % N; const p = s.trackPoint(k, 0);
+        c.pos.x = p.x; c.pos.z = p.z; c.idx = k; c.prog = lead.prog - Math.round(metres / s.spacing); c.vel.copy(lead.vel); c.h = lead.h; c.off = 0; };
+      const g0 = s.raceT; let tOut = -1;
+      while (s.raceT - g0 < 1.5 && s.state === 'race') {
+        put(near, ko.maxGap * 0.5); if (tOut < 0) put(back, ko.maxGap + 15);
+        await new Promise(r => requestAnimationFrame(r));
+        if (tOut < 0 && !back.alive) tOut = s.raceT - g0;
+      }
+      return { backOut: !back.alive, nearIn: near.alive, tOut: +tOut.toFixed(2), maxGap: ko.maxGap };
+    } finally { ko.offGrace = keep; }
+  });
+  if (far.backOut && far.nearIn && far.tOut >= 0 && far.tOut < 0.3) pass(`A car more than ${far.maxGap} m behind the leader is out at once; one half that far back races on`);
+  else fail('Too far back: ' + JSON.stringify(far));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors in the browser console');
 await browser.close(); site.close();

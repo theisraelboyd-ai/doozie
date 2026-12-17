@@ -174,9 +174,10 @@ try {
     await H.wait(16, () => { const u = window.__sp.jumpU(c.idx); if (u >= 0) inJump = true; if (inJump && u < 0) landed = true; top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (landed || !c.alive) return false; });
     const ok1 = landed && c.alive && !c.falling;
     // now a straggler: the leader is far ahead
-    const b = s.cars[1], lead = c;
+    const b = s.cars[1], lead = c, gap = s.tuning.ko.maxGap;
+    s.tuning.ko.maxGap = 0; // this checks the halo's own cut: the general too-far-back knock-out would get there first
     H.place(b, p.x, p.z, Math.atan2(p.tx, p.tz), 40); b.prog = lead.prog - 400;
-    await H.wait(4, () => { if (!b.alive) return false; });
+    try { await H.wait(4, () => { if (!b.alive) return false; }); } finally { s.tuning.ko.maxGap = gap; }
     return { ok: ok1 && !b.alive && window.__sp.sp.cut.includes(b), landed, alive: c.alive, top: Math.round(top), cut: !b.alive };
   });
   if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));

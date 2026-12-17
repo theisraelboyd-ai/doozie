@@ -70,8 +70,12 @@ function newRound(atIdx) {
 
 // Knock-outs: a car that leaves the TV picture pops out straight away (Quentin, 12-16: "no wait,
 // they're gone, just a sign on screen"). offGrace only stops a one-frame flicker at the edge counting.
-TUNING.ko = { offGrace: 0.15, slowmo: 0 };
-TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'] };
+// maxGap (Quentin, 12-17: "be more ruthless... if you drop so far back, you get destroyed"): a car this many
+// metres of road behind the leader is out even if the camera could still fit it, so the camera keeps its
+// set shots instead of pulling back for stragglers. 0 turns it off. The ring starts flashing at warnAt of it.
+TUNING.ko = { offGrace: 0.15, slowmo: 0, maxGap: 40, warnAt: 0.7 };
+TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'],
+  maxGap: [0, 150, 5, 'Metres behind the leader before out (0 = off)'], warnAt: [0.3, 0.95, 0.05, 'Warning starts at this share of it'] };
 
 // A car moved by the game (grid, respawn) lands fresh: without this the physics read the jump in
 // road height between where it was and where it was put as the road shooting upwards, and launched it.

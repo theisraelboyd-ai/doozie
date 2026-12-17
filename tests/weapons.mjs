@@ -11,6 +11,8 @@ const frames = n => page.evaluate(n => new Promise(r => { let k = 0; const f = (
 try {
   await page.goto(site.url);
   await waitFor(page, () => window.__shunt && window.__weapons, null, 30000, 'game never loaded');
+  // these checks park or idle cars on purpose: no too-far-back knock-outs here (tests/ai-ko.mjs covers them)
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 0; });
   await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'test'; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); });
   await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'race never started');
   pass('A four-computer race starts on Test Hill');

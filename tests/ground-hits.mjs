@@ -13,6 +13,8 @@ const frames = n => page.evaluate(n => new Promise(r => { let k = 0; const f = (
 try {
   await page.goto(site.url);
   await waitFor(page, () => window.__shunt && window.__weapons, null, 30000, 'game never loaded');
+  // these checks park or idle cars on purpose: no too-far-back knock-outs here (tests/ai-ko.mjs covers them)
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 0; });
   for (const track of (process.env.TRACKS || 'test,beach,volcano,starport').split(',')) {
     await page.evaluate(t => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = t; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.gunner = true; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, track);
     await waitFor(page, () => window.__shunt.state === 'race', null, 30000, track + ': race never started');

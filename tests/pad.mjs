@@ -17,6 +17,8 @@ try {
   });
   await page.goto(`${site.url}?peerhost=127.0.0.1&peerport=${peers.port}`);
   await waitFor(page, () => window.__shunt && document.querySelectorAll('#slots > *').length >= 4, null, 30000, 'menu did not appear');
+  // these checks park or idle cars on purpose: no too-far-back knock-outs here (tests/ai-ko.mjs covers them)
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 0; });
   await page.evaluate(() => { window.__shunt.settings.slots = ['cpu', 'cpu', 'cpu', 'cpu']; window.__shunt.settings.padOf = [null, null, null, null]; window.__shunt.settings.gfx = 'low'; });
   const tap = async i => { await page.evaluate(i => window.__padSet(i, 1), i); await page.waitForTimeout(250); await page.evaluate(i => window.__padSet(i, 0), i); await page.waitForTimeout(250); };
 
