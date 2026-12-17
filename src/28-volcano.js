@@ -15,15 +15,20 @@ TUNING.volcano = {
   skyHeat: 0.75,     // how red the sky goes during an eruption (0 = not at all)
   fountains: 1,      // lava fountain particles (x normal)
   rumble: 1,         // pad rumble and ground shake while it builds and blows (x normal)
+  flowSpeed: 24,     // the lava flow's speed on the level (m/s): after the eruption it chases the pack from the summit
+  flowDownhill: 1.7, // ...and this much faster down the steep face (cars that land the jump badly get caught)
+  flowCatch: 30,     // a car this close behind the front is swallowed (knocked out), metres
+  flowCool: 25,      // seconds the flow takes to cool to dark crust once it has stopped
   bermKeep: 0.7,     // how much of your sideways speed a berm turns into forwards speed (0 = none, 1 = all)
   spillTop: 0.45,    // top speed while you're in a lava spill on the run round the foot (x normal)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down while it erupts. Quentin (B48): far too many, so off; the spills replace them
 };
 TUNING_RANGES.volcano = {
-  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
+  buildFrom: [0, 0.9, 0.05, 'Volcano: smoke builds from (fraction of lap 2)'], warnAt: [50, 400, 10, 'Volcano: erupts this far before the summit (m)'], rise: [0.5, 8, 0.5, 'Volcano: bridge rise time (s)'], spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'], flowSpeed: [5, 45, 1, 'Lava flow: speed (m/s)'], flowDownhill: [1, 3, 0.05, 'Lava flow: faster down the face (x)'], flowCatch: [5, 80, 1, 'Lava flow: catches cars this close (m)'], flowCool: [3, 60, 1, 'Lava flow: cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
-const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0 };
+const volc = { phase: 'calm', lap: 1, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0,
+  flow: { on: false, done: false, front: 0, stop: 0, coolT: 0, caught: 0 } };
 window.__volcano = volc;
 volc.track = () => ({ P, N, SPACING, VOLC, SH }); // for tests and tools
 volc.def = () => curTrack;
@@ -51,6 +56,50 @@ function volcanoSetPhase(p) {
     toast('<b style="color:#ff6a1f">ERUPTION!</b> Over the bridge, off the rim and down the mountain!');
     for (const c of activeCars()) if (c.alive) rumble(c, 0.9 * TUNING.volcano.rumble, 0.9 * TUNING.volcano.rumble, 900);
   } else if (typeof mus !== 'undefined' && mus.event === 'erupt') mus.event = null;
+  if (p === 'calm') volcanoFlowReset();
+}
+function volcanoFlowReset() {
+  const f = volc.flow, F = VOLC.flow;
+  f.on = f.done = false; f.coolT = 0;
+  if (F) { F.rib.geometry.setDrawRange(0, 0); F.head.visible = false; F.fan.visible = false; F.mat.emissiveIntensity = 2.2; }
+}
+// the lava flow: starts at the summit once the leader is over the rim, chases the pack down the face and
+// stops at the corner at the bottom. Anyone it reaches on the way is swallowed.
+function volcanoFlowTick(dt, t, lead) {
+  const f = volc.flow, F = VOLC.flow, V = TUNING.volcano;
+  if (!F) return;
+  f.stop = F.stop;
+  if (!f.on && !f.done && volc.phase === 'erupting' && lead && lead.idx >= VOLC.bridgeK[1] && lead.idx < F.stop + 200) {
+    f.on = true; f.front = F.from; f.caught = 0;
+    if (typeof sfx === 'function') sfx('lava.hiss', { x: P[F.from].x, z: P[F.from].z });
+    toast('<b style="color:#ff6a1f">The lava is coming!</b> Make the corner at the bottom!');
+  }
+  if (f.on && !f.done) {
+    const k = Math.min(F.stop, Math.floor(f.front)), down = (GRADE[k] || 0) < -0.12;
+    f.front += V.flowSpeed * (down ? V.flowDownhill : 1) * dt / SPACING;
+    if (f.front >= F.stop) { f.front = F.stop; f.done = true; F.fan.visible = true; burst(F.fan.position.x, F.fan.position.y + 2, F.fan.position.z, 0xff6a1f, 30, 14, 12, 1.4); }
+    // swallow anyone just behind the front
+    if (state === 'race') for (const c of activeCars()) {
+      if (!c.alive || c.falling || c.ghostT > 0) continue;
+      const behind = (f.front - c.idx) * SPACING;
+      if (c.idx >= F.from && c.idx <= F.stop && behind >= 0 && behind <= V.flowCatch) {
+        f.caught++; burst(c.pos.x, (c.gy || 0) + 1, c.pos.z, 0xff4d00, 24, 10, 12, 1.2);
+        knockOut(c, 'was swallowed by the lava');
+      }
+    }
+  }
+  if (f.on) {
+    const k = Math.min(F.stop, Math.floor(f.front)), front = P[k];
+    F.rib.geometry.setDrawRange(0, Math.max(0, (k - F.from)) * 6);
+    F.head.visible = !f.done;
+    if (!f.done) {
+      F.head.position.set(front.x, front.y, front.z); F.head.rotation.y = Math.atan2(TAN[k].x, TAN[k].z);
+      F.head.children.forEach((b, n) => { b.position.y = 1.2 + Math.sin(t * 7 + n * 1.3) * 0.5; b.rotation.y = t * (n % 2 ? 1 : -1); });
+      if (Math.random() < dt * 20) burst(front.x + (Math.random() - 0.5) * 14, front.y + 2, front.z + (Math.random() - 0.5) * 14, Math.random() < 0.4 ? 0xffd166 : 0xff4d00, 4, 8, 10, 0.8);
+    } else {
+      f.coolT += dt; F.mat.emissiveIntensity = 2.2 * Math.max(0.08, 1 - f.coolT / V.flowCool);
+    }
+  }
 }
 
 function volcanoTick(dt, t) {
@@ -69,6 +118,7 @@ function volcanoTick(dt, t) {
     } else if (lap === 2) { volcanoSetPhase('erupting'); volc.build = 1; }
     else { volcanoSetPhase('calm'); volc.build = 0; }
   }
+  volcanoFlowTick(dt, t, lead);
   const blow0 = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (blow0 ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
   // the bridge stays in place all race (Quentin, B56: a bridge sunk out of sight left a road missing at the
@@ -133,6 +183,12 @@ edgeCheck = function (car, dt) {
       if (Math.random() < dt * 12) burst(car.pos.x, (car.gy || P[k].y) + 0.6, car.pos.z, Math.random() < 0.5 ? 0xffd166 : 0xff4d00, 3, 6, 6, 0.5);
       if (car.human && Math.random() < dt * 3) rumble(car, 0.3, 0.5, 150);
     }
+  }
+  // driving through the flow's hot trail (behind the front, before it cools): bogged down like a spill
+  const fl = volc.flow;
+  if (fl.on && VOLC.flow && k >= VOLC.flow.from && k < fl.front - TUNING.volcano.flowCatch / SPACING && fl.coolT < TUNING.volcano.flowCool * 0.6) {
+    const sp2 = Math.hypot(car.vel.x, car.vel.y), cap = TUNING.feel.topSpeed * TUNING.volcano.spillTop;
+    if (sp2 > cap) { const f = Math.max(cap / sp2, 1 - 3 * dt); car.vel.x *= f; car.vel.y *= f; }
   }
   if (Math.abs(lat) <= edge || !sd) return;
   const s = Math.sign(lat), kind = sd[s > 0 ? 'L' : 'R'];

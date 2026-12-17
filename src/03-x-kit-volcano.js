@@ -382,6 +382,30 @@ KITS.volcano = function (def) {
       VOLC.spills.push({ k, side, g, len: Math.round(8 / SPACING) });
     });
   }
+  // ---- the lava flow (28-volcano.js): after the eruption it pours out of the summit and chases the pack
+  // over the bridge, off the rim and down the face, and stops at the corner at the bottom ('Round the foot'),
+  // where it spills off into a lava fan on the outside of the bend. Revealed sample by sample (drawRange).
+  {
+    const sec = secs.find(x => x.name === 'Round the foot'), stop = K(sec.from) + Math.round(40 / SPACING);
+    const flowM = new T.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, emissive: 0xff4d00, emissiveIntensity: 2.2, roughness: 0.5 });
+    flowM.userData.keep = true;
+    const cA = new T.Color(0xff6a1f), cB = new T.Color(0xffb347);
+    const rib = volRibbon(br0, stop, k => -(ROAD_W + SH[k] + 0.6), k => ROAD_W + SH[k] + 0.6, 0.14, (k, i) => (((i >> 1) + (k % 5)) % 3 ? cA : cB));
+    rib.material.dispose(); rib.material = flowM; rib.receiveShadow = false; rib.userData.dynamic = true;
+    rib.geometry.setDrawRange(0, 0); rib.frustumCulled = false; addTo(rib);
+    // the front: a row of glowing blobs that rolls along ahead of the ribbon
+    const head = new T.Group(); head.userData.dynamic = true; head.visible = false;
+    const blobM = new T.MeshStandardMaterial({ color: 0xff7a1f, emissive: 0xff5500, emissiveIntensity: 2.4, roughness: 0.4, flatShading: true });
+    blobM.userData.keep = true;
+    for (let n = -3; n <= 3; n++) { const b = new T.Mesh(new T.IcosahedronGeometry(2.6, 1), blobM); b.position.set(n * 3.2, 1.2, 0); b.scale.set(1, 0.7, 1.3); head.add(b); }
+    addTo(head);
+    // where it ends: a fan of lava pouring off the outside of the corner
+    const ks = stop, a = TAN[ks], outSide = VOLC.side[ks].L === 'berm' ? 1 : -1;
+    const fan = new T.Mesh(new T.CircleGeometry(26, 32), flowM); fan.rotation.x = -Math.PI / 2;
+    fan.position.copy(trackPoint(ks, outSide * (ROAD_W + SH[ks] + 24), 0.2)).add(new T.Vector3(a.x * 18, 0, a.z * 18));
+    fan.userData.dynamic = true; fan.visible = false; addTo(fan);
+    VOLC.flow = { from: br0, stop, rib, head, fan, mat: flowM, blob: blobM };
+  }
   // other bits of road well above the ground get a deck under them
   for (let k = 0; k < N; k += 2) {
     if (bridgeIn(k) || rick(k)) continue;
