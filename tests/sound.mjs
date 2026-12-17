@@ -15,9 +15,12 @@ try {
   pass('Audio starts');
 
   // menu: the lobby tune
-  await page.waitForTimeout(500);
-  const lobby = await page.evaluate(() => window.__sound.mus.song);
-  if (lobby === 'lobby') pass('Lobby tune plays on the menu'); else fail('Menu song is ' + lobby);
+  // menu: Quentin's title music (docs/music), with no old synth tune while it loads
+  try {
+    await waitFor(page, () => (window.__sound.stems.playing || {}).name === 'lobby', null, 20000, 'title music file never played');
+    const synth = await page.evaluate(() => window.__sound.mus.song);
+    if (synth) fail('The old synth tune played first (' + synth + ')'); else pass('Title music plays on the menu, with no synth tune before it');
+  } catch (e) { fail(e.message); }
 
   // every named sound plays live without throwing
   const bad = await page.evaluate(async () => {

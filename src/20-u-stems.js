@@ -14,10 +14,41 @@ const STEM_LEVELS = { // how loud each stem is at each intensity (0 = menu/pause
   drums: [0, 1, 1.1], bass: [0.45, 1, 1.1], melody: [0.8, 0.85, 1.1], other: [1, 1, 1], mix: [0.7, 1, 1.1],
 };
 const stems = { manifest: null, base: 'music/', loading: new Map(), bufs: new Map(), missing: new Set(), playing: null };
+// ----- downloading: starts as the page opens (title music first), so the real music is ready by the first tap
+// (Quentin 12-17: no old synth tune while the real one loads; a loading screen instead)
+const stemBytes = new Map(); // url -> { got, total, ab: Promise<ArrayBuffer> }
+function stemFetch(url) {
+  let f = stemBytes.get(url); if (f) return f;
+  f = { got: 0, total: 0, done: false, failed: false };
+  f.ab = fetch(url).then(async r => {
+    if (!r.ok) throw new Error(url);
+    f.total = +r.headers.get('content-length') || 0;
+    if (!r.body || !r.body.getReader) { const ab = await r.arrayBuffer(); f.got = f.total = ab.byteLength; return ab; }
+    const rd = r.body.getReader(), parts = [];
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); f.got += value.length; }
+    const out = new Uint8Array(f.got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    f.total = f.got; return out.buffer;
+  }).then(ab => { f.done = true; return ab; }, e => { f.failed = true; throw e; });
+  stemBytes.set(url, f); return f;
+}
+const stemUrl = src => /^(blob:|data:|https?:)/.test(src) ? src : stems.base + src;
 function stemsLoadManifest() {
-  if (stems.manifest || stems.manifestAsked) return;
+  if (stems.manifest || stems.manifestAsked) return stems.manifestP;
   stems.manifestAsked = true;
-  fetch(stems.base + 'manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { songs: {} }).then(m => { stems.manifest = m && m.songs ? m : { songs: {} }; }).catch(() => { stems.manifest = { songs: {} }; });
+  return stems.manifestP = fetch(stems.base + 'manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { songs: {} }).then(m => { stems.manifest = m && m.songs ? m : { songs: {} }; }).catch(() => { stems.manifest = { songs: {} }; });
+}
+function stemsPrefetch() { // the title music first, then the rest, one at a time
+  stemsLoadManifest().then(async () => {
+    const songs = stems.manifest.songs, order = ['lobby', ...Object.keys(songs).filter(n => n !== 'lobby')];
+    for (const n of order) if (songs[n] && songs[n].stems) for (const src of Object.values(songs[n].stems)) { try { await stemFetch(stemUrl(src)).ab; } catch (e) {} }
+  });
+}
+// a song is settled when its files are decoded (ready) or known to be missing (the synth band plays it)
+function stemsSettled(name) { const d = stems.manifest && stems.manifest.songs[name]; return !!stems.manifest && (!d || stems.missing.has(name) || stems.bufs.has(name)); }
+function stemsProgress(names) {
+  let got = 0, total = 0;
+  for (const n of names) { const d = stems.manifest && stems.manifest.songs[n]; if (!d || !d.stems) continue; for (const src of Object.values(d.stems)) { const f = stemBytes.get(stemUrl(src)); if (f) { got += f.got; total += Math.max(f.total, f.got, 1); } else total += 1; } }
+  return total ? got / total : 1;
 }
 // all of a song's files decoded, or null while loading / if any is missing
 function stemsFor(name) {
@@ -27,8 +58,7 @@ function stemsFor(name) {
   if (!stems.loading.has(name)) {
     const ctx = actx, roles = Object.keys(def.stems);
     stems.loading.set(name, Promise.all(roles.map(role => {
-      const src = def.stems[role], url = /^(blob:|data:|https?:)/.test(src) ? src : stems.base + src;
-      return fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(ab => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no))).then(buf => [role, buf]);
+      return stemFetch(stemUrl(def.stems[role])).ab.then(ab => new Promise((ok, no) => ctx.decodeAudioData(ab.slice(0), ok, no))).then(buf => [role, buf]);
     })).then(list => { if (ctx === actx) stems.bufs.set(name, { def, list }); }).catch(() => stems.missing.add(name)));
   }
   return null;
@@ -57,7 +87,13 @@ function stemsTick() {
   let set = stemsFor(name);
   if (!set && name === 'storm' && !(stems.manifest && stems.manifest.songs.storm)) { set = stemsFor('seaside'); dark = !!set; } // no storm files: the beach tune, broken
   const want = set ? name : null;
-  if (!want) { if (stems.playing) stemsStop(); return false; }
+  if (!want) {
+    if (stems.playing) stemsStop();
+    // still loading the real music: stay quiet rather than play the old synth tune first
+    const waitFor = name === 'storm' && !(stems.manifest && stems.manifest.songs.storm) ? 'seaside' : name;
+    if (!stems.manifest || !stemsSettled(waitFor)) { stemsFor(waitFor); return true; }
+    return false;
+  }
   if (!stems.playing || stems.playing.name !== want) {
     if (stems.playing) { stemsStop(0.8); if (typeof D !== 'undefined') D.crash(actx.currentTime + 0.05, 0.8); } // a cymbal across the change (into the storm)
     stemsStart(want, set, { dark });
@@ -79,6 +115,59 @@ function stemsTick() {
   for (const s of p.srcs) s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6);
   p.tone.frequency.setTargetAtTime(p.dark ? 1400 : 20000, t, 0.5);
   return true;
+}
+// ----- the loading screen: at boot until the title music is in, and before a race until its song is in
+let loadEl = null;
+function musicLoadingShow(text, frac) {
+  if (!loadEl) {
+    loadEl = document.createElement('div'); loadEl.id = 'musicLoad';
+    loadEl.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(#1b2340,#05070d);color:#fff;font:700 28px DoozieBungee,system-ui,sans-serif;text-align:center';
+    loadEl.innerHTML = '<div style="font-size:64px;letter-spacing:2px">DOOZIE!</div><div data-t></div><div style="width:min(60vw,520px);height:14px;border-radius:7px;background:#ffffff22;overflow:hidden"><div data-b style="height:100%;width:0;background:linear-gradient(90deg,#ffb300,#ff5722);transition:width .2s"></div></div><button data-s style="font:600 16px system-ui;background:none;border:1px solid #ffffff55;color:#ffffffaa;border-radius:8px;padding:6px 14px">Skip</button>';
+    loadEl.querySelector('[data-s]').onclick = () => { musicLoading.skip = true; };
+    document.body.appendChild(loadEl);
+  }
+  loadEl.querySelector('[data-t]').textContent = text;
+  loadEl.querySelector('[data-b]').style.width = Math.round(Math.max(0.03, frac) * 100) + '%';
+  loadEl.style.display = 'flex';
+}
+function musicLoadingHide() { if (loadEl) loadEl.style.display = 'none'; }
+const musicLoading = { skip: false };
+// wait (with the loading screen) until these songs are downloaded and decoded, or the time runs out
+function musicLoadingWait(names, text, maxS, then) {
+  const t0 = performance.now(); musicLoading.skip = false;
+  const step = () => {
+    if (stems.manifest) names.forEach(n => stemsFor(n));
+    const ready = !!stems.manifest && names.every(stemsSettled);
+    if (ready || musicLoading.skip || performance.now() - t0 > maxS * 1000 || settings.sound !== 'all') { musicLoadingHide(); then(); return; }
+    if (performance.now() - t0 > 250) musicLoadingShow(text, stemsProgress(names)); // a quick load never flashes the screen
+    setTimeout(step, 100);
+  };
+  step();
+}
+const MUSIC_PRELOAD = !URLQ.has('chopper') && !URLQ.has('noMusicFiles');
+if (MUSIC_PRELOAD) {
+  stemsPrefetch();
+  // boot: show the loading screen until the title music has downloaded (decoding waits for the first tap)
+  const bootT0 = performance.now(), boot = () => {
+    const lob = stems.manifest && stems.manifest.songs.lobby, f = lob && lob.stems && stemBytes.get(stemUrl(Object.values(lob.stems)[0]));
+    const done = !!stems.manifest && (!lob || (f && (f.done || f.failed)));
+    if (done || musicLoading.skip || performance.now() - bootT0 > 20000) { musicLoadingHide(); return; }
+    if (performance.now() - bootT0 > 300) musicLoadingShow('Loading the music…', stemsProgress(['lobby']));
+    setTimeout(boot, 100);
+  };
+  boot();
+  // before a race: hold on the loading screen until the track's song is in
+  const baseStart = startMatch;
+  startMatch = function () {
+    if (netClient || state !== 'menu' && state !== 'matchEnd' && state !== 'playing-local') return baseStart.apply(this, arguments);
+    if (musicLoading.busy) return; // already waiting to start
+    audio();
+    const pick = settings.track === 'random' ? TRACKS.filter(t => !t.test) : [TRACKS.find(t => t.id === settings.track) || TRACKS[0]];
+    const songs = [...new Set(pick.map(t => THEME_SONG[t.theme] || 'bright'))];
+    const args = arguments, self = this;
+    musicLoading.busy = true;
+    musicLoadingWait(songs, 'Loading the music…', 15, () => { musicLoading.busy = false; baseStart.apply(self, args); });
+  };
 }
 const stemsBaseMusicTick = musicTick;
 musicTick = function () {
