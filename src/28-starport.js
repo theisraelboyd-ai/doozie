@@ -226,6 +226,17 @@ function starportTick(dt, t) {
       }
     }
   }
+  // ...and off the side of a docked ship's hull
+  if (state === 'race' && !(typeof netClient !== 'undefined' && netClient)) for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const hs = spShipAt(c.pos.x, c.pos.z, c.idx);
+    if (!hs || hs.s < hs.sh.ramp || hs.s > hs.sh.ramp + hs.sh.len) continue;
+    if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
+      c.falling = true; c.vy = Math.min(c.vy || 0, -1); spSfx('space.fall', c);
+      sp.lost.push({ gap: hs.sh.name + ' ship', speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: false });
+      knockOut(c, 'fell off the halo');
+    }
+  }
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
@@ -395,6 +406,7 @@ function spSafeStart(k) {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
     if (spRoll(j)) return true; // not in the corkscrew
+    for (const sh of STARPORT.ships) { let d = j - sh.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < sh.ramp + sh.len + 50) return true; } // not on a ship
     for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
     for (const J of STARPORT.jumps || []) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } // not in a halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
@@ -408,6 +420,11 @@ function spSafeStart(k) {
 // computer cars line up on a wing crossing and follow its middle (left alone they wander across the road)
 const spBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
+  if (spOn()) for (const sh of STARPORT.ships) { // up the middle of a ship's ramp and along its deck
+    const [s, lat] = spLocal(sh, car.pos.x, car.pos.z);
+    if (s < -45 || s > sh.ramp + sh.len || Math.abs(lat) > 20) continue;
+    const t = Math.max(0, s) + 14; return { x: sh.x + sh.tx * t, y: 0, z: sh.z + sh.tz * t };
+  }
   if (spOn()) for (const g of STARPORT.wings) {
     const [s, lat] = spLocal(g, car.pos.x, car.pos.z);
     if (s < -50 || s > g.len || Math.abs(lat) > 20) continue;
@@ -421,6 +438,7 @@ const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
   const jh = spOn() ? spJumpAt(k) : null; if (jh) return (jh.j.k0 + jh.j.len + Math.round(30 / SPACING)) % N;
+  if (spOn()) for (const sh of STARPORT.ships) { let d = k - sh.k0; if (d < 0) d += N; if (d * SPACING < sh.ramp + sh.len + 10) return (sh.kHole1 + Math.round(40 / SPACING)) % N; } // not on a ship's hull
   if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
