@@ -141,7 +141,11 @@ TRACKS.push({
   },
   crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
-         ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
+         ['Second run', 160, 14], ['Planetfall', 160, 14]],
+  // docked starships to drive over (Quentin, 12-17: "rising up and then going over onto a spaceship and then off
+  // a spaceship"): a ramp up its nose, its hull bridging open space, and off its tail back onto the road.
+  // [section, metres in (foot of the ramp), length of hull over space, deck height above the road]
+  ships: [['Deck jumps', 130, 60, 8], ['Last dive', 120, 70, 9]],
   // wing crossings (Quentin, 12-17: "narrow section (aircraft wings)"): no road, just a parked starship's wing,
   // narrowing to 6.8 m and swinging across: [section, metres in, length, how far its middle swings (+ = left)]
   wings: [['Shuttle run', 200, 60, 2], ['Planetfall', 300, 70, -2]],

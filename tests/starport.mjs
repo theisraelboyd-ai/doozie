@@ -146,6 +146,21 @@ try {
   });
   if (tube.ok) pass(`A car goes round the anti-gravity corkscrew (rolled ${tube.roll} rad, ${tube.top} m up at the top) and comes out on its wheels`); else fail('Corkscrew: ' + JSON.stringify(tube));
 
+  // a docked ship: up its nose ramp, along its deck over open space, off its tail; drive off its side and you fall
+  const ship = await page.evaluate(async () => {
+    await window.__h.ready();
+    const H = window.__h, s = window.__shunt, S = window.__starport.ships[0], c = s.cars[3];
+    H.place(c, S.x - S.tx * 20, S.z - S.tz * 20, Math.atan2(S.tx, S.tz), 38); window.__sp.noSteer = c; let onDeck = 0, past = false;
+    await H.wait(5, () => { const a = (c.pos.x - S.x) * S.tx + (c.pos.z - S.z) * S.tz, up = (c.gy || 0) + (c.y || 0) - window.__tsuP(c.idx).y; if (a > S.ramp + 5 && a < S.ramp + S.len && up > S.H - 1) onDeck++; if (a > S.ramp + S.len + 40) { past = true; return false; } if (!c.alive) return false; });
+    const across = past && c.alive && !c.falling && onDeck > 0;
+    const mid = S.ramp + S.len / 2, lat = S.half + 4;
+    H.place(c, S.x + S.tx * mid + S.nx * lat, S.z + S.tz * mid + S.nz * lat, Math.atan2(S.tx, S.tz), 10); c.y = 0;
+    let fell = false; await H.wait(3, () => { if (c.falling || !c.alive) { fell = true; return false; } });
+    window.__sp.noSteer = null;
+    return { ok: across && fell, onDeck, past, fell };
+  });
+  if (ship.ok) pass('A car drives up a docked ship, along its deck over open space and off its tail; off its side it falls off the halo'); else fail('Ship: ' + JSON.stringify(ship));
+
   // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
   // the leader is lost in space
   const sling = await page.evaluate(async () => {
