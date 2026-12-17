@@ -215,6 +215,15 @@ function waveRoarTick() {
   w.subG.gain.setTargetAtTime(0.35 * k, t, 0.2);
 }
 
+// Starport halo jump: when a car lands, compare the real flight with the guess and nudge haloCal (06-audio.js)
+function haloLearn() {
+  for (const c of cars) {
+    const h = c.sndHalo; if (!h || c.spSling) continue;
+    c.sndHalo = null;
+    const real = (typeof raceT !== 'undefined' ? raceT : 0) - h.t0, k = real / h.pred;
+    if (c.alive && !c.falling && k > 0.6 && k < 2.5) haloCal += (k - haloCal) * 0.3;
+  }
+}
 let lastSoundState = '', soundLastT = 0;
 function soundTick() {
   if (!actx || actx.state !== 'running') return;
@@ -224,8 +233,9 @@ function soundTick() {
   if (engBus && engBus.ctx === actx) { engBus.lp.frequency.setTargetAtTime(TUNING.sound.engineTone, actx.currentTime, 0.1); engBus.bass.gain.setTargetAtTime(TUNING.sound.engineBass, actx.currentTime, 0.1); }
   engineTick(dt);
   waveRoarTick();
+  haloLearn();
 }
-window.__sound = { start: () => audio(), engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
+window.__sound = { start: () => audio(), haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
 // phones: stop all sound the moment the page is hidden or closed, carry on when it comes back
 function pauseAudioForHidden() { if (actx && actx.state === 'running') actx.suspend().catch(() => {}); }
 document.addEventListener('visibilitychange', () => {
