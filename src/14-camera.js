@@ -351,20 +351,25 @@ CAM_RAILS.volcano = [
   { f: 0.93, s: -70, b: -15, h: 55, fov: 50 }, // Round the foot
   { f: 0.9702, s: 0, b: 30, h: 15, fov: 50, shot: 'chase' }, // Crater gate
 ];
-// wide on the grid, high behind as the hauler crosses, low behind through the shuttles and the mothership dive
-  // (looking up at it), crane round the warps, Crest reveal on the second run, side-on and high over the deck jumps,
-  // low behind for planetfall, close on the last dive
+// wide on the grid, high behind as the hauler crosses, low behind and a little to the open (station-rim) side
+  // down the mothership dive, then on the last ~300 m of each run low behind with a wider lens so the climb and
+  // the warp turn sit in the picture ahead; crane round the warps, Crest reveal on the second run, side-on and
+  // high over the deck jumps, low behind for planetfall, rim side (left on run 2) down the last dive
 CAM_RAILS.starport = [
   { f: 0, s: -20, b: 40, h: 25, fov: 50, shot: 'wide' }, // Launch
   { f: 0.0157, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
-  { f: 0.094, s: -20, b: 32, h: 12, fov: 58 }, // Hauler drop
+  { f: 0.094, s: -20, b: 32, h: 12, fov: 58 }, // Shuttle run
   { f: 0.205, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
-  { f: 0.38, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.30, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
+  { f: 0.33, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the climb
+  { f: 0.40, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: warp turn in view
   { f: 0.4092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Warp turn
   { f: 0.4685, s: -20, b: 30, h: 40, fov: 50, shot: 'reveal' }, // Second run
   { f: 0.563, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
-  { f: 0.673, s: -10, b: 40, h: 10, fov: 60 }, // Deck jumps
-  { f: 0.799, s: -10, b: 30, h: 12, fov: 50, shot: 'close' }, // Last dive
+  { f: 0.673, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
+  { f: 0.78, s: 15, b: 35, h: 8, fov: 62 }, // Last dive: rim side
+  { f: 0.83, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: look ahead to the climb
+  { f: 0.90, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: home warp in view
   { f: 0.9092, s: -20, b: 30, h: 40, fov: 50, shot: 'crane' }, // Home warp
 ];
 // a trackside camera at the end of the long straight, one at the top of the steep climb watching cars come up,
