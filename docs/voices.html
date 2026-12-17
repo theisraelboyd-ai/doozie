@@ -20,7 +20,7 @@
 </head>
 <body>
 <h1>Doozie! voice studio</h1>
-<div class="dim">Makes the cars' character voices on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
+<div class="dim">Makes the characters. voices on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
 
 <div class="card">
   <b>1. Your ElevenLabs API key</b>
@@ -33,7 +33,7 @@
 
 <div class="card">
   <b>3. Make every line, then download</b>
-  <div class="dim">Uses the voices picked above. About 90 short lines; a few thousand credits.</div>
+  <div class="dim">Makes lines for every character that has a voice picked (you can do a few characters at a time). About 18 short lines each.</div>
   <div class="row"><button id="makeAll">Make all lines</button><button class="alt" id="zip" disabled>Download zip</button><span id="count" class="dim"></span></div>
   <div id="log"></div>
 </div>
@@ -64,7 +64,7 @@ function renderCast() {
   for (const [car, c] of Object.entries(CAST.cast)) {
     const d = document.createElement('div'); d.className = 'card';
     const vid = store.get('voice-' + car) || '';
-    d.innerHTML = `<h2>${c.name} <small>· the ${car}</small></h2>
+    d.innerHTML = `<h2>${c.name}</h2>
       <textarea data-k="voice">${c.voice}</textarea>
       <div class="row"><button data-act="design">Design voices</button><input type="text" data-k="vid" placeholder="voice ID" value="${vid}" style="flex:1;min-width:180px"><span data-k="status" class="${vid ? 'ok' : 'dim'}">${vid ? 'voice picked' : 'no voice yet'}</span></div>
       <div data-k="previews"></div>
