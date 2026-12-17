@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B65 · 2026-12-17 · Camera track: Director now puts the camera where you set it on the camera track (it opens the lens to keep every car in)
 - B64 · 2026-12-17 · Volcano Run clean-up: the summit road no longer goes missing, no road stub at the rim, the lava moat is visible again, and the orange bar at the lap 2 arch spans the road
 - B63 · 2026-12-17 · Starport Loop: the station edge runs right beside the track, low enough to see over, with freighters and fighters cruising, overtaking and swooping past among the stars and planets
 - B62 · 2026-12-17 · Smart pickups: a car far behind can get a Nuke or Missile swarm from the middle pickup (one every 14 s at most), leaders get everyday weapons, and the good ones sit on raised mounds on the verge that cost speed to climb
