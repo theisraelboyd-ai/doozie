@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B99 · 2026-12-17 · Engines get more bass and a throttle blip with exhaust pops every few seconds; the Starport halo jump swells into a much bigger crescendo
 - B98 · 2026-12-17 · Camera: behind the cars by default, with a few swoops out to look at something and back; Beach swoops over the bay, round the lighthouse and down to the beach; Volcano swoops along the eruption bridge and round the foot
 - B97 · 2026-12-17 · Cars lean, dip, bounce and tumble: the body sits on springs, leans in corners and rocks on knocks; cars fly free over jumps (nose follows the arc) and slap back down. Looks only, the driving is unchanged
 - B96 · 2026-12-17 · Softer engines: no more fly-buzz with 3 or 4 cars flat out; the cars blend into a low growl
