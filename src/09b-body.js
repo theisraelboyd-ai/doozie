@@ -8,10 +8,10 @@
 //     twists it, every launch adds a little tumble, and on landing it slaps back down with a bounce.
 TUNING.body = {
   on: 1,
-  lean: 0.025,        // body lean per m/s² of cornering (radians)
-  dive: 0.009,        // nose dip / squat per m/s² of braking / accelerating
-  maxLean: 0.22, maxDive: 0.11,
-  spring: 150, damp: 8,   // body springs: stiffer = quicker, less damping = more wobble
+  lean: 0.011,        // body lean per m/s² of cornering (radians)
+  dive: 0.0035,       // nose dip / squat per m/s² of braking / accelerating
+  maxLean: 0.09, maxDive: 0.04,
+  spring: 170, damp: 13,  // body springs: stiffer = quicker, less damping = more wobble
   knock: 0.04,        // how much a bump from another car or a weapon rocks the body
   landSquash: 0.022,  // how far the body squashes down per m/s of landing speed
   bumps: 0.5,         // road chatter (more on the grass)
