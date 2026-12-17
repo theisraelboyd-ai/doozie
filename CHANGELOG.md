@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B88 · 2026-12-17 · Camera fix: on Starport the camera was held 15 to 20 m too high (Test Hill's ground counted as a floor on every track); it now sits where its camera track says, and the tunnel cam keeps the cars framed as they roll round the tube
 - B87 · 2026-12-17 · Starport camera: a tunnel cam through the anti-gravity corkscrew that rides the middle of the tube behind the cars, looking down it and turning with the road
 - B86 · 2026-12-17 · New weapon, the Side punch: a boxing glove on a spring shoots out sideways and shoves the car beside you off its line (2 goes); Starport's wing crossings hold a good weapon out at the far edge of each wing
 - B85 · 2026-12-17 · Starport Loop: an anti-gravity corkscrew on the Mothership dive (inside a glass tube the road twists right round and your car sticks to it upside down), plus three more weapon crate rows on the straights
