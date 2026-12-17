@@ -24,22 +24,28 @@ try {
       // highest sample on the track
       let best = null; for (let k = 0; ; k += 5) { let p; try { p = W.sample(k); } catch (e) { break; } if (!p || isNaN(p.y)) break; if (!best || p.y > best.p.y) best = { k, p }; if (k > 5000) break; }
       const c = al[0], others = al.slice(1);
+      // the others wait on the road a little way back (far enough to be clear of the blast, close
+      // enough that nobody leaves the picture and ends the round)
+      const back = W.sample(Math.max(0, best.k - 40)) || best.p;
       const park = () => {
         c.pos.x = best.p.x; c.pos.z = best.p.z; c.vel.set(0, 0); c.idx = best.k;
-        others.forEach((o, j) => { o.pos.x = best.p.x + 60 + j * 10; o.pos.z = best.p.z + 60; o.vel.set(0, 0); });
+        others.forEach((o, j) => { o.pos.x = back.x + (j - 1) * 3; o.pos.z = back.z; o.vel.set(0, 0); o.idx = Math.max(0, best.k - 40); });
         for (const o of s.cars) o.off = Math.min(o.off, -60);
       };
       for (let f = 0; f < 10; f++) { park(); await new Promise(r => requestAnimationFrame(r)); }
       park();
       const gy = W.carY(c) - (c.y || 0);
-      // aim the mouse straight at the car on screen
-      const v = new (s.camera.position.constructor)(c.pos.x, W.carY(c) - (c.y || 0), c.pos.z).project(s.camera);
+      // aim the mouse straight at the car: point the camera at it first (same tick, so the game's own
+      // camera can't move away before the aim is read), then project the car to the screen
+      const cam = s.camera, gyc = W.carY(c);
+      cam.position.set(c.pos.x + 18, gyc + 26, c.pos.z + 18); cam.lookAt(c.pos.x, gyc, c.pos.z); cam.updateMatrixWorld(true);
+      const v = new (cam.position.constructor)(c.pos.x, gy, c.pos.z).project(cam);
       const aim = W.aimAt(v.x, v.y);
       // fire a rocket at it and see that it's thrown
       c.spin = 0; c.vy = 0; c.shield = 0; c.ghostT = 0;
       W.rocketAt(c.i);
       const t0 = s.raceT; let thrown = false;
-      while (s.raceT - t0 < 1.5) { park(); c.vel.set(0, 0); await new Promise(r => requestAnimationFrame(r)); if (c.vy > 2 || c.spin > 0.2) { thrown = true; break; } }
+      for (let f = 0; f < 600 && s.state === 'race' && s.raceT - t0 < 1.5; f++) { park(); c.vel.set(0, 0); await new Promise(r => requestAnimationFrame(r)); if (c.vy > 2 || c.spin > 0.2) { thrown = true; break; } }
       const fx = W.fx.filter(f => f.kind === 'scorch').slice(-1)[0];
       return { car: c.i, gy, aim, thrown, scorchY: fx && fx.y, high: best.p.y, cx: c.pos.x, cz: c.pos.z, v: [v.x, v.y, v.z], cam: s.camera.position.toArray() };
     });
@@ -51,12 +57,14 @@ try {
     const st = await page.evaluate(async () => {
       const W = window.__weapons, s = window.__shunt, sk = W.stacked(); if (!sk) return null;
       const lo = W.sample(sk.lo), hi = W.sample(sk.hi), c = s.cars.find(q => q.active && q.alive);
+      if (s.state !== 'race') return { skipped: true };
       for (let f = 0; f < 6; f++) { c.pos.x = lo.x; c.pos.z = lo.z; c.idx = sk.lo; c.vel.set(0, 0); await new Promise(r => requestAnimationFrame(r)); }
       c.spin = 0; c.vy = 0; c.shield = 0;
       W.blast(hi.x, hi.z, 9, 20, undefined, hi.y);
       return { spin: c.spin, vy: c.vy, lo: lo.y, hi: hi.y, carY: W.carY(c) };
     });
-    if (!st) pass(`${track}: no road passes over itself (nothing to check)`);
+    if (st && st.skipped) fail(`${track}: the round ended before the two-level check`);
+    else if (!st) pass(`${track}: no road passes over itself (nothing to check)`);
     else if (st.spin < 0.1 && st.vy < 1) pass(`${track}: a blast on the upper road (${st.hi.toFixed(0)} m) leaves a car on the road below (${st.lo.toFixed(0)} m) alone`);
     else fail(`${track}: a blast hit a car on another level: ` + JSON.stringify(st));
   }
