@@ -106,17 +106,18 @@ TRACKS.push({
 // halo itself... a long straight track... really fast... a continuous falling straight line with great
 // side visuals inside this giant halo ring... it just needs to be straight, and it just gives the
 // appearance that we're going round. That's the trick." High-tech, not grass.
-// So: two long, straight, always-falling runs on a deck over the halo's inner face, side by side but
-// walled off from each other, joined by warp-gate turns that climb back up. The trick is in
+// So: two long, straight, always-falling runs, each on its own halo (two bands of one giant ring, 440 m
+// apart). 12-17: the first run ends in the halo jump (slung out over space onto the other halo, stragglers
+// are lost); a long banked bridge, the home warp, climbs back across. The trick is in
 // src/28-starport.js: the giant ring (and the sky) turns under and around the camera as the race moves,
 // so the straight reads as riding round the ring. Gaps to jump on both runs; ships cross them.
 //   gaps: [section name, metres into it, gap length]: each gap has a kicker ramp just before it
-const HALO = { R: 1600, floor: -75, run: 1400, turnR: 60, drop: 45, width: 260, rimH: 38 }; // ... width of the ring's floor band (the rims run 50-60 m outside the track), rim wall height // ring radius, ring floor height, run length, warp-turn radius, height each run falls
+const HALO = { R: 1600, floor: -75, run: 1400, turnR: 220, drop: 45, width: 260, rimH: 38, jumpH: 50 }; // ... width of the ring's floor band (the rims run 50-60 m outside the track), rim wall height // ring radius, ring floor height, run length, turn radius (the two halos' bands sit 2 x turnR apart), height each run falls, how high the halo jump arcs
 TRACKS.push({
   id: 'starport', name: 'Starport Loop', theme: 'starport',
   path: [
     ['S', 50, { name: 'Launch' }], ['S', 250, { name: 'Hauler drop' }], ['S', 350, { name: 'Shuttle run' }], ['S', 650, { name: 'Mothership dive' }],
-    ['L', 180, HALO.turnR, { name: 'Warp turn' }],
+    ['L', 180, HALO.turnR, { name: 'Halo jump' }], // no road: the cars are slung off this halo and land on the other (28-starport.js)
     ['S', 300, { name: 'Second run' }], ['S', 350, { name: 'Deck jumps' }], ['S', 400, { name: 'Planetfall' }], ['S', 350, { name: 'Last dive' }],
     ['L', 180, HALO.turnR, { name: 'Home warp' }],
     ['S', 100, { name: 'Grid' }], // the start grid sits on the first run's top 100 m, before the line
@@ -127,16 +128,18 @@ TRACKS.push({
     const knots = [[0, top], [run - g, -HALO.drop], [run - g + turn, 0], [2 * run - g + turn, -HALO.drop], [2 * run - g + 2 * turn, 0], [L, top]];
     const raw = P.map((p, i) => {
       const d = i / P.length * L;
+      // the halo jump arcs high out over the gap between the halos (a parabola on top of the climb)
+      const j0 = run - g; if (d > j0 && d < j0 + turn) { const s = (d - j0) / turn; return -HALO.drop * (1 - s) + 4 * HALO.jumpH * s * (1 - s); }
       for (let k = 1; k < knots.length; k++) if (d <= knots[k][0]) { const [d0, y0] = knots[k - 1], [d1, y1] = knots[k]; return y0 + (y1 - y0) * (d - d0) / (d1 - d0); }
       return 0;
     });
     // round off the joins: three passes of a 50 m moving average (wrapping round the lap), so the crest at
-    // the top of each warp turn doesn't throw fast cars into the air mid-bend
+    // the top of the home turn doesn't throw fast cars into the air mid-bend
     let y = raw; const w = Math.round(25 / (L / P.length));
     for (let pass = 0; pass < 3; pass++) { const o = []; for (let i = 0; i < y.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += y[(i + j + y.length) % y.length]; o.push(s / (2 * w + 1)); } y = o; }
     P.forEach((p, i) => { p.y = y[i]; });
   },
-  crates: [0.079, 0.189, 0.315, 0.598, 0.693, 0.819], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
+  crates: [0.060, 0.1435, 0.2391, 0.5744, 0.6466, 0.7422], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
          ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
 });
