@@ -237,6 +237,11 @@ function starportTick(dt, t) {
       knockOut(c, 'fell off the halo');
     }
   }
+  // nobody is 'left behind' while the track itself carries them out of shot: on a halo jump's tractor line,
+  // over a docked ship, or flying a jump (Quentin, 12-17: a Ram boost over the halo jump, or flying over a
+  // ship, popped the car: the camera can't keep a car that fast or that high in frame). They're judged
+  // again the moment they land.
+  for (const c of cars) if (c.active && c.alive && !c.falling && (c.air || spJumpU(c.idx) >= 0 || spShipAt(c.pos.x, c.pos.z, c.idx))) c.off = Math.min(c.off || 0, 0);
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
