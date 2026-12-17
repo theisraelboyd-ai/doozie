@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B84 · 2026-12-17 · Starport Loop: two narrow starship-wing crossings on the long straights: no road, just a parked ship's wing that narrows and swings across, so line up or fall off the halo
 - B83 · 2026-12-17 · Tests only: weapons ground-hits check made reliable (camera on the parked car, frame cap)
 - B82 · 2026-12-17 · Tests only: Tsunami Beach washout check made reliable (fresh round, wave held off)
 - B81 · 2026-12-17 · Knocked-out cars on the road now vanish in a burst on every track instead of sitting there frozen; cars placed on the grid or respawned land fresh
