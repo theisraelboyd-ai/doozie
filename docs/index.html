@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":96,"date":"2026-12-17","name":"Softer engines: no more fly-buzz with 3 or 4 cars flat out; the cars blend into a low growl"};
+const BUILD = {"n":97,"date":"2026-12-17","name":"Cars lean, dip, bounce and tumble: the body sits on springs, leans in corners and rocks on knocks; cars fly free over jumps (nose follows the arc) and slap back down. Looks only, the driving is unchanged"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7762,6 +7762,9 @@ buildTrack(settings.track !== 'random' && TRACKS.some(t => t.id === settings.tra
 // ---------- Cars ----------
 function makeCarMesh(color, type = 'classic') {
   const g = new T.Group(); g.rotation.order = 'YXZ'; // turn, then pitch nose up/down for hills
+  // the body sits on springs above the wheels: it leans, dips and bounces (09b-body.js); wheels stay in g
+  const body = new T.Group(); body.rotation.order = 'YXZ'; g.add(body);
+  const front = [];
   const paint = new T.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1c2a3a, roughness: 0.05, metalness: 0.2, clearcoat: 1 });
   const chrome = new T.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 });
@@ -7769,11 +7772,12 @@ function makeCarMesh(color, type = 'classic') {
   const tyre = new T.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
   const head = new T.MeshStandardMaterial({ color: 0xfff9c4, emissive: 0xfff3c4, emissiveIntensity: 4 });
   const tail = new T.MeshStandardMaterial({ color: 0xff5252, emissive: 0xff1744, emissiveIntensity: 3 });
-  const add = (geo, mat, x, y, z) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const add = (geo, mat, x, y, z, to = body) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; to.add(m); return m; };
   const B = (w, h, d, mat, x, y, z) => add(new T.BoxGeometry(w, h, d), mat, x, y, z);
   const wheel = (r, w, x, y, z) => {
-    const wg = new T.CylinderGeometry(r, r, w, 14); wg.rotateZ(Math.PI / 2); add(wg, tyre, x, y, z);
-    const hg = new T.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 10); hg.rotateZ(Math.PI / 2); add(hg, chrome, x, y, z);
+    const wg = new T.CylinderGeometry(r, r, w, 14); wg.rotateZ(Math.PI / 2); const t = add(wg, tyre, x, y, z, g);
+    const hg = new T.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 10); hg.rotateZ(Math.PI / 2); const hb = add(hg, chrome, x, y, z, g);
+    if (z > 0) front.push(t, hb); // front wheels turn with the steering
   };
   const lights = (y, zf, zr, spread = 0.65) => { for (const x of [-spread, spread]) { B(0.4, 0.25, 0.1, head, x, y, zf); B(0.4, 0.2, 0.1, tail, x, y, zr); } };
   let hlY = 1.0, hlZ = 2.0, shadowScale = [0.75, 1.1];
@@ -7824,6 +7828,11 @@ function makeCarMesh(color, type = 'classic') {
     for (const [x, z] of [[-1.1, 1.2], [1.1, 1.2], [-1.1, -1.2], [1.1, -1.2]]) wheel(0.45, 0.4, x, 0.45, z);
     lights(0.85, 1.92, -1.92);
   }
+  // the body leans round a point a little above the ground, not round the road surface
+  const pivot = type === 'monster' ? 1.6 : 0.6;
+  for (const o of body.children) o.position.y -= pivot;
+  body.position.y = pivot; body.userData.pivot = pivot;
+  g.userData.body = body; g.userData.front = front;
   const shadow = new T.Mesh(new T.CircleGeometry(2.1, 16), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.09; shadow.scale.set(shadowScale[0], shadowScale[1], 1);
   const ring = new T.Mesh(new T.RingGeometry(2.6, 3.1, 32), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }));
@@ -8505,7 +8514,7 @@ function driveCar(car, inp, dt) {
   let n = Math.floor(car.tBank / h + 0.25);
   car.tBank -= n * h;
   if (n > 12) { n = 12; car.tBank = 0; } // a long stall (tab hidden) never fast-forwards
-  for (let i = 0; i < n; i++) driveTick(car, inp, h);
+  for (let i = 0; i < n; i++) { driveTick(car, inp, h); carBodyTick(car, inp, h); } // body lean / air tumble: looks only (09b-body.js)
 }
 
 // Tyre grip curve: grip rises with slide angle up to the peak, then fades gently to slideGrip,
@@ -8655,6 +8664,135 @@ function edgeCheck(car, dt) {
   }
 }
 
+// ===== src/09b-body.js =====
+// ---------- Body movement (Feel lane) ----------
+// Makes the cars look alive instead of locked to a flat plane. Nothing here changes where a car goes:
+// it only works out how the car is drawn, so lap times, AI and the driving test are untouched.
+//   Body on springs (car.bRoll / bPitch / bHeave): leans out in corners, dips its nose under braking,
+//     squats when you floor it, wobbles after a knock and squashes down on landings.
+//   Whole car (car.gPitch / gRoll / gYaw): follows the slope and the side tilt of the ground on the road;
+//     in the air it flies free: the nose follows the arc (tips down as it falls), steering banks and
+//     twists it, every launch adds a little tumble, and on landing it slaps back down with a bounce.
+TUNING.body = {
+  on: 1,
+  lean: 0.025,        // body lean per m/s² of cornering (radians)
+  dive: 0.009,        // nose dip / squat per m/s² of braking / accelerating
+  maxLean: 0.22, maxDive: 0.11,
+  spring: 150, damp: 8,   // body springs: stiffer = quicker, less damping = more wobble
+  knock: 0.04,        // how much a bump from another car or a weapon rocks the body
+  landSquash: 0.022,  // how far the body squashes down per m/s of landing speed
+  bumps: 0.5,         // road chatter (more on the grass)
+  airFollow: 10,       // how strongly the nose follows the flight path in the air
+  airTwist: 2.4,      // how fast steering rolls / twists the car in the air
+  airTumble: 1,     // random tumble at take-off (bigger at speed)
+  landSpring: 220, landDamp: 14, // how the whole car snaps back onto the road
+};
+TUNING_RANGES.body = {
+  on: [0, 1, 1, 'Body movement on'],
+  lean: [0, 0.05, 0.001, 'Body lean in corners'], dive: [0, 0.04, 0.001, 'Nose dip / squat'],
+  maxLean: [0, 0.4, 0.01, 'Most body lean'], maxDive: [0, 0.3, 0.01, 'Most nose dip'],
+  spring: [30, 400, 5, 'Body spring stiffness'], damp: [1, 40, 0.5, 'Body spring damping'],
+  knock: [0, 0.2, 0.005, 'Rock from knocks'], landSquash: [0, 0.08, 0.002, 'Landing squash'],
+  bumps: [0, 3, 0.05, 'Road chatter'],
+  airFollow: [0, 20, 0.5, 'Air: nose follows the arc'], airTwist: [0, 8, 0.1, 'Air: twist from steering'],
+  airTumble: [0, 2, 0.05, 'Air: tumble at take-off'],
+  landSpring: [40, 600, 10, 'Landing snap-back'], landDamp: [2, 40, 0.5, 'Landing snap-back damping'],
+};
+
+function carBodyReset(car) {
+  car.bRoll = car.bRollV = car.bPitch = car.bPitchV = car.bHeave = car.bHeaveV = 0;
+  car.gRoll = car.gRollV = car.gYaw = car.gYawV = car.gPitchV = 0;
+  car.gPitch = car.pitch || 0;
+  car.bPrev = null;
+}
+
+// how much the ground tilts across the car (radians, + = right side lower)
+function carSideTilt(car) {
+  if (typeof groundYAt !== 'function' || !HGT.length) return 0;
+  const rx = -Math.cos(car.h), rz = Math.sin(car.h), w = 1.1;
+  const r = groundYAt(car.pos.x + rx * w, car.pos.z + rz * w, car.idx), l = groundYAt(car.pos.x - rx * w, car.pos.z - rz * w, car.idx);
+  return Math.atan((l - r) / (2 * w));
+}
+
+// once per physics tick, after the car has moved
+function carBodyTick(car, inp, dt) {
+  const B = TUNING.body;
+  if (car.bRoll == null) carBodyReset(car);
+  const p = car.bPrev;
+  car.bPrev = { vx: car.vel.x, vz: car.vel.y, x: car.pos.x, z: car.pos.z, air: !!(car.air && car.y > 0.15), vy: car.vy || 0 };
+  if (!B.on) { carBodyReset(car); car.bPrev = null; return; }
+  if (!p || Math.hypot(car.pos.x - p.x, car.pos.z - p.z) > 3) return; // first tick or teleported (respawn)
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), rx = -Math.cos(car.h), rz = Math.sin(car.h);
+  const dvx = car.vel.x - p.vx, dvz = car.vel.y - p.vz;
+  let dF = dvx * fx + dvz * fz, dR = dvx * rx + dvz * rz; // speed change this tick, forwards / to the right
+  const speed = Math.hypot(car.vel.x, car.vel.y), flying = car.bPrev.air;
+  // a speed change far bigger than tyres can make is a knock (car, weapon, wall): rock the body
+  const kick = Math.hypot(dF, dR);
+  if (kick > 2) {
+    const roll = Math.max(-3, Math.min(3, -dR * B.knock * 4));
+    car.bRollV += roll * 0.6; car.gRollV += roll; // a big side knock tips the whole car up on two wheels for a moment
+    car.bPitchV += Math.max(-2, Math.min(2, -dF * B.knock * 2.5));
+    car.bHeaveV += kick * B.knock * 0.4;
+    dF = dR = 0;
+  }
+  // body on its springs: lean away from the corner, dip under braking, squat when accelerating
+  const aF = dF / dt, aR = dR / dt;
+  const lean = flying ? 0 : Math.max(-B.maxLean, Math.min(B.maxLean, -aR * B.lean));
+  const dive = flying ? 0 : Math.max(-B.maxDive, Math.min(B.maxDive, -aF * B.dive));
+  car.bRollV += ((lean - car.bRoll) * B.spring - car.bRollV * B.damp) * dt; car.bRoll += car.bRollV * dt;
+  car.bPitchV += ((dive - car.bPitch) * B.spring - car.bPitchV * B.damp) * dt; car.bPitch += car.bPitchV * dt;
+  // road chatter: tiny random bumps, more at speed and on the grass
+  if (!flying && B.bumps) {
+    const k = car.idx, lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z;
+    const rough = B.bumps * Math.min(1, speed / 30) * (Math.abs(lat) > ROAD_W ? 3 : 1);
+    car.bHeaveV += (Math.random() - 0.5) * rough * 0.9; car.bRollV += (Math.random() - 0.5) * rough * 0.35;
+  }
+  // the whole car
+  if (flying) {
+    if (!p.air) { // just took off: keep the way it was turning, plus a little tumble that grows with speed
+      const t = B.airTumble * Math.min(1.5, speed / 30);
+      car.gRollV += (Math.random() - 0.5) * t + car.bRollV * 0.5;
+      car.gYawV += (Math.random() - 0.5) * t * 0.6;
+      car.gPitchV += (Math.random() - 0.3) * t * 0.4;
+    }
+    const path = -Math.atan2(car.vy || 0, Math.max(6, speed)); // nose along the arc: up on the way up, down on the way down
+    car.gPitchV += ((path - car.gPitch) * B.airFollow - car.gPitchV * 2.5) * dt;
+    const st = (car.steer != null ? car.steer : inp.st) || 0;
+    car.gRollV += (st * B.airTwist - car.gRoll * 1.5 - car.gRollV * 0.8) * dt;
+    car.gYawV += (-st * B.airTwist * 0.4 - car.gYaw * 2 - car.gYawV * 1.2) * dt;
+  } else {
+    if (p.air) { // landed: squash the springs and slap the nose and side down
+      const hit = Math.max(0, (car.vy || 0) - p.vy);
+      car.bHeaveV -= hit * B.landSquash * 25;
+      car.bPitchV += (car.gPitch - (car.pitch || 0)) * 4; car.bRollV += car.gRoll * 4;
+    }
+    const tilt = carSideTilt(car);
+    car.gPitchV += (((car.pitch || 0) - car.gPitch) * B.landSpring - car.gPitchV * B.landDamp) * dt;
+    car.gRollV += ((tilt - car.gRoll) * B.landSpring - car.gRollV * B.landDamp) * dt;
+    car.gYawV += ((0 - car.gYaw) * B.landSpring - car.gYawV * B.landDamp) * dt;
+  }
+  car.gPitch += car.gPitchV * dt; car.gRoll += car.gRollV * dt; car.gYaw += car.gYawV * dt;
+  car.gRoll = Math.max(-1.2, Math.min(1.2, car.gRoll)); car.gYaw = Math.max(-0.6, Math.min(0.6, car.gYaw));
+  car.gPitch = Math.max(-1.1, Math.min(1.1, car.gPitch));
+  car.bHeaveV += (-car.bHeave * B.spring - car.bHeaveV * B.damp) * dt; car.bHeave += car.bHeaveV * dt;
+  car.bHeave = Math.max(-0.35, Math.min(0.25, car.bHeave));
+  car.bRoll = Math.max(-0.22, Math.min(0.22, car.bRoll)); car.bPitch = Math.max(-0.25, Math.min(0.25, car.bPitch));
+}
+
+// the main loop calls this when it places the car mesh (not while it falls off the world)
+function carBodyPose(c) {
+  const g = c.mesh.group, body = g.userData.body;
+  if (!TUNING.body.on || c.bRoll == null) {
+    g.rotation.x = c.pitch || 0;
+    if (body) { body.rotation.set(0, 0, 0); body.position.y = body.userData.pivot; }
+    return;
+  }
+  g.rotation.y = c.h + c.gYaw; g.rotation.x = c.gPitch; g.rotation.z = c.gRoll;
+  if (body) { body.rotation.x = c.bPitch; body.rotation.z = c.bRoll; body.position.y = body.userData.pivot + c.bHeave; }
+  const fr = g.userData.front;
+  if (fr) { const a = -(c.steer != null ? c.steer : 0) * 0.45; for (const w of fr) w.rotation.y = a; }
+}
+
 // ===== src/10-game-state.js =====
 // ---------- Game state ----------
 let state = 'menu'; // menu | countdown | race | roundEnd | matchEnd | paused
@@ -8733,7 +8871,7 @@ TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], 
 
 // A car moved by the game (grid, respawn) lands fresh: without this the physics read the jump in
 // road height between where it was and where it was put as the road shooting upwards, and launched it.
-function settleCar(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; }
+function settleCar(c) { c.gyTick = null; c.air = false; c.load = 1; c.pitch = 0; c.vy = 0; c.y = 0; carBodyReset(c); }
 
 function knockOut(car, why) {
   if (respawnMode()) { if (state === 'race') respawnCar(car, why); return; }
@@ -10482,7 +10620,7 @@ function frame(now) {
     c.mesh.group.position.set(c.pos.x, gy + c.y, c.pos.z);
     c.mesh.group.rotation.order = 'YXZ'; // turn first, then tip the nose up or down the hill
     c.mesh.group.rotation.y = c.h;
-    if (!c.falling) c.mesh.group.rotation.x = c.pitch || 0; // set from the slope by the physics (09-physics.js)
+    if (!c.falling) carBodyPose(c); // slope, side tilt, body lean and air tumble (09b-body.js)
     c.mesh.shadow.position.set(c.pos.x, gy + 0.09, c.pos.z); c.mesh.shadow.rotation.z = c.h;
     c.mesh.shadow.visible = !c.falling && settings.gfx !== 'fancy';
     c.mesh.ring.position.set(c.pos.x, gy + 0.1 + Math.abs(GRADE[c.idx] || 0) * 2.2, c.pos.z); // flat ring: lift it clear of a slope
@@ -11431,11 +11569,13 @@ function updateMounts(dt) {
       scene.add(holder); car.mount = holder;
     }
     const h = car.mount, g = car.mesh.group, w = h.userData.model, type = car.type || 'classic';
-    h.position.copy(g.position); h.quaternion.copy(g.quaternion);
+    const b = g.userData.body; // ride on the sprung body so the weapon leans and bounces with the car (09b-body.js)
+    if (b) { b.updateWorldMatrix(true, false); b.matrixWorld.decompose(h.position, h.quaternion, h.scale); h.scale.set(1, 1, 1); }
+    else { h.position.copy(g.position); h.quaternion.copy(g.quaternion); }
     h.userData.t += dt;
     const pop = Math.min(1, h.userData.t / 0.25), s = pop < 1 ? 1.25 * Math.sin(pop * Math.PI / 2) : 1; // springs up onto the roof
     w.scale.setScalar(Math.max(0.01, s * 1.15));
-    w.position.set(0, MOUNT_Y[type] || 2, MOUNT_Z[type] || -0.3);
+    w.position.set(0, (MOUNT_Y[type] || 2) - (b ? b.userData.pivot : 0), MOUNT_Z[type] || -0.3);
     w.userData.firing = car.gunT > 0;
     animWeaponModel(w, mountT + car.i, dt);
   }
