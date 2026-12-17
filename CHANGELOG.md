@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B63 · 2026-12-17 · Starport Loop: the station edge runs right beside the track, low enough to see over, with freighters and fighters cruising, overtaking and swooping past among the stars and planets
 - B62 · 2026-12-17 · Smart pickups: a car far behind can get a Nuke or Missile swarm from the middle pickup (one every 14 s at most), leaders get everyday weapons, and the good ones sit on raised mounds on the verge that cost speed to climb
 - B61 · 2026-12-17 · Starport Loop: the wall between the runs turns to glass before each warp turn and booster chevrons light the climb, so on the way down you see the track rise, turn and come back
 - B60 · 2026-12-17 · Starport Loop: big banked berms round the outside of both warp turns, so you can ride the bank flat out
