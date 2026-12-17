@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B108 · 2026-12-17 · Each car gets a comedy character voice (silent until Quentin records them in the voice studio page, /dev/voices.html)
 - B107 · 2026-12-17 · Car body movement dialled down: about half the lean in corners, much less nose dip and squat when braking or accelerating, less wobble
 - B106 · 2026-12-17 · Starport Loop: the halo jump is harsher: any car more than 25 m behind the leader at the launch is lost in space
 - B105 · 2026-12-17 · Quentin's own AI music plays on the menu, Tsunami Beach, Volcano Run and Starport Loop
