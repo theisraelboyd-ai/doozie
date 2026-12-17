@@ -22,7 +22,7 @@ function netWrap(name, fn, mapArgs) {
 }
 burst = netWrap('burst', burst); tone = netWrap('tone', tone); noise = netWrap('noise', noise);
 toast = netWrap('toast', toast); bigMsg = netWrap('bigMsg', bigMsg); cheer = netWrap('cheer', cheer);
-boomFx = netWrap('boomFx', boomFx); scream = netWrap('scream', scream); wail = netWrap('wail', wail); owl = netWrap('owl', owl); crow = netWrap('crow', crow); wind = netWrap('wind', wind);
+boomFx = netWrap('boomFx', boomFx); morphPickup = netWrap('morphPickup', morphPickup); scream = netWrap('scream', scream); wail = netWrap('wail', wail); owl = netWrap('owl', owl); crow = netWrap('crow', crow); wind = netWrap('wind', wind);
 showCheer = netWrap('showCheer', showCheer, a => [a[0]]);
 boostSound = netWrap('boostSound', boostSound, a => [a[0].i]);
 // named sounds (src/06-audio.js): a car goes as its number, a spot as {x, z}
@@ -247,6 +247,7 @@ function onSnap(m) {
       else if (name === 'showCheer') showCheer(String(a[0]).slice(0, 4), null);
       else if (['burst', 'tone', 'noise', 'cheer', 'scream', 'wail', 'owl', 'crow', 'wind'].includes(name)) ({ burst, tone, noise, cheer, scream, wail, owl, crow, wind })[name](...a);
       else if (name === 'sfx') sfx(String(a[0]), typeof a[1] === 'number' ? cars[a[1]] : a[1], a[2]);
+      else if (name === 'morphPickup') morphPickup(+a[0], String(a[1])); // a road pickup changes weapon (18-weapons.js)
       else if (name === 'boomFx') boomFx(+a[0], +a[1], +a[2], Math.min(30, +a[3]), +a[4] || 0xff6f00); // explosion flash/ring/scorch (18-weapons.js)
       else if (name === 'tsu') tsunamiSync(...a); // Tsunami Beach wave timing (src/27-tsunami.js)
     } catch (e) {}
