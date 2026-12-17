@@ -12,6 +12,8 @@ const STARPORT = {
   lip: 1.8,        // kicker ramp height at the lip, metres
   kick: 10,        // kicker ramp length, metres
   gaps: [],        // { name, k0 (sample at the lip), x, z (lip centre), tx, tz, nx, nz, len }
+  wings: [],       // narrow wing crossings: the same shape as a gap plus wing: true, off (how far the wing's middle swings across)
+  wingMin: 3.4,    // half width of a wing at its narrowest, metres (the road's is 8)
   hauler: null,    // { g (group), gap, u (lateral offset of its middle from the road), half (half length), v (m/s), on }
   shuttles: [],    // { g, trail, x, z, vx, vz, live }
   shuttleAt: null, // where the shuttle swarm crosses: { k, x, z, nx, nz, tx, tz }
@@ -24,7 +26,10 @@ const STARPORT = {
 // local coordinates of a point relative to a gap's lip: s metres along the road (+ = past the lip), lat metres to the left
 function spLocal(g, x, z) { const dx = x - g.x, dz = z - g.z; return [dx * g.tx + dz * g.tz, dx * g.nx + dz * g.nz]; }
 // is the cargo hauler's deck under (lat) in gap g? (its middle sits u metres across the road)
-function spDeckAt(g, lat) {
+// (or, given how far along it is, on a starship wing that bridges a wing crossing)
+function spWingHalf(g, s) { const u = Math.max(0, Math.min(1, s / g.len)), b = Math.sin(Math.PI * u); return [g.off * b, ROAD_W - 0.5 - (ROAD_W - 0.5 - STARPORT.wingMin) * b]; } // [middle, half width]
+function spDeckAt(g, lat, s) {
+  if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
   const h = STARPORT.hauler;
   return !!(h && h.on && h.gap === g && Math.abs(lat - h.u) < h.half);
 }
@@ -37,6 +42,13 @@ function spGapAt(x, z, k) {
     if (s < -STARPORT.kick || s > g.len) continue;
     // over the road, or out on the hauler's deck beyond it (it can carry you off the side)
     if (Math.abs(lat) < ROAD_W + SHOULDER + 1.5 || (s > 0 && spDeckAt(g, lat))) return { g, s, lat };
+  }
+  for (const g of STARPORT.wings) {
+    let dk = Math.abs(k - g.k0); if (dk > N / 2) dk = N - dk;
+    if (dk * SPACING > g.len + 30) continue;
+    const [s, lat] = spLocal(g, x, z);
+    if (s <= 0 || s > g.len || Math.abs(lat) > ROAD_W + SHOULDER + 1.5) continue;
+    return { g, s, lat };
   }
   return null;
 }
@@ -72,6 +84,10 @@ function starportGround(x, z, k) {
     return b ? spRoadY(x, z, kk) + b : null;
   }
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
+  if (g.wing) { // off the wing's edge the ground falls away fast (smoothly: never a step) and comes back at the far end
+    const [m, w] = spWingHalf(g, s), out = Math.abs(lat - m) - w;
+    return out <= 0 ? base : base + Math.max(-6, -5 * out, -5 * (g.len - s));
+  }
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
   // nothing there: the ground falls away steeply from the lip and climbs back to the far edge, so cars
@@ -86,7 +102,7 @@ KITS.starport = function (def) {
   // the ring arcs up kilometres overhead: see much further than usual on this track (28-starport.js puts it back elsewhere)
   camera.far = 5200; camera.updateProjectionMatrix();
   const S = STARPORT;
-  S.gaps = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null;
+  S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null;
   const edgeW = k => ROAD_W + SH[k];
   const secAt = (name, m) => { const s = (def.sections || []).find(x => x.name === name) || { from: 0 }; return s.from * def.length + m; };
   const kOf = d => ((Math.round(d / SPACING) % N) + N) % N;
@@ -99,6 +115,10 @@ KITS.starport = function (def) {
     const d = secAt(name, at), k0 = kOf(d), p = P[k0];
     S.gaps.push({ name, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
   }
+  for (const [name, at, len, off] of def.wings || []) {
+    const d = secAt(name, at), k0 = kOf(d), p = P[k0];
+    S.wings.push({ name, wing: true, off, k0, x: p.x, z: p.z, tx: TAN[k0].x, tz: TAN[k0].z, nx: NRM[k0].x, nz: NRM[k0].z, len, kEnd: kOf(d + len) });
+  }
   trackGroundHook = starportGround;
   // berms: full strength round each warp turn, easing in over the 30 m before it and out over the 30 m after
   BERM.length = 0; for (let k = 0; k < N; k++) BERM.push(0);
@@ -109,7 +129,7 @@ KITS.starport = function (def) {
   }
   // samples with no road under them (between each lip and the far edge)
   const hole = new Uint8Array(N);
-  for (const g of S.gaps) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
+  for (const g of S.gaps.concat(S.wings)) for (let k = g.k0 + 1; ; k++) { const kk = k % N; if (kk === g.kEnd) break; hole[kk] = 1; }
   // the halo jump: no road at all (the cars fly it on a tractor line, 28-starport.js)
   S.jump = null;
   { const sc = (def.sections || []).find(x => x.name === 'Halo jump');
@@ -209,6 +229,38 @@ KITS.starport = function (def) {
       const ri = []; for (let i = 0; i < run.length - 1; i++) ri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
       const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(rail, 3)); rg.setIndex(ri);
       addTo(new T.Mesh(rg, edgeGlow));
+    }
+  }
+
+  // ---- wing crossings: a starship parked alongside, its wing the only way across ----
+  {
+    const wingM = new T.MeshStandardMaterial({ color: 0x8c96b4, roughness: 0.4, metalness: 0.5, emissive: 0x1a2240, emissiveIntensity: 1, side: T.DoubleSide });
+    const hazM = glow(0xffd23f, { side: T.DoubleSide }), hullM = mat(0xb8c0d6, { metalness: 0.5 }), engM = glow(0x6fd6ff);
+    S.navLights = [];
+    for (const g of S.wings) {
+      const n = Math.max(2, Math.round(g.len / 2)), top = [], idx = [], edges = [[], []], under = [];
+      const pt = (s, lat, y) => { const sx = g.x + g.tx * s + g.nx * lat, sz = g.z + g.tz * s + g.nz * lat, k = ((g.k0 + Math.round(s / SPACING)) % N + N) % N; return [sx, spRoadY(sx, sz, k) + y, sz]; };
+      for (let i = 0; i <= n; i++) {
+        const sv = g.len * i / n, [m, w] = spWingHalf(g, sv);
+        top.push(...pt(sv, m - w, 0.04), ...pt(sv, m + w, 0.04));
+        under.push(...pt(sv, m - w, -0.9), ...pt(sv, m + w, -0.9));
+        edges[0].push(...pt(sv, m - w, 0.08), ...pt(sv, m - w + 0.5, 0.08)); edges[1].push(...pt(sv, m + w - 0.5, 0.08), ...pt(sv, m + w, 0.08));
+        if (i < n) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+      }
+      const geo = arr => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); q.setIndex(idx); q.computeVertexNormals(); return q; };
+      addTo(new T.Mesh(geo(top), wingM)); addTo(new T.Mesh(geo(under), sideM));
+      for (const e of edges) addTo(new T.Mesh(geo(e), hazM));
+      // nav lights along both edges (red left, green right), blinking in 28-starport.js
+      for (let i = 1; i < 6; i++) { const sv = g.len * i / 6, [m, w] = spWingHalf(g, sv);
+        for (const sg of [-1, 1]) { const l = mesh(new T.SphereGeometry(0.35, 8, 6), glow(sg > 0 ? 0xff3b3b : 0x3bff6a), ...pt(sv, m + sg * (w - 0.2), 0.35)); l.castShadow = false; S.navLights.push({ m: l, ph: i * 0.6 + (sg > 0 ? 0 : 0.3) }); } }
+      // the ship: a long hull parked beside the road on the side away from the swing, engines glowing
+      const side = g.off >= 0 ? -1 : 1, ship = new T.Group(), mid = pt(g.len / 2, side * (ROAD_W + 18), -5);
+      ship.position.set(...mid); ship.rotation.y = Math.atan2(g.tx, g.tz); addTo(ship);
+      const hull = new T.Mesh(new T.CylinderGeometry(7, 9, g.len + 40, 14), hullM); hull.rotation.x = Math.PI / 2; ship.add(hull);
+      const nose = new T.Mesh(new T.ConeGeometry(7, 22, 14), hullM); nose.rotation.x = Math.PI / 2; nose.position.z = (g.len + 40) / 2 + 11; ship.add(nose);
+      const fin = new T.Mesh(boxGeo, hullM); fin.scale.set(1.2, 14, 18); fin.position.set(0, 10, -(g.len + 40) / 2 + 10); ship.add(fin);
+      for (const ex of [-4, 4]) { const e = new T.Mesh(new T.CylinderGeometry(3, 3.6, 3, 12), engM); e.rotation.x = Math.PI / 2; e.position.set(ex, 0, -(g.len + 40) / 2 - 1.5); ship.add(e); }
+      const root = new T.Mesh(boxGeo, wingM); root.scale.set(ROAD_W + 10, 1.2, g.len * 0.5); root.position.set(-side * (ROAD_W + 18) / 2 + side * 3, 4.2, 0); ship.add(root); // the wing's root, reaching out under the crossing
     }
   }
 

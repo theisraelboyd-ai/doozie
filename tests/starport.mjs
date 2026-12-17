@@ -7,12 +7,15 @@ import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib
 const site = await startSite(), browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
-const start = async (weapons = true) => {
-  await page.evaluate(weapons => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'starport'; s.settings.mode = 'knockout'; s.settings.weapons = weapons; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, weapons);
+const start = async (weapons = true, mode = 'knockout') => {
+  await page.evaluate(([weapons, mode]) => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'starport'; s.settings.mode = mode; s.settings.weapons = weapons; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, [weapons, mode]);
 };
 // page helpers: game-time waits, keep everyone safe from off-screen knock-outs, put a car on a gap
 const helpers = () => {
   const s = window.__shunt;
+  // keep every car safe from the off-screen knock-out the whole time (not just inside waits): the checks move
+  // cars around the lap, and a round that ends under a check makes it fail at random
+  if (!window.__hGuard) { window.__hGuard = true; const guard = () => { if (window.__hSafe !== false) for (const o of s.cars) o.off = Math.min(o.off || 0, -60); requestAnimationFrame(guard); }; guard(); }
   window.__h = {
     frame: () => new Promise(r => requestAnimationFrame(r)),
     async ready() { const t0 = performance.now(); while (s.state !== 'race' && performance.now() - t0 < 90000) await this.frame(); }, // a check that knocks a car out can end the round: wait for the next one
@@ -61,7 +64,9 @@ try {
   await waitFor(page, () => { const h = window.__starport.hauler; return Math.abs(h.u) < 8 && h.v !== 0 && window.__shunt.state === 'race'; }, null, 120000, 'the hauler never crossed the road');
   const deck = await page.evaluate(async () => {
     await window.__h.ready(); // an earlier check's knock-out may have ended the round
-    const H = window.__h, h = window.__starport.hauler, g = h.gap, c = H.leader();
+    const H = window.__h, h = window.__starport.hauler, g = h.gap;
+    { const t0 = performance.now(); while (!(window.__shunt.state === 'race' && h.v !== 0 && Math.abs(h.u) < 8 && (h.v < 0 || h.u < 0)) && performance.now() - t0 < 120000) await H.frame(); } // on the road, with time left before it stops
+    const c = H.leader();
     const x = g.x + g.tx * g.len / 2 + g.nx * h.u, z = g.z + g.tz * g.len / 2 + g.nz * h.u;
     H.place(c, x, z, Math.atan2(g.nx * Math.sign(h.v), g.nz * Math.sign(h.v)), 0);
     let rode = false; const lat0 = (c.pos.x - g.x) * g.nx + (c.pos.z - g.z) * g.nz;
@@ -90,20 +95,6 @@ try {
   });
   if (swarm.ok) pass(`The shuttle swarm shoves a car sideways at ${swarm.sideways} m/s`); else fail('Shuttle swarm: ' + JSON.stringify(swarm));
 
-  // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
-  const berm = await page.evaluate(async () => {
-    await window.__h.ready(); // an earlier check's knock-out may have ended the round
-    const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
-    let k0 = 0; for (let k = 0; k < 900; k++) if (window.__sp.bermY(k, -9) > 1) { k0 = k; break; } // where the home warp's berm is up
-    const p = window.__tsuP((k0 + 895) % 900);
-    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 44);
-    const wasAi = window.__sp.noSteer; window.__sp.noSteer = c; // nobody at the wheel: it goes straight on into the bank
-    let up = 0, rode = false; const lat0 = 0;
-    await H.wait(4.5, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
-    window.__sp.noSteer = wasAi || null;
-    return { ok: c.alive && !c.falling && up > 0.8, up: +up.toFixed(1), rode, alive: c.alive, falling: c.falling, k0 };
-  });
-  if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
 
   // a car knocked out on the road pops and is gone (B71: they hung in the air, frozen)
   const popped = await page.evaluate(async () => {
@@ -131,6 +122,32 @@ try {
   await start(false);
   await waitFor(page, () => window.__shunt.state === 'race', null, 30000, 'halo-jump race never started');
   await page.evaluate(helpers);
+  // the berm on the warp turn: a flat-out car aimed straight on into the turn climbs the bank and comes round, still on the road
+  const berm = await page.evaluate(async () => {
+    await window.__h.ready(); // an earlier check's knock-out may have ended the round
+    const H = window.__h, s = window.__shunt, c = H.leader(), sec = window.__shunt.cars && null;
+    let k0 = 0; for (let k = 0; k < 900; k++) if (window.__sp.bermY(k, -9) > 1) { k0 = k; break; } // where the home warp's berm is up
+    const p = window.__tsuP((k0 + 895) % 900);
+    H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 44);
+    const wasAi = window.__sp.noSteer; window.__sp.noSteer = c; // nobody at the wheel: it goes straight on into the bank
+    let up = 0, rode = false; const lat0 = 0;
+    await H.wait(4.5, () => { const q = window.__tsuP(c.idx), lat = (c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz, h = window.__sp.bermY(c.idx, lat); up = Math.max(up, h); if (lat < -6) rode = true; c.vel.set(c.vel.x, c.vel.y); });
+    window.__sp.noSteer = wasAi || null;
+    return { ok: c.alive && !c.falling && up > 0.8, up: +up.toFixed(1), rode, alive: c.alive, falling: c.falling, k0 };
+  });
+  if (berm.ok) pass(`A flat-out car rides ${berm.up} m up the warp-turn berm and comes round still on the road`); else fail('Berm: ' + JSON.stringify(berm));
+
+  // a wing crossing: down the middle you make it across, off to the side you fall
+  const wing = await page.evaluate(async () => {
+    await window.__h.ready();
+    const H = window.__h, s = window.__shunt, W = window.__starport.wings[0], c = H.leader();
+    const run = async lat => { H.place(c, W.x - W.tx * 10 + W.nx * lat, W.z - W.tz * 10 + W.nz * lat, Math.atan2(W.tx, W.tz), 25); window.__sp.noSteer = c; let fell = false;
+      await H.wait(4, () => { if (c.falling || !c.alive) { fell = true; return false; } const sAlong = (c.pos.x - W.x) * W.tx + (c.pos.z - W.z) * W.tz; if (sAlong > W.len + 5) return false; }); window.__sp.noSteer = null; return fell; };
+    const mid = await run(0); const side = await run(-W.off * 3); // (the wing swings towards +off: -3 x off is well off its edge)
+    return { ok: !mid && side, mid, side };
+  });
+  if (wing.ok) pass('A car down the middle of a starship wing makes it across; one off to the side falls off the halo'); else fail('Wing: ' + JSON.stringify(wing));
+
   // the halo jump: a car at the launch is carried across space and lands on the other halo; one far behind
   // the leader is lost in space
   const sling = await page.evaluate(async () => {
@@ -151,6 +168,7 @@ try {
   });
   if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));
 
+  await page.evaluate(() => { window.__hSafe = false; }); // the computer cars race for real: off-screen knock-outs on
   // computer cars get round: a fresh race, 100 s of game time, count laps and who fell in the gaps.
   // Weapons off for this one: a missile mid-jump knocks cars off the halo (that's the game), and a round
   // that ends early leaves the leader short of a lap (B35: flaky on software graphics)

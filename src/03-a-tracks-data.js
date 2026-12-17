@@ -142,6 +142,9 @@ TRACKS.push({
   crates: [0.060, 0.1435, 0.2391, 0.5744, 0.6466, 0.7422], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
          ['Second run', 160, 14], ['Deck jumps', 160, 14], ['Planetfall', 160, 14], ['Last dive', 150, 14]],
+  // wing crossings (Quentin, 12-17: "narrow section (aircraft wings)"): no road, just a parked starship's wing,
+  // narrowing to 6.8 m and swinging across: [section, metres in, length, how far its middle swings (+ = left)]
+  wings: [['Shuttle run', 200, 60, 2], ['Planetfall', 300, 70, -2]],
 });
 
 // path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen

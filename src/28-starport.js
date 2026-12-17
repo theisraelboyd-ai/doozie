@@ -68,6 +68,7 @@ function starportTick(dt, t) {
     }
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
+  for (const l of S.navLights || []) l.m.visible = Math.sin(t * 5 + l.ph * 4) > -0.2;
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
   // boost pads: a wave of light runs forwards along each strip of chevrons
   if (S.chev) {
@@ -157,11 +158,11 @@ function starportTick(dt, t) {
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
       const hit = spGapAt(c.pos.x, c.pos.z, c.idx);
-      if (!hit || hit.s <= 0 || spDeckAt(hit.g, hit.lat)) continue;
+      if (!hit || hit.s <= 0 || spDeckAt(hit.g, hit.lat, hit.s)) continue;
       if ((c.gy || 0) + (c.y || 0) < spRoadY(c.pos.x, c.pos.z, c.idx) - 1) {
         c.falling = true; c.vy = Math.min(c.vy || 0, -1);
         spSfx('space.fall', c);
-        sp.lost.push({ gap: hit.g.name, speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: !!c.spDeck });
+        sp.lost.push({ gap: hit.g.name + (hit.g.wing ? ' wing' : ''), speed: +Math.hypot(c.vel.x, c.vel.y).toFixed(1), deck: !!c.spDeck });
         knockOut(c, 'fell off the halo');
       }
     }
@@ -218,7 +219,7 @@ driveCar = function (car, inp, dt) {
   const lm = TUNING.starport.launchMin;
   if (lm > 0 && !car.air && car.alive) {
     const kh = spGapAt(car.pos.x, car.pos.z, car.idx);
-    if (kh && kh.s <= 0 && Math.sin(car.h) * kh.g.tx + Math.cos(car.h) * kh.g.tz > 0.6) {
+    if (kh && !kh.g.wing && kh.s <= 0 && Math.sin(car.h) * kh.g.tx + Math.cos(car.h) * kh.g.tz > 0.6) {
       const f = car.vel.x * kh.g.tx + car.vel.y * kh.g.tz;
       if (f < lm) { const add = Math.min(lm - f, 60 * dt); car.vel.x += kh.g.tx * add; car.vel.y += kh.g.tz * add; car.spBoost = true; }
     }
@@ -325,6 +326,7 @@ function spSafeStart(k) {
   const bad = j => {
     j = ((j % N) + N) % N;
     if (BERM[j] > 0) return true;
+    for (const g of STARPORT.wings) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -25 && d * SPACING < g.len + 30) return true; } // not on a wing
     { const J = STARPORT.jump; if (J) { let d = j - J.k0; if (d < 0) d += N; if (d <= J.len + Math.round(40 / SPACING)) return true; } } // not in the halo jump or its landing
     for (const pd of STARPORT.pads || []) { let d = j - pd.k0; if (d < 0) d += N; if (d <= pd.len + Math.round(30 / SPACING)) return true; } // never on a boost pad (or just past one)
     for (const g of STARPORT.gaps) { let d = j - g.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; if (d * SPACING > -STARPORT.kick - 25 && d * SPACING < g.len + 40) return true; }
@@ -334,11 +336,23 @@ function spSafeStart(k) {
   for (let back = 0; back < N; back++) { const j = k - back; let ok = true; for (let o = -span; o <= span && ok; o++) if (bad(j + o)) ok = false; if (ok) return ((j % N) + N) % N; }
   return k;
 }
+// computer cars line up on a wing crossing and follow its middle (left alone they wander across the road)
+const spBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  if (spOn()) for (const g of STARPORT.wings) {
+    const [s, lat] = spLocal(g, car.pos.x, car.pos.z);
+    if (s < -50 || s > g.len || Math.abs(lat) > 20) continue;
+    const t = Math.min(g.len + 8, Math.max(0, s) + 12), m = t <= g.len ? spWingHalf(g, t)[0] : 0;
+    return { x: g.x + g.tx * t + g.nx * m, y: 0, z: g.z + g.tz * t + g.nz * m };
+  }
+  return spBaseAiTarget(car);
+};
 // a car coming back mid-jump would have no road under it: it rejoins on the landing deck instead
 const spBaseRespawnPoint = respawnPoint;
 respawnPoint = function () {
   const k = spBaseRespawnPoint();
   if (spOn() && STARPORT.jump && spJumpU(k) >= 0) return (STARPORT.jump.k0 + STARPORT.jump.len + Math.round(30 / SPACING)) % N;
+  if (spOn()) for (const g of STARPORT.wings) { let d = k - g.k0; if (d < 0) d += N; if (d * SPACING < g.len + 5) return (g.kEnd + Math.round(15 / SPACING)) % N; } // not on a wing either
   return k;
 };
 const spBaseNewRound = newRound;
