@@ -22,7 +22,7 @@ try {
   // put the keyboard car (no one pressing anything) out on the open seabed
   const sat = await page.evaluate(async () => {
     const s = window.__shunt, t = window.__tsu.tsu, c = s.cars[0];
-    c.pos.x = t.origin.x; c.pos.z = t.origin.z; c.vel.set(0, 0); c.alive = true; c.falling = false;
+    c.pos.x = t.origin.x; c.pos.z = t.origin.z; c.vel.set(0, 0); c.alive = true; c.falling = false; c.mesh.group.visible = true; // a knocked-out car is hidden now: show it again
     c.idx = t.bk;
     await new Promise(r => setTimeout(r, 600));
     return { alive: c.alive, falling: c.falling, gy: c.gy };
@@ -40,7 +40,7 @@ try {
     t.freeze = true; // hold the wave clock still (seabed open) while the car makes its run
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
     // 30 m before the boat ramp, on the shortcut line, at speed
-    c.alive = true; c.falling = false; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
+    c.alive = true; c.falling = false; c.mesh.group.visible = true; c.pos.x = r.x - r.dx * 30; c.pos.z = r.z - r.dz * 30; c.y = 0; c.vy = 0;
     let bi = 0, bd = 1e18; for (let k = 0; k < 900; k++) { const p = window.__tsuP(k), d = (p.x - c.pos.x) ** 2 + (p.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = k; } } c.idx = bi;
     c.h = Math.atan2(r.dx, r.dz); c.vel.set(r.dx * 28, r.dz * 28); t.greedy.add(c);
     let air = 0, sea = false, back = false, wet = false, t0 = performance.now();
@@ -74,7 +74,7 @@ try {
     const f = t.features.find(x => x.kind === 'gap'), k = f.k0, P = window.__tsuP;
     const toasts = [], ob = new MutationObserver(() => toasts.push(document.getElementById('toast').textContent)); ob.observe(document.getElementById('toast'), { childList: true, subtree: true, characterData: true });
     const p = P(k), place = (c, back, lat, v) => {
-      c.alive = true; c.falling = false; c.respawnT = 0; c.ghostT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0;
+      c.alive = true; c.falling = false; c.mesh.group.visible = true; c.respawnT = 0; c.ghostT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0;
       c.pos.x = p.x - p.tx * back + p.nx * lat; c.pos.z = p.z - p.tz * back + p.nz * lat; c.h = Math.atan2(p.tx, p.tz); c.vel.set(p.tx * v, p.tz * v);
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - c.pos.x) ** 2 + (q.z - c.pos.z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
     };
