@@ -32,6 +32,7 @@ TUNING.starport = {
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
   bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
+  maxFlight: 90,     // no take-off flies further than this, metres (keeps landings on the road at any Track fun Speed/Jumps; 0 = off)
   jumpCut: 2,        // halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
 TUNING_RANGES.starport = {
@@ -40,7 +41,7 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0.3, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0.3, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -297,7 +298,9 @@ driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
   if (window.__sp.noSteer === car) inp = { thr: 1, st: 0, boost: false }; // tests: hold one car straight, foot down
   const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
-  F.gravity = C.gravity; F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
+  // Track fun's Jumps slider divides gravity; past 2x the floaty cars drift off the ships' 12 m decks, so here it stops at 2x
+  const fj = (TUNING.fun && TUNING.fun.jumps) || 1;
+  F.gravity = C.gravity * Math.max(1, fj / 2); F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
   try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
   car.spDeck = false;
   // launch pads: a car on a kicker ramp, pointing forwards, is boosted up to launchMin along the road, so a
@@ -370,6 +373,12 @@ driveCar = function (car, inp, dt) {
         let dh = Math.atan2(tx, tz) - car.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); car.h += dh * Math.min(1, 6 * dt);
       }
     } else if (u < 0) car.spSling = false;
+  }
+  // a take-off never flies further than about maxFlight metres: with Track fun's Speed and Jumps both high a
+  // kicker threw cars 160 m, past the landing and off the narrow wing beyond (12-18)
+  if (!wasAir && car.air && car.alive && spJumpU(car.idx) < 0 && C.maxFlight > 0) {
+    const g = C.gravity / Math.max(0.1, Math.min(2, fj)), v = Math.hypot(car.vel.x, car.vel.y);
+    if (v > 1) car.vy = Math.min(car.vy || 0, g * C.maxFlight / (2 * v));
   }
   if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
   if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
