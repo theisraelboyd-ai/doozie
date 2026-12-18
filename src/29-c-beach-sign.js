@@ -1,8 +1,8 @@
 // ---------- Tsunami Beach: the "BEACH THIS WAY >>>" sign, and more houses ----------
 // (Quentin, 12-18) "On the Cliff Hairpins, there needs to be a big wooden sign that we can destroy at
 // the top that falls towards us and makes a ramp over the whole cliff and we skip the hairpins."
-//   The sign stands at the far end of the cliff-top straight, right in the line of fire on the long
-//   run up. Hit it (a car's missile, gun, mortar, drum or mine blast, or a spectator's rocket or bomb)
+//   (16:05) The sign now stands just round the first hairpin, leaning out over the drop to the road
+//   below, so the shortcut only skips the second hairpin and the cars that drive it can still keep up. Hit it (a car's missile, gun, mortar, drum or mine blast, or a spectator's rocket or bomb)
 //   and it topples towards the pack: its board lands on the road and its posts hold the far end up, so
 //   it's a ramp. Drive up it and you fly off the cliff edge, over both hairpins, and land on the road
 //   down to the beach. The flight is aimed (a set arc to a set landing spot), so every car that goes up
@@ -14,14 +14,18 @@
 TUNING.beachSign = {
   len: 15.5,      // the sign board: how tall it stands, and how long a ramp it makes lying down (m)
   rampH: 4,       // its posts: how high the far end of the ramp is (m)
-  half: 5.5,      // half the board's width (m)
-  flight: 2.4,    // seconds in the air from the lip to the landing
+  half: 7.5,      // half the board's width (m)
+  flight: 1.8,    // seconds in the air from the lip to the landing
+  signAt: 146,    // where it stands: metres into the 'Cliff hairpins' section (just round the first hairpin)
+  landAt: 6,      // where you land: metres into 'Down to the beach' (just out of the second hairpin)
+  angle: 42,      // degrees the fallen ramp points away from the road, out over the drop
+  lean: 0.3,      // how far the standing sign leans out over the cliff edge (radians)
   minSpeed: 12,   // slower than this up the ramp and you don't fly, you roll off the cliff
   aiShare: 0.5,   // share of computer cars that take the ramp once it's down
   fall: 1.3,      // seconds it takes to topple
 };
 TUNING_RANGES.beachSign = {
-  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 10, 0.5, 'Sign: half width'],
+  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 12, 0.5, 'Sign: half width'],
   flight: [1.5, 4, 0.1, 'Sign: seconds in the air'], minSpeed: [0, 30, 1, 'Sign: speed needed to fly'], aiShare: [0, 1, 0.05, 'Sign: computer cars that take it'],
   fall: [0.4, 3, 0.1, 'Sign: seconds to topple'],
 };
@@ -34,21 +38,21 @@ const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F:
 // on a rock stack, a sloping bridge pointing at the road down to the beach. Its lip is bsign.lip.
 function bsignPlace() {
   const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
-  const ct = sec('Cliff top'), dtb = sec('Down to the beach'), hp = sec('Cliff hairpins');
-  const kC = (Math.round(ct.from * N) + Math.round(442 / SPACING)) % N; // where the straight ends and the corner starts
-  const kL = (Math.round(dtb.from * N) + Math.round(28 / SPACING)) % N; // the landing spot
-  const tC = TAN[kC], horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
-  // (Quentin 15:30: "further to the hairpin") at the top of the cliff hairpins, on the outer edge (the
-  // drop down to the lower bends); when it falls its foot stays there, the far side over the drop
-  const kF = (Math.round(hp.from * N) + Math.round(10 / SPACING)) % N, F = trackPoint(kF, -(ROAD_W + SH[kF] - 1.5)), tF = TAN[kF];
-  let ux = P[kL].x - F.x, uz = P[kL].z - F.z; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
-  // nearly straight on along the straight (the road turns away inland from it, so it stays out over the cliff)
-  ux = ux * 0.5 + tF.x * 0.5 - NRM[kF].x * 0.15; uz = uz * 0.5 + tF.z * 0.5 - NRM[kF].z * 0.15; // half way between on down the road and the landing, a touch outwards const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
+  const dtb = sec('Down to the beach'), hp = sec('Cliff hairpins');
+  const kL = (Math.round(dtb.from * N) + Math.round(C.landAt / SPACING)) % N; // the landing spot
+  const horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
+  // (Quentin 16:05: "rather than the edge of the cliff, just round the corner a little bit... if they do take
+  // the hairpins, they should still have a chance barely to make it") just round the first hairpin, on the
+  // edge that drops down to the road below; the ramp skips only the second hairpin
+  const kF = (Math.round(hp.from * N) + Math.round(C.signAt / SPACING)) % N, tF = TAN[kF];
+  const side = Math.sign(NRM[kF].x * (P[kL].x - P[kF].x) + NRM[kF].z * (P[kL].z - P[kF].z)) || 1; // the side the lower road is on
+  const F = trackPoint(kF, side * (ROAD_W + SH[kF] - 1.5)), an = C.angle * Math.PI / 180;
+  const ux = tF.x * Math.cos(an) + NRM[kF].x * side * Math.sin(an), uz = tF.z * Math.cos(an) + NRM[kF].z * side * Math.sin(an);
   bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
   bsign.lip = { x: F.x + ux * horiz, z: F.z + uz * horiz };
   bsign.L = { x: F.x, z: F.z }; // where the sign stands (what weapons aim at)
   bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
-  bsign.baseY = P[kF].y; bsign.kC = kC; bsign.kF = kF;
+  bsign.baseY = P[kF].y; bsign.kF = kF; bsign.side = side;
   bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
 }
 // height the lying sign adds at (x, z), 0 off it (and 0 while it's standing)
@@ -97,7 +101,7 @@ function bsignBuild() {
 }
 function bsignUp() {
   bsign.st = 0; bsign.t = 0; bsign.hp = 1; bsign.greedy.clear();
-  if (bsign.board) bsign.board.rotation.set(0, 0, 0);
+  if (bsign.board) bsign.board.rotation.set(TUNING.beachSign.lean, 0, 0); // leaning out over the edge
 }
 // a hit: dmg 1 = a missile or blast, less for a bullet
 function bsignHit(dmg, host = true) {
@@ -120,7 +124,7 @@ function bsignTick(dt, host) {
   if (bsign.st !== 1) return;
   bsign.t += dt;
   const u = Math.min(1, bsign.t / C.fall), e = u * u, end = Math.PI / 2 - Math.asin(Math.min(0.95, C.rampH / C.len)); // away from the cars, the far end up on the rocks
-  bsign.board.rotation.x = end * e;
+  bsign.board.rotation.x = C.lean + (end - C.lean) * e;
   if (u < 1) return;
   bsign.st = 2;
   const F = bsign.F, L = bsign.lip;
@@ -145,7 +149,7 @@ function bsignLaunch(car) {
   const x0 = car.pos.x, z0 = car.pos.z, H = carGround(car) + (car.y || 0), G = bsign.G;
   const vx = (G.x - x0) / T_, vz = (G.z - z0) / T_, vy = (G.y - H + 0.5 * gr * T_ * T_) / T_;
   let d = bsign.kL - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
-  car.prog += d; car.idx = bsign.kL; // the skipped road counts as driven
+  car.prog += d; car.idx = bsign.kL; car.bsSkip = d; // the skipped road counts as driven
   car.bsFly = { t: 0, x0, z0, H, vx, vz, vy, h0: car.h };
   bsign.greedy.delete(car);
   burst(x0, H, z0, 0xc8955a, 10, 8, 6, 0.6); rumble(car, 0.5, 0.6, 200);
