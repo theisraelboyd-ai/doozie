@@ -108,6 +108,32 @@ try {
   });
   if (cart.ok) pass(`A hay cart hides a good weapon: smash it and you get it (${cart.item})`); else fail('Hay cart weapon: ' + JSON.stringify(cart));
 
+  // the story: the army marches across the Country Lanes and a car can knock soldiers flying
+  const army = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, T2 = window.__thistle; T2.story(2); // fires + the army out
+    T2.TH.story.armyD = 150; await H.wait(0.5);
+    const men = H.TB.army.men.filter(m => !m.hidden && Math.abs(m.x + 10) < 12); if (!men.length) return { ok: false, why: 'no soldier on the road', xs: H.TB.army.men.slice(0, 5).map(m => [Math.round(m.x), Math.round(m.z)]) };
+    const m = men[0], c = H.leader(), a = H.at(m.x, m.z, 0); H.place(c, m.x - a.tx * 30, m.z - a.tz * 30, a.h, 22);
+    let down = false; await H.wait(3, () => { c.h = Math.atan2(m.x - c.pos.x, m.z - c.pos.z); if (m.down > 0) { down = true; return false; } });
+    return { ok: down && c.alive, down };
+  });
+  if (army.ok) pass('Lap 2: the army marches across the Country Lanes, and a car can knock a soldier flying'); else fail('Army: ' + JSON.stringify(army));
+  // the dragon on the gorge's edge breathes fire across the bridge approach: it sets cars alight but never knocks them out
+  const dragon = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, T2 = window.__thistle, D = H.TB.dragon; T2.story(5);
+    const c = H.leader(); let burnt = false, breathed = false;
+    for (let tries = 0; tries < 40 && !burnt; tries++) {
+      const k = Math.round(D.kA + ((D.kC - D.kA + 1300) % 1300) * Math.random()) % 1300, p = window.__tsuP(k);
+      H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 2);
+      await H.wait(0.5, () => { c.vel.set(0, 0); if (T2.TH.story.cycle === 'breath') breathed = true; if (c.burn > 0) { burnt = true; return false; } });
+    }
+    return { ok: breathed && burnt && c.alive && !c.falling, breathed, burnt };
+  });
+  if (dragon.ok) pass('The dragon breathes fire across the bridge approach and sets a car alight (it keeps racing)'); else fail('Dragon: ' + JSON.stringify(dragon));
+  const last = await page.evaluate(async () => { const T2 = window.__thistle; T2.story(8); await window.__h.wait(1); return { burnt: T2.TB.burn.filter(b => b.state === 2).length, wreck: T2.TB.wreck.g.visible, ports: T2.TB.ports.every(p => p.g.visible), crowd: T2.TH.story.crowd }; });
+  if (last.burnt > 5 && last.wreck && last.ports && last.crowd === 0) pass(`Lap 3: ${last.burnt} buildings burnt out, the courtyard wrecked and empty, the portcullis coming down`); else fail('Last lap: ' + JSON.stringify(last));
+  await page.evaluate(() => window.__thistle.story(0));
+
   // a full lap: computer cars get round without falling off (fresh laps race)
   await start('laps', true);
   const lap = await page.evaluate(async () => {
@@ -126,6 +152,8 @@ try {
     const lead = H.leader();
     return { lap: lead.lapShown, falls, rung, t: Math.round(s.raceT) };
   });
+  const st = await page.evaluate(() => window.__thistle.TH.story.step);
+  if (st >= 5) pass(`The story moves on with the laps (reached step ${st} of 8 by lap 3)`); else fail('Story stuck at step ' + st);
   if (lap.lap >= 3 && lap.falls <= 1) pass(`Computer cars race two full laps (to lap ${lap.lap} in ${lap.t} s) with ${lap.falls} falls`); else fail('Laps: ' + JSON.stringify(lap));
   if (lap.rung) pass('The bell tower rings on the last lap'); else fail('The bell never rang on the last lap');
 
