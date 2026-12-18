@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node tools/dev-server.mjs",
-    "test": "node build.mjs && node tests/feel.mjs && node tests/guest.mjs && node tests/smoke.mjs && node tests/net-join.mjs && node tests/chopper.mjs && node tests/tsunami.mjs && node tests/smash.mjs && node tests/beach-sign.mjs && node tests/starport.mjs && node tests/volcano.mjs && node tests/weapons.mjs && node tests/ground-hits.mjs && node tests/sound.mjs && node tests/ai-ko.mjs && node tests/pad.mjs && node tests/cam-rail.mjs"
+    "test": "node build.mjs && node tests/feel.mjs && node tests/guest.mjs && node tests/smoke.mjs && node tests/net-join.mjs && node tests/chopper.mjs && node tests/tsunami.mjs && node tests/smash.mjs && node tests/beach-sign.mjs && node tests/dunes.mjs && node tests/starport.mjs && node tests/volcano.mjs && node tests/weapons.mjs && node tests/ground-hits.mjs && node tests/sound.mjs && node tests/ai-ko.mjs && node tests/pad.mjs && node tests/cam-rail.mjs"
   },
   "dependencies": {
     "peer": "^1.0.2"

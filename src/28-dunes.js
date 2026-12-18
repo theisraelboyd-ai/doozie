@@ -1,0 +1,317 @@
+// ---------- Sunfall Dunes: how the desert plays ----------
+// The layout and scenery are in 03-x-kit-dunes.js (DUNES). This file wraps the shared game functions,
+// each one checking it is on Sunfall Dunes first, so every other track is untouched:
+//   edgeCheck      soft dune banks you bounce off (no falling off), walls between the pyramid's roads
+//   driveCar       sand verges and the camel short cut are only a little slower, boost pads, the oasis water
+//   respawnPoint   never back on the pyramid's roads, the statue's arm or the oasis kicker
+//   modeAiTarget   computer cars pick a pyramid road, hit the boosters, sometimes take the camel short cut
+//   setupCrates    the pyramid's own weapons, the floating oasis weapon, weapons hidden in sand piles and pots
+// and dunesTick (the kit's themeTick) runs the day: dawn -> hot midday -> sunset (sandstorm) -> night,
+// one quarter of the day per lap of the leader, carried on from round to round through a match.
+TUNING.dunes = {
+  sandTop: 28,       // top speed on the sand verges (the road's top speed is TUNING.feel.topSpeed)
+  cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
+  padBoost: 1.4,     // boost pads: up to this much of top speed ...
+  padTime: 1.3,      // ... for this long (s)
+  superBoost: 1.75,  // the super booster in the pyramid's slot
+  superTime: 1.8,
+  waterTop: 12,      // top speed splashing through the oasis pool
+  bounce: 0.45,      // how hard the dune banks bat you back
+  dayPerLap: 1,      // quarters of a day per lap of the leader (1 = dawn, midday, sunset, night over 4 laps)
+  storm: 1,          // sandstorm round sunset (0 = never)
+  herdNear: 42,      // the camel herd scatters when a car comes this close (m)
+  herdBack: 7,       // ... and wanders back this long after the last car has gone (s)
+  cutAi: 0.35,       // share of computer cars that take the camel short cut
+};
+TUNING_RANGES.dunes = {
+  sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
+  padBoost: [1, 2.2, 0.05, 'Dunes: boost pad speed (x top speed)'], padTime: [0.2, 4, 0.1, 'Dunes: boost pad time (s)'],
+  superBoost: [1, 2.5, 0.05, 'Dunes: pyramid super boost (x top speed)'], superTime: [0.2, 4, 0.1, 'Dunes: super boost time (s)'],
+  waterTop: [4, 30, 1, 'Dunes: top speed in the oasis water'], bounce: [0, 1.5, 0.05, 'Dunes: dune bank bounce'],
+  dayPerLap: [0, 4, 0.05, 'Dunes: quarter-days per lap'], storm: [0, 1, 1, 'Dunes: sandstorm at sunset'],
+  herdNear: [10, 90, 1, 'Dunes: camels scatter within (m)'], herdBack: [1, 30, 1, 'Dunes: camels come back after (s)'],
+  cutAi: [0, 1, 0.05, 'Dunes: computer cars on the camel short cut'],
+};
+const dunesOn = () => !!(curTrack && curTrack.id === 'dunes' && DUNES.L);
+// where a car is: metres into a section (or -1)
+function dunesIn(k, name) { const s = DUNES.S[name]; if (!s) return -1; const d = k * SPACING; return d >= s.from && d < s.to ? d - s.from : -1; }
+function dunesCarLat(c) { return dunesLat(c.pos.x, c.pos.z, c.idx); }
+
+// ----- the banks -----
+const dunesBaseEdgeCheck = edgeCheck;
+edgeCheck = function (car, dt) {
+  if (!dunesOn()) return dunesBaseEdgeCheck(car, dt);
+  const k = car.idx, lat = dunesCarLat(car), lanes = dunesLanes(k);
+  let best = null, bd = 1e9;
+  for (const [lo, hi] of lanes) {
+    if (lat >= lo && lat <= hi) return;
+    const e = lat < lo ? lo : hi, d = Math.abs(lat - e); if (d < bd) { bd = d; best = e; }
+  }
+  // outside every road: back onto the nearest edge, bounced off it
+  const s = Math.sign(lat - best), nx = NRM[k].x, nz = NRM[k].z, push = lat - best;
+  car.pos.x -= nx * push; car.pos.z -= nz * push;
+  const vn = car.vel.x * nx + car.vel.y * nz;
+  if (vn * s > 0) { const b = 1 + TUNING.dunes.bounce; car.vel.x -= nx * vn * b; car.vel.y -= nz * vn * b; car.vel.x *= 0.97; car.vel.y *= 0.97;
+    if (Math.abs(vn) > 6) { burst(car.pos.x, carY(car) + 0.5, car.pos.z, 0xe8b874, 8, 5, 3, 0.6); if (typeof rumble === 'function') rumble(car, Math.min(0.6, Math.abs(vn) / 30), 0.3, 90); } }
+};
+
+// ----- speed: sand, the short cut, boost pads, the pool -----
+function dunesPadAt(car) {
+  if (car.air) return null;
+  const lat = dunesCarLat(car), cy = carY(car);
+  for (const pd of DUNES.pads || []) {
+    let d = car.idx - pd.k0; if (d < 0) d += N;
+    if (d <= pd.len && Math.abs(lat - pd.lat) < pd.w && Math.abs(cy - pd.y) < 3) return pd;
+  }
+  return null;
+}
+function dunesInPool(car) { const x = dunesIn(car.idx, 'Oasis jump'), D = DUNES; return x > D.kickTo + 3 && x < D.kickTo + D.poolLen + 2 && carGround(car) + (car.y || 0) < D.poolY + 0.5; }
+const dunesBaseDriveCar = driveCar;
+driveCar = function (car, inp, dt) {
+  if (!dunesOn()) return dunesBaseDriveCar(car, inp, dt);
+  const F = TUNING.feel, C = TUNING.dunes, was = [F.topSpeed, F.vergeTop];
+  const lat = dunesCarLat(car), u = dunesPyrU(car.idx);
+  // the "verge" test is distance from the centre line, so the pyramid's side roads and the short cut need their own
+  let verge = C.sandTop;
+  if (u >= 0 && Math.abs(lat) > DUNES.road) verge = Math.abs(Math.abs(lat) - dunesSideOff(u)) <= DUNES.sideW ? F.topSpeed : C.sandTop;
+  else if (dunesIn(car.idx, 'Camel corner') >= 0 && lat > DUNES.road + 2) verge = C.cutTop;
+  F.vergeTop = verge;
+  const pd = dunesPadAt(car);
+  if (pd && car.alive) {
+    const fwd = Math.sin(car.h) * TAN[car.idx].x + Math.cos(car.h) * TAN[car.idx].z;
+    if (fwd > 0.5) {
+      const want = F.topSpeed * (pd.big ? C.superBoost : C.padBoost), vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+      if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      if (!(car.dBoost > 0.2)) { if (typeof sfx === 'function') sfx('boost.pad', car, pd.big ? 1 : 0.7); burst(car.pos.x, carY(car) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); }
+      car.dBoost = pd.big ? C.superTime : C.padTime; car.dBig = pd.big;
+    }
+  }
+  if (car.dBoost > 0) { car.dBoost -= dt; F.topSpeed *= 1 + ((car.dBig ? C.superBoost : C.padBoost) - 1) * Math.min(1, car.dBoost / 0.5); }
+  const wet = dunesInPool(car);
+  if (wet) { F.topSpeed = Math.min(F.topSpeed, C.waterTop); F.vergeTop = Math.min(F.vergeTop, C.waterTop); }
+  try { dunesBaseDriveCar(car, inp, dt); } finally { [F.topSpeed, F.vergeTop] = was; }
+  if (wet && car.alive) {
+    const sp = car.vel.length();
+    if (!car.dWet && sp > 8) { burst(car.pos.x, DUNES.waterY + 0.5, car.pos.z, 0x9be7ff, 26, 10, 9, 0.9); if (typeof sfx === 'function') sfx('land', car, 0.8); }
+    if (Math.random() < dt * 14) burst(car.pos.x, DUNES.waterY + 0.3, car.pos.z, 0xd6f6ff, 2, 3, 4, 0.5);
+  }
+  car.dWet = wet;
+};
+
+// ----- respawn: back onto plain road before a feature -----
+const dunesBaseRespawnPoint = respawnPoint;
+respawnPoint = function () {
+  const k = dunesBaseRespawnPoint();
+  if (!dunesOn()) return k;
+  const D = DUNES, S = D.S, back = (d) => ((Math.round(d / SPACING) % N) + N) % N;
+  const u = dunesPyrU(k); if (u >= 0 && u < 0.97) return back(S['The pyramid'].from - 15);
+  const st = dunesIn(k, 'Statue leap'); if (st >= D.armFrom - 12 && st < D.armTo + 130) return back(S['Statue leap'].from + D.armFrom - 25);
+  const oa = dunesIn(k, 'Oasis jump'); if (oa >= D.padAt - 8 && oa < D.kickTo + D.poolLen + 12) return back(S['Oasis jump'].from + D.padAt - 25);
+  return k;
+};
+
+// ----- computer drivers -----
+const dunesBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  const base = dunesBaseAiTarget(car);
+  if (base || !dunesOn()) return base;
+  const D = DUNES, S = D.S, sp = car.vel.length(), ti = (car.idx + Math.round((14 + sp * 0.55) / SPACING)) % N;
+  const at = lat => ({ x: P[ti].x + NRM[ti].x * lat, z: P[ti].z + NRM[ti].z * lat });
+  // the pyramid: choose a road on the way in, keep it to the far side
+  const py = S['The pyramid'], d = car.idx * SPACING, before = py.from - d;
+  if (before > 0 && before < 120 && car.dRouteLap !== car.prog - (car.prog % N)) { car.dRouteLap = car.prog - (car.prog % N); car.dRoute = [-1, 0, 1][Math.floor(Math.random() * 3)]; }
+  const ut = dunesPyrU(ti);
+  if (ut >= 0 && car.dRoute != null) {
+    const o = dunesSideOff(ut) * car.dRoute;
+    if (dunesPyrU(car.idx) >= 0 || before < 60) return at(o);
+  }
+  // the statue's arm and the oasis booster + kicker: straight down the middle
+  const st = dunesIn(ti, 'Statue leap'); if (st >= D.armFrom - 40 && st < D.armTo + 5) return at(0);
+  const oa = dunesIn(ti, 'Oasis jump'); if (oa >= D.padAt - 30 && oa < D.kickTo + 2) return at(0);
+  // the camel short cut: the chord across Camel corner
+  const cc = S['Camel corner'], x = dunesIn(ti, 'Camel corner');
+  if (x >= 0) {
+    if (car.dCutLap !== car.prog - (car.prog % N)) { car.dCutLap = car.prog - (car.prog % N); car.dCut = Math.random() < TUNING.dunes.cutAi; }
+    const u = x / (cc.to - cc.from);
+    return at(car.dCut ? 40 * Math.sin(Math.PI * u) * 0.85 : -1); // main road: along the line of boost pads
+  }
+  return null;
+};
+
+// ----- weapons: the pyramid's roads, the floating oasis weapon, hideouts in sand piles and pots -----
+function dunesPot(rnd) { // a stack of clay pots on a crate: a market stall's stock (3-4 m across)
+  const g = new T.Group(), clay = new T.MeshStandardMaterial({ color: 0xc8703a, roughness: 0.8 }), clay2 = new T.MeshStandardMaterial({ color: 0xe0a060, roughness: 0.8 });
+  const crate = new T.Mesh(new T.BoxGeometry(3.2, 1.2, 2.4), new T.MeshStandardMaterial({ color: 0x8a5a2e, roughness: 0.9 })); crate.position.y = 0.6; crate.castShadow = true; g.add(crate);
+  const potGeo = new T.SphereGeometry(0.75, 10, 8);
+  for (let i = 0; i < 5; i++) { const m = new T.Mesh(potGeo, i % 2 ? clay : clay2), a = i * 1.3 + (rnd ? rnd() : 0); m.scale.set(1, 1.25, 1); m.position.set(Math.cos(a) * (i < 4 ? 1 : 0), 1.2 + 0.9 + (i < 4 ? 0 : 1.6), Math.sin(a) * (i < 4 ? 0.6 : 0)); m.castShadow = true; g.add(m); }
+  const awn = new T.Mesh(new T.BoxGeometry(3.8, 0.15, 3), new T.MeshStandardMaterial({ color: 0xc0301c, roughness: 0.8 })); awn.position.y = 4.4; g.add(awn);
+  for (const x of [-1.7, 1.7]) { const p = new T.Mesh(new T.CylinderGeometry(0.1, 0.1, 4.4, 5), new T.MeshStandardMaterial({ color: 0x4a2c14 })); p.position.set(x, 2.2, 1.3); g.add(p); }
+  return g;
+}
+function dunesPile(rnd) { // a heap of blown sand
+  const g = new T.Group(), geo = new T.IcosahedronGeometry(1, 2), p = geo.attributes.position, v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.85 + (rnd ? rnd() : Math.random()) * 0.3); if (v.y < 0) v.y *= 0.2; p.setXYZ(i, v.x, v.y, v.z); }
+  geo.computeVertexNormals();
+  const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0xe0ac68, roughness: 1 })); m.scale.set(2.6, 2.2, 2.6); m.castShadow = m.receiveShadow = true; g.add(m);
+  return g;
+}
+if (typeof HIDEOUT_PROPS !== 'undefined') HIDEOUT_PROPS.dunes = rnd => (rnd && rnd() < 0.5 ? dunesPile(rnd) : dunesPot(rnd));
+// good weapons hidden in sand piles (on the road: burst them) and market pots (by the road): [kind, section, metres in, lat]
+const DUNES_HIDE = [
+  ['pile', 'Caravan camp', 80, -5.5], ['pot', 'Dune whoops', 100, 13], ['pot', 'Camel corner', 110, 30], ['pile', 'Camel corner', 70, 26],
+  ['pile', 'Dune climb', 120, 5], ['pile', 'Dune climb', 180, -5], ['pot', 'High plateau', 60, 13],
+  ['pile', 'Temple bend', 50, -4], ['pot', 'Statue leap', 220, -13], ['pile', 'Oasis bend', 40, 5], ['pot', 'Camp return', 60, 13], ['pile', 'Caravan camp ', 160, 5],
+];
+function dunesPickup(x, z, k, item, gold, y) {
+  const m = makePickup(item, gold), c = { m, x, z, y: 0, k, lat: 0, gold, base: item, item, gone: 0, grow: 1, ph: Math.random() * 6, dunes: true };
+  c.y = y != null ? y : groundAt(x, z, k) + (gold ? 1.7 : 1.4); m.position.set(x, c.y, z); scene.add(m); m.visible = settings.weapons; crates.push(c); return c;
+}
+const dunesBaseSetupCrates = setupCrates;
+setupCrates = function () {
+  dunesBaseSetupCrates();
+  if (!dunesOn()) return;
+  const D = DUNES, S = D.S, kd = d => ((Math.round(d / SPACING) % N) + N) % N, py = S['The pyramid'], len = py.to - py.from;
+  const pt = (d, lat) => { const k = kd(d); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; };
+  // side roads: missiles on the right, mines on the left (Quentin's mock-up: rockets right, bombs left)
+  for (const [sgn, item] of [[-1, 'missile'], [1, 'mine']]) for (const o of [-3.6, 0, 3.6]) { const q = pt(py.from + 0.5 * len, sgn * dunesSideOff(0.5) + o); dunesPickup(q.x, q.z, q.k, item, false); }
+  // the slot on top: one good weapon, high up on the causeway
+  { const q = pt(py.from + 0.5 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
+  // the oasis: a good weapon floating over the pool, right on a boosted car's flight line
+  { const o = S['Oasis jump'], q = pt(o.from + D.kickTo + 26, 0); dunesPickup(q.x, q.z, q.k, 'mortar', true, D.kickH + 3.6); }
+  // (until the weapons lane's hideouts are in the build: plain gold pickups on those spots)
+  if (typeof addHideout !== 'function') { const rnd = seededRand2('dunes-hide'); for (const q of dunesHideSpots()) dunesPickup(q.x, q.z, q.k, PICKUPS.good[Math.floor(rnd() * PICKUPS.good.length)], true); }
+};
+function dunesHideSpots() {
+  const D = DUNES, S = D.S, out = [];
+  for (const [kind, name, x, lat] of DUNES_HIDE) { const s = S[name]; if (!s) continue; const k = ((Math.round((s.from + x) / SPACING) % N) + N) % N; out.push({ kind, k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }); }
+  return out;
+}
+// hideouts belong to the track and go at every race reset (resetWeapons clears the extra ones)
+const dunesBaseResetWeapons = resetWeapons;
+resetWeapons = function () {
+  dunesBaseResetWeapons.apply(this, arguments);
+  if (!dunesOn() || typeof addHideout !== 'function') return;
+  const rnd = seededRand2('dunes-hide');
+  for (const q of dunesHideSpots()) addHideout({ x: q.x, z: q.z, r: q.kind === 'pile' ? 3.4 : 3, prop: q.kind === 'pile' ? dunesPile(rnd) : dunesPot(rnd) });
+};
+
+// ----- the day: key colours for dawn, midday, sunset and night (from the approved mock-up) -----
+const DUNES_TOD = [
+  { sun: [0.85, 0.2, -0.4], sunC: 0xffb890, sunI: 1.9, hs: 0xb8c4e8, hg: 0xc9905e, hI: 1, top: 0x5c78b8, mid: 0xf2b0a2, hor: 0xffd2aa, fog: 0xe9bea6, fn: 350, ff: 1400, exp: 1, glow: 0.6, night: 0.2 },
+  { sun: [0.25, 0.95, 0.2], sunC: 0xfff6e0, sunI: 2.7, hs: 0xdde9ff, hg: 0xf2c48a, hI: 1.45, top: 0x3f86d6, mid: 0xb8d6ee, hor: 0xf7f0de, fog: 0xf4e8d0, fn: 260, ff: 1200, exp: 0.98, glow: 0.2, night: 0 },
+  { sun: [-0.78, 0.26, 0.57], sunC: 0xffc590, sunI: 2.6, hs: 0xa9c3ec, hg: 0xe2a05f, hI: 1.15, top: 0x456bb3, mid: 0xfab375, hor: 0xffcc8c, fog: 0xf3b47a, fn: 400, ff: 1400, exp: 1.05, glow: 0.55, night: 0.12 },
+  { sun: [-0.35, 0.75, -0.55], sunC: 0xa9bcff, sunI: 0.5, hs: 0x4a5a90, hg: 0x2a1d10, hI: 0.55, top: 0x040818, mid: 0x0b1534, hor: 0x1f2c52, fog: 0x141c36, fn: 80, ff: 700, exp: 1.15, glow: 0.06, night: 1 },
+].map(k => ({ ...k, sun: new T.Vector3(...k.sun).normalize(), sunC: new T.Color(k.sunC), hs: new T.Color(k.hs), hg: new T.Color(k.hg), top: new T.Color(k.top), mid: new T.Color(k.mid), hor: new T.Color(k.hor), fog: new T.Color(k.fog) }));
+const dunesClock = { day: 0, lead: null, storm: 0, round: -1 };
+const DUNES_SUN0 = SUN_OFF.clone();
+const dunesBaseBuildTrack = buildTrack;
+buildTrack = function (id) { SUN_OFF.copy(DUNES_SUN0); return dunesBaseBuildTrack(id); };
+const dtc = new T.Color(), dtv = new T.Vector3();
+function dunesApplyDay(x, st) {
+  const D = DUNES, n = DUNES_TOD.length, i = Math.floor(((x % n) + n) % n), f = (((x % n) + n) % n) - i, a = DUNES_TOD[i], b = DUNES_TOD[(i + 1) % n], L = k => a[k] + (b[k] - a[k]) * f;
+  const fancy = settings.gfx === 'fancy', night = L('night');
+  dtv.copy(a.sun).lerp(b.sun, f).normalize();
+  // the shadow-casting sun stays well up (a low sun's shadows stretch for miles), the sky shows the real one
+  SUN_OFF.set(dtv.x, Math.max(0.45, dtv.y), dtv.z).normalize().multiplyScalar(200);
+  const sI = L('sunI') * (1 - 0.75 * st), hI = L('hI') * (1 - 0.3 * st);
+  sun.color.copy(a.sunC).lerp(b.sunC, f); sun.intensity = fancy ? sI : sI * 0.62;
+  hemi.color.copy(a.hs).lerp(b.hs, f); hemi.groundColor.copy(a.hg).lerp(b.hg, f); hemi.intensity = fancy ? hI : hI * 1.4;
+  if (fancy) renderer.toneMappingExposure = L('exp');
+  const U = D.skyU;
+  if (U) {
+    U.sun.value.copy(dtv); U.top.value.copy(a.top).lerp(b.top, f); U.mid.value.copy(a.mid).lerp(b.mid, f); U.hor.value.copy(a.hor).lerp(b.hor, f);
+    U.sunC.value.copy(a.sunC).lerp(b.sunC, f); U.glow.value = L('glow'); U.night.value = night; U.storm.value = st;
+  }
+  dtc.copy(a.fog).lerp(b.fog, f).lerp(new T.Color(0xb98552).multiplyScalar(1 - night * 0.75), st);
+  scene.fog.color.copy(dtc); scene.background.copy(dtc);
+  scene.fog.near = L('fn') + (25 - L('fn')) * st; scene.fog.far = L('ff') + (240 - L('ff')) * st;
+  const tk = performance.now();
+  if (D.stars) D.stars.material.opacity = dsm(0.35, 1, night) * (1 - st);
+  if (D.flamePts) { D.flamePts.material.size = (2.6 + Math.sin(tk * 0.02) * 0.25) * (1 + night * 0.9 + st * 0.6); D.flamePts.material.opacity = 0.35 + 0.65 * Math.max(night, st * 0.6); }
+  if (D.firePts) { D.firePts.material.size = (2.5 + night * 5) * (1 + Math.sin(tk * 0.017) * 0.08); D.firePts.material.opacity = 0.45 + night * 0.55; }
+  if (D.lantPts) D.lantPts.material.opacity = dsm(0.1, 0.7, night);
+  for (const m of D.nightMats || []) m.emissiveIntensity = night * 0.55;
+  const lights = night > 0.45 || st > 0.5;
+  for (const c of cars) { const hl = c.mesh && c.mesh.group.userData.headlight; if (hl) { hl.visible = lights; hl.intensity = lights ? (fancy ? 320 : 240) : 0; } }
+  return night;
+}
+// one quarter of the day per lap of the leader, carried on through the match (laps races go dawn to night)
+function dunesDayTick(dt) {
+  const C = TUNING.dunes, ck = dunesClock;
+  if (state === 'menu') { ck.day = 0.55; ck.lead = null; return; }
+  if (state === 'countdown' && typeof roundNo !== 'undefined' && roundNo <= 1 && ck.round !== 1) ck.day = 0;
+  if (typeof roundNo !== 'undefined') ck.round = roundNo;
+  const run = activeCars().filter(c => c.alive && !c.falling);
+  if (!run.length || (state !== 'race' && state !== 'roundEnd')) { ck.lead = null; return; }
+  const lead = Math.max(...run.map(c => c.prog - (c.startProg || 0)));
+  if (settings.mode === 'laps' && typeof raceSamples === 'function') { ck.day = Math.min(3, 3 * Math.max(0, lead) / raceSamples()); return; }
+  if (ck.lead != null) { const d = (lead - ck.lead) / N; if (d > 0 && d < 0.2) ck.day = (ck.day + d * C.dayPerLap) % 4; }
+  ck.lead = lead;
+}
+function dunesTick(dt, t) {
+  if (!dunesOn()) return;
+  const D = DUNES, C = TUNING.dunes, ck = dunesClock;
+  dunesDayTick(dt);
+  const sunset = ck.day > 1.85 && ck.day < 2.6 && C.storm > 0 && state !== 'menu';
+  ck.storm += ((sunset ? 1 : 0) - ck.storm) * Math.min(1, dt * 0.8);
+  dunesApplyDay(ck.day, ck.storm);
+  dunesCamGuard();
+  if (D.sky) D.sky.position.copy(camera.position);
+  // blowing sand
+  if (D.sand) {
+    D.sand.visible = ck.storm > 0.02; D.sand.material.opacity = ck.storm * 0.85;
+    if (D.sand.visible) { const a = D.sand.geometry.attributes.position.array, n = a.length / 3; for (let i = 0; i < n; i++) { let x = a[i * 3] + dt * (55 + (i % 7) * 4), z = a[i * 3 + 2] + dt * 18; a[i * 3] = x > 100 ? x - 200 : x; a[i * 3 + 2] = z > 100 ? z - 200 : z; } D.sand.geometry.attributes.position.needsUpdate = true; D.sand.position.set(camera.position.x, camera.position.y - 12, camera.position.z); }
+  }
+  // the camel train round the camp
+  if (D.train) { const tr = D.train; tr.t += dt * 0.006; tr.list.forEach(c => { const a = (tr.t - c.ph) * 6.28, x = tr.cx + Math.cos(a) * tr.rx, z = tr.cz + Math.sin(a) * tr.rz, x2 = tr.cx + Math.cos(a + 0.02) * tr.rx, z2 = tr.cz + Math.sin(a + 0.02) * tr.rz; c.g.position.set(x, D.gH(x, z), z); c.g.lookAt(x2, c.g.position.y, z2); c.legs.forEach((l, k) => l.rotation.x = Math.sin(t * 6 + k * 1.6) * 0.35); }); }
+  // the herd: scatters when a car drives at it, wanders back once the cars have gone
+  const H = D.herd;
+  if (H) {
+    let near = false;
+    for (const c of cars) if (c.active && c.alive && !c.falling && Math.hypot(c.pos.x - H.x, c.pos.z - H.z) < C.herdNear) near = true;
+    if (near) { if (H.t > 2 && typeof sfx === 'function' && H.kk < 0.3) sfx('bump', { x: H.x, z: H.z }, 0.3); H.t = 0; } else H.t += dt;
+    const want = H.t < C.herdBack ? 1 : 0, prev = H.kk;
+    H.kk = Math.max(0, Math.min(1, H.kk + (want ? dt * 1.4 : -dt * 0.25)));
+    const moving = Math.abs(H.kk - prev) > 1e-4, e = H.kk * H.kk * (3 - 2 * H.kk);
+    for (const a of H.list) {
+      const x = a.hx + (a.ax - a.hx) * e, z = a.hz + (a.az - a.hz) * e;
+      a.g.position.set(x, D.gH(x, z), z);
+      if (moving) a.g.rotation.y = Math.atan2((a.ax - a.hx) * (want ? 1 : -1), (a.az - a.hz) * (want ? 1 : -1)); else a.g.rotation.y = a.face + Math.sin(t * 0.4 + a.ph) * 0.3;
+      a.legs.forEach((l, k) => l.rotation.x = moving ? Math.sin(t * 20 + k * 1.6) * 0.6 : 0);
+      // a car that hits a camel that hasn't moved out of the way bounces off it
+      if (state === 'race') for (const c of cars) {
+        if (!c.active || !c.alive || c.falling || c.air) continue;
+        const dx = c.pos.x - x, dz = c.pos.z - z, dd = Math.hypot(dx, dz), R = a.r + 1.5;
+        if (dd < R && dd > 0.01) { c.pos.x = x + dx / dd * R; c.pos.z = z + dz / dd * R; const vn = (c.vel.x * dx + c.vel.y * dz) / dd; if (vn < 0) { c.vel.x -= dx / dd * vn * 1.5; c.vel.y -= dz / dd * vn * 1.5; c.vel.multiplyScalar(0.8); } }
+      }
+    }
+  }
+  // the pool ripples
+  if (D.water) D.water.material.opacity = 0.86 + Math.sin(t * 1.3) * 0.04;
+  // the pyramid's side roads and the camel short cut run far out of the chase camera's view: no off-screen
+  // knock-outs there (all three roads land back together), wearing off a second after
+  if (state === 'race') for (const c of cars) {
+    if (!c.active || !c.alive) continue;
+    const u = dunesPyrU(c.idx), x = dunesIn(c.idx, 'Camel corner');
+    if ((u >= 0 && u < 1) || (x >= 0 && dunesCarLat(c) > DUNES.verge - 2)) c.off = Math.min(c.off || 0, -1);
+  }
+}
+// The camera frames every car; with the pack split round the pyramid it can end up inside it. Lift it clear
+// (over the pyramid's slope, keeping its aim), unless it is riding through the slot behind the middle car.
+const dunesLook = new T.Vector3(), dunesDir = new T.Vector3();
+function dunesPyrHeight(x, z) {
+  const Y = DUNES.pyr; if (!Y) return -1e9;
+  const dx = x - Y.x, dz = z - Y.z, b = dx * Y.tx + dz * Y.tz, a = dx * -Y.tz + dz * Y.tx;
+  const m = Math.max(Math.abs(a) / Y.half, Math.abs(b) / Y.ln); if (m >= 1) return -1e9;
+  return { y: Y.y + Y.pk * Math.min(1, (1 - m) / 0.86), a };
+}
+function dunesCamGuard() {
+  const h = dunesPyrHeight(camera.position.x, camera.position.z); if (h === -1e9) return;
+  const Y = DUNES.pyr, want = h.y + 5, cy = camera.position.y;
+  if (Math.abs(h.a) < Y.slot - 1 && cy > Y.y + DUNES.pyrH && cy < Y.y + DUNES.pyrH + 6) return;
+  if (cy >= want) return;
+  camera.getWorldDirection(dunesDir);
+  dunesLook.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
+  camera.position.y = want; camera.lookAt(dunesLook); camera.updateMatrixWorld();
+}
+window.__dunesPlay = { clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
