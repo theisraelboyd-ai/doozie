@@ -230,11 +230,11 @@ setInterval(() => { if (actx && actx.state === 'running') musicTick(); }, 60);
 
 // ----- previews: render a song or a sound into a buffer, off the speakers (sound board, tests) -----
 async function soundRender(secs, play) {
-  const saved = [actx, sfxBus, musicBus, masterBus, musicFilt, musicDuck, verbSend, musicVerbSend];
+  const saved = [actx, sfxBus, musicBus, masterBus, musicFilt, musicDuck, verbSend, musicVerbSend, dryBus];
   const off = new OfflineAudioContext(2, Math.ceil(secs * 44100), 44100);
   try {
     actx = off; audioGraph(off); musicBus.gain.value = 0.3; play(off);
-  } finally { [actx, sfxBus, musicBus, masterBus, musicFilt, musicDuck, verbSend, musicVerbSend] = saved; }
+  } finally { [actx, sfxBus, musicBus, masterBus, musicFilt, musicDuck, verbSend, musicVerbSend, dryBus] = saved; }
   return off.startRendering();
 }
 function songRender(name, bars = 8, inten = 1, opts = {}) {

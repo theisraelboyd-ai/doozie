@@ -4,6 +4,7 @@ function applySoundSetting() {
   if (!actx) return;
   const t = actx.currentTime, S = TUNING.sound;
   sfxBus.gain.setTargetAtTime(settings.sound === 'off' ? 0 : 1, t, 0.05);
+  if (dryBus) dryBus.gain.setTargetAtTime(settings.sound === 'off' ? 0 : 1, t, 0.05);
   musicBus.gain.setTargetAtTime(settings.sound === 'all' ? musicLevel() * S.music : 0, t, 0.3);
   // paused: the music goes muffled, as if through a wall
   if (typeof musicMuffle === 'function') musicMuffle();

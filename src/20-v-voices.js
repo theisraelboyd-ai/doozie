@@ -41,7 +41,7 @@ function carSays(car, ev, force) {
 }
 function sfxSay(name, buf, car) { // like sfx(), but a chosen clip so we know how long it runs
   const s = actx.createBufferSource(); s.buffer = buf;
-  const g = sndOut(car, 1), o = aG(g, TUNING.sound.voices); s.connect(o); s.start(actx.currentTime + 0.005);
+  const g = sndOut(car, 1, true), o = aG(g, TUNING.sound.voices); s.connect(o); s.start(actx.currentTime + 0.005);
   duckMusic(0.35, buf.duration * 0.8, 0.6);
 }
 // one on one on a long straight (Quentin 12-18): the time for a few seconds of call and response.
