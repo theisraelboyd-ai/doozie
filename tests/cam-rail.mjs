@@ -39,6 +39,15 @@ try {
   await page.waitForTimeout(1500);
   const riding = await page.evaluate(() => window.__camRail.now.on);
   if (riding) pass('Director follows Tsunami Beach\'s camera track'); else fail('Director is not using the camera track');
+  // chase only (the default): every sampled shot is the chase, even with an odd style picked
+  const shots = await page.evaluate(async () => {
+    window.__shunt.settings.cam = 'sweep'; const seen = {};
+    for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 150)); seen[window.__camRail.dir.shot] = 1; }
+    return { seen: Object.keys(seen), cam: window.__shunt.settings.cam };
+  });
+  if (shots.seen.join() === 'chase' && shots.cam === 'director') pass('Chase cam only for the whole race'); else fail('Chase only: shots ' + shots.seen.join(', ') + ', style ' + shots.cam);
+  // the rest checks the camera-track editor, which needs Director shots back on
+  await page.evaluate(() => { window.__shunt.tuning.camera.onlyChase = 0; });
 
   // K opens the editor: the race freezes and the panel shows
   await page.keyboard.press('KeyK');

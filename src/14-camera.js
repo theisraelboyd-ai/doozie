@@ -36,6 +36,9 @@ TUNING.camera = {
   railFastFrom: 45,      // ...above this speed (m/s) the spot leads the leader by the extra, so a runaway leader can't outrun it
   railWiden: 8,          // ...how far (degrees) the lens may still open past the key's own lens for the cars behind
   railLook: 1.2,         // camera track: looks this far ahead (s) so it leaves before a car passes beside it
+  signBack: 30,          // ...the camera sits this far behind the ramp lip...
+  signHigh: 22,          // ...and this high above it
+  signHold: 1.2,         // Tsunami Beach sign ramp: the wide shot of the flight holds this long after the last car lands (s)
   tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
   tubeRoll: 1,           // ...and turns with the road (1 = with it, 0 = stays level)
   blowPitch: 0.5,       // Volcano: the eruption shot (the mountain blowing while every car is on the straight): tilt...
@@ -75,6 +78,7 @@ TUNING.camera = {
   hillScan: 40,          // metres ahead it reads for climbs and drops
   clearance: 6,          // never closer than this many metres above the road under it
   liftSpring: 4,         // how quickly it lifts clear of a hill
+  onlyChase: 1,          // 1 = a plain chase cam right behind the cars for the whole race (Quentin 12-18); 0 = Director shots, camera tracks and cues
   // Chase
   chasePitch: 0.42,      // tilt down from level (radians; 0.42 is about 24 degrees)
   chaseClimbLook: 0.22,  // tilts this much more level (looks up) on a climb
@@ -166,6 +170,7 @@ TUNING_RANGES.camera = {
   hillScan: [10, 100, 1, 'Reads climbs this far ahead'],
   clearance: [0, 30, 1, 'Height above the road'],
   liftSpring: [0.5, 10, 0.1, 'Lift speed over hills'],
+  onlyChase: [0, 1, 1, 'Chase cam only (1 = whole race behind the cars)'],
   chasePitch: [0.1, 1.2, 0.01, 'Chase: tilt'],
   chaseClimbLook: [0, 0.6, 0.01, 'Chase: look up climbs'],
   chaseDropLook: [0, 0.8, 0.01, 'Chase: look down drops'],
@@ -183,6 +188,9 @@ TUNING_RANGES.camera = {
   railFastFrom: [20, 150, 1, 'Camera track: keeps up with leaders faster than (m/s)'],
   railWiden: [0, 30, 1, 'Camera track: lens may open this much for stragglers'],
   railLook: [0, 3, 0.1, 'Camera track: leave this early before a car passes it (s)'],
+  signBack: [0, 120, 1, 'Sign ramp flight: camera behind the lip (m)'],
+  signHigh: [5, 80, 1, 'Sign ramp flight: camera height (m)'],
+  signHold: [0, 5, 0.1, 'Sign ramp flight: wide shot holds after landing (s)'],
   tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
   tubeRoll: [0, 1, 0.05, 'Corkscrew tunnel cam: turns with the road'],
   blowPitch: [0.05, 1, 0.01, 'Eruption shot: tilt'],
@@ -238,6 +246,7 @@ const tmpV = new T.Vector3();
 let camYaw = Math.PI, camPitch = CAM_PITCH, camSwing = 0, camFov = 50, camLift = 0;
 let camRoadYaw = Math.PI, camYawOff = 0, camSide = 1, camT = 0, camPrevYaw = Math.PI;
 let camOcc = 0, camShake = 0, camAir = 0, camRoll = 0, camTrim = 0, camPanic = 0;
+let camSignFly = 0; // Tsunami Beach: cars flying the fallen sign ramp over the hairpins (seconds left to hold the wide shot)
 let camTube = false, camTubeRoll = 0, camTubeRollNow = 0; // Starport: cars in the anti-gravity corkscrew
 let camLava = false, camLavaCut = false; const camLavaP = new T.Vector3(), camBlowP = new T.Vector3(); let camBlowOn = false; // Volcano: the lava flow is chasing the pack down the face
 let camCutMid = null, camSplit = 0, camStretch = 0, camZoomMin = 40, camAimBias = 0, camRigOn = false;
@@ -287,7 +296,7 @@ function readRoad(i) {
 // Each shot: angle round from behind (yaw, signed by side), tilt, lens, how close it may get,
 // and how much the aim leans towards the last car. The planner holds a shot, then glides on.
 const DIR_SHOTS = {
-  chase:  () => ({ yaw: 0.2, pitch: CT.chasePitch, fov: CT.chaseFov }),
+  chase:  () => ({ yaw: CT.onlyChase ? 0 : 0.2, pitch: CT.chasePitch, fov: CT.chaseFov }),
   sweep:  () => ({ yaw: CT.sweepAngle, pitch: CT.sweepPitch, fov: CT.sweepFov }),
   flyby:  () => ({ yaw: CT.dirFlyAngle, pitch: CT.dirFlyPitch, fov: 60 }),                 // low, side on, cars rush past
   ground: () => ({ yaw: 0.1, pitch: CT.dirGroundPitch, fov: 66 }),                        // at road level up a climb
@@ -298,6 +307,7 @@ const DIR_SHOTS = {
   close:  () => ({ yaw: 0.6, pitch: 0.3, fov: 58, zoomMin: CT.closeDist }),              // tight and low on the pack
   jump:   () => ({ yaw: 1.4, pitch: 0.24, fov: 62 }),                                     // side on and low at a jump
   mountain: () => ({ yaw: 0.6, pitch: CT.mountainPitch, fov: 50, zoomMin: CT.mountainDist }), // the whole volcano as it builds
+  signfly: () => ({ yaw: 0.2, pitch: 0.55, fov: 62, zoomMin: 50 }),                    // Tsunami Beach: the sign-ramp flight from behind the lip (worked out in wantShot)
   tube:   () => ({ yaw: 0.2, pitch: 1.1, fov: 55, zoomMin: 45 }),                          // Starport corkscrew: on the axis down the tube (worked out in wantShot); this fallback stays well above it
   blow:   () => ({ yaw: 0.35, pitch: CT.blowPitch, fov: CT.blowFov, zoomMin: CT.blowDist }), // Volcano: high and wide behind the pack, the whole mountain going off ahead
   split:  () => ({ yaw: 0.35, pitch: CT.splitPitch, fov: 52, zoomMin: CT.splitDist }),   // cars split (shortcut vs road): high, wide, central
@@ -305,7 +315,7 @@ const DIR_SHOTS = {
   rail:   () => ({ yaw: 0.5, pitch: 0.9, fov: camRailNow.fov, zoomMin: CT.zoomMin }),
   lava:   () => ({ yaw: 2.6, pitch: 0.3, fov: CT.lavaFov, zoomMin: 40 }),                 // Volcano: low, ahead, looking back up at the pack and the lava flow (worked out in wantShot)                         // riding the track's own camera track (worked out in wantShot)
 };
-const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', tube: 'Tunnel cam', blow: 'Eruption', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
+const DIR_NAMES = { rail: 'Camera track', lava: 'Lava flow', signfly: 'Sign jump', tube: 'Tunnel cam', blow: 'Eruption', mountain: 'Whole mountain', split: 'Split', wide: 'Wide', close: 'Close-up', jump: 'Jump cam', chase: 'Chase', sweep: 'Side sweep', flyby: 'Low fly-by', ground: 'Ground chase', crane: 'Crane', reveal: 'Crest reveal', duel: 'Duel', hurry: 'Hurry up!' };
 const camDir = { shot: 'chase', t: 0, side: 1, hurryRest: 0, straightN: 0 };
 // Track cues: which shot Director uses as the leader enters each named section of a track.
 // Wide, long shots at the big scenic moments; close-ups between them. Edit freely: unknown
@@ -451,7 +461,7 @@ function camRailLens(pts, from) {
 // the keys for the track being raced (saved on this device first), sorted round the loop
 function camRailKeys(id) {
   id = id || (curTrack && curTrack.id);
-  const k = (id && (camSavedRails[id] || CAM_RAILS[id])) || null;
+  const k = (id && ((!CT.onlyChase && camSavedRails[id]) || CAM_RAILS[id])) || null;
   if (!k || !k.length) return null;
   if (!k._sorted) { k.sort((a, b) => a.f - b.f); Object.defineProperty(k, '_sorted', { value: true, writable: true, enumerable: false }); }
   return k;
@@ -523,6 +533,10 @@ function dirPick(rd, alive, danger, f) {
   // Starport's corkscrew: only the tunnel cam on its axis (any other shot could end up inside the twisted road)
   if (camTube) { if (camDir.shot !== 'tube') go('tube'); return; }
   if (camDir.shot === 'tube') { camDir.shot = ''; camDir.t = CT.dirHold + 1; }
+  // chase only: right behind the cars, nothing else
+  if (CT.onlyChase) { if (camDir.shot !== 'chase') go('chase'); return; }
+  // Tsunami Beach: cars flying off the fallen "Beach this way" sign over the hairpins: wide, to see the whole flight
+  if (camSignFly > 0) { if (camDir.shot !== 'signfly') go('signfly'); return; }
   if (alive === 2 && camDir.shot !== 'duel' && camDir.shot !== 'hurry') return go('duel', camDir.side);
   if (alive !== 2 && camDir.shot === 'duel') { camDir.t = CT.dirHold + 1; camDir.shot = ''; }
   // the last car is about to go out: a low look from behind the pack (the leader stays framed)
@@ -585,11 +599,11 @@ function wantShot(style, rd, speedK, dt, info) {
     camDir.alive = info.alive;
     camDir.t += dt; camDir.hurryRest -= dt;
     dirPick(rd, info.alive, info.danger, info.f || 0);
-    if (camPick.shot) { if (camDir.shot !== camPick.shot) { camDir.shot = camPick.shot; camDir.t = 0; } camPickRecord(info.f || 0, dt); }
+    if (camPick.shot && !CT.onlyChase) { if (camDir.shot !== camPick.shot) { camDir.shot = camPick.shot; camDir.t = 0; } camPickRecord(info.f || 0, dt); }
     const sh = DIR_SHOTS[camDir.shot]();
     // (a spot far from the leader is a mistake, or the cars were just moved: fly a plain shot instead)
     const rv = camRailNow.pos, lp = camRailNow.lead || camTarget, rd2 = Math.max(Math.hypot(camTarget.x - rv.x, camTarget.z - rv.z), Math.hypot(lp.x - rv.x, lp.z - rv.z));
-    if ((camDir.shot === 'rail' || (camDir.shot === 'lava' && camLava) || (camDir.shot === 'tube' && camTube)) && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
+    if ((camDir.shot === 'rail' || (camDir.shot === 'lava' && camLava) || (camDir.shot === 'tube' && camTube) || (camDir.shot === 'signfly' && camSignFly > 0)) && camRailNow.on && rd2 < CT.zoomMax * 3) { // (a spot miles from the cars is a mistake: fly the shot instead)
       // face the pack from the camera track's spot: the angle round, the tilt and the distance follow from it
       const v = camRailNow.pos, dx = camTarget.x - v.x, dy = camTarget.y - v.y, dz = camTarget.z - v.z, d = Math.hypot(dx, dy, dz) || 1;
       s.yawOff = wrapAng(Math.atan2(dx, dz) - camRoadYaw); s.pitch = Math.asin(clamp(-dy / d, -1, 1)); s.fov = camRailNow.fov;
@@ -616,6 +630,7 @@ function wantShot(style, rd, speedK, dt, info) {
 }
 
 function steerCamera(dt, leadIdx, leadSpeed, info) {
+  if (CT.onlyChase && settings.cam !== 'director') settings.cam = 'director'; // (an old saved style, or R3 pressed, can't move it off the chase)
   const style = settings.cam;
   camT += dt;
   if (style === 'classic') { camYaw = Math.PI; camPitch = CAM_PITCH; camSwing = 0; camZoomMin = CT.zoomMin; camAimBias = 0; return 50; }
@@ -810,6 +825,15 @@ function updateCamera(dt) {
         camTubeRoll = typeof spRoll === 'function' ? spRoll(w(c0)) + wrapAng(spRoll(w(c0 + 1)) - spRoll(w(c0))) * ct : 0;
       }
     }
+    // Tsunami Beach: anyone flying the sign ramp holds the wide shot (and a moment after they land)
+    camSignFly = alive.some(c => c.bsFly) ? CT.signHold : Math.max(0, camSignFly - dt);
+    // ...from a fixed spot behind and above the ramp lip, looking down the whole flight to the landing
+    const bs = camSignFly > 0 && window.__bsign && window.__bsign.bsign;
+    if (bs && bs.F && bs.G && rk) {
+      const dx = bs.G.x - bs.F.x, dz = bs.G.z - bs.F.z, l = Math.hypot(dx, dz) || 1;
+      camRailNow.pos.set(bs.F.x - dx / l * CT.signBack, (bs.baseY || 0) + CT.signHigh, bs.F.z - dz / l * CT.signBack);
+      camRailNow.fov = 62; camRailNow.mode = 'rail';
+    }
     const lavaWas = camLava;
     camLava = !!(fl && vf.phase === 'erupting' && fl.on && !fl.done && lead.idx > fl.front && lead.idx <= fl.stop + 40 / SPACING);
     // (straight in with a cut: gliding there would fly the camera through the pack)
@@ -878,7 +902,7 @@ function updateCamera(dt) {
       // ...and where the cars will be in a second: leave in good time before one passes beside or behind the camera
       camRailAhead.length = 0;
       alive.forEach((c, i) => { const q = (camRailAheadP[i] = camRailAheadP[i] || new T.Vector3()); q.set(c.pos.x + (c.vel.x - camRailVel.x) * CT.railLook, (c.gy || 0) + 0.6, c.pos.z + (c.vel.y - camRailVel.z) * CT.railLook); camRailAhead.push(q); });
-      const soon = camLava || camTube ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
+      const soon = camLava || camTube || camSignFly > 0 ? lens : camRailLens(camRailAhead); camRailNow.soon = soon; // (the lava shot's spot slides along ahead of the cars)
       if (railStrict) {
         // strict (Quentin 12-17: "be more ruthless"): the camera stays where its track says as long as the leader
         // fits; the lens opens only a little for the rest, and a car that drops out of the picture is knocked out
@@ -1027,6 +1051,7 @@ window.addEventListener('keydown', e => {
 // C on the keyboard, right-stick click (button 11) on any pad, or the on-screen camera button (dev builds).
 let camPadWas = false, camBtn = null;
 function camCycle() {
+  if (CT.onlyChase) { if (typeof toast === 'function') toast('Camera: <b>Chase</b> (locked)'); return; }
   if (typeof cycleCam === 'function') cycleCam();
   else settings.cam = CAM_STYLES[(CAM_STYLES.indexOf(settings.cam) + 1) % CAM_STYLES.length];
   if (typeof toast === 'function') toast(`Camera: <b>${CAM_NAMES[settings.cam] || settings.cam}</b>`);
