@@ -522,7 +522,7 @@
     "explode": {
       "name": "Explosion",
       "prompt": "realistic close explosion, sharp punchy blast with a deep thump, metal debris clattering down, film sound effect",
-      "secs": 1.5
+      "secs": 2.5
     },
     "explode.big": {
       "name": "Big explosion",
@@ -532,17 +532,17 @@
     "ko.smash": {
       "name": "Knock-out crash",
       "prompt": "realistic car crash, heavy metal impact and crunch, glass shattering, parts scraping and settling",
-      "secs": 1.5
+      "secs": 2.5
     },
     "ko.fall": {
       "name": "Fall off the track",
       "prompt": "car tumbling off a cliff, wind rushing past, then a distant heavy metal crash far below",
-      "secs": 2
+      "secs": 3
     },
     "ko.splash": {
       "name": "Splash into the sea",
       "prompt": "car plunging into the sea, heavy deep splash, water rushing in, bubbling",
-      "secs": 1.5
+      "secs": 2.5
     },
     "cheer": {
       "name": "Crowd cheer",
@@ -567,17 +567,17 @@
     "fire.missile": {
       "name": "Missile launch",
       "prompt": "rocket launching, sharp ignition burst and fiery hissing whoosh into the distance, realistic",
-      "secs": 1.2
+      "secs": 2.5
     },
     "boost": {
       "name": "Turbo boost",
       "prompt": "race car turbo boost, engine surge with roaring exhaust and turbo whistle, short",
-      "secs": 1
+      "secs": 2.5
     },
     "pickup": {
       "name": "Crate pickup",
       "prompt": "heavy metal case latch snapping open with a bright mechanical click and shimmer, game pickup",
-      "secs": 0.8
+      "secs": 1.5
     }
   }
 }

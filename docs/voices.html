@@ -171,8 +171,8 @@ function renderFx() {
   const box = $('#fx'); box.innerHTML = '';
   for (const [id, e] of Object.entries(CAST.effects || {})) {
     const d = document.createElement('div'); d.style.margin = '10px 0';
-    d.innerHTML = `<b>${e.name}</b> <small class="dim">${e.secs} s</small><textarea data-p>${e.prompt}</textarea><div class="row"><button class="alt" data-go>Make 3 takes</button><span data-takes></span></div>`;
-    d.querySelector('[data-p]').onchange = ev => { e.prompt = ev.target.value; };
+    d.innerHTML = `<b>${e.name}</b> <label class="dim"><input type="number" data-s min="0.5" max="30" step="0.5" value="${e.secs}" style="width:4.5em"> seconds</label><textarea data-p>${e.prompt}</textarea><div class="row"><button class="alt" data-go>Make 3 takes</button><span data-takes></span></div>`;
+    d.querySelector('[data-p]').onchange = ev => { e.prompt = ev.target.value; }; d.querySelector('[data-s]').onchange = ev => { e.secs = Math.min(30, Math.max(0.5, +ev.target.value || e.secs)); ev.target.value = e.secs; };
     d.querySelector('[data-go]').onclick = () => makeFx(id, d);
     box.appendChild(d);
   }
