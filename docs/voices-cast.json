@@ -473,47 +473,47 @@
     },
     "brody": {
       "name": "Brody",
-      "voice": "Adult voice actor doing a cartoon voice: a super laid-back Californian surfer dude, slow sunny drawl, totally chill, says dude and gnarly a lot, easily amazed. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a very relaxed, very dim Californian beach guy, slow sleepy drawl, totally calm about everything, sounds like he just woke up and has no idea he is in a race. Clear studio recording.",
       "lines": {
         "start": [
-          "Cowabunga!",
-          "Let's shred!",
-          "[laughs] Radical!"
+          "Does green mean go?",
+          "Wait, we're going?",
+          "[yawns] Okay, sure."
         ],
         "pickup": [
-          "Gnarly!",
-          "Sweet!",
-          "Whoa, dude!"
+          "Ooh. A thing.",
+          "Is this mine now?",
+          "Free stuff? Nice."
         ],
         "fire": [
-          "Wipeout!",
-          "Catch this wave!",
-          "Later, dude!"
+          "Which button's the radio?",
+          "Oops. Was that me?",
+          "Uh... sorry?"
         ],
         "hurt": [
-          "Bogus!",
-          "Harsh, dude!",
-          "Not cool!"
+          "What's this light mean?",
+          "Was that a bump?",
+          "Huh. Rude."
         ],
         "ko": [
-          "Total wipeout!",
-          "[laughs] Worth it!",
-          "Bummer!"
+          "Where'd the road go?",
+          "Is this the beach?",
+          "[calm] Oh. Okay."
         ],
         "win": [
-          "Totally tubular!",
-          "Stoked!",
-          "Hang loose!"
+          "Wait, I won?",
+          "Is there snacks?",
+          "Cool. Where am I?"
         ],
         "taunt": [
-          "Dude, you're like, so far behind. It's kinda sad.",
-          "Paddle harder, little buddy!",
-          "Whoa, are you parked, dude?"
+          "Hey, are we racing? Nobody told me. Anyway, bye.",
+          "I think my handbrake's on. Still winning though.",
+          "Is it bad if my car's on fire? Asking for me."
         ],
         "reply": [
-          "Dude. Not chill. Not chill at all.",
-          "Whatever, man. I'm still stoked.",
-          "Harsh vibes, bro. Harsh vibes."
+          "Sorry, I was looking at a seagull. What?",
+          "Yeah. That's fair. I'm a bit lost.",
+          "Huh. Is this the way to the sandwich shop?"
         ]
       }
     }
