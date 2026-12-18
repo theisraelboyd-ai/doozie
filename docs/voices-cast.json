@@ -473,47 +473,47 @@
     },
     "gaston": {
       "name": "Gaston",
-      "voice": "Adult voice actor doing a cartoon voice: a very relaxed, very dim Frenchman with a strong, silly French accent, slow and dreamy, totally calm, easily distracted, has no idea he is in a race. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a proud, dramatic, slightly snooty Frenchman with a strong, silly French accent, theatrical sighs, loves France, loves to tease the English in a friendly way. Clear studio recording.",
       "lines": {
         "start": [
-          "Zee green, it means go?",
-          "Ah, we are going?",
-          "[yawns] Oui, okay."
+          "For France! Allez!",
+          "For zee Queen! Oh, wait...",
+          "[sighs] Fine. Allez."
         ],
         "pickup": [
-          "Ooh, a present!",
           "Is it cheese?",
-          "Merci, box!"
+          "Ooh là là!",
+          "Better than English food!"
         ],
         "fire": [
-          "Which one is zee radio?",
-          "Oops. Pardon!",
-          "Oh là là!"
+          "Zis is for Waterloo!",
+          "Bon appétit!",
+          "Sacré bleu! Take zat!"
         ],
         "hurt": [
-          "What is zis light?",
           "Sacré bleu!",
-          "Non non non!"
+          "How very English!",
+          "My beret!"
         ],
         "ko": [
-          "Where is zee road?",
-          "Au revoir!",
+          "What, no guillotine?",
+          "Zis is so English!",
           "[sighs] C'est la vie."
         ],
         "win": [
-          "I have won? Magnifique!",
-          "Where are we?",
+          "Vive la France!",
+          "Magnifique! Like me.",
           "Zee croissants are on me!"
         ],
         "taunt": [
-          "We are racing? Nobody tells Gaston anything. Bye bye!",
-          "I think my handbrake is on. Still, I am winning.",
-          "You drive like my grandmère. She has no car."
+          "You drive like an Englishman. Zis is not a compliment.",
+          "Hurry up, rosbif! Your tea is getting cold!",
+          "Even zee English weather is faster zan you."
         ],
         "reply": [
-          "Pardon, I was looking at a pigeon. What?",
-          "Oui, oui, zat is fair. I am a bit lost.",
-          "Is zis the way to zee bakery?"
+          "Pff. You are English, yes? I can tell.",
+          "Your insult has no style. Very English.",
+          "I do not hear you. I am too French."
         ]
       }
     }
