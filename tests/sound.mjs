@@ -6,6 +6,11 @@ import { launch, startSite, startPeerServer, watchErrors, waitFor, pass, fail, d
 const site = await startSite(), peers = await startPeerServer();
 const browser = await launch();
 try {
+  { // the sound studio page (docs/voices.html) must at least parse: a broken script there looks like a lost API key
+    const { readFileSync } = await import('node:fs');
+    const html = readFileSync(new URL('../docs/voices.html', import.meta.url), 'utf8'), js = html.split('<script>')[1].split('</script>')[0];
+    try { new Function(js); pass('Sound studio page script parses'); } catch (e) { fail('Sound studio page script is broken: ' + e.message); }
+  }
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   const errors = watchErrors(page, 'game', [/peerjs|WebSocket|ERR_TUNNEL|net::/i]);
   await page.goto(`${site.url}?gfx=low&wave=10&peerhost=127.0.0.1&peerport=${peers.port}`);

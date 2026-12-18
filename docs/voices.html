@@ -70,7 +70,7 @@ const saveKey = () => { $('#key').value = cleanKey($('#key').value); store.set('
 $('#key').oninput = $('#key').onchange = $('#remember').onchange = saveKey;
 $('#keyClear').onclick = () => { $('#key').value = ''; $('#remember').checked = false; saveKey(); };
 keyHint();
-const key = () => { const k = cleanKey($('#key').value); if (!k) { alert('Paste your ElevenLabs API key first (step 1).'); throw new Error('no key'); } return k; };
+const key = () => { const k = cleanKey($('#key').value); if (!k) { $('#keyHint').innerHTML = '<span class="bad">Paste your ElevenLabs API key here first, and tick remember</span>'; $('#key').scrollIntoView({ block: 'center' }); $('#key').focus(); log('no API key yet: paste it in box 1'); throw new Error('no key'); } return k; };
 async function api(path, body, binary) {
   const r = await fetch(API + path, { method: 'POST', headers: { 'xi-api-key': key(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) {
@@ -223,7 +223,7 @@ function showTakes(id, d, out) {
 $('#makeFx').onclick = async () => {
   key(); const b = $('#makeFx'); b.disabled = true; let n = 0; const rows = [...$('#fx').children], ids = Object.keys(CAST.effects || {});
   making(true);
-  for (let i = 0; i < ids.length && !stopAll; i++) { if (CAST.effects[ids[i]].done || [...fxTakes.keys()].some(k => k.startsWith(ids[i] + '#'))) { n++; continue; } // already in the game, or made: skip (Make 3 takes still redoes one) await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
+  for (let i = 0; i < ids.length && !stopAll; i++) { if (CAST.effects[ids[i]].done || [...fxTakes.keys()].some(k => k.startsWith(ids[i] + '#'))) { n++; continue; } /* already in the game, or made: skip (Make 3 takes still redoes one) */ await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
   b.disabled = false; making(false);
 };
 function updateZip() { const fx = [...fxTakes.values()].some(t => t.keep); $('#zip').disabled = !clips.size && !fx; $('#zipFx').disabled = !fx; }
