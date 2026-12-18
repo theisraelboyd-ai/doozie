@@ -23,6 +23,14 @@ TUNING.thistle = {
   breathEvery: 4,   // seconds the dragon rests between breaths
   breathTime: 2.4,  // seconds each breath sweeps across the road
   burnTime: 2,      // seconds a car stays on fire (slower) after the breath catches it
+  // the courtyard (Quentin 12-18 19:02: "multiple routes... boosters on the outside, slower in the middle, weapons
+  // in the middle", "more stalls, more stuff to blow up, more weapons")
+  gardenTop: 26,    // top speed on the garden road through the middle, m/s
+  padBoost: 1.35,   // the boost pads round the outside: up to this much of top speed ...
+  padTime: 1.2,     // ... for this long
+  gardenAi: 0.4,    // share of computer cars that take the garden road
+  grace: 150,       // in the courtyard nobody is knocked out for being off screen or behind unless this far behind (m)
+  stallSlow: 0.86,  // speed kept smashing through a market stall
 };
 TUNING_RANGES.thistle = {
   cobbleTop: [15, 40, 1, 'Thistlebridge: top speed on the cobbles'],
@@ -39,6 +47,12 @@ TUNING_RANGES.thistle = {
   breathEvery: [1, 15, 0.5, 'Thistlebridge: dragon rests between breaths (s)'],
   breathTime: [0.5, 6, 0.1, 'Thistlebridge: dragon breath sweep (s)'],
   burnTime: [0, 5, 0.1, 'Thistlebridge: seconds on fire after the breath'],
+  gardenTop: [12, 40, 1, 'Thistlebridge: top speed on the garden road'],
+  padBoost: [1, 2, 0.05, 'Thistlebridge: courtyard boost pads (x top speed)'],
+  padTime: [0.2, 4, 0.1, 'Thistlebridge: boost pad time (s)'],
+  gardenAi: [0, 1, 0.05, 'Thistlebridge: computer cars taking the garden road'],
+  grace: [0, 400, 10, 'Thistlebridge: courtyard knock-out protection (m behind)'],
+  stallSlow: [0.3, 1, 0.02, 'Thistlebridge: speed kept smashing a stall'],
 };
 // the church bell: a deep FM bell with a hum under it
 SFX['thistle.bell'] = { v: 0.9, gap: 0.4, f(t, o) { aBell(196, t, 3.2, 0.32, o, 2.76, 3.2); aBell(392, t + 0.005, 2.2, 0.12, o, 3.1, 1.6); aBell(98, t, 3.6, 0.18, o, 2.0, 1.2); } };
@@ -82,7 +96,15 @@ edgeCheck = function (car, dt) {
     car.thDeck = false;
   }
   const td = thTownD(x, z), rx = (x - TW.x) / (td || 1), rz = (z - TW.z) / (td || 1);
-  if (td < TB.ISLE) return thWall(car, rx, rz, TB.ISLE - td); // the garden wall in the middle of the courtyard
+  if (td < TB.ISLE) { // the garden in the middle of the courtyard: its wall holds you, except on the garden road
+    const G = TB.GROAD, g = thGR(x, z);
+    if (g.s > 0 && g.s < G.L && Math.abs(g.p) < G.w + 3) { if (Math.abs(g.p) > G.w) { const s = Math.sign(g.p); thWall(car, -G.px * s, -G.pz * s, Math.abs(g.p) - G.w); } return; }
+    return thWall(car, rx, rz, TB.ISLE - td);
+  }
+  if (td <= TB.CY + 4 && thInStand(x, z)) { // the grandstand: bounce off its side
+    const o = thStand(x, z), a = TB.SPOKE, s = Math.sign(o.p) || 1;
+    return thWall(car, -Math.sin(a) * s, Math.cos(a) * s, TB.STAND - Math.abs(o.p));
+  }
   if (td <= TB.CY) return;
   const inWall = td < TW.r + 6, lim = inWall ? TB.HALF + 1 : (lat > 0 ? TB.LIM_L[k] : TB.LIM_R[k]);
   if (Math.abs(lat) <= lim) return;
@@ -97,6 +119,20 @@ edgeCheck = function (car, dt) {
   thWall(car, best.nx, best.nz, best.pen);
 };
 
+// a car on the garden road is a long way from the lane: count it as moving along the lane from where the road
+// goes into the garden to where it comes out (so its place in the race, and the knock-out rules, stay fair)
+function thGardenIdx(x, z) {
+  const G = THISTLE.GROAD; if (G.kIn == null || thTownD(x, z) > THISTLE.ISLE + 1) return -1;
+  const g = thGR(x, z); if (g.s < G.sIn - 2 || g.s > G.sOut + 2 || Math.abs(g.p) > G.w + 4) return -1;
+  let span = G.kOut - G.kIn; if (span < 0) span += N;
+  return Math.round(G.kIn + Math.max(0, Math.min(1, (g.s - G.sIn) / (G.sOut - G.sIn))) * span) % N;
+}
+const thBaseNearestIdx = nearestIdx;
+nearestIdx = function (car, full) {
+  if (!full && car && car.pos && thOn()) { const k = thGardenIdx(car.pos.x, car.pos.z); if (k >= 0) return k; }
+  return thBaseNearestIdx(car, full);
+};
+
 // surfaces, the cobble rumble, and the inn doors
 const thBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
@@ -106,6 +142,7 @@ driveCar = function (car, inp, dt) {
   let top = null;
   const inn = off && td > TB.TOWN.r ? thInnNear(x, z) : null;
   if (inn && inn.d < TB.INNW) top = F.topSpeed * P2.innTop;
+  else if (off && td < TB.ISLE + 1 && thOnGRoad(x, z, 3)) top = P2.gardenTop;
   else if (off && td > TB.ISLE && td <= TB.CY + 1) top = P2.cobbleTop;
   // the inn doors: smash them by driving into them
   const D = TH.door, fr = TB.innFrame;
@@ -119,10 +156,28 @@ driveCar = function (car, inp, dt) {
     car.thRum = (car.thRum || 0) - dt;
     if (sp > 6 && car.thRum <= 0) { car.thRum = 0.13; rumble(car, P2.rumble * 0.25, P2.rumble * Math.min(1, sp / 30), 70); }
   }
-  if (top == null) return thBaseDriveCar.apply(this, arguments);
-  const v0 = F.vergeTop; F.vergeTop = top;
-  try { return thBaseDriveCar.apply(this, arguments); } finally { F.vergeTop = v0; }
+  // the boost pads round the outside of the courtyard
+  const pd = thPadAt(car);
+  if (pd && car.alive) {
+    const fw = Math.sin(car.h) * TAN[car.idx].x + Math.cos(car.h) * TAN[car.idx].z;
+    if (fw > 0.5) {
+      const want = F.topSpeed * P2.padBoost, vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+      if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      if (!(car.thBoost > 0.2)) { sfx('boost.pad', car, 0.7); burst(car.pos.x, (car.gy || 0) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); if (car.human) rumble(car, 0.3, 0.5, 120); }
+      car.thBoost = P2.padTime;
+    }
+  }
+  const t0 = F.topSpeed, v0 = F.vergeTop;
+  if (car.thBoost > 0) { car.thBoost -= dt; F.topSpeed *= 1 + (P2.padBoost - 1) * Math.min(1, car.thBoost / 0.5); }
+  if (top != null) F.vergeTop = top;
+  try { return thBaseDriveCar.apply(this, arguments); } finally { F.vergeTop = v0; F.topSpeed = t0; }
 };
+function thPadAt(car) {
+  if (car.air) return null;
+  const lat = thLat(car, car.idx);
+  for (const pd of THISTLE.pads || []) { let d = car.idx - pd.k0; if (d < 0) d += N; if (d <= pd.len && Math.abs(lat - pd.lat) < pd.w) return pd; }
+  return null;
+}
 function thSmashDoor(car) {
   const D = TH.door, fr = THISTLE.innFrame;
   D.up = false; D.t = 0; D.fly = 0; D.by = car;
@@ -176,6 +231,26 @@ setupCrates = function () {
     const C = TB.INNCUT, x = (C[1][0] + C[2][0]) / 2, z = (C[1][1] + C[2][1]) / 2, k = nearestOnTrack(x, z).i, item = PICKUPS.plain[Math.floor(rnd() * PICKUPS.plain.length)];
     crates.push({ m: makePickup(item, false), x, z, y: 0, k, lat: (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, gold: false, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true });
   }
+  { // the garden road's weapons: a row of everyday ones at the way in, two good ones in market stalls beside the
+    // road, and a good one hanging right under the bell tower's arch (the slow way through has the weapons)
+    const G = TB.GROAD, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
+    const add = (u, v, gold, hide) => {
+      const [x, z] = gp(u, v), k = nearestOnTrack(x, z).i, list = gold ? PICKUPS.good : PICKUPS.plain, item = list[Math.floor(rnd() * list.length)];
+      const e = { m: makePickup(item, gold), x, z, y: 0, k, lat: 0, gold, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true };
+      crates.push(e);
+      if (hide && typeof hideIn === 'function') { hideIn(e, thLootProp(true), 3.6); e.hide.g.rotation.y = G.ry + Math.PI / 2; scene.add(e.hide.g); }
+    };
+    for (const v of [-5, 0, 5]) add(G.sIn + 12, v, false);
+    add(G.sIn + 50, 4, true, true); add(G.sIn + 88, -4, true, true);
+    add(G.sT, 0, true);
+    // and everyday ones by every other market stall out on the cobbles
+    (TB.stalls || []).forEach((st, i) => {
+      if (i % 2) return;
+      const dx = TB.TOWN.x - st.x, dz = TB.TOWN.z - st.z, d = Math.hypot(dx, dz) || 1, x = st.x + dx / d * 6, z = st.z + dz / d * 6, k = nearestOnTrack(x, z).i;
+      const item = PICKUPS.plain[Math.floor(rnd() * PICKUPS.plain.length)];
+      crates.push({ m: makePickup(item, false), x, z, y: 0, k, lat: 0, gold: false, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true });
+    });
+  }
   for (const c of crates) { const gy = groundAt(c.x, c.z, c.k); c.y = gy + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); if (!c.m.parent) scene.add(c.m); if (c.hide) c.hide.g.position.set(c.x, gy, c.z); }
 };
 // more good weapons out in the fields, each in its own hay cart (the weapons lane clears these "extra"
@@ -226,7 +301,30 @@ function thSmashTick(dt, live) {
     }
   }
 }
-function thSmashReset() { for (const o of THISTLE.smash || []) { o.alive = true; o.t = 0; thSmashPose(o); } }
+function thSmashReset() { for (const o of THISTLE.smash || []) { o.alive = true; o.t = 0; thSmashPose(o); } for (const st of THISTLE.stalls || []) { st.alive = true; st.t = 0; st.g.visible = true; } }
+// the market stalls on the cobbles: drive through one and it bursts (it's back half a minute later)
+function thStallBurst(st, car) {
+  st.alive = false; st.t = 0; st.g.visible = false;
+  burst(st.x, 1.5, st.z, st.col, 18, 8, 8, 1); burst(st.x, 1.2, st.z, 0x8a6a48, 14, 7, 7, 0.9); burst(st.x, 2, st.z, 0xffb300, 8, 5, 9, 0.8);
+  sfx('bump', car || { x: st.x, z: st.z }, 0.7);
+  if (car) { car.vel.x *= TUNING.thistle.stallSlow; car.vel.y *= TUNING.thistle.stallSlow; if (car.human) rumble(car, 0.45, 0.5, 140); }
+}
+function thStallTick(dt, live) {
+  for (const st of THISTLE.stalls || []) {
+    if (!st.alive) { st.t += dt; if (st.t > 30 && !live.some(c => Math.abs(c.pos.x - st.x) + Math.abs(c.pos.z - st.z) < 60)) { st.alive = true; st.g.visible = true; } continue; }
+    if (state !== 'race') continue;
+    for (const c of live) if (Math.abs(c.pos.x - st.x) < 4.2 && Math.abs(c.pos.z - st.z) < 4.2 && (c.y || 0) < 3) { thStallBurst(st, c); break; }
+  }
+}
+// explosions smash the stalls, bales, barrels, crates and pumpkins near them too
+function thBlastAt(x, z, R) {
+  for (const o of THISTLE.smash || []) if (o.alive && Math.hypot(o.x - x, o.z - z) < R) { o.alive = false; o.t = 0; thSmashPose(o); burst(o.x, o.y + 1, o.z, o.K.burst[0], 12, 8, 7, 0.9); burst(o.x, o.y + 1.2, o.z, o.K.burst[1], 8, 6, 8, 1); }
+  for (const st of THISTLE.stalls || []) if (st.alive && Math.hypot(st.x - x, st.z - z) < R + 3) thStallBurst(st, null);
+}
+if (typeof explode === 'function') {
+  const thBaseExplode = explode;
+  explode = function (x, z, byGun, y) { const r = thBaseExplode.apply(this, arguments); if (thOn() && state === 'race') thBlastAt(x, z, BLAST_R + 1.5); return r; };
+}
 function thistleBuilt() {
   if (!TH || !TH.story) return; // (the very first track is built before this file has run: the countdown resets it)
   thStoryReset();
@@ -249,7 +347,13 @@ function thistleTick(dt, t) {
     if (D.t > TUNING.thistle.doorBack && !live.some(c => Math.hypot(c.pos.x - fr.x, c.pos.z - fr.z) < 30)) thDoorStand();
   }
   if (state === 'countdown' || state === 'menu') { if (!D.up) thDoorStand(); TH.rung = false; if (!TH.fresh) { TH.fresh = true; thSmashReset(); thStoryRound(); } } else TH.fresh = false;
-  thSmashTick(dt, live);
+  thSmashTick(dt, live); thStallTick(dt, live);
+  // the courtyard is huge and open: nobody's knocked out for wandering off screen or cutting about in it (only a car
+  // stuck a long way behind the leader still drops out)
+  if (state === 'race' && live.length > 1) {
+    const lead = Math.max(...live.map(c => c.prog));
+    for (const c of live) if (thTownD(c.pos.x, c.pos.z) < TB.TOWN.r && (lead - c.prog) * SPACING < TUNING.thistle.grace) c.off = Math.min(c.off || 0, -0.6);
+  }
   // the bell rings on the last lap (or once it's down to the final two in a knock-out)
   const B = TH.bell, last = state === 'race' && (settings.mode === 'laps' ? typeof finalLapSaid !== 'undefined' && finalLapSaid : live.length === 2 && cars.filter(c => c.active).length > 2);
   if (last && !TH.rung) { TH.rung = true; B.ring = true; B.strokes = 0; B.t = 0; }
@@ -278,6 +382,26 @@ function thistleTick(dt, t) {
 }
 const thM4 = new T.Matrix4(), thQ = new T.Quaternion(), thV = new T.Vector3(), thS = new T.Vector3(), thE = new T.Euler();
 // tests and tools
+// computer drivers in the courtyard: some take the garden road through the middle, the rest ride the boost pads
+const thBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  const base = thBaseAiTarget(car);
+  if (base || !thOn()) return base;
+  const TB = THISTLE, G = TB.GROAD; if (G.kA == null) return null;
+  const lap = Math.floor(car.prog / N);
+  let d = G.kA - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N; // samples before the garden road's turn-in
+  if (d > 0 && d < 100 && car.thRouteLap !== lap) { car.thRouteLap = lap; car.thRoute = Math.random() < TUNING.thistle.gardenAi; }
+  const g = thGR(car.pos.x, car.pos.z);
+  if (car.thRoute) {
+    if (g.s > G.L - 14 || (d < -80 && g.s < G.sIn)) { car.thRoute = false; return null; }
+    if (d < 40 && thTownD(car.pos.x, car.pos.z) < TB.TOWN.r + 10) { const u = Math.max(0, g.s) + 22 + Math.min(20, Math.abs(g.p) * 0.4), q = Math.min(G.L, u); return { x: G.a[0] + G.ux * q, z: G.a[1] + G.uz * q }; }
+    return null;
+  }
+  // round the outside: along the line of boost pads
+  let e = G.kB - car.idx; if (e < -N / 2) e += N; if (e > N / 2) e -= N;
+  if (d < 10 && e > 0) { const sp = car.vel.length(), ti = (car.idx + Math.round((14 + sp * 0.55) / SPACING)) % N, lat = TB.outSide * 6.5; return { x: P[ti].x + NRM[ti].x * lat, z: P[ti].z + NRM[ti].z * lat }; }
+  return null;
+};
 window.__thistle = { TB: THISTLE, TH, tuning: TUNING.thistle, smash: thSmashDoor, stand: thDoorStand, inn: thInnNear };
 
 // ================= the lap-by-lap story (Quentin, 12-18) =================

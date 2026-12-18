@@ -63,6 +63,41 @@ try {
   if (wall.ok) pass(`The crowd fence round the courtyard holds a car (furthest ${wall.maxR} m from the middle, fence at 188 m)`); else fail('Castle wall: ' + JSON.stringify(wall));
 
   // the Big Bridge: on the deck you're safe (even steering into the parapet); off it you fall in the river
+  // the courtyard's middle (Quentin 12-18 19:02): the garden road runs through the garden and under the bell tower,
+  // and a car on it moves smoothly along the lap (no knock-outs, no jumps in its place)
+  const groad = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), G = H.TB.GROAD, at = u => [G.a[0] + G.ux * u, G.a[1] + G.uz * u];
+    const [x, z] = at(G.sIn - 25), sw = -6; H.place(c, x + G.px * sw, z + G.pz * sw, G.ry, 24); // (down the side of the road clear of the two weapon stalls)
+    const p0 = c.prog; let maxJump = 0, last = c.idx, maxP = 0, s = 0;
+    await H.wait(14, () => { c.h = G.ry; const v = Math.hypot(c.vel.x, c.vel.y); if (v < 24) { c.vel.x += Math.sin(G.ry) * 0.6; c.vel.y += Math.cos(G.ry) * 0.6; }
+      let d = Math.abs(c.idx - last); d = Math.min(d, 1300 - d); maxJump = Math.max(maxJump, d); last = c.idx;
+      const dx = c.pos.x - G.a[0], dz = c.pos.z - G.a[1]; s = dx * G.ux + dz * G.uz; maxP = Math.max(maxP, Math.abs(dx * G.px + dz * G.pz)); if (s > G.sOut + 15) return false; });
+    return { ok: c.alive && s > G.sOut && maxJump < 30 && c.prog - p0 > 150, s: Math.round(s), sOut: Math.round(G.sOut), maxJump, gained: Math.round(c.prog - p0) };
+  });
+  if (groad.ok) pass(`The garden road goes right through the middle and under the bell tower (got ${groad.s} m along, ${groad.gained} lap steps on, no jumps)`); else fail('Garden road: ' + JSON.stringify(groad));
+  const stand = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), TB = H.TB, a = TB.SPOKE, r = 135, TW = TB.TOWN;
+    const x = TW.x + Math.cos(a) * r + Math.sin(a) * 20, z = TW.z + Math.sin(a) * r - Math.cos(a) * 20, h = Math.atan2(-Math.sin(a), Math.cos(a)); // 20 m to one side, driving at it
+    H.place(c, x, z, h, 28); let maxP = -99;
+    await H.wait(3, () => { c.h = h; const p = -(c.pos.x - TW.x) * Math.sin(a) + (c.pos.z - TW.z) * Math.cos(a); maxP = Math.max(maxP, p); });
+    return { ok: c.alive && maxP < -TB.STAND + 1, maxP: +maxP.toFixed(1) };
+  });
+  if (stand.ok) pass(`The grandstand across the east of the courtyard holds a car (closest ${-stand.maxP} m from its middle)`); else fail('Grandstand: ' + JSON.stringify(stand));
+  const stall = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), st = H.TB.stalls.find(q => q.alive);
+    const x = st.x - 30, z = st.z; H.place(c, x, z, Math.PI / 2, 22);
+    await H.wait(3, () => { c.h = Math.atan2(st.x - c.pos.x, st.z - c.pos.z); if (!st.alive) return false; });
+    return { ok: !st.alive && c.alive, n: H.TB.stalls.length };
+  });
+  if (stall.ok) pass(`${stall.n} market stalls on the cobbles burst when you drive through them`); else fail('Stall: ' + JSON.stringify(stall));
+  const pad = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), pd = H.TB.pads[1], k = (pd.k0 - 15 + 1300) % 1300, p = window.__tsuP(k);
+    H.place(c, p.x + p.nx * pd.lat, p.z + p.nz * pd.lat, Math.atan2(p.tx, p.tz), 30); let top = 0;
+    await H.wait(2.5, () => { top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); });
+    return { ok: top > window.__shunt.tuning.feel.topSpeed * 1.15, top: Math.round(top) };
+  });
+  if (pad.ok) pass(`The boost pads round the outside of the courtyard fire you along (${pad.top} m/s)`); else fail('Boost pad: ' + JSON.stringify(pad));
+
   const bridge = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, c = H.leader(), B = H.TB.BRIDGE;
     const a = H.at(B.x - 60, B.z, 0); H.place(c, a.x, a.z, a.h, 26);
@@ -147,26 +182,29 @@ try {
   await page.evaluate(() => window.__thistle.story(0));
 
   // a full lap: computer cars get round without falling off (fresh laps race)
+  await page.evaluate(() => { window.__shunt.tuning.thistle.gardenAi = 0.5; });
   await start('laps', true);
   const lap = await page.evaluate(async () => {
-    const s = window.__shunt, H = window.__h; let falls = 0, rung = false, minLap = 99;
-    const seen = new Set();
+    const s = window.__shunt, H = window.__h, G = H.TB.GROAD; let falls = 0, rung = false, minLap = 99;
+    const seen = new Set(), garden = new Set();
     await new Promise(async r => {
       const t0 = s.raceT;
       while (s.state === 'race' && s.raceT - t0 < 260) {
         for (const c of s.cars) if (c.active && c.falling && !seen.has(c)) { seen.add(c); falls++; } else if (!c.falling) seen.delete(c);
         if (window.__thistle.TH.bell.ring) rung = true;
+        for (const c of s.cars) if (c.active && c.alive) { const dx = c.pos.x - G.a[0], dz = c.pos.z - G.a[1], u = dx * G.ux + dz * G.uz; if (Math.abs(u - G.sT) < 6 && Math.abs(dx * G.px + dz * G.pz) < G.w) garden.add(c); }
         const lead = H.leader(); if (lead.lapShown >= 3 && s.raceT - t0 > 20) { await H.wait(4, () => { if (window.__thistle.TH.bell.ring) rung = true; }); break; }
         await H.frame();
       }
       r();
     });
     const lead = H.leader();
-    return { lap: lead.lapShown, falls, rung, t: Math.round(s.raceT) };
+    return { lap: lead.lapShown, falls, rung, t: Math.round(s.raceT), garden: garden.size };
   });
   const st = await page.evaluate(() => window.__thistle.TH.story.step);
   if (st >= 5) pass(`The story moves on with the laps (reached step ${st} of 8 by lap 3)`); else fail('Story stuck at step ' + st);
   if (lap.lap >= 3 && lap.falls <= 1) pass(`Computer cars race two full laps (to lap ${lap.lap} in ${lap.t} s) with ${lap.falls} falls`); else fail('Laps: ' + JSON.stringify(lap));
+  if (lap.garden > 0) pass(`Computer cars take the garden road under the bell tower too (${lap.garden} of them)`); else fail('No computer car took the garden road');
   if (lap.rung) pass('The bell tower rings on the last lap'); else fail('The bell never rang on the last lap');
 
   if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors');
