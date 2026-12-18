@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":148,"date":"2026-12-18","name":"Quentin's own new music for Thistlebridge and Sunfall Dunes, mixed from his stems with smooth loops"};
+const BUILD = {"n":149,"date":"2026-12-18","name":"Music plays at its true speed again (no more slowed-down songs), and fewer audio drop-outs on the TV box"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9450,7 +9450,7 @@ function audioGraph(ctx) {
 }
 function audio() {
   if (!actx) {
-    try { actx = new (window.AudioContext || window.webkitAudioContext)(); audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
+    try { actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' }); /* a little more buffer: fewer audio drop-outs on a busy TV box */ audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
   }
   if (actx && actx.state === 'suspended') actx.resume();
 }
@@ -14720,8 +14720,9 @@ function stemsTick() {
   }
   // pitch: the Tsunami warp sags and wobbles it; the storm runs slow and low; tense moments push it a touch
   const warp = mus.warp || 0, wob = warp ? 1 + 0.025 * warp * Math.sin(t * 2.3) : 1;
-  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob * (inten >= 2 && !p.dark ? 1.02 : 1);
-  for (const s of p.srcs) s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6);
+  // Quentin 12-18 heard the music slow: only the Tsunami warp and the storm change speed now, and otherwise it's pinned at exactly 1
+  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob;
+  for (const s of p.srcs) { if (rate === 1) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setValueAtTime(1, t); } else s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6); }
   p.tone.frequency.setTargetAtTime(p.dark ? 1400 : 20000, t, 0.5);
   return true;
 }
