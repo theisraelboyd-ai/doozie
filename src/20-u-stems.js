@@ -112,8 +112,9 @@ function stemsTick() {
   }
   // pitch: the Tsunami warp sags and wobbles it; the storm runs slow and low; tense moments push it a touch
   const warp = mus.warp || 0, wob = warp ? 1 + 0.025 * warp * Math.sin(t * 2.3) : 1;
-  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob * (inten >= 2 && !p.dark ? 1.02 : 1);
-  for (const s of p.srcs) s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6);
+  // Quentin 12-18 heard the music slow: only the Tsunami warp and the storm change speed now, and otherwise it's pinned at exactly 1
+  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob;
+  for (const s of p.srcs) { if (rate === 1) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setValueAtTime(1, t); } else s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6); }
   p.tone.frequency.setTargetAtTime(p.dark ? 1400 : 20000, t, 0.5);
   return true;
 }

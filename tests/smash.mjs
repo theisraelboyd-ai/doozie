@@ -61,7 +61,8 @@ try {
     }
     return { maxH: +maxH.toFixed(2), clearLanes: clear * 0.5 };
   });
-  if (hump.maxH > 1 && hump.clearLanes >= 4) pass(`The fallen lighthouse is a ${hump.maxH} m hump, with ${hump.clearLanes} m of road left clear beside it`);
+  // Quentin 12-18 15:30: the fallen lighthouse covers the whole road as a jump (no clear lane any more)
+  if (hump.maxH > 1 && hump.clearLanes <= 1) pass(`The fallen lighthouse is a ${hump.maxH} m jump right across the road`);
   else fail('Fallen lighthouse hump: ' + JSON.stringify(hump));
 
 } catch (e) { fail(e.message); }

@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":147,"date":"2026-12-18","name":"Sunfall Dunes: the pyramid middle goes up a steep ramp and over a 26 m summit (one weapon on top, lands in time with the side roads); the camel short cut gets a path, sign, torches and arch; more huts, stalls, palm groves and ruins, and warmer, smoother sand"};
+const BUILD = {"n":151,"date":"2026-12-18","name":"Sunfall Dunes: cars can't get stuck on camels, a car stuck far behind loses its short-cut protection, the camera rises high over the pyramid to show all three roads, and the boost-pad arrows point forward"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6981,7 +6981,7 @@ KITS.dunes = function (def) {
   // pad(d metres round the lap, lat, length, big): a strip of glowing chevrons
   const pad = (d, lat, len = 12, big = false, y) => {
     const k = kAt(d), p = P[k], w = big ? 7 : 5.5, hy = y != null ? y : p.y;
-    const m = new T.Mesh(new T.PlaneGeometry(w, len), D.padMat); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + Math.atan(GRADE[k] || 0), Math.atan2(TAN[k].x, TAN[k].z), 0);
+    const m = new T.Mesh(new T.PlaneGeometry(w, len), D.padMat); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + Math.atan(GRADE[k] || 0), Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
     m.position.set(p.x + NRM[k].x * lat, hy + 0.16, p.z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
     D.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, big, y: hy });
   };
@@ -9450,7 +9450,7 @@ function audioGraph(ctx) {
 }
 function audio() {
   if (!actx) {
-    try { actx = new (window.AudioContext || window.webkitAudioContext)(); audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
+    try { actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' }); /* a little more buffer: fewer audio drop-outs on a busy TV box */ audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
   }
   if (actx && actx.state === 'suspended') actx.resume();
 }
@@ -14536,7 +14536,9 @@ const SONGS = {
       if (step % 8 === 0 || (inten >= 2 && step % 8 === 6)) D.kick(t); if (step % 8 === 4) D.snare(t); if (step % 2 === 0 || inten >= 2) D.hat(t, step % 4 === 2 ? 1 : 0.6);
     } },
 };
-const THEME_SONG = { beach: 'seaside', volcano: 'volcano', starport: 'starport', space: 'starport' };
+const THEME_SONG = { beach: 'seaside', volcano: 'volcano', starport: 'starport', space: 'starport', thistle: 'thistle', dunes: 'dunes' };
+// Thistlebridge and Sunfall Dunes only have recorded music (Quentin's Mureka tracks); the synth band stands in with its nearest tunes
+SONGS.thistle = SONGS.thistle || SONGS.lobby; SONGS.dunes = SONGS.dunes || SONGS.bright;
 // Volcano Run (src/28-volcano.js): window.__volcano = { phase: 'calm' | 'building' | 'erupting', build 0..1, lap 1..3 in the cycle }
 function volcanoErupting() { const V = window.__volcano; return !!((V && (V.phase === 'erupting' || V.erupting)) || mus.event === 'erupt' || (mus.eruptT && performance.now() - mus.eruptT < 40000 && !V)); }
 function volcanoLap() { const V = window.__volcano; if (V && V.lap) return V.phase === 'building' ? 3 : V.lap; let l = 1; for (const c of cars) if (c.active && c.lapShown > l) l = c.lapShown; return l; }
@@ -14718,8 +14720,9 @@ function stemsTick() {
   }
   // pitch: the Tsunami warp sags and wobbles it; the storm runs slow and low; tense moments push it a touch
   const warp = mus.warp || 0, wob = warp ? 1 + 0.025 * warp * Math.sin(t * 2.3) : 1;
-  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob * (inten >= 2 && !p.dark ? 1.02 : 1);
-  for (const s of p.srcs) s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6);
+  // Quentin 12-18 heard the music slow: only the Tsunami warp and the storm change speed now, and otherwise it's pinned at exactly 1
+  const rate = (p.dark ? 0.9 : 1) * (1 - warp * 0.06) * wob;
+  for (const s of p.srcs) { if (rate === 1) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setValueAtTime(1, t); } else s.playbackRate.setTargetAtTime(rate, t, warp ? 0.25 : 0.6); }
   p.tone.frequency.setTargetAtTime(p.dark ? 1400 : 20000, t, 0.5);
   return true;
 }
@@ -17008,6 +17011,12 @@ TUNING.dunes = {
   herdNear: 42,      // the camel herd scatters when a car comes this close (m)
   herdBack: 7,       // ... and wanders back this long after the last car has gone (s)
   cutAi: 0.35,       // share of computer cars that take the camel short cut
+  pyrCam: 1,         // 1 = a very high shot over the pyramid so all three roads are in view (the one break from the chase cam)
+  pyrCamUp: 90,      // ... its height above the plateau (m)
+  pyrCamBack: 70,    // ... how far behind the middle of the pack it sits (m)
+  pyrCamFov: 55,     // ... its lens
+  pyrCamIn: 1.2,     // ... how fast it swings up and back down (1/s)
+  stuckGap: 140,     // a car this far behind the leader loses its short cut / pyramid knock-out protection (m)
 };
 TUNING_RANGES.dunes = {
   sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
@@ -17017,6 +17026,9 @@ TUNING_RANGES.dunes = {
   dayPerLap: [0, 4, 0.05, 'Dunes: quarter-days per lap'], storm: [0, 1, 1, 'Dunes: sandstorm at sunset'],
   herdNear: [10, 90, 1, 'Dunes: camels scatter within (m)'], herdBack: [1, 30, 1, 'Dunes: camels come back after (s)'],
   cutAi: [0, 1, 0.05, 'Dunes: computer cars on the camel short cut'],
+  pyrCam: [0, 1, 1, 'Dunes: high pyramid shot'], pyrCamUp: [30, 200, 1, 'Dunes: pyramid shot height (m)'],
+  pyrCamBack: [0, 120, 1, 'Dunes: pyramid shot behind the pack (m)'], pyrCamFov: [30, 80, 1, 'Dunes: pyramid shot lens'],
+  pyrCamIn: [0.2, 4, 0.1, 'Dunes: pyramid shot swing speed'], stuckGap: [40, 400, 5, 'Dunes: stuck car protection ends (m behind)'],
 };
 const dunesOn = () => !!(curTrack && curTrack.id === 'dunes' && DUNES.L);
 // where a car is: metres into a section (or -1)
@@ -17260,15 +17272,20 @@ function dunesTick(dt, t) {
     H.kk = Math.max(0, Math.min(1, H.kk + (want ? dt * 1.4 : -dt * 0.25)));
     const moving = Math.abs(H.kk - prev) > 1e-4, e = H.kk * H.kk * (3 - 2 * H.kk);
     for (const a of H.list) {
-      const x = a.hx + (a.ax - a.hx) * e, z = a.hz + (a.az - a.hz) * e;
+      a.bx = (a.bx || 0) * Math.max(0, 1 - dt * 0.5); a.bz = (a.bz || 0) * Math.max(0, 1 - dt * 0.5);
+      const x = a.hx + (a.ax - a.hx) * e + a.bx, z = a.hz + (a.az - a.hz) * e + a.bz;
       a.g.position.set(x, D.gH(x, z), z);
       if (moving) a.g.rotation.y = Math.atan2((a.ax - a.hx) * (want ? 1 : -1), (a.az - a.hz) * (want ? 1 : -1)); else a.g.rotation.y = a.face + Math.sin(t * 0.4 + a.ph) * 0.3;
       a.legs.forEach((l, k) => l.rotation.x = moving ? Math.sin(t * 20 + k * 1.6) * 0.6 : 0);
-      // a car that hits a camel that hasn't moved out of the way bounces off it
+      // a car that hits a camel shoves it aside and loses a little speed: a camel never walls a car in
       if (state === 'race') for (const c of cars) {
         if (!c.active || !c.alive || c.falling || c.air) continue;
-        const dx = c.pos.x - x, dz = c.pos.z - z, dd = Math.hypot(dx, dz), R = a.r + 1.5;
-        if (dd < R && dd > 0.01) { c.pos.x = x + dx / dd * R; c.pos.z = z + dz / dd * R; const vn = (c.vel.x * dx + c.vel.y * dz) / dd; if (vn < 0) { c.vel.x -= dx / dd * vn * 1.5; c.vel.y -= dz / dd * vn * 1.5; c.vel.multiplyScalar(0.8); } }
+        const dx = x - c.pos.x, dz = z - c.pos.z, dd = Math.hypot(dx, dz), R = a.r + 1.5;
+        if (dd < R) {
+          const sp = Math.hypot(c.vel.x, c.vel.y), nx = dd > 0.01 ? dx / dd : (sp > 0.1 ? c.vel.x / sp : 1), nz = dd > 0.01 ? dz / dd : (sp > 0.1 ? c.vel.y / sp : 0);
+          a.bx += nx * (R - dd + 0.5); a.bz += nz * (R - dd + 0.5); // the camel stumbles out of the way
+          if (!a.hitT || t - a.hitT > 0.6) { c.vel.multiplyScalar(0.85); a.hitT = t; if (typeof sfx === 'function') sfx('bump', { x, z }, 0.4); }
+        }
       }
     }
   }
@@ -17276,8 +17293,11 @@ function dunesTick(dt, t) {
   if (D.water) D.water.material.opacity = 0.86 + Math.sin(t * 1.3) * 0.04;
   // the pyramid's side roads and the camel short cut run far out of the chase camera's view: no off-screen
   // knock-outs there (all three roads land back together), wearing off a second after
+  // (only while the car keeps up: one stuck a long way behind the leader drops out like anywhere else)
+  const lead = Math.max(0, ...cars.filter(c => c.active && c.alive).map(c => c.prog));
   if (state === 'race') for (const c of cars) {
     if (!c.active || !c.alive) continue;
+    if ((lead - c.prog) * SPACING > C.stuckGap) continue;
     const u = dunesPyrU(c.idx), x = dunesIn(c.idx, 'Camel corner');
     if ((u >= 0 && u < 1) || (x >= 0 && dunesCarLat(c) > DUNES.verge - 2)) c.off = Math.min(c.off || 0, -1);
   }
@@ -17298,7 +17318,35 @@ function dunesCamGuard() {
   dunesLook.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
   camera.position.y = want; camera.lookAt(dunesLook); camera.updateMatrixWorld();
 }
-window.__dunesPlay = { clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
+// Over the pyramid the pack splits three ways, 100 m across: the chase cam swings up to a very high shot
+// behind the pack, with all three roads in view, and back down behind the cars once they're over.
+const dunesHigh = { w: 0, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
+function dunesHighCam(dt) {
+  const C = TUNING.dunes, Y = DUNES.pyr, H = dunesHigh;
+  let on = false, sum = 0, n = 0;
+  if (dunesOn() && Y && C.pyrCam > 0 && state === 'race') for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const u = dunesPyrU(c.idx); if (u < -0.5) { const d = c.idx * SPACING - Y.from; if (d > -60 && d < 0) { on = true; sum += d; n++; } continue; }
+    on = on || u < 0.97; sum += u * Y.len; n++;
+  }
+  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.pyrCamIn));
+  if (n) { const along = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2; H.aim.set(Y.x + Y.tx * along, Y.y + 10, Y.z + Y.tz * along); }
+  if (H.w <= 0) return;
+  const e = H.w * H.w * (3 - 2 * H.w);
+  H.want.set(H.aim.x - Y.tx * C.pyrCamBack, Y.y + C.pyrCamUp, H.aim.z - Y.tz * C.pyrCamBack);
+  camera.getWorldDirection(dunesDir);
+  H.look.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
+  H.look.lerp(H.aim, e);
+  camera.position.lerp(H.want, e); camera.lookAt(H.look);
+  const fov = camera.fov + (C.pyrCamFov - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  // everyone is in this shot: nobody is knocked out as off screen while it's up
+  if (e > 0.5 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0);
+}
+const dunesBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) { dunesBaseUpdateCamera(dt); dunesHighCam(dt); };
+window.__dunesPlay = { high: dunesHigh, clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
 
 // ===== src/28-starport.js =====
 // ---------- Starport Loop: ships, low gravity, jumps ----------
@@ -19059,8 +19107,8 @@ window.__smash = { smash, at: smashAt, targets: smashTargets, hump: lhHump, rock
 // ---------- Tsunami Beach: the "BEACH THIS WAY >>>" sign, and more houses ----------
 // (Quentin, 12-18) "On the Cliff Hairpins, there needs to be a big wooden sign that we can destroy at
 // the top that falls towards us and makes a ramp over the whole cliff and we skip the hairpins."
-//   The sign stands at the far end of the cliff-top straight, right in the line of fire on the long
-//   run up. Hit it (a car's missile, gun, mortar, drum or mine blast, or a spectator's rocket or bomb)
+//   (16:05) The sign now stands just round the first hairpin, leaning out over the drop to the road
+//   below, so the shortcut only skips the second hairpin and the cars that drive it can still keep up. Hit it (a car's missile, gun, mortar, drum or mine blast, or a spectator's rocket or bomb)
 //   and it topples towards the pack: its board lands on the road and its posts hold the far end up, so
 //   it's a ramp. Drive up it and you fly off the cliff edge, over both hairpins, and land on the road
 //   down to the beach. The flight is aimed (a set arc to a set landing spot), so every car that goes up
@@ -19072,14 +19120,18 @@ window.__smash = { smash, at: smashAt, targets: smashTargets, hump: lhHump, rock
 TUNING.beachSign = {
   len: 15.5,      // the sign board: how tall it stands, and how long a ramp it makes lying down (m)
   rampH: 4,       // its posts: how high the far end of the ramp is (m)
-  half: 5.5,      // half the board's width (m)
-  flight: 2.4,    // seconds in the air from the lip to the landing
+  half: 7.5,      // half the board's width (m)
+  flight: 1.8,    // seconds in the air from the lip to the landing
+  signAt: 146,    // where it stands: metres into the 'Cliff hairpins' section (just round the first hairpin)
+  landAt: 6,      // where you land: metres into 'Down to the beach' (just out of the second hairpin)
+  angle: 42,      // degrees the fallen ramp points away from the road, out over the drop
+  lean: 0.3,      // how far the standing sign leans out over the cliff edge (radians)
   minSpeed: 12,   // slower than this up the ramp and you don't fly, you roll off the cliff
   aiShare: 0.5,   // share of computer cars that take the ramp once it's down
   fall: 1.3,      // seconds it takes to topple
 };
 TUNING_RANGES.beachSign = {
-  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 10, 0.5, 'Sign: half width'],
+  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 12, 0.5, 'Sign: half width'],
   flight: [1.5, 4, 0.1, 'Sign: seconds in the air'], minSpeed: [0, 30, 1, 'Sign: speed needed to fly'], aiShare: [0, 1, 0.05, 'Sign: computer cars that take it'],
   fall: [0.4, 3, 0.1, 'Sign: seconds to topple'],
 };
@@ -19092,20 +19144,21 @@ const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F:
 // on a rock stack, a sloping bridge pointing at the road down to the beach. Its lip is bsign.lip.
 function bsignPlace() {
   const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
-  const ct = sec('Cliff top'), dtb = sec('Down to the beach');
-  const kC = (Math.round(ct.from * N) + Math.round(442 / SPACING)) % N; // where the straight ends and the corner starts
-  const kL = (Math.round(dtb.from * N) + Math.round(28 / SPACING)) % N; // the landing spot
-  const tC = TAN[kC], horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
-  // the sign stands on the outer verge; when it falls its foot stays there, half on the outside lane
-  const kF = (kC - Math.round(8 / SPACING) + N) % N, F = trackPoint(kF, -(ROAD_W + SH[kF] - 1.5)); // on the outer edge, the far side over the drop
-  let ux = P[kL].x - F.x, uz = P[kL].z - F.z; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
-  // nearly straight on along the straight (the road turns away inland from it, so it stays out over the cliff)
-  ux = ux * 0.2 + tC.x * 0.8 - NRM[kC].x * 0.12; uz = uz * 0.2 + tC.z * 0.8 - NRM[kC].z * 0.12; // a touch outwards const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
+  const dtb = sec('Down to the beach'), hp = sec('Cliff hairpins');
+  const kL = (Math.round(dtb.from * N) + Math.round(C.landAt / SPACING)) % N; // the landing spot
+  const horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
+  // (Quentin 16:05: "rather than the edge of the cliff, just round the corner a little bit... if they do take
+  // the hairpins, they should still have a chance barely to make it") just round the first hairpin, on the
+  // edge that drops down to the road below; the ramp skips only the second hairpin
+  const kF = (Math.round(hp.from * N) + Math.round(C.signAt / SPACING)) % N, tF = TAN[kF];
+  const side = Math.sign(NRM[kF].x * (P[kL].x - P[kF].x) + NRM[kF].z * (P[kL].z - P[kF].z)) || 1; // the side the lower road is on
+  const F = trackPoint(kF, side * (ROAD_W + SH[kF] - 1.5)), an = C.angle * Math.PI / 180;
+  const ux = tF.x * Math.cos(an) + NRM[kF].x * side * Math.sin(an), uz = tF.z * Math.cos(an) + NRM[kF].z * side * Math.sin(an);
   bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
   bsign.lip = { x: F.x + ux * horiz, z: F.z + uz * horiz };
   bsign.L = { x: F.x, z: F.z }; // where the sign stands (what weapons aim at)
   bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
-  bsign.baseY = P[kC].y; bsign.kC = kC;
+  bsign.baseY = P[kF].y; bsign.kF = kF; bsign.side = side;
   bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
 }
 // height the lying sign adds at (x, z), 0 off it (and 0 while it's standing)
@@ -19154,7 +19207,7 @@ function bsignBuild() {
 }
 function bsignUp() {
   bsign.st = 0; bsign.t = 0; bsign.hp = 1; bsign.greedy.clear();
-  if (bsign.board) bsign.board.rotation.set(0, 0, 0);
+  if (bsign.board) bsign.board.rotation.set(TUNING.beachSign.lean, 0, 0); // leaning out over the edge
 }
 // a hit: dmg 1 = a missile or blast, less for a bullet
 function bsignHit(dmg, host = true) {
@@ -19177,7 +19230,7 @@ function bsignTick(dt, host) {
   if (bsign.st !== 1) return;
   bsign.t += dt;
   const u = Math.min(1, bsign.t / C.fall), e = u * u, end = Math.PI / 2 - Math.asin(Math.min(0.95, C.rampH / C.len)); // away from the cars, the far end up on the rocks
-  bsign.board.rotation.x = end * e;
+  bsign.board.rotation.x = C.lean + (end - C.lean) * e;
   if (u < 1) return;
   bsign.st = 2;
   const F = bsign.F, L = bsign.lip;
@@ -19202,7 +19255,7 @@ function bsignLaunch(car) {
   const x0 = car.pos.x, z0 = car.pos.z, H = carGround(car) + (car.y || 0), G = bsign.G;
   const vx = (G.x - x0) / T_, vz = (G.z - z0) / T_, vy = (G.y - H + 0.5 * gr * T_ * T_) / T_;
   let d = bsign.kL - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
-  car.prog += d; car.idx = bsign.kL; // the skipped road counts as driven
+  car.prog += d; car.idx = bsign.kL; car.bsSkip = d; // the skipped road counts as driven
   car.bsFly = { t: 0, x0, z0, H, vx, vz, vy, h0: car.h };
   bsign.greedy.delete(car);
   burst(x0, H, z0, 0xc8955a, 10, 8, 6, 0.6); rumble(car, 0.5, 0.6, 200);
@@ -19290,16 +19343,83 @@ function breakables() {
   return out;
 }
 
+// ----- the fallen lighthouse (Quentin 15:30: "needs to cover more of the track... make another jump") -----
+// It falls straight across the road (not at an angle along it), long enough to reach past the far
+// side, and lies as a jump: rubble ramps up to it on the side you come from, and it drops away sharp
+// on the far side, so at speed you fly off it. Slow, you just bump over.
+TUNING.smash.humpH = 2.4;
+function lhCover() { const L = BEACH.lighthouse, k = L.k, d = Math.hypot(P[k].x - L.x, P[k].z - L.z); return d + ROAD_W + SH[k] + 3; } // foot to past the far verge
+const bsBaseLhUp = smashLhUp;
+smashLhUp = function () {
+  bsBaseLhUp();
+  const L = BEACH.lighthouse; if (!L) return;
+  const k = L.k, nx = P[k].x - L.x, nz = P[k].z - L.z, nl = Math.hypot(nx, nz) || 1;
+  smash.dir = { x: nx / nl, z: nz / nl }; smash.len = lhCover();
+  smQ.down.setFromUnitVectors(Y_UP, new T.Vector3(smash.dir.x, 0, smash.dir.z));
+  smQ.crack.setFromUnitVectors(Y_UP, new T.Vector3(smash.dir.x * 0.08, 1, smash.dir.z * 0.08).normalize());
+  if (smash.lhRamp) smash.lhRamp.visible = false;
+};
+// lying down: stretched to reach across, sunk so its top is the jump's lip, with its rubble ramp
+function lhLieDown() {
+  const L = BEACH.lighthouse; if (!L) return;
+  smash.lh.st = 3; smash.lh.hits = TUNING.smash.lhHits;
+  L.g.quaternion.copy(smQ.down);
+  const sq = 0.7, roadY = P[L.k].y, H = TUNING.smash.humpH;
+  L.g.scale.set(sq, smash.len / 22.4, sq); L.g.position.set(L.x, roadY + H - 2.6 * sq, L.z);
+  if (BEACH.beam) BEACH.beam.visible = false;
+  // the rubble ramp up to it, on the side the cars come from
+  if (!smash.lhRamp || smash.lhRamp.parent !== trackGroup) {
+    const g = new T.Group(); g.userData.dynamic = true; trackGroup.add(g); smash.lhRamp = g;
+    const m = new T.MeshStandardMaterial({ color: 0xbcaaa4, roughness: 1, flatShading: true }), w = new T.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.9, flatShading: true });
+    const slab = new T.Mesh(boxGeo, m); slab.scale.set(1, 0.5, LH_RUN / Math.cos(Math.atan(H / LH_RUN))); slab.position.set(0, H / 2 - 0.2, -LH_RUN / 2); slab.rotation.x = -Math.atan(H / LH_RUN); g.add(slab); smash.lhSlab = slab;
+    for (let i = 0; i < 10; i++) { const r = new T.Mesh(new T.DodecahedronGeometry(0.7 + (i % 3) * 0.3), i % 2 ? m : w); r.position.set(0, 0.3, -LH_RUN * (0.2 + 0.08 * i)); r.userData.u = i / 9; g.add(r); }
+  }
+  const g = smash.lhRamp, t = TAN[L.k], d = smash.dir;
+  g.visible = true; g.position.set(L.x + d.x * smash.len / 2, roadY, L.z + d.z * smash.len / 2);
+  g.rotation.y = Math.atan2(t.x, t.z); // local +z = along the road, -z = the side you come from
+  smash.lhSlab.scale.x = smash.len;
+  g.children.forEach(o => { if (o.userData.u != null) o.position.x = (o.userData.u - 0.5) * smash.len * 0.9; });
+}
+const LH_RUN = 7; // metres of rubble ramp before the lip
+lhHump = function (x, z) {
+  if (smash.lh.st !== 3) return 0;
+  const L = BEACH.lighthouse, d = smash.dir, rx = x - L.x, rz = z - L.z, s = rx * d.x + rz * d.z, H = TUNING.smash.humpH;
+  if (s < 0 || s > smash.len) return 0;
+  const t = TAN[L.k], side = Math.sign(-t.x * d.z + t.z * d.x) || 1, w = (-rx * d.z + rz * d.x) * side; // along the road, + = the way cars go
+  let h;
+  if (w < -LH_RUN || w > 1.6) return 0;
+  if (w <= 0) h = H * (w + LH_RUN) / LH_RUN; // up the rubble
+  else h = H * (1 - w / 1.6); // off the far side (under 2 m a tick, so it launches, never swallows)
+  return h * Math.min(1, (smash.len - s) / 1.5, s / 1.5 + 0.2);
+};
+const bsBaseLhTick = lhTick;
+lhTick = function (dt, host) {
+  const was = smash.lh.st;
+  bsBaseLhTick(dt, host);
+  if (was === 2 && smash.lh.st === 3) lhLieDown();
+};
+
 // ----- hooks -----
 // set up with every new match / wave reset (and rebuilt if the track was)
+// (Quentin 15:30: "once it's shot down, it stays down, same as the lighthouse") a new match puts the
+// sign and the lighthouse back up; nothing else does (dev builds repeat the wave every 30 s, and each
+// wave used to stand them both back up)
+const bsBaseStartMatch = startMatch;
+startMatch = function (...a) { bsign.newMatch = true; return bsBaseStartMatch(...a); };
+bsign.newMatch = true;
 const bsBaseTsuReset = tsunamiReset;
 tsunamiReset = function () {
+  const keep = !bsign.newMatch && !netClient, signWas = bsign.st, lhWas = typeof smash !== 'undefined' && smash.lh ? smash.lh.st : 0;
+  bsign.newMatch = false;
   bsBaseTsuReset();
+  if (keep && lhWas >= 2 && typeof smash !== 'undefined' && smash.on) lhLieDown();
   bsign.on = !!(tsu.on && curTrack && curTrack.theme === 'beach');
   for (const c of cars) c.bsFly = null;
   if (!bsign.on) return;
-  if (!bsign.g || bsign.g.parent !== trackGroup) bsignBuild();
+  const rebuilt = !bsign.g || bsign.g.parent !== trackGroup;
+  if (rebuilt) bsignBuild();
   bsignUp();
+  if (keep && !rebuilt && signWas >= 1) { bsign.st = 2; bsign.board.rotation.x = Math.PI / 2 - Math.asin(Math.min(0.95, TUNING.beachSign.rampH / TUNING.beachSign.len)); }
 };
 // the ramp is ground
 const bsBaseGround = tsunamiGround;

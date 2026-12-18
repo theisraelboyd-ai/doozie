@@ -181,7 +181,9 @@ const SONGS = {
       if (step % 8 === 0 || (inten >= 2 && step % 8 === 6)) D.kick(t); if (step % 8 === 4) D.snare(t); if (step % 2 === 0 || inten >= 2) D.hat(t, step % 4 === 2 ? 1 : 0.6);
     } },
 };
-const THEME_SONG = { beach: 'seaside', volcano: 'volcano', starport: 'starport', space: 'starport' };
+const THEME_SONG = { beach: 'seaside', volcano: 'volcano', starport: 'starport', space: 'starport', thistle: 'thistle', dunes: 'dunes' };
+// Thistlebridge and Sunfall Dunes only have recorded music (Quentin's Mureka tracks); the synth band stands in with its nearest tunes
+SONGS.thistle = SONGS.thistle || SONGS.lobby; SONGS.dunes = SONGS.dunes || SONGS.bright;
 // Volcano Run (src/28-volcano.js): window.__volcano = { phase: 'calm' | 'building' | 'erupting', build 0..1, lap 1..3 in the cycle }
 function volcanoErupting() { const V = window.__volcano; return !!((V && (V.phase === 'erupting' || V.erupting)) || mus.event === 'erupt' || (mus.eruptT && performance.now() - mus.eruptT < 40000 && !V)); }
 function volcanoLap() { const V = window.__volcano; if (V && V.lap) return V.phase === 'building' ? 3 : V.lap; let l = 1; for (const c of cars) if (c.active && c.lapShown > l) l = c.lapShown; return l; }

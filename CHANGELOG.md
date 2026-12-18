@@ -4,6 +4,10 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B151 · 2026-12-18 · Sunfall Dunes: cars can't get stuck on camels, a car stuck far behind loses its short-cut protection, the camera rises high over the pyramid to show all three roads, and the boost-pad arrows point forward
+- B150 · 2026-12-18 · Tsunami Beach: the BEACH THIS WAY sign moves just round the first cliff hairpin (wider, leaning over the drop) and skips only the second hairpin; the sign and lighthouse stay down all match, and the fallen lighthouse lies across the road as a jump
+- B149 · 2026-12-18 · Music plays at its true speed again (no more slowed-down songs), and fewer audio drop-outs on the TV box
+- B148 · 2026-12-18 · Quentin's own new music for Thistlebridge and Sunfall Dunes, mixed from his stems with smooth loops
 - B147 · 2026-12-18 · Sunfall Dunes: the pyramid middle goes up a steep ramp and over a 26 m summit (one weapon on top, lands in time with the side roads); the camel short cut gets a path, sign, torches and arch; more huts, stalls, palm groves and ruins, and warmer, smoother sand
 - B146 · 2026-12-18 · Thistlebridge: the story (fires, army, dragon, burnt town) carries on from round to round so short knock-out rounds still get there; hay bales thud, soldiers get a punch, the dragon's fire roars, the crowd cheers at the gates, and recorded music replaces the synth tune
 - B145 · 2026-12-18 · Track fun: a short panel of 8 plain sliders you can open mid-race on any track (LB+RB+B, F8 or the 🎚 button): speed, boost, weapon boxes, knock-out distance, jump height, plus three of the track's own; the long Feel Lab list is gone

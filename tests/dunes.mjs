@@ -88,6 +88,23 @@ try {
     await window.__h.wait(3); return { k: +H.kk.toFixed(2) }; });
   if (herd.k > 0.5) pass('Camel herd: scatters out of the short cut when a car drives at it'); else fail('Herd: ' + JSON.stringify(herd));
 
+  // 5b a car driven into a camel never gets stuck on it: the camel is shoved aside
+  const camel = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], H = window.__dunes.herd;
+    window.__h.place(c, 'Camel corner', 40, 14, 25); await window.__h.wait(2);
+    const a = H.list[0], p = a.g.position, h = c.h; c.pos.x = p.x - Math.sin(h) * 3; c.pos.z = p.z - Math.cos(h) * 3; c.vel.set(Math.sin(h) * 6, Math.cos(h) * 6); c.gyTick = null;
+    const x0 = c.pos.x, z0 = c.pos.z; await window.__h.wait(4);
+    return { moved: Math.round(Math.hypot(c.pos.x - x0, c.pos.z - z0)), alive: c.alive, gap: +Math.hypot(c.pos.x - a.g.position.x, c.pos.z - a.g.position.z).toFixed(1) }; });
+  if (camel.alive && camel.moved > 25) pass(`Camels never trap a car: drove into one and carried on ${camel.moved} m`); else fail('Camel: ' + JSON.stringify(camel));
+
+  // 5c the camera swings up high over the pyramid so all three roads are in view
+  const high = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, Q = window.__dunesPlay, Y = window.__dunes.pyr;
+    for (const c of s.cars) if (c.active) { c.human = false; }
+    s.cars.filter(c => c.active).forEach((c, i) => { const k = window.__h.k('The pyramid', 20 - i * 6), p = s.trackPoint(k, i % 2 ? 3 : -3), q = s.trackPoint(k + 2, 0), h = Math.atan2(q.x - p.x, q.z - p.z);
+      c.alive = true; c.falling = false; c.pos.x = p.x; c.pos.z = p.z; c.h = h; c.vel.set(Math.sin(h) * 28, Math.cos(h) * 28); c.y = 0; c.vy = 0; c.air = false; c.idx = k; c.prog = Math.floor(c.prog / s.N) * s.N + k; c.gyTick = null; });
+    let w = 0, up = 0; await window.__h.wait(8, () => { w = Math.max(w, Q.high.w); up = Math.max(up, Q.high.want.y - Y.y); });
+    return { w: +w.toFixed(2), up: Math.round(up) }; });
+  if (high.w > 0.95 && high.up > 60) pass(`Pyramid high shot: the camera rises ${high.up} m over the plateau`); else fail('Pyramid shot: ' + JSON.stringify(high));
+
   // 6 the day goes on, and the computer cars race on
   await page.evaluate(() => { const s = window.__shunt; for (const c of s.cars) { c.human = false; } });
   const before = await page.evaluate(() => window.__dunesPlay.clock.day);
