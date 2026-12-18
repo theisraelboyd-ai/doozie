@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":163,"date":"2026-12-18","name":"Guests: type your name, then Fly & bomb (landscape only, tap a car to drop a bomb on it, a friendly pilot explains, pick which car to chase); spaceships on Starport; guest names on the TV"};
+const BUILD = {"n":164,"date":"2026-12-18","name":"Starport and Sunfall Dunes get a big look upgrade: space stations, traffic, nebula and lit halo walls on Starport; sphinx avenue, carved pyramid, colossi, flamingos, balloons and thousands of props on the Dunes"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -21834,6 +21834,896 @@ setTimeout(function funButton() {
 
 setTimeout(funLoad, 30); // after every lane has filled in its section (and before the Feel Lab takes its defaults)
 window.__fun = { open: funOpen, close: funClose, rows: funRows, state: fun, reset: funReset, nudge: funNudge };
+
+// ===== src/34-look.js =====
+// ---------- Look pass: shared tools for dressing tracks with lots of detail, cheaply ----------
+// Quentin 12-18: "add lots of details on the tracks ... so much more parts and pieces". Props are built from
+// simple shapes merged into one vertex-coloured geometry each (lookGeo), then stamped out many times as one
+// instanced batch (lookBatch): hundreds of palms, rocks or sphinxes cost one draw call per kind. Used by
+// 35-look-dunes.js and 35-look-starport.js. Nothing here changes how any track drives.
+
+// lookPart(geo, colour, [x, y, z], [sx, sy, sz], [rx, ry, rz]): one piece of a prop
+const _lkM = new T.Matrix4(), _lkQ = new T.Quaternion(), _lkE = new T.Euler(), _lkV = new T.Vector3(), _lkS = new T.Vector3(), _lkC = new T.Color();
+function lookGeo(parts) {
+  const geos = [];
+  let total = 0;
+  for (const [geo, colour, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], emis] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    _lkE.set(r[0], r[1], r[2], 'YXZ'); _lkQ.setFromEuler(_lkE);
+    _lkM.compose(_lkV.set(p[0], p[1], p[2]), _lkQ, _lkS.set(s[0], s[1], s[2]));
+    g.applyMatrix4(_lkM);
+    geos.push([g, _lkC.set(colour).clone(), emis || 0]); total += g.attributes.position.count;
+  }
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3), glo = new Float32Array(total);
+  let off = 0, anyGlow = false;
+  for (const [g, c, e] of geos) {
+    const n = g.attributes.position.count;
+    pos.set(g.attributes.position.array, off * 3); nor.set(g.attributes.normal.array, off * 3);
+    for (let i = 0; i < n; i++) { col[(off + i) * 3] = c.r; col[(off + i) * 3 + 1] = c.g; col[(off + i) * 3 + 2] = c.b; glo[off + i] = e; }
+    if (e) anyGlow = true;
+    off += n; g.dispose();
+  }
+  const out = new T.BufferGeometry();
+  out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('color', new T.BufferAttribute(col, 3));
+  if (anyGlow) out.setAttribute('glow', new T.BufferAttribute(glo, 1));
+  out.computeBoundingSphere();
+  return out;
+}
+// a vertex-coloured material; parts marked with a glow (6th value of a part, 0..1) light up by
+// mat.userData.glow.value (0 by day, up to 1 at night: the track's tick sets it), e.g. windows and lamps
+function lookMat(o = {}) {
+  const { glowOn, ...rest } = o;
+  const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...rest });
+  const glow = { value: glowOn != null ? glowOn : 0 }; m.userData.glow = glow; m.userData.keep = true;
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uGlow = glow;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;\nuniform float uGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * uGlow * 2.5;');
+  };
+  m.customProgramCacheKey = () => 'lookmat';
+  return m;
+}
+// a batch of one prop: list of [x, y, z, rotY, scale] (or [x, y, z, rotY, sx, sy, sz]) -> one InstancedMesh
+function lookBatch(parent, geo, mat, list, o = {}) {
+  if (!list.length) return null;
+  // split into map cells so the parts off screen (and out of the shadow's reach) are skipped
+  const cell = o.cell || 200, cells = new Map();
+  for (const q of list) { const key = Math.floor(q[0] / cell) * 65536 + Math.floor(q[2] / cell); (cells.get(key) || cells.set(key, []).get(key)).push(q); }
+  const d = new T.Object3D(), out = [];
+  for (const part of cells.values()) {
+    const im = new T.InstancedMesh(geo, mat, part.length);
+    part.forEach((q, n) => {
+      d.position.set(q[0], q[1], q[2]); d.rotation.set(0, q[3] || 0, 0, 'YXZ');
+      if (q.length >= 7) d.scale.set(q[4], q[5], q[6]); else d.scale.setScalar(q[4] || 1);
+      d.updateMatrix(); im.setMatrixAt(n, d.matrix);
+    });
+    im.castShadow = o.shadow !== false; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    if (o.detail) im.userData.detail = true; // hidden on Low graphics
+    parent.add(im); out.push(im);
+  }
+  return out[0];
+}
+// a seeded random, so the dressing is the same every build
+function lookRand(s) { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+// a canvas texture
+function lookTex(w, h, f, rep) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; } return t; }
+// a glowing billboard dot texture (soft round light)
+let _lookDot = null;
+function lookDotTex() { return _lookDot || (_lookDot = lookTex(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); })); }
+// glowing points (lamps, braziers): [x, y, z, ...]
+function lookGlowPts(parent, arr, size, color, o = {}) {
+  if (!arr.length) return null;
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(arr, 3));
+  const p = new T.Points(g, new T.PointsMaterial({ color, size, map: lookDotTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: o.opacity ?? 1, fog: o.fog ?? true }));
+  p.userData.dynamic = true; p.frustumCulled = false; parent.add(p); return p;
+}
+
+// ---------- screenshots for set dressing ----------
+// window.__look.snap(frac, opts): one frame from a chase-style spot at a share of the lap, through the real
+// graphics path (Fancy: bloom, tone mapping, shadows), for tools/look-shots.mjs. On Sunfall Dunes opts.day
+// picks the time of day (0 dawn, 1 midday, 2 sunset, 3 night).
+window.__look = {
+  snap(frac, o = {}) {
+    const back = o.back ?? 16, up = o.up ?? 7, ahead = o.ahead ?? 30, lat = o.lat ?? 0, fov = o.fov ?? 50;
+    const k = ((Math.round(frac * N) % N) + N) % N, ka = (k + Math.round(ahead / SPACING)) % N, kb = ((k - Math.round(back / SPACING)) % N + N) % N;
+    const gy = kk => (typeof groundY === 'function' ? groundY(kk) : P[kk].y);
+    const far = camera.far, f0 = camera.fov;
+    camTarget.set(P[k].x, gy(k), P[k].z);
+    camera.position.set(P[kb].x + NRM[kb].x * lat, gy(kb) + up, P[kb].z + NRM[kb].z * lat);
+    if (o.pos) camera.position.set(...o.pos);
+    camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0);
+    camera.lookAt(o.look ? new T.Vector3(...o.look) : new T.Vector3(P[ka].x + NRM[ka].x * (o.aimLat || 0), gy(ka) + 1.5 + (o.aimUp || 0), P[ka].z + NRM[ka].z * (o.aimLat || 0)));
+    if (themeTick) themeTick(0.016, wt);
+    if (o.day != null && typeof dunesApplyDay === 'function' && curTrack.id === 'dunes') { dunesClock.day = o.day; dunesApplyDay(o.day, o.storm || 0); if (typeof lookDunesNight === 'function') lookDunesNight(); }
+    draw();
+    const url = renderer.domElement.toDataURL('image/png');
+    renderer.info.autoReset = false; renderer.info.reset(); renderer.render(scene, camera);
+    this.last = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; renderer.info.autoReset = true;
+    camera.far = far; camera.fov = f0; camera.updateProjectionMatrix();
+    return url;
+  },
+  info() { return this.last || {}; },
+};
+
+// ---------- merge plain static meshes that share a material into one mesh each ----------
+// (Starport: every object there is drawn even off screen, because the world is bent round the halo, so a
+// few hundred little lamps, thrusters and plates cost a draw call each, every frame.) Skips anything
+// moving (userData.dynamic on it or a parent), instanced, transparent, or listed in keep (a Set of objects
+// some code changes later, e.g. lights that blink by hiding).
+// materials that look the same merge together, even when each lamp made its own copy
+function lookMatSig(m) {
+  if (m.onBeforeCompile && m.onBeforeCompile.toString().length > 60 && !m.userData.spBend) return m.uuid; // (custom shaders: only exact matches)
+  const h = c => (c ? c.getHex() : -1);
+  return [m.type, h(m.color), h(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.map ? m.map.uuid : 0, m.side, m.vertexColors, m.opacity, m.blending, m.depthWrite, m.fog, m.flatShading, m.wireframe, m.userData.noBend ? 1 : 0].join('|');
+}
+function lookMergeStatic(root, keep) {
+  root.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic || (keep && keep.has(a))) return;
+    const m = o.material, g = o.geometry;
+    if (m.transparent || !g.attributes.position || g.morphAttributes.position || !o.visible) return;
+    const names = Object.keys(g.attributes).sort().join(',');
+    const key = lookMatSig(m) + '#' + o.castShadow + '#' + o.receiveShadow + '#' + names + '#' + o.renderOrder;
+    (groups.get(key) || groups.set(key, []).get(key)).push(o);
+  });
+  let saved = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const parts = []; let total = 0;
+    for (const o of list) { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); mtx.multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(mtx); parts.push(g); total += g.attributes.position.count; }
+    const out = new T.BufferGeometry();
+    for (const name of Object.keys(parts[0].attributes)) {
+      const sz = parts[0].attributes[name].itemSize, arr = new Float32Array(total * sz); let off = 0;
+      for (const g of parts) { const a = g.attributes[name]; for (let i = 0; i < a.count; i++) for (let c = 0; c < sz; c++) arr[(off + i) * sz + c] = a.array[i * sz + c] ?? a.getComponent(i, c); off += a.count; }
+      out.setAttribute(name, new T.BufferAttribute(arr, sz));
+    }
+    for (const g of parts) g.dispose();
+    out.computeBoundingSphere();
+    const mesh = new T.Mesh(out, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.renderOrder = list[0].renderOrder; mesh.frustumCulled = false;
+    root.add(mesh);
+    for (const o of list) o.parent.remove(o);
+    saved += list.length - 1;
+  }
+  return saved;
+}
+
+// ===== src/35-look-dunes.js =====
+// ---------- Sunfall Dunes look pass (Quentin 12-18: "render" it, with "so much more parts and pieces") ----------
+// Dresses the desert after its kit (03-x-kit-dunes.js) has built it: nothing here touches the roads, heights,
+// banks or anything a car can hit, only what you see. Built from merged, instanced props (34-look.js) so a
+// few thousand pieces cost a few dozen draw calls, and the kit's own plain scenery is baked into a handful
+// of meshes at the end (bakeColours), which more than pays for the new pieces on the TV box.
+//   Hero sets: the start gate (two temple pylons and a lintel framing the SUNFALL DUNES banner) with a royal
+//   viewing pavilion full of spectators; an avenue of sphinxes up to the pyramid, which gets carved stone,
+//   gold, braziers and a gate; two seated colossi cut into a cliff at Temple bend; a pair of giant stone
+//   legs by the Statue leap; a rock arch and stacked rock towers on the climb; reeds, lily pads, flamingos
+//   and a jetty at the oasis; three great pyramids on the horizon; hot-air balloons, circling vultures
+//   and a flying carpet in the sky.
+//   Everywhere: palms, shrubs, grass tufts, rocks, pots, crates, barrels, bones, wells, watchtowers.
+//   The sand gets soft wind ripples in its shading (no extra geometry).
+const LOOK_DUNES = { mats: [], glowMats: [], sky: [], birds: [], carpet: null, built: false };
+const lookDunesBaseKit = KITS.dunes;
+KITS.dunes = function (def) {
+  lookDunesBaseKit(def);
+  try { lookDunesDress(def); } catch (e) { console.warn('dunes look pass:', e); }
+  const baseTick = themeTick;
+  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); lookDunesTick(dt, t); };
+};
+// the day's night factor drives windows, lamps and braziers on the new props
+function lookDunesNight() {
+  const D = DUNES, n = D.skyU ? D.skyU.night.value : 0, st = D.skyU ? D.skyU.storm.value : 0, k = Math.max(n, st * 0.5);
+  for (const m of LOOK_DUNES.glowMats) m.userData.glow.value = k;
+  if (LOOK_DUNES.fire) LOOK_DUNES.fire.material.opacity = 0.25 + 0.75 * k;
+  if (LOOK_DUNES.lamps) LOOK_DUNES.lamps.material.opacity = dsm(0.15, 0.7, k);
+}
+function lookDunesTick(dt, t) {
+  if (!curTrack || curTrack.id !== 'dunes' || !LOOK_DUNES.built) return;
+  lookDunesNight();
+  const L = LOOK_DUNES;
+  for (const b of L.sky) { b.a += dt * b.v; b.g.position.set(b.cx + Math.cos(b.a) * b.r, b.y + Math.sin(t * 0.3 + b.ph) * 3, b.cz + Math.sin(b.a) * b.r); }
+  for (const b of L.birds) { b.a += dt * b.v; const x = b.cx + Math.cos(b.a) * b.r, z = b.cz + Math.sin(b.a) * b.r; b.g.position.set(x, b.y + Math.sin(t * 0.7 + b.ph) * 4, z); b.g.rotation.set(0, -b.a + (b.v > 0 ? 0 : Math.PI), b.v > 0 ? 0.35 : -0.35);
+    const f = Math.sin(t * 2.2 + b.ph) * 0.35; b.wl.rotation.z = 0.15 + f; b.wr.rotation.z = -0.15 - f; }
+  if (L.carpet) { const c = L.carpet; c.a += dt * 0.16; const x = c.cx + Math.cos(c.a) * c.r, z = c.cz + Math.sin(c.a) * c.r * 0.6;
+    c.g.position.set(x, c.y + Math.sin(t * 1.3) * 2.5, z); c.g.rotation.set(Math.sin(t * 2) * 0.05, -c.a - Math.PI / 2, Math.sin(t * 1.3) * 0.12, 'YXZ');
+    const a = c.g.userData.wave; if (a) { const p = a.attributes.position, b = a.userData.base; for (let i = 0; i < p.count; i++) p.setY(i, b[i * 3 + 1] + Math.sin(t * 5 + b[i * 3 + 2] * 0.9) * 0.25); p.needsUpdate = true; } }
+  if (L.flags) for (const f of L.flags) f.rotation.y = f.userData.ry + Math.sin(t * 3 + f.userData.ph) * 0.25;
+}
+
+function lookDunesDress(def) {
+  const D = DUNES, L = LOOK_DUNES, rnd = lookRand('dunes-look');
+  L.hero = {}; L.sky = []; L.birds = []; L.carpet = null; L.glowMats = []; L.flags = []; L.built = false;
+  const root = new T.Group(); root.name = 'dunesLook'; trackGroup.add(root);           // big static pieces (always shown)
+  const clutter = new T.Group(); clutter.userData.detail = true; trackGroup.add(clutter); // small pieces (hidden on Low)
+  const gH = D.gH, kAt = d => ((Math.round(d / SPACING) % N) + N) % N, S = n => D.S[n];
+  const at = (name, x, lat) => { const s = S(name), k = kAt(s.from + x); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat, ry: Math.atan2(TAN[k].x, TAN[k].z) }; };
+  const faceRoad = (x, z, k) => Math.atan2(P[k].x - x, P[k].z - z);
+  const pool = D.pool, pyr = D.pyr;
+  // ---- is a spot clear of every road, bank, the camel short cut, the pool, the pyramid and the statue? ----
+  const taken = new Map(), CELL = 6, tkey = (x, z) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
+  const claim = (x, z, r) => { for (let a = -r; a <= r; a += CELL) for (let b = -r; b <= r; b += CELL) taken.set(tkey(x + a, z + b), 1); };
+  const stHead = (() => { const s = S('Statue leap'), k = kAt(s.from + D.armTo + 22); return { x: P[k].x, z: P[k].z }; })();
+  const free = (x, z, m = 5, r = 0) => {
+    if (taken.has(tkey(x, z))) return false;
+    const n = nearestOnTrack(x, z); if (n.d > 600) return true;
+    const k = n.i, lat = dunesLat(x, z, k);
+    for (const [lo, hi] of dunesLanes(k)) if (lat > lo - m - r && lat < hi + m + r) return false;
+    const lim = DUNES_LIM[k]; if (lim) for (const [lo, hi] of lim) if (lat > lo - m - r && lat < hi + m + r) return false;
+    // (the nearest sample can be a section away from the road a spot is really beside: check a few more)
+    for (let j = -6; j <= 6; j += 3) { const kk = ((k + j) % N + N) % N, l2 = dunesLat(x, z, kk), a = (x - P[kk].x) * TAN[kk].x + (z - P[kk].z) * TAN[kk].z; if (Math.abs(a) < SPACING * 2.5) for (const [lo, hi] of dunesLanes(kk)) if (l2 > lo - m - r && l2 < hi + m + r) return false; }
+    if (Math.hypot(x - pool.x, z - pool.z) < pool.r + 4 + r) return false;
+    if (pyr && Math.hypot(x - pyr.x, z - pyr.z) < 150 + r) return false;
+    if (Math.hypot(x - stHead.x, z - stHead.z) < 30 + r) return false;
+    return true;
+  };
+
+  // ---------- materials ----------
+  const mat = lookMat({ roughness: 0.9 }), matGlow = lookMat({ roughness: 0.85 }), metalM = lookMat({ roughness: 0.35, metalness: 0.6 });
+  L.glowMats.push(matGlow, mat);
+  const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 6), C12 = new T.CylinderGeometry(1, 1, 1, 10), CN4 = new T.ConeGeometry(1, 1, 4), CN6 = new T.ConeGeometry(1, 1, 6);
+  const SPH = new T.SphereGeometry(1, 7, 5), ICO = new T.IcosahedronGeometry(1, 0), DOD = new T.DodecahedronGeometry(1, 0);
+  const col = {
+    sand: 0xe7b878, stone: 0xd8bf94, stoneL: 0xe8d3a8, stoneD: 0xb19470, stoneDD: 0x8c7254, red: 0xc0301c, gold: 0xffc93c, gold2: 0xe8a92a,
+    blue: 0x2f6f8f, teal: 0x2a9d8f, cream: 0xf3e2c0, orange: 0xe0892c, wood: 0x8a5a2e, woodD: 0x4a2c14, palmT: 0x8a6238, palmT2: 0x6e4a28,
+    leaf: 0x3f7d2c, leaf2: 0x5a9a34, leaf3: 0x2f6a24, olive: 0x7d8a3c, dry: 0xa8904c, pot: 0xb5623a, pot2: 0xc98a52, camel: 0xb98450, camelD: 0x8f6235,
+    lapis: 0x2a4a9a, turq: 0x3fb8b0, pink: 0xff7aa8, white: 0xf7f2e8, black: 0x1d1510, purple: 0x7a3fa0, green: 0x3f9a4a,
+  };
+  // ---------- prop geometries ----------
+  const G = {};
+  // palms: a curving ringed trunk, drooping fronds in two layers, coconuts
+  const palmGeo = (hgt, lean, fr) => {
+    const parts = []; let x = 0, y = 0; const n = 7;
+    for (let i = 0; i < n; i++) { const a = lean * i / n, r0 = 0.5 - i * 0.035; parts.push([C8, i % 2 ? col.palmT : col.palmT2, [x, y + hgt / n / 2, 0], [r0, hgt / n + 0.05, r0], [0, 0, -a]]); x += Math.sin(a) * hgt / n; y += Math.cos(a) * hgt / n; }
+    for (let i = 0; i < fr; i++) { const ry = i / fr * Math.PI * 2 + (i % 2) * 0.2, c = i % 3 === 0 ? col.leaf2 : i % 3 === 1 ? col.leaf : col.leaf3, dx = Math.sin(ry), dz = Math.cos(ry);
+      parts.push([B, c, [x + dx * 1.6, y + 0.35, dz * 1.6], [1.1, 0.12, 3.4], [-0.35, ry, 0]]);
+      parts.push([B, c, [x + dx * 4.4, y - 0.95, dz * 4.4], [0.8, 0.1, 3.2], [0.6, ry, 0]]);
+      }
+    for (let i = 0; i < 3; i++) parts.push([SPH, 0x6b4a22, [x + Math.cos(i * 1.6) * 0.5, y - 0.5, Math.sin(i * 1.6) * 0.5], [0.32, 0.36, 0.32]]);
+    parts.push([SPH, col.leaf3, [x, y + 0.2, 0], [0.7, 0.4, 0.7]]);
+    return lookGeo(parts);
+  };
+  G.palmA = palmGeo(11, 0.35, 9); G.palmB = palmGeo(14, 0.18, 10); G.palmC = palmGeo(8, 0.5, 8);
+  G.shrub = lookGeo([[ICO, col.olive, [0, 0.55, 0], [1.2, 0.8, 1.1]], [ICO, 0x6a7a30, [0.8, 0.4, 0.3], [0.8, 0.6, 0.8]], [ICO, 0x8f9a48, [-0.6, 0.35, -0.4], [0.7, 0.5, 0.7]]]);
+  G.dryShrub = lookGeo([[ICO, col.dry, [0, 0.5, 0], [1, 0.7, 1]], [ICO, 0x96803e, [0.7, 0.35, 0.2], [0.65, 0.5, 0.6]]]);
+  { const p = []; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; p.push([CN4, i % 2 ? 0xc9b46a : 0xb09a50, [Math.cos(a) * 0.25, 0.7, Math.sin(a) * 0.25], [0.12, 1.4, 0.12], [Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35]]); } G.tuft = lookGeo(p); }
+  G.rocks = lookGeo([[DOD, col.stoneD, [0, 0.6, 0], [1.6, 1.1, 1.3]], [DOD, col.stone, [1.4, 0.4, 0.6], [0.9, 0.7, 0.9]], [DOD, col.stoneDD, [-1.1, 0.3, -0.5], [0.7, 0.5, 0.6]]]);
+  G.boulder = lookGeo([[DOD, col.stoneD, [0, 1.6, 0], [3.2, 2.4, 2.8]], [DOD, 0xc49a6c, [2.2, 0.8, 1.4], [1.6, 1.2, 1.4]]]);
+  G.pots = lookGeo([[SPH, col.pot, [0, 0.7, 0], [0.6, 0.75, 0.6]], [C8, col.pot, [0, 1.35, 0], [0.25, 0.3, 0.25]], [SPH, col.pot2, [0.9, 0.5, 0.3], [0.45, 0.55, 0.45]], [C8, col.pot2, [0.9, 0.98, 0.3], [0.2, 0.2, 0.2]], [SPH, 0x8f4a2a, [-0.6, 0.4, 0.7], [0.4, 0.42, 0.4]]]);
+  G.crates = lookGeo([[B, col.wood, [0, 0.6, 0], [1.2, 1.2, 1.2]], [B, 0x9b6a3a, [1.3, 0.55, 0.2], [1.1, 1.1, 1.1], [0, 0.3, 0]], [B, 0x7d5030, [0.5, 1.75, 0.1], [1, 1, 1], [0, 0.6, 0]], [B, col.woodD, [0, 0.6, 0.61], [1.24, 0.12, 0.02]]]);
+  G.barrels = lookGeo([[C12, 0x7a4a26, [0, 0.7, 0], [0.55, 1.4, 0.55]], [C12, 0x3b3b3b, [0, 0.35, 0], [0.57, 0.08, 0.57]], [C12, 0x3b3b3b, [0, 1.05, 0], [0.57, 0.08, 0.57]], [C12, 0x8a5a2e, [1.1, 0.55, 0.3], [0.5, 1.1, 0.5], [Math.PI / 2, 0.4, 0]]]);
+  G.bones = lookGeo([[B, col.white, [0, 0.35, 0], [0.9, 0.6, 1.1]], [CN4, col.white, [0.75, 0.75, 0.1], [0.2, 1, 0.2], [0, 0, -0.9]], [CN4, col.white, [-0.75, 0.75, 0.1], [0.2, 1, 0.2], [0, 0, 0.9]], [B, col.black, [0.22, 0.4, 0.56], [0.2, 0.18, 0.02]], [B, col.black, [-0.22, 0.4, 0.56], [0.2, 0.18, 0.02]], [C8, 0xe8e0cc, [1.6, 0.12, -1.2], [0.1, 1.8, 0.1], [Math.PI / 2, 0.6, 0]], [C8, 0xe8e0cc, [-1.3, 0.12, -1.6], [0.1, 1.4, 0.1], [Math.PI / 2, -0.4, 0]]]);
+  // camels at rest (lying down) and standing: rounded body, hump, two-part neck, saddle blanket with tassels
+  const camelGeo = (lying, blanket) => {
+    const y = lying ? -1.5 : 0, p = [[SPH, col.camel, [0, 3.4 + y, 0], [1.1, 1.0, 2.0]], [SPH, col.camel, [0, 4.4 + y, -0.3], [0.85, 0.85, 1.0]],
+      [C8, col.camel, [0, 4.4 + y, 1.9], [0.38, 1.9, 0.42], [-0.8, 0, 0]], [C8, col.camel, [0, 5.6 + y, 2.6], [0.33, 1.3, 0.35], [0.35, 0, 0]],
+      [B, col.camel, [0, 6.15 + y, 3.1], [0.55, 0.55, 1.2]], [B, col.camelD, [0, 6.0 + y, 3.72], [0.45, 0.42, 0.3]], [SPH, col.camelD, [0.25, 6.5 + y, 2.6], [0.12, 0.2, 0.12]], [SPH, col.camelD, [-0.25, 6.5 + y, 2.6], [0.12, 0.2, 0.12]],
+      [B, blanket, [0, 4.6 + y, -0.6], [2.3, 0.18, 1.7]], [B, col.gold, [0, 4.0 + y, -0.6], [2.32, 0.18, 1.72]], [C8, col.camelD, [0, 3.2 + y, -2.0], [0.1, 1.4, 0.1], [0.4, 0, 0]]];
+    for (let i = 0; i < 5; i++) p.push([SPH, i % 2 ? col.red : col.gold, [-1.18, 3.6 + y, -1.3 + i * 0.35], [0.1, 0.16, 0.1]], [SPH, i % 2 ? col.red : col.gold, [1.18, 3.6 + y, -1.3 + i * 0.35], [0.1, 0.16, 0.1]]);
+    if (lying) for (const [a, b] of [[-0.8, -1.3], [0.8, -1.3], [-0.8, 1.2], [0.8, 1.2]]) p.push([C8, col.camel, [a, 0.35, b], [0.28, 1.6, 0.28], [Math.PI / 2, 0, 0]]);
+    else for (const [a, b] of [[-0.6, -1.5], [0.6, -1.5], [-0.6, 1.5], [0.6, 1.5]]) p.push([C8, col.camel, [a, 2.0, b], [0.26, 1.4, 0.26]], [C8, col.camelD, [a, 0.65, b], [0.2, 1.3, 0.2]], [SPH, col.camelD, [a, 1.35, b], [0.24, 0.24, 0.24]]);
+    return lookGeo(p);
+  };
+  G.camelLie = camelGeo(true, col.lapis); G.camelStand = camelGeo(false, col.red);
+  // sphinx: plinth, lion body, paws, head in a striped headdress
+  const sphinxGeo = () => {
+    const p = [[B, col.stoneD, [0, 0.6, 0], [3.4, 1.2, 7.4]], [B, col.stoneL, [0, 1.25, 0], [3.5, 0.12, 7.5]], [SPH, col.stone, [0, 2.35, -0.8], [1.35, 1.1, 2.6]],
+      [B, col.stone, [-0.75, 1.65, 2.2], [0.7, 0.55, 2.6]], [B, col.stone, [0.75, 1.65, 2.2], [0.7, 0.55, 2.6]], [SPH, col.stone, [0, 3.1, 1.0], [1.05, 1.25, 1.0]],
+      [B, col.stone, [0, 4.35, 1.35], [1.05, 1.25, 0.95]], [CN4, col.gold2, [0, 4.55, 1.15], [1.25, 1.9, 1.05], [0, Math.PI / 4, 0]], [B, col.lapis, [0, 4.25, 1.85], [1.0, 0.18, 0.05]], [B, col.lapis, [0, 3.95, 1.85], [1.0, 0.12, 0.05]],
+      [B, col.stoneL, [0, 4.25, 1.88], [0.82, 1.0, 0.1]], [B, col.black, [-0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.black, [0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.stoneD, [0, 4.1, 2.0], [0.16, 0.3, 0.12]],
+      [B, col.gold2, [-0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [B, col.gold2, [0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [C8, col.stone, [0, 2.2, -3.6], [0.2, 1.6, 0.2], [1.2, 0, 0]]];
+    return lookGeo(p);
+  };
+  G.sphinx = sphinxGeo();
+  G.obelisk = lookGeo([[B, col.stoneD, [0, 0.8, 0], [3.2, 1.6, 3.2]], [B, col.stoneL, [0, 1.75, 0], [2.6, 0.3, 2.6]], [CN4, col.stone, [0, 8.5, 0], [2.1, 26, 2.1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 16.2, 0], [0.85, 2.0, 0.85], [0, Math.PI / 4, 0]],
+    [B, col.stoneDD, [0, 7, 1.05], [0.25, 7, 0.05]], [B, col.stoneDD, [0, 7, -1.05], [0.25, 7, 0.05]], [B, col.stoneDD, [1.05, 7, 0], [0.05, 7, 0.25]], [B, col.stoneDD, [-1.05, 7, 0], [0.05, 7, 0.25]]]);
+  // (the obelisk's cone is 26 tall centred at 8.5: it pokes below the plinth, a cheap way to taper only the top)
+  G.column = lookGeo([[C12, col.stoneD, [0, 0.4, 0], [1.6, 0.8, 1.6]], [C12, col.stone, [0, 6.3, 0], [1.15, 11, 1.15]], [C12, col.lapis, [0, 2.6, 0], [1.18, 0.35, 1.18]], [C12, col.red, [0, 3.1, 0], [1.18, 0.2, 1.18]],
+    [C12, col.teal, [0, 10.6, 0], [1.2, 0.3, 1.2]], [CN6, col.stoneL, [0, 12.6, 0], [2.2, 2.6, 2.2], [Math.PI, 0, 0]], [B, col.stoneD, [0, 14.2, 0], [3.4, 0.7, 3.4]]]);
+  G.brazier = lookGeo([[C8, col.woodD, [0.5, 1.2, 0], [0.08, 2.5, 0.08], [0, 0, 0.25]], [C8, col.woodD, [-0.25, 1.2, 0.45], [0.08, 2.5, 0.08], [-0.22, 0, -0.12]], [C8, col.woodD, [-0.25, 1.2, -0.45], [0.08, 2.5, 0.08], [0.22, 0, -0.12]],
+    [C12, col.gold2, [0, 2.5, 0], [0.9, 0.5, 0.9]], [SPH, 0xff9a3a, [0, 2.75, 0], [0.75, 0.25, 0.75], [0, 0, 0], 1]]);
+  G.well = lookGeo([[C12, col.stone, [0, 0.6, 0], [2.2, 1.2, 2.2]], [C12, 0x203040, [0, 1.15, 0], [1.8, 0.08, 1.8]], [B, col.wood, [-2, 2.2, 0], [0.3, 3.4, 0.3]], [B, col.wood, [2, 2.2, 0], [0.3, 3.4, 0.3]], [C8, col.woodD, [0, 3.6, 0], [0.12, 4.2, 0.12], [0, 0, Math.PI / 2]],
+    [B, col.red, [0, 4.25, 0], [5, 0.15, 3], [0.3, 0, 0]], [C8, col.wood, [0.6, 2.4, 0], [0.35, 0.5, 0.35]], [C8, 0x7a4a26, [-2.8, 0.4, 0.6], [0.8, 0.8, 0.5]]]);
+  G.tower = lookGeo([[B, 0xd9a066, [0, 6, 0], [6, 12, 6]], [B, 0xe8b27a, [0, 12.5, 0], [7, 1, 7]], ...[-1, 1].flatMap(a => [-1, 1].map(b => [B, 0xd9a066, [a * 2.9, 13.6, b * 2.9], [1.2, 1.4, 1.2]])),
+    [B, 0x3a2414, [0, 9, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x3a2414, [0, 5, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x3a2414, [3.02, 9, 0], [0.1, 1.8, 1.2], [0, 0, 0], 1], [B, 0x3a2414, [0, 1.3, 3.02], [1.8, 2.6, 0.1]],
+    [C8, col.woodD, [0, 16.5, 0], [0.1, 6, 0.1]], [B, col.red, [1.2, 18.6, 0], [2.4, 1.4, 0.06]], [C8, col.woodD, [3.2, 10, 0], [0.12, 0.12, 2.2], [Math.PI / 2, 0, 0]]]);
+  // a big Bedouin tent: striped fabric roof on poles, a back wall, rug and cushions out front
+  const bigTentGeo = (c1, c2) => {
+    const p = [];
+    for (let i = 0; i < 6; i++) p.push([B, i % 2 ? c1 : c2, [-5 + i * 2 + 1, 3.6 + (i === 2 || i === 3 ? 0.6 : i === 1 || i === 4 ? 0.3 : 0), 0], [2.02, 0.12, 7], [0, 0, (i < 3 ? 0.18 : -0.18)]]);
+    p.push([B, c2, [0, 2.0, -3.4], [12, 3.6, 0.12]], [B, c1, [-6, 2.0, -0.2], [0.12, 3.4, 6.6]], [B, c1, [6, 2.0, -0.2], [0.12, 3.4, 6.6]]);
+    for (const [a, b] of [[-5.8, 3.3], [5.8, 3.3], [-2, 3.3], [2, 3.3], [0, -1]]) p.push([C8, col.woodD, [a, 2.1, b], [0.12, 4.4 + (a === 0 ? 0.8 : 0), 0.12]]);
+    p.push([B, col.red, [0, 0.04, 5.0], [7, 0.06, 3.6]], [B, col.gold, [0, 0.05, 5.0], [6, 0.065, 2.8]], [B, col.lapis, [0, 0.06, 5.0], [4.6, 0.07, 1.6]]);
+    for (let i = 0; i < 4; i++) p.push([SPH, [col.teal, col.orange, col.purple, col.red][i], [-3 + i * 2, 0.4, 1.6 + (i % 2) * 0.5], [0.8, 0.4, 0.6]]);
+    p.push([B, 0x3a2414, [0, 1.5, -3.33], [3, 2.6, 0.05], [0, 0, 0], 1]);
+    return lookGeo(p);
+  };
+  G.tentA = bigTentGeo(col.red, col.cream); G.tentB = bigTentGeo(col.blue, col.cream); G.tentC = bigTentGeo(col.orange, 0x5a2a1a);
+  // a market stall with hanging carpets, baskets and pots
+  G.stall = lookGeo([[B, col.wood, [0, 0.6, 0.6], [4.2, 1.2, 1.4]], ...[[-2, -1], [2, -1], [-2, 1.4], [2, 1.4]].map(([a, b]) => [C8, col.woodD, [a, 1.8, b], [0.1, 3.6, 0.1]]),
+    [B, col.teal, [0, 3.7, 0.2], [4.8, 0.14, 3.4], [0.15, 0, 0]], [B, col.red, [-1.2, 2.3, -1.05], [1.6, 2.6, 0.05]], [B, col.lapis, [0.6, 2.4, -1.05], [1.4, 2.4, 0.05]], [B, col.gold, [-1.2, 2.3, -1.03], [1.2, 0.2, 0.05]],
+    [SPH, col.pot, [-1.2, 1.5, 0.6], [0.4, 0.45, 0.4]], [SPH, col.pot2, [-0.3, 1.45, 0.6], [0.35, 0.4, 0.35]], [C8, 0xc9a050, [0.8, 1.45, 0.6], [0.5, 0.5, 0.5]], [SPH, 0xff8a2a, [0.8, 1.75, 0.6], [0.4, 0.15, 0.4]], [SPH, col.green, [1.6, 1.5, 0.6], [0.35, 0.3, 0.35]]]);
+  G.jars = lookGeo([[SPH, col.pot, [0, 0.9, 0], [0.8, 1.0, 0.8]], [C8, col.pot, [0, 1.95, 0], [0.32, 0.35, 0.32]], [B, col.lapis, [0, 1.1, 0], [1.65, 0.15, 1.65], [0, 0.785, 0]], [SPH, col.pot2, [1.4, 0.7, 0.2], [0.6, 0.75, 0.6]], [C8, col.pot2, [1.4, 1.5, 0.2], [0.25, 0.25, 0.25]]]);
+  G.wall = lookGeo([[B, 0xd9a066, [0, 1.1, 0], [6, 2.2, 0.8]], [B, 0xe8b27a, [-1.8, 2.5, 0], [2.4, 0.6, 0.85]], [B, 0xc98f58, [3.8, 0.7, 0.1], [1.6, 1.4, 0.8], [0, 0.2, 0]], [B, 0xd9a066, [4.6, 0.25, 0.9], [0.8, 0.5, 0.6], [0.3, 0.6, 0]], [B, 0xc98f58, [-3.6, 0.3, 0.7], [0.7, 0.6, 0.6], [0, 0.4, 0.3]]]);
+  G.cart = lookGeo([[B, col.wood, [0, 1.3, 0], [2.4, 0.3, 4]], [B, 0x7d5030, [-1.15, 1.8, 0], [0.12, 0.9, 4]], [B, 0x7d5030, [1.15, 1.8, 0], [0.12, 0.9, 4]], [C12, col.woodD, [1.3, 0.9, -1], [0.9, 0.15, 0.9], [0, 0, Math.PI / 2]], [C12, col.woodD, [-1.3, 0.9, -1], [0.9, 0.15, 0.9], [0, 0, Math.PI / 2]],
+    [C8, col.wood, [0, 1.1, 2.9], [0.08, 2.6, 0.08], [Math.PI / 2 - 0.25, 0, 0]], [SPH, col.dry, [0, 2.0, -0.5], [1, 0.6, 1.4]], [B, col.red, [0, 1.9, 1], [1.8, 0.4, 1]]]);
+  // a wooden jetty and a little felucca for the oasis
+  G.boat = lookGeo([[SPH, 0x8a5a2e, [0, 0.2, 0], [1.2, 0.55, 3.2]], [B, 0x5a3a1e, [0, 0.45, 0], [2.0, 0.1, 5.4]], [C8, col.woodD, [0, 3.2, 0.4], [0.1, 6, 0.1]], [CN4, col.white, [0, 3.6, -0.2], [0.1, 5.6, 2.2], [0, 0, 0]]]);
+  // spectators: a robe and a head, arms up, in a few colours
+  const fan = c => lookGeo([[CN6, c, [0, 0.75, 0], [0.42, 1.5, 0.42]], [SPH, 0x8a5a36, [0, 1.7, 0], [0.24, 0.26, 0.24]], [SPH, c === col.white ? col.red : col.white, [0, 1.85, 0], [0.27, 0.15, 0.27]], [C8, c, [0.3, 1.8, 0], [0.06, 0.7, 0.06], [0, 0, -0.4]], [C8, c, [-0.3, 1.8, 0], [0.06, 0.7, 0.06], [0, 0, 0.4]]]);
+  G.fans = [col.red, col.blue, col.white, col.gold, col.teal, col.purple].map(fan);
+
+  // ---------- placing ----------
+  const lists = {}; const add = (kind, x, z, ry, s, yOff = 0, sy) => { (lists[kind] || (lists[kind] = [])).push(sy != null ? [x, gH(x, z) + yOff, z, ry, s, sy, s] : [x, gH(x, z) + yOff, z, ry, s]); };
+  const addAt = (kind, x, y, z, ry, s) => (lists[kind] || (lists[kind] = [])).push([x, y, z, ry, s]);
+  const fires = [], lamps = [];
+  // scatter: n tries in a band d0..d1 metres out from the road edges, all round the lap
+  const scatter = (kind, n, d0, d1, s0, s1, m = 4, r = 1) => {
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor(rnd() * N), sd = rnd() < 0.5 ? -1 : 1, lanes = dunesLanes(k), e = sd > 0 ? lanes[lanes.length - 1][1] + d0 + rnd() * (d1 - d0) : lanes[0][0] - d0 - rnd() * (d1 - d0);
+      const x = P[k].x + NRM[k].x * e + TAN[k].x * (rnd() - 0.5) * 10, z = P[k].z + NRM[k].z * e + TAN[k].z * (rnd() - 0.5) * 10;
+      if (!free(x, z, m, r)) continue;
+      add(kind, x, z, rnd() * 6.28, s0 + rnd() * (s1 - s0));
+    }
+  };
+
+  // ---- 1 the start gate: two temple pylons framing the start banner, a lintel with a winged sun, flags ----
+  {
+    const k = 0, p = P[k], ry = Math.atan2(TAN[k].x, TAN[k].z), parts = [];
+    for (const sd of [-1, 1]) {
+      const cx = sd * 25; // pylon towers just past the banks
+      parts.push([B, col.stone, [cx, 9, 0], [16, 18, 7]], [B, col.stoneL, [cx, 18.4, 0], [17, 1, 7.6]], [B, col.stoneD, [cx, 0.6, 0], [17.5, 1.2, 8]]);
+      parts.push([B, col.red, [cx, 12, 3.55], [10, 4, 0.1]], [B, col.gold, [cx, 12, 3.6], [8, 0.6, 0.1]], [SPH, col.gold, [cx, 12, 3.56], [1.6, 1.6, 0.1]], [B, col.lapis, [cx, 6, 3.55], [12, 1.2, 0.1]], [B, col.turq, [cx, 4.4, 3.55], [12, 0.5, 0.1]]);
+      parts.push([B, col.red, [cx, 12, -3.55], [10, 4, 0.1]], [SPH, col.gold, [cx, 12, -3.56], [1.6, 1.6, 0.1]]);
+      for (const f of [-5.5, 5.5]) parts.push([C8, col.woodD, [cx + f, 14, 3.8], [0.2, 28, 0.2]]);
+      parts.push([B, 0x3a2414, [cx - sd * 4, 2.2, 3.52], [3, 4.4, 0.1], [0, 0, 0], 1]);
+    }
+    parts.push([B, col.stone, [0, 22.5, 0], [62, 3, 5]], [B, col.stoneL, [0, 24.3, 0], [63, 0.6, 5.6]], [B, col.lapis, [0, 22.5, 2.55], [40, 1.4, 0.1]], [B, col.lapis, [0, 22.5, -2.55], [40, 1.4, 0.1]]);
+    parts.push([SPH, col.gold, [0, 22.5, 2.7], [2.2, 2.2, 0.3]], [B, col.gold2, [-6, 22.8, 2.65], [8, 1.0, 0.1], [0, 0, 0.12]], [B, col.gold2, [6, 22.8, 2.65], [8, 1.0, 0.1], [0, 0, -0.12]]);
+    parts.push([SPH, col.gold, [0, 22.5, -2.7], [2.2, 2.2, 0.3]]);
+    const geo = lookGeo(parts), base = Math.min(gH(p.x + NRM[k].x * 25, p.z + NRM[k].z * 25), gH(p.x - NRM[k].x * 25, p.z - NRM[k].z * 25)) - 0.4;
+    lookBatch(root, geo, matGlow, [[p.x, base, p.z, ry, 1]]);
+    // flags on top of the pylon poles
+    const fm = new T.MeshStandardMaterial({ color: col.red, side: T.DoubleSide, roughness: 0.8 }), fg = new T.PlaneGeometry(3.6, 1.8).translate(1.8, 0, 0);
+    for (const sd of [-1, 1]) for (const f of [-5.5, 5.5]) {
+      const lx = sd * 25 + f, x = p.x + NRM[k].x * -lx + TAN[k].x * 3.8, z = p.z + NRM[k].z * -lx + TAN[k].z * 3.8; // (the gate's +x is the road's right)
+      const m = new T.Mesh(fg, fm); m.position.set(x, base + 27, z); m.userData.ry = ry + Math.PI / 2; m.userData.ph = sd * 2 + f; m.userData.dynamic = true; root.add(m); L.flags.push(m);
+    }
+    claim(p.x, p.z, 30);
+  }
+  // ---- 1b the royal viewing pavilion beside the start, packed with spectators ----
+  {
+    const s = S('Caravan camp'), k = kAt(s.from + 60), ry = Math.atan2(TAN[k].x, TAN[k].z), side = -1, off = 30;
+    const cx = P[k].x + NRM[k].x * side * off, cz = P[k].z + NRM[k].z * side * off, y0 = gH(cx, cz) - 0.3, parts = [];
+    // tiered stands (local +x along the road, local -z away from it): four steps, a striped canopy on gilded columns
+    for (let i = 0; i < 4; i++) parts.push([B, i % 2 ? col.stone : col.stoneL, [0, 0.6 + i * 1.2, -i * 2], [40, 1.2 + i * 2.4, 2], [0, 0, 0]]);
+    for (let i = 0; i < 10; i++) parts.push([B, i % 2 ? col.red : col.cream, [-18 + i * 4, 10.2, -3.5], [4.02, 0.2, 10], [0.12, 0, 0]]);
+    for (let i = 0; i < 6; i++) for (const zz of [1, -8]) parts.push([C12, col.gold2, [-19 + i * 7.6, 5, zz], [0.35, 10, 0.35]]);
+    parts.push([B, col.lapis, [0, 9.6, 1.5], [40, 0.8, 0.2]], [B, col.gold, [0, 9.0, 1.5], [40, 0.25, 0.22]]);
+    for (let i = 0; i < 8; i++) parts.push([B, i % 2 ? col.gold : col.red, [-17.5 + i * 5, 7.8, 1.55], [1.6, 2.4, 0.05]]); // hanging pennants
+    const geo = lookGeo(parts);
+    // (the pavilion's local frame: +x along the road, +z towards it)
+    const rot = Math.atan2(-NRM[k].x * side, -NRM[k].z * side);
+    lookBatch(root, geo, mat, [[cx, y0, cz, rot, 1]]);
+    // the crowd on the tiers
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 28; j++) {
+      if (rnd() < 0.12) continue;
+      const lx = -18.5 + j * 1.37 + (rnd() - 0.5) * 0.3, lz = -i * 2 + 0.2, ly = 1.2 + i * 1.2 + i * 1.2;
+      const x = cx + lx * c + lz * sn, z = cz - lx * sn + lz * c;
+      const kind = 'fan' + Math.floor(rnd() * 6); addAt(kind, x, y0 + (i + 1) * 2.4 - 1.2 + 0.05, z, rot + (rnd() - 0.5) * 0.4, 0.95 + rnd() * 0.2);
+    }
+    claim(cx, cz, 26);
+  }
+  // ---- camp: big tents, carts, stacked goods, resting camels, wells, lanterns ----
+  for (const [name, a, b] of [['Caravan camp', 100, 125], ['Caravan camp ', 20, 290], ['Camp return', 0, 100]]) {
+    if (!S(name)) continue;
+    for (let x = a; x < b; x += 16) for (const sd of [-1, 1]) {
+      const lat = sd * (D.verge + 14 + rnd() * 30), q = at(name, x + rnd() * 8, lat);
+      if (!free(q.x, q.z, 6, 5)) continue;
+      const r = rnd(), ry = faceRoad(q.x, q.z, q.k);
+      if (r < 0.35) { add(['tentA', 'tentB', 'tentC'][Math.floor(rnd() * 3)], q.x, q.z, ry, 0.9 + rnd() * 0.25); fires.push(q.x + Math.sin(ry) * 7, gH(q.x, q.z) + 1.2, q.z + Math.cos(ry) * 7); }
+      else if (r < 0.5) add('stall', q.x, q.z, ry, 1);
+      else if (r < 0.62) add(rnd() < 0.6 ? 'camelLie' : 'camelStand', q.x, q.z, rnd() * 6.28, 0.9 + rnd() * 0.15);
+      else if (r < 0.72) add('cart', q.x, q.z, ry + 1.2, 1);
+      else if (r < 0.8) add('well', q.x, q.z, rnd() * 6.28, 1);
+      else if (r < 0.9) add('jars', q.x, q.z, rnd() * 6.28, 1);
+      else add('crates', q.x, q.z, rnd() * 6.28, 1.2);
+      claim(q.x, q.z, 6);
+    }
+  }
+  // ---- whoops, climb, oasis bend: villages of watchtowers, wells, carts, jars ----
+  for (const [name, n0] of [['Dune whoops', 8], ['Camel corner', 4], ['Dune climb', 5], ['Oasis bend', 4], ['Camp return', 4]]) {
+    const s = S(name); if (!s) continue; let n = n0;
+    for (let i = 0; i < n0 * 3 && n > 0; i++) {
+      const x = rnd() * (s.to - s.from), sd = rnd() < 0.5 ? -1 : 1, q = at(name, x, sd * (D.verge + 20 + rnd() * 45));
+      if (!free(q.x, q.z, 10, 6)) continue;
+      const ry = faceRoad(q.x, q.z, q.k), r = rnd();
+      add(r < 0.3 ? 'tower' : r < 0.5 ? 'well' : r < 0.7 ? 'cart' : r < 0.85 ? 'jars' : 'stall', q.x, q.z, ry, 1); claim(q.x, q.z, 8); n--;
+    }
+  }
+  // ---- the avenue of sphinxes up to the pyramid (High plateau), braziers between them ----
+  {
+    const s = S('High plateau'), ps = S('The pyramid'), from = s.from + 20, to = ps.from + 40;
+    for (let d = from; d < to; d += 16) for (const sd of [-1, 1]) {
+      const k = kAt(d), lanes = dunesLanes(k), e = sd > 0 ? lanes[lanes.length - 1][1] + 6 : lanes[0][0] - 6;
+      const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e, ry = Math.atan2(-NRM[k].x * sd, -NRM[k].z * sd);
+      add('sphinx', x, z, ry, 1.6, -0.2);
+      const k2 = kAt(d + 8), e2 = sd > 0 ? dunesLanes(k2)[dunesLanes(k2).length - 1][1] + 4 : dunesLanes(k2)[0][0] - 4, x2 = P[k2].x + NRM[k2].x * e2, z2 = P[k2].z + NRM[k2].z * e2;
+      add('brazier', x2, z2, 0, 1.1); fires.push(x2, gH(x2, z2) + 3.3, z2);
+      claim(x, z, 6);
+    }
+  }
+  // ---- the pyramid: carved stone faces, gold trims, a gate at the foot of the ramp, obelisks, braziers ----
+  if (pyr) {
+    const s = S('The pyramid'), len = pyr.len, uc = (D.rampTo + D.slotTo) / 2, kc = kAt(s.from + uc * len), ry = Math.atan2(TAN[kc].x, TAN[kc].z);
+    const blockTex = lookTex(128, 128, (g, w, h) => { g.fillStyle = '#e9cf98'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(120,85,45,.55)'; g.lineWidth = 2;
+      for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 16) % 2 * 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+      for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,240,200' : '150,105,60'},${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); } }, true);
+    blockTex.repeat.set(6, 1);
+    // the kit's step layers get a carved stone-block texture (the same stepped boxes, just dressed)
+    const layerMat = new T.MeshStandardMaterial({ map: blockTex, color: 0xffffff, roughness: 0.9 });
+    const layerMat2 = new T.MeshStandardMaterial({ map: blockTex, color: 0xe6d2b0, roughness: 0.9 });
+    trackGroup.traverse(o => { if (o.isMesh && o.geometry === boxGeo && o.parent && o.parent.isGroup && o.parent !== trackGroup && Math.abs(o.parent.position.x - pyr.x) < 1 && Math.abs(o.parent.position.z - pyr.z) < 1 && o.scale.x > 20) o.material = o.material.color.getHex() === 0xf3d79a ? layerMat : layerMat2; });
+    // trims, braziers on every other step's corners, a gold band round the summit, hieroglyph banners on the near face
+    const g = new T.Group(); g.position.set(pyr.x, pyr.y - 0.4, pyr.z); g.rotation.y = ry; root.add(g);
+    const parts = [];
+    for (const [i, Ly] of pyr.layers.entries()) {
+      const y = Ly.y - (pyr.y - 0.4), w = Ly.w;
+      parts.push([B, i % 2 ? col.gold2 : col.lapis, [-w + 0.3, y - 0.2, (Ly.a0 + Ly.a1) / 2], [0.5, 0.3, Ly.a1 - Ly.a0], [0, 0, 0]], [B, i % 2 ? col.gold2 : col.lapis, [w - 0.3, y - 0.2, (Ly.a0 + Ly.a1) / 2], [0.5, 0.3, Ly.a1 - Ly.a0]]);
+      if (i % 2 === 0) for (const sx of [-1, 1]) for (const zz of [Ly.a0 + 1.5, Ly.a1 - 1.5]) { parts.push([C8, col.gold2, [sx * (w - 1.5), y + 0.4, zz], [0.6, 0.8, 0.6]]); const v = new T.Vector3(sx * (w - 1.5), y + 1.2, zz).applyAxisAngle(new T.Vector3(0, 1, 0), ry); fires.push(pyr.x + v.x, pyr.y - 0.4 + v.y, pyr.z + v.z); }
+    }
+    const L0 = pyr.layers[0];
+    for (let i = 0; i < 5; i++) for (const sx of [-1, 1]) parts.push([B, [col.red, col.lapis, col.gold, col.turq, col.red][i], [sx * (D.midW + 3 + i * 5), 4, L0.a0 - 0.1], [3.2, 7, 0.15]]); // hieroglyph banners on the face
+    lookBatch(g, lookGeo(parts), matGlow, [[0, 0, 0, 0, 1]]);
+    // the gate the middle road climbs through: two pylons and a lintel well above the cars, a gold sun disc on it
+    const kg = kAt(s.from + (D.rampFrom - 0.06) * len), gp = P[kg], gry = Math.atan2(TAN[kg].x, TAN[kg].z), gate = [];
+    for (const sd of [-1, 1]) gate.push([B, col.stone, [sd * 11.5, 7, 0], [7, 14, 4]], [B, col.stoneL, [sd * 11.5, 14.3, 0], [7.6, 0.7, 4.6]], [B, col.lapis, [sd * 11.5, 10.5, 2.05], [5, 0.9, 0.1]], [B, col.red, [sd * 11.5, 7, 2.05], [4, 3.6, 0.1]], [SPH, col.gold, [sd * 11.5, 7, 2.1], [1, 1, 0.1]], [CN4, col.gold, [sd * 11.5, 15.6, 0], [1.2, 2.2, 1.2], [0, Math.PI / 4, 0]]);
+    lookBatch(root, lookGeo(gate), mat, [[gp.x, gp.y - 0.3, gp.z, gry, 1]]);
+    for (const sd of [-1, 1]) { const x = gp.x + Math.cos(gry) * sd * 11.5 + Math.sin(gry) * 2.4, z = gp.z - Math.sin(gry) * sd * 11.5 + Math.cos(gry) * 2.4; fires.push(x, gp.y + 9.5, z); }
+    // obelisks and sphinx guards at the split and the join, out past the side roads
+    for (const u of [0.1, 0.9]) for (const sd of [-1, 1]) {
+      const k = kAt(s.from + u * len), e = sd * (dunesSideOff(u) + D.sideW + 8), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
+      add('obelisk', x, z, 0.3, 1.1, -0.2); claim(x, z, 6);
+    }
+    for (const u of [0.22, 0.5, 0.78]) for (const sd of [-1, 1]) {
+      const k = kAt(s.from + u * len), e = sd * (dunesSideOff(u) + D.sideW + 7), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
+      add('sphinx', x, z, Math.atan2(-NRM[k].x * sd, -NRM[k].z * sd), 1.7, -0.2);
+      const k2 = kAt(s.from + u * len + 10), e2 = sd * (dunesSideOff(u) + D.sideW + 4), x2 = P[k2].x + NRM[k2].x * e2, z2 = P[k2].z + NRM[k2].z * e2;
+      add('brazier', x2, z2, 0, 1.1); fires.push(x2, gH(x2, z2) + 3.3, z2);
+    }
+    // two smaller pyramids behind the big one, out past the far side roads
+    const small = lookGeo([[CN4, 0xe7c78c, [0, 0.5, 0], [1, 1, 1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 0.93, 0], [0.12, 0.14, 0.12], [0, Math.PI / 4, 0]]]);
+    const sm = [];
+    for (const [u, sd, sc] of [[0.55, 1, 46], [0.75, -1, 38], [0.3, -1, 30]]) { const k = kAt(s.from + u * len), e = sd * (D.side + D.sideW + 18 + sc * 0.7), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; sm.push([x, gH(x, z) - 1, z, ry, sc * 1.4, sc, sc * 1.4]); }
+    lookBatch(root, small, mat, sm);
+  }
+  // ---- Temple bend: two seated colossi carved into a sandstone cliff on the outside of the bend ----
+  {
+    const s = S('Temple bend'), mid = (s.to - s.from) / 2, k = kAt(s.from + mid), lanes = dunesLanes(k), e = lanes[0][0] - 30;
+    const cx = P[k].x + NRM[k].x * e, cz = P[k].z + NRM[k].z * e, rot = Math.atan2(NRM[k].x, NRM[k].z), y0 = gH(cx, cz) + 1, parts = []; L.hero.temple = [cx, y0, cz];
+    // the cliff (local +z faces the road)
+    parts.push([B, 0xc98a5a, [0, 18, -10], [96, 36, 18]], [B, 0xb57848, [0, 37, -12], [100, 4, 22]], [B, 0xd9a06a, [-44, 14, -4], [14, 28, 10]], [B, 0xd9a06a, [44, 14, -4], [14, 28, 10]]);
+    for (let i = 0; i < 6; i++) parts.push([B, i % 2 ? 0xbf7f4e : 0xd39563, [0, 3 + i * 6, -0.9], [96, 0.8, 0.4]]); // strata lines
+    for (const sx of [-16, 16]) { // a seated giant: throne, legs, torso, arms on the knees, head in a striped headdress, a crown
+      parts.push([B, col.stoneD, [sx, 9, -2], [14, 18, 6]], [B, col.stone, [sx - 2.6, 4.5, 3.4], [3.4, 9, 3.4]], [B, col.stone, [sx + 2.6, 4.5, 3.4], [3.4, 9, 3.4]], [B, col.stone, [sx, 10, 1.6], [9, 3, 7.2]],
+        [B, col.stone, [sx, 16.5, -0.2], [8, 11, 4.6]], [B, col.stone, [sx - 4.6, 12.5, 2.6], [1.8, 1.8, 6]], [B, col.stone, [sx + 4.6, 12.5, 2.6], [1.8, 1.8, 6]],
+        [B, col.stone, [sx, 25, 0.4], [4.6, 5.6, 4.2]], [CN4, col.stoneL, [sx, 26, 0], [5.6, 8, 4.6], [0, Math.PI / 4, 0]], [B, col.lapis, [sx, 24.5, 2.55], [4.4, 0.4, 0.1]], [B, col.lapis, [sx, 23.4, 2.55], [4.4, 0.3, 0.1]],
+        [B, col.black, [sx - 1, 25.5, 2.53], [0.9, 0.35, 0.1]], [B, col.black, [sx + 1, 25.5, 2.53], [0.9, 0.35, 0.1]], [B, col.stoneD, [sx, 22, 2.4], [1, 1.6, 0.8]], [C8, col.gold2, [sx, 31.5, -0.2], [1.6, 4, 1.6]]);
+    }
+    parts.push([B, 0x1a120c, [0, 7, -1.05], [8, 14, 0.2], [0, 0, 0], 1], [B, col.stoneL, [0, 14.8, -0.8], [11, 1.6, 1]], [SPH, col.gold, [0, 17.6, -0.7], [2, 2, 0.3]]); // the doorway, lit at night
+    lookBatch(root, lookGeo(parts), matGlow, [[cx, y0, cz, rot, 1]]);
+    for (const sx of [-30, -6, 6, 30]) { const x = cx + Math.cos(rot) * sx + Math.sin(rot) * 6, z = cz - Math.sin(rot) * sx + Math.cos(rot) * 6; add('brazier', x, z, 0, 1.3); fires.push(x, gH(x, z) + 3.6, z); }
+    claim(cx, cz, 52);
+    // a colonnade along the inside of the bend
+    const lanesI = k2 => dunesLanes(k2)[dunesLanes(k2).length - 1][1];
+    for (let x = 10; x < s.to - s.from - 6; x += 12) { const k2 = kAt(s.from + x), ee = lanesI(k2) + 8, px = P[k2].x + NRM[k2].x * ee, pz = P[k2].z + NRM[k2].z * ee; if (free(px, pz, 6)) { add('column', px, pz, 0, 1, -0.3); claim(px, pz, 4); } }
+  }
+  // ---- Statue leap: the giant's two legs still standing on their plinth, out past the landing ----
+  {
+    const s = S('Statue leap'), k = kAt(s.from + D.armTo + 120), e = dunesLanes(k)[dunesLanes(k).length - 1][1] + 40, x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
+    const legs = lookGeo([[B, col.stoneD, [0, 2, 0], [22, 4, 14]], [B, col.stoneL, [0, 4.2, 0], [22.6, 0.6, 14.6]], [B, col.stone, [-4, 6, 2.5], [5.5, 3.6, 9]], [B, col.stone, [4, 6, 2.5], [5.5, 3.6, 9]],
+      [C12, col.stone, [-4, 13, 0], [2.4, 11, 2.6]], [C12, col.stone, [4, 13, 0], [2.4, 11, 2.6]], [SPH, col.stone, [-4, 18.8, 0], [2.6, 1.6, 2.8]], [SPH, col.stone, [4, 18.8, 0], [2.6, 1.6, 2.8]],
+      [C12, col.stone, [-4, 24, 0], [3, 9, 3.2]], [C12, col.stone, [4, 24, 0], [3, 9, 3.2]], [B, col.stoneD, [0, 29, 0], [12, 2.4, 6], [0.1, 0, 0.15]], [B, col.stoneDD, [-1, 30.2, 0], [7, 1.2, 4], [0.3, 0.3, 0.5]]]);
+    lookBatch(root, legs, mat, [[x, gH(x, z) - 0.5, z, faceRoad(x, z, k), 1]]); L.hero.legs = [x, gH(x, z), z]; claim(x, z, 16);
+  }
+  // ---- Dune climb: a natural rock arch and stacked rock towers ----
+  {
+    const s = S('Dune climb'), k = kAt(s.from + 160), e = dunesLanes(k)[0][0] - 46, x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
+    const arch = lookGeo([[new T.TorusGeometry(16, 4.5, 8, 18, Math.PI), 0xc98a5a, [0, 0, 0], [1, 1.15, 1.2]], [DOD, 0xb57848, [-16, 2, 0], [6, 5, 6]], [DOD, 0xb57848, [16, 2, 0], [6, 5, 6]], [DOD, 0xd9a06a, [-6, 18.5, 0], [4, 2.4, 4.4]]]);
+    lookBatch(root, arch, mat, [[x, gH(x, z) - 1, z, faceRoad(x, z, k) + Math.PI / 2, 1]]); L.hero.arch = [x, gH(x, z), z]; claim(x, z, 22);
+    const stack = lookGeo([[C8, 0xc98a5a, [0, 3, 0], [3.2, 6, 3.2]], [C8, 0xe0a46c, [0, 6.4, 0], [3.4, 0.8, 3.4]], [C8, 0xb57848, [0.4, 9.5, 0], [2.6, 5.6, 2.6]], [C8, 0xe0a46c, [0.4, 12.6, 0], [2.9, 0.7, 2.9]], [DOD, 0xa86a3c, [0.6, 14.4, 0], [3.2, 2.4, 3.2]]]);
+    const st = [];
+    for (let i = 0; i < 60; i++) { const kk = Math.floor(rnd() * N), sd = rnd() < 0.5 ? -1 : 1, ls = dunesLanes(kk), ee = sd > 0 ? ls[ls.length - 1][1] + 40 + rnd() * 120 : ls[0][0] - 40 - rnd() * 120, px = P[kk].x + NRM[kk].x * ee, pz = P[kk].z + NRM[kk].z * ee;
+      if (!free(px, pz, 30, 6)) continue; const sc = 0.8 + rnd() * 1.4; st.push([px, gH(px, pz) - 1, pz, rnd() * 6, sc, sc * (0.8 + rnd() * 0.8), sc]); claim(px, pz, 8); }
+    lookBatch(root, stack, mat, st);
+  }
+  // ---- the oasis: reeds, lily pads, flamingos, a jetty with a boat, rocks round the water, palms ----
+  {
+    const reed = lookGeo([[C8, 0x5a8a34, [0, 1.6, 0], [0.06, 3.2, 0.06]], [C8, 0x4a7a2a, [0.3, 1.3, 0.2], [0.05, 2.6, 0.05], [0.15, 0, 0.1]], [C8, 0x6a9a3c, [-0.25, 1.4, 0.15], [0.05, 2.8, 0.05], [-0.1, 0, -0.15]], [C8, 0x6b3a1a, [0, 3.3, 0], [0.13, 0.6, 0.13]], [C8, 0x6b3a1a, [0.33, 2.7, 0.25], [0.12, 0.5, 0.12]]]);
+    const pad = lookGeo([[C12, 0x3f8a3a, [0, 0, 0], [1, 0.04, 1]], [SPH, 0xff9ac8, [0.3, 0.18, 0.2], [0.28, 0.18, 0.28]]]);
+    const flamingo = lookGeo([[SPH, col.pink, [0, 2.4, 0], [0.55, 0.42, 0.85]], [C8, col.pink, [0, 3.1, 0.6], [0.09, 1.2, 0.09], [0.4, 0, 0]], [C8, col.pink, [0, 3.65, 0.95], [0.08, 0.6, 0.08], [-0.5, 0, 0]], [SPH, col.pink, [0, 3.9, 0.95], [0.17, 0.17, 0.24]], [CN4, col.black, [0, 3.8, 1.25], [0.08, 0.35, 0.08], [2.2, 0, 0]],
+      [C8, 0xd86a8a, [0.05, 1.1, 0], [0.04, 2.2, 0.04]], [C8, 0xd86a8a, [-0.1, 1.7, 0.1], [0.04, 1.0, 0.04], [0.9, 0, 0]], [B, 0xc0406a, [0, 2.45, -0.6], [0.9, 0.2, 0.6]]]);
+    const R = [], Pd = [], F = [], Rk = [];
+    for (let i = 0; i < 140; i++) { const a = rnd() * 6.28, r = pool.r - 2 + rnd() * 7, x = pool.x + Math.cos(a) * r, z = pool.z + Math.sin(a) * r, n = nearestOnTrack(x, z); if (Math.abs(dunesLat(x, z, n.i)) < D.verge + 2) continue; R.push([x, D.waterY - 0.4, z, rnd() * 6, 0.8 + rnd() * 0.6]); }
+    for (let i = 0; i < 50; i++) { const a = rnd() * 6.28, r = 6 + rnd() * (pool.r - 4), x = pool.x + Math.cos(a) * r, z = pool.z + Math.sin(a) * r, n = nearestOnTrack(x, z); if (Math.abs(dunesLat(x, z, n.i)) < D.road + 3) continue; Pd.push([x, D.waterY + 0.05, z, rnd() * 6, 0.6 + rnd() * 0.8]); }
+    for (let i = 0; i < 14; i++) { const a = rnd() * 6.28, r = pool.r - 6 + rnd() * 3, x = pool.x + Math.cos(a) * r, z = pool.z + Math.sin(a) * r, n = nearestOnTrack(x, z); if (Math.abs(dunesLat(x, z, n.i)) < D.verge + 4) continue; F.push([x, D.waterY - 0.6, z, rnd() * 6, 1]); }
+    for (let i = 0; i < 40; i++) { const a = rnd() * 6.28, r = pool.r + 3 + rnd() * 6, x = pool.x + Math.cos(a) * r, z = pool.z + Math.sin(a) * r; if (!free(x, z, 3)) continue; Rk.push([x, gH(x, z), z, rnd() * 6, 0.5 + rnd() * 0.7]); }
+    lookBatch(clutter, reed, mat, R, { shadow: false }); lookBatch(clutter, pad, mat, Pd, { shadow: false }); lookBatch(root, flamingo, mat, F); lookBatch(clutter, G.rocks, mat, Rk);
+    // a jetty and a moored boat on the far side of the pool from the road
+    const kp = pool.k, sd = 1, e = pool.r - 2, jx = pool.x + NRM[kp].x * sd * e, jz = pool.z + NRM[kp].z * sd * e, jry = Math.atan2(-NRM[kp].x * sd, -NRM[kp].z * sd);
+    if (Math.abs(dunesLat(jx, jz, nearestOnTrack(jx, jz).i)) > D.verge + 4) {
+      const jetty = lookGeo([[B, col.wood, [0, 0.3, 0], [3, 0.25, 12]], ...[-5, -1, 3].flatMap(zz => [[C8, col.woodD, [-1.4, -0.4, zz], [0.15, 2, 0.15]], [C8, col.woodD, [1.4, -0.4, zz], [0.15, 2, 0.15]]])]);
+      lookBatch(root, jetty, mat, [[jx + Math.sin(jry) * 4, D.waterY + 0.1, jz + Math.cos(jry) * 4, jry, 1]]);
+      L.hero.jetty = [jx, D.waterY, jz]; lookBatch(root, G.boat, mat, [[jx + Math.sin(jry) * 6 + Math.cos(jry) * 3, D.waterY - 0.05, jz + Math.cos(jry) * 6 - Math.sin(jry) * 3, jry, 1]]);
+    }
+  }
+  // ---- palms: groves along the road and round the oasis (on top of the kit's own) ----
+  {
+    const pl = { palmA: [], palmB: [], palmC: [] }, kinds = ['palmA', 'palmB', 'palmC'];
+    const one = (x, z) => { if (!free(x, z, 4)) return; pl[kinds[Math.floor(rnd() * 3)]].push([x, gH(x, z) - 0.2, z, rnd() * 6.28, 0.8 + rnd() * 0.5]); };
+    for (let i = 0; i < 110; i++) { const k = Math.floor(rnd() * N), sd = rnd() < 0.5 ? -1 : 1, ls = dunesLanes(k), e = sd > 0 ? ls[ls.length - 1][1] + 6 + rnd() * 40 : ls[0][0] - 8 - rnd() * 40, cx = P[k].x + NRM[k].x * e, cz = P[k].z + NRM[k].z * e;
+      const n = 2 + Math.floor(rnd() * 4); for (let j = 0; j < n; j++) one(cx + (rnd() - 0.5) * 14, cz + (rnd() - 0.5) * 14); }
+    for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, r = pool.r + 6 + rnd() * 22; one(pool.x + Math.cos(a) * r, pool.z + Math.sin(a) * r); }
+    for (const kd of kinds) lookBatch(root, G[kd], mat, pl[kd]);
+  }
+  // ---- strings of lanterns on poles along both sides of the camp straights and the market stretches ----
+  {
+    const pole = lookGeo([[C8, col.woodD, [0, 3.5, 0], [0.14, 7, 0.14]], [SPH, col.gold2, [0, 7.1, 0], [0.22, 0.22, 0.22]]]), poles = [];
+    for (const [name, a, b] of [['Caravan camp', 15, 125], ['Caravan camp ', 10, 290], ['Camp return', 0, 100], ['Oasis bend', 0, 70]]) {
+      const s = S(name); if (!s) continue;
+      for (const sd of [-1, 1]) {
+        let prev = null;
+        for (let x = a; x <= Math.min(b, s.to - s.from); x += 14) {
+          const q = at(name, x, sd * (D.verge + 3.5)); 
+          const y = gH(q.x, q.z); poles.push([q.x, y, q.z, 0, 1]);
+          if (prev) for (let i = 1; i < 7; i++) { const t = i / 7; lamps.push(prev[0] + (q.x - prev[0]) * t, prev[1] + (y - prev[1]) * t + 6.8 - Math.sin(t * Math.PI) * 1.3, prev[2] + (q.z - prev[2]) * t); }
+          prev = [q.x, y, q.z];
+        }
+      }
+    }
+    lookBatch(root, pole, mat, poles, { shadow: false });
+  }
+  // ---- small stuff everywhere (hidden on Low graphics) ----
+  scatter('wall', 260, 4, 22, 0.8, 1.3, 4, 3);
+  scatter('shrub', 900, 3, 70, 0.6, 1.3, 3, 1);
+  scatter('shrub', 900, 1.5, 18, 0.7, 1.4, 1.5, 1);
+  scatter('dryShrub', 700, 3, 90, 0.6, 1.4, 3, 1);
+  scatter('dryShrub', 600, 1.5, 18, 0.7, 1.4, 1.5, 1);
+  scatter('tuft', 1600, 1.5, 50, 0.7, 1.4, 1.5, 0);
+  scatter('tuft', 1800, 0.5, 12, 0.8, 1.5, 0.5, 0);
+  scatter('rocks', 500, 3, 80, 0.5, 1.4, 3, 1);
+  scatter('rocks', 500, 1, 14, 0.5, 1.2, 1, 1);
+  scatter('boulder', 120, 15, 140, 0.8, 2.2, 8, 4);
+  scatter('bones', 40, 4, 40, 0.8, 1.2, 3, 1);
+  scatter('pots', 400, 2, 30, 0.8, 1.2, 2, 1);
+  scatter('crates', 220, 3, 30, 0.9, 1.3, 2, 1);
+  scatter('barrels', 220, 3, 30, 0.9, 1.2, 2, 1);
+  scatter('jars', 120, 3, 30, 0.8, 1.1, 2, 1);
+  const small = { wall: 1, jars: 1, shrub: 1, dryShrub: 1, tuft: 1, rocks: 1, bones: 1, pots: 1, crates: 1, barrels: 1 };
+  for (const kd in lists) {
+    const g = kd.startsWith('fan') ? G.fans[+kd.slice(3)] : G[kd]; if (!g) continue;
+    lookBatch(small[kd] ? clutter : root, g, kd === 'tower' || kd === 'brazier' || kd.startsWith('tent') ? matGlow : mat, lists[kd], { shadow: kd !== 'tuft', detail: !!small[kd] });
+  }
+  L.fire = lookGlowPts(root, fires, 5, 0xffa040, { opacity: 0.3 });
+  L.lamps = lookGlowPts(root, lamps, 2.4, 0xffd27a, { opacity: 0 });
+
+  // ---------- on the horizon: three great pyramids ----------
+  {
+    const cx = (D.box.x0 + D.box.x1) / 2, cz = (D.box.z0 + D.box.z1) / 2, g = lookGeo([[CN4, 0xe2b77a, [0, 0.5, 0], [1, 1, 1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 0.965, 0], [0.07, 0.07, 0.07], [0, Math.PI / 4, 0]]]);
+    const list = [[0, 520, 240], [0.09, 600, 190], [-0.08, 640, 150]].map(([da, r, h]) => { const a = 2.4 + da, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
+    const m = lookMat({ roughness: 1 }); lookBatch(root, g, m, list, { shadow: false });
+  }
+  // ---------- in the sky: hot-air balloons, circling vultures, a flying carpet ----------
+  {
+    const cx = (D.box.x0 + D.box.x1) / 2, cz = (D.box.z0 + D.box.z1) / 2;
+    const balloon = (c1, c2) => {
+      const p = [];
+      for (let i = 0; i < 10; i++) p.push([new T.SphereGeometry(1, 3, 12, i / 10 * Math.PI * 2, Math.PI * 2 / 10), i % 2 ? c1 : c2, [0, 0, 0], [8, 10, 8]]);
+      p.push([new T.CylinderGeometry(1, 0.35, 1, 10, 1, true), c1, [0, -10.5, 0], [4.8, 4, 4.8]], [B, col.wood, [0, -15.5, 0], [2.2, 1.6, 2.2]]);
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) p.push([C8, col.woodD, [a * 1.4, -13.3, b * 1.4], [0.04, 3.4, 0.04], [b * 0.2, 0, -a * 0.2]]);
+      return lookGeo(p);
+    };
+    const bals = [[col.red, col.gold], [col.blue, col.white], [col.green, col.gold], [col.purple, col.orange], [col.teal, col.cream]];
+    bals.forEach(([a, b], i) => {
+      const g = new T.Group(); g.userData.dynamic = true; root.add(g);
+      const m = new T.Mesh(balloon(a, b), mat); m.castShadow = false; g.add(m); g.scale.setScalar(1.4);
+      L.sky.push({ g, cx: cx + (rnd() - 0.5) * 500, cz: cz + (rnd() - 0.5) * 500, r: 120 + rnd() * 200, a: rnd() * 6.28, v: (rnd() < 0.5 ? -1 : 1) * (0.008 + rnd() * 0.01), y: 90 + rnd() * 70, ph: rnd() * 6 });
+    });
+    const wingG = new T.BoxGeometry(3.2, 0.12, 1.1).translate(1.6, 0, 0), bodyG = lookGeo([[SPH, 0x2a1d14, [0, 0, 0], [0.45, 0.4, 1.3]], [SPH, 0xd9b8a0, [0, 0.1, 1.2], [0.28, 0.28, 0.3]]]);
+    const birdM = new T.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.9 });
+    for (let i = 0; i < 7; i++) {
+      const g = new T.Group(); g.userData.dynamic = true; root.add(g);
+      g.add(new T.Mesh(bodyG, mat)); const wl = new T.Mesh(wingG, birdM), wr = new T.Mesh(wingG, birdM); wr.scale.x = -1; g.add(wl, wr);
+      const grp = i < 4 ? 0 : 1, k = grp ? kAt(S('Statue leap').from + 150) : kAt(S('Dune whoops').from + 100);
+      L.birds.push({ g, wl, wr, cx: P[k].x + (rnd() - 0.5) * 30, cz: P[k].z + (rnd() - 0.5) * 30, r: 25 + rnd() * 30, a: rnd() * 6.28, v: 0.25 + rnd() * 0.15, y: 45 + rnd() * 25, ph: rnd() * 6 });
+    }
+    // the flying carpet: a waving rug with tassels and a rider in a turban, looping over the camp
+    {
+      const g = new T.Group(); g.userData.dynamic = true; root.add(g);
+      const rugG = new T.PlaneGeometry(3.2, 5, 4, 10); rugG.rotateX(-Math.PI / 2); rugG.userData.base = Float32Array.from(rugG.attributes.position.array);
+      const rugTex = lookTex(64, 100, (c, w, h) => { c.fillStyle = '#9a2a2a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffc93c'; c.lineWidth = 4; c.strokeRect(4, 4, w - 8, h - 8); c.fillStyle = '#2a4a8a'; c.beginPath(); c.moveTo(w / 2, 18); c.lineTo(w - 14, h / 2); c.lineTo(w / 2, h - 18); c.lineTo(14, h / 2); c.fill(); c.fillStyle = '#ffc93c'; c.fillRect(w / 2 - 4, h / 2 - 4, 8, 8); });
+      const rug = new T.Mesh(rugG, new T.MeshStandardMaterial({ map: rugTex, side: T.DoubleSide, roughness: 0.9 })); g.add(rug); g.userData.wave = rugG;
+      const rider = new T.Mesh(lookGeo([[SPH, col.teal, [0, 0.8, 0], [0.75, 0.6, 0.75]], [CN6, col.teal, [0, 1.3, 0], [0.6, 1.1, 0.6]], [SPH, 0x8a5a36, [0, 2.15, 0], [0.32, 0.36, 0.32]], [SPH, col.white, [0, 2.4, 0], [0.4, 0.25, 0.4]], [SPH, col.red, [0, 2.65, 0], [0.12, 0.12, 0.12]]]), mat);
+      g.add(rider);
+      const ck = kAt(S('Caravan camp ').from + 150);
+      L.carpet = { g, cx: P[ck].x, cz: P[ck].z, r: 70, a: 0, y: 32 };
+    }
+  }
+  // ---------- the sand: soft wind ripples in the shading of the big ground mesh ----------
+  trackGroup.traverse(o => {
+    if (!o.isMesh || !o.material || !o.material.vertexColors || !o.material.map || o.material.userData.rippled) return;
+    if (o.geometry.attributes.position.count < 20000) return; // (only the desert floor)
+    const m = o.material; m.userData.rippled = true; m.userData.keep = true;
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRipW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRipW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRipW;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec2 q = vRipW.xz; float w1 = sin(dot(q, vec2(0.62, 0.38)) * 1.1 + sin(q.y * 0.05 + q.x * 0.02) * 4.0);
+          float w2 = sin(dot(q, vec2(-0.3, 0.9)) * 0.55 + sin(q.x * 0.031) * 3.0);
+          float fade = 1.0 - smoothstep(25.0, 140.0, length(vViewPosition));
+          vec3 pw = vec3((0.62 * w1 * 0.16 - 0.3 * w2 * 0.1), 0.0, (0.38 * w1 * 0.16 + 0.9 * w2 * 0.1)) * fade;
+          normal = normalize(normal + (viewMatrix * vec4(pw, 0.0)).xyz);
+        }`);
+    };
+    m.customProgramCacheKey = () => 'dunesRipple';
+    m.needsUpdate = true;
+  });
+  // ---------- bake the kit's plain scenery into a few big meshes (hundreds of palms, huts and stones were one
+  // draw call each); the props above are instanced already ----------
+  if (typeof bakeColours === 'function') bakeColours(trackGroup, 160);
+  L.built = true;
+  lookDunesNight();
+  window.__lookDunes = { hero: L.hero, pool: [pool.x, pool.z], lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])), fires: fires.length / 3 };
+}
+
+// ===== src/35-look-starport.js =====
+// ---------- Starport Loop look pass (Quentin 12-18: "render" it, "so much more parts and pieces") ----------
+// Dresses the halo after its kit (03-x-kit-starport.js) has built it. Nothing here is solid or changes the
+// road: the new pieces float in space beside and below the decks, so the view ahead stays clear.
+//   Space: a painted nebula dome, a bright far sun with a glow, and the deck reflects it (a space sky for
+//   the metal to mirror). Lighting: a cooler, harder key light and dim blue fill, so the glows pop.
+//   Along both runs: station modules out in space either side (habitats with lit windows, landing pads with
+//   parked ships, radar dishes, fuel tanks, cargo stacks, cranes, antenna masts with blinking tips, solar
+//   arrays), trusses under the deck, glowing studs along the lanes, lamp posts on the deck edges.
+//   Heroes: the Starport control spire beside the start, giant hologram signs, and streams of ship traffic
+//   flying in lanes past the halo.
+//   Then the kit's hundreds of small static lamps, plates and thrusters are merged into a few meshes
+//   (lookMergeStatic): on this track everything is drawn every frame (the world is bent round the halo), so
+//   that is what keeps the TV box smooth with all the new detail.
+const LOOK_SP = { lanes: [], blink: null, holo: [], built: false };
+const lookSpBaseKit = KITS.starport;
+KITS.starport = function (def) {
+  lookSpBaseKit(def);
+  try { lookSpDress(def); } catch (e) { console.warn('starport look pass:', e); }
+  const baseTick = themeTick;
+  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); lookSpTick(dt, t); };
+};
+function lookSpTick(dt, t) {
+  if (!curTrack || curTrack.id !== 'starport' || !LOOK_SP.built) return;
+  const L = LOOK_SP;
+  // ship traffic: each lane slides past the camera and wraps round
+  for (const ln of L.lanes) { ln.off += ln.v * dt; if (ln.off > ln.span / 2) ln.off -= ln.span; if (ln.off < -ln.span / 2) ln.off += ln.span; ln.g.position.set(camTarget.x + ln.off, camera.position.y + ln.y, ln.z); }
+  if (L.blink) L.blink.material.opacity = 0.35 + 0.65 * (Math.sin(t * 4) > 0 ? 1 : 0.15);
+  for (const h of L.holo) { h.m.material.opacity = h.o * (0.85 + 0.15 * Math.sin(t * 9 + h.ph)) * (Math.random() < 0.01 ? 0.4 : 1); if (h.spin) h.m.rotation.y += dt * h.spin; }
+  if (L.nebula) L.nebula.position.copy(camera.position);
+}
+
+function lookSpDress(def) {
+  const S = STARPORT, L = LOOK_SP, rnd = lookRand('starport-look');
+  L.lanes = []; L.holo = []; L.built = false;
+  const root = new T.Group(); root.name = 'starportLook'; trackGroup.add(root);
+  const edgeW = k => ROAD_W + SH[k];
+  // ---------- lighting and a space sky to reflect ----------
+  curTrack.light = { sun: 0xfff1e0, hemi: 0x7f96ff, ground: 0x1a1030, fancy: { sunI: 2.9, hemiI: 0.55, exposure: 1.0 }, simple: { sunI: 1.5, hemiI: 1.3 } };
+  // the nebula: soft clouds of colour painted on a canvas, on a dome round the camera (behind everything)
+  const neb = lookTex(1024, 512, (g, w, h) => {
+    g.fillStyle = '#03040c'; g.fillRect(0, 0, w, h);
+    const blob = (x, y, r, c, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    for (let i = 0; i < 70; i++) { const x = rnd() * w, y = h * (0.25 + rnd() * 0.5) + Math.sin(x / w * 6.28) * 60; blob(x, y, 50 + rnd() * 160, ['120,60,200', '40,120,220', '220,60,140', '30,190,200', '90,40,160'][i % 5], 0.12 + rnd() * 0.2); }
+    for (let i = 0; i < 18; i++) blob(rnd() * w, rnd() * h, 20 + rnd() * 60, '255,200,240', 0.05 + rnd() * 0.06);
+    for (let i = 0; i < 1600; i++) { const b = rnd(); g.fillStyle = `rgba(${200 + b * 55},${210 + b * 45},255,${0.3 + rnd() * 0.7})`; const s = rnd() < 0.97 ? 1 : 2; g.fillRect(rnd() * w, rnd() * h, s, s); }
+    // (wrap the seam: fade the last strip into the first)
+    const img = g.getImageData(0, 0, 24, h); g.globalAlpha = 0.5; g.putImageData(img, w - 24, 0); g.globalAlpha = 1;
+  });
+  const nebula = new T.Mesh(new T.SphereGeometry(4700, 48, 24), new T.MeshBasicMaterial({ map: neb, side: T.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 1, blending: T.AdditiveBlending }));
+  nebula.renderOrder = -20; nebula.frustumCulled = false; nebula.userData.dynamic = true;
+  if (S.sky) S.sky.add(nebula); // (turns with the stars; never bent)
+  // a bright far sun with a glow
+  if (S.sky) {
+    const sunM = new T.Sprite(new T.SpriteMaterial({ map: lookDotTex(), color: 0xfff0d0, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+    sunM.scale.setScalar(900); sunM.position.copy(SUN_OFF).normalize().multiplyScalar(4300); S.sky.add(sunM);
+    const core = new T.Sprite(new T.SpriteMaterial({ map: lookDotTex(), color: 0xffffff, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); core.scale.setScalar(220); core.position.copy(sunM.position); S.sky.add(core);
+  }
+  // the reflections: a little scene of the same space colours, made into an environment map once
+  if (!LOOK_SP.env) {
+    const es = new T.Scene(), sg = new T.SphereGeometry(100, 32, 16), cc = [], p = sg.attributes.position;
+    const top = new T.Color(0x2a3a8a), mid = new T.Color(0x6a3aa0), low = new T.Color(0x0a0c20), c = new T.Color();
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 100; c.copy(y > 0 ? mid.clone().lerp(top, y) : mid.clone().lerp(low, -y * 2)); cc.push(c.r * 0.6, c.g * 0.6, c.b * 0.6); }
+    sg.setAttribute('color', new T.Float32BufferAttribute(cc, 3));
+    es.add(new T.Mesh(sg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
+    for (const [x, y, z, col, r] of [[60, 40, -40, 0xffffff, 9], [-50, 20, 60, 0x3ee6ff, 14], [20, -30, 70, 0xff4fa0, 12]]) { const s = new T.Mesh(new T.SphereGeometry(r, 12, 8), new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(3) })); s.position.set(x, y, z); es.add(s); }
+    LOOK_SP.env = new T.PMREMGenerator(renderer).fromScene(es, 0.02).texture;
+  }
+  curTrack.env = LOOK_SP.env;
+  // the deck plating: a touch more metal so it picks up the space reflections
+  // and panels: seams across every 8 m, a seam down each side, rivets and faint scuffs (the strips get uvs here)
+  const deckTex = lookTex(128, 256, (g, w, h) => {
+    g.fillStyle = '#e8ecf6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '60,70,100'},${rnd() * 0.12})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 1 + rnd() * 2); }
+    g.fillStyle = 'rgba(30,36,60,.55)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h / 2, w, 2);
+    g.fillStyle = 'rgba(30,36,60,.35)'; g.fillRect(w / 2 - 1, 0, 2, h);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 4, w, 1);
+    for (const y of [10, h / 2 + 8]) for (let x = 6; x < w; x += 20) { g.fillStyle = 'rgba(30,36,60,.5)'; g.fillRect(x, y, 3, 3); }
+  }, true);
+  trackGroup.traverse(o => {
+    const m = o.material; if (!(o.isMesh && m && m.isMeshStandardMaterial && m.vertexColors && m.emissive && m.emissive.getHex() === 0x1a2440)) return;
+    m.metalness = 0.5; m.roughness = 0.42; m.envMapIntensity = 0.8; m.map = deckTex; m.needsUpdate = true;
+    const g = o.geometry, n = g.attributes.position.count; if (g.attributes.uv) return;
+    const uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[i * 2] = i % 2; uv[i * 2 + 1] = Math.floor(i / 2) * SPACING / 8; }
+    g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  });
+  // the halo's rim walls: dark plating dotted with thousands of lit windows
+  const winTex = lookTex(64, 64, (g, w, h) => { g.fillStyle = '#4a5372'; g.fillRect(0, 0, w, h); g.fillStyle = '#3a4260'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h);
+    for (let i = 0; i < 6; i++) { const on = rnd() < 0.7; g.fillStyle = on ? (rnd() < 0.7 ? '#cfefff' : '#ffd9a0') : '#262c40'; g.fillRect(6 + (i % 3) * 19, 10 + Math.floor(i / 3) * 26, 9, 12); } }, true);
+  winTex.repeat.set(220, 220);
+  if (S.ring) S.ring.g.traverse(o => { const m = o.material; if (o.isMesh && m && m.isMeshLambertMaterial && m.color.getHex() === 0xb4bccf && o.geometry.type === 'RingGeometry') { if (!m.userData.lookWin) { m.userData.lookWin = true; m.map = winTex; m.color.setHex(0xffffff); m.emissive.setHex(0x222a40); m.emissiveMap = winTex; m.emissiveIntensity = 1; m.needsUpdate = true; } } });
+
+  // ---------- materials and shapes ----------
+  const mat = lookMat({ roughness: 0.5, metalness: 0.45, glowOn: 1 }), matlo = lookMat({ roughness: 0.7, metalness: 0.2, glowOn: 1 });
+  const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 8), C16 = new T.CylinderGeometry(1, 1, 1, 16), SPH = new T.SphereGeometry(1, 10, 7), CN4 = new T.ConeGeometry(1, 1, 4), TOR = new T.TorusGeometry(1, 0.08, 6, 24);
+  const c = { hull: 0xb8c0d6, hull2: 0x8a93ad, dark: 0x2a3044, dark2: 0x3b4152, white: 0xe8ecf6, cyan: 0x3ee6ff, pink: 0xff4fa0, gold: 0xffd23f, orange: 0xff8a3a, win: 0xbfe8ff, green: 0x7dff9a, panel: 0x1b2a6a, teal: 0x2aa3a0, red: 0xff3b3b };
+  const G = {};
+  // habitat: a long cylinder hull with end caps, rows of lit windows, a docking ring and an antenna (along +z)
+  { const p = [[C16, c.hull, [0, 0, 0], [6, 24, 6], [Math.PI / 2, 0, 0]], [SPH, c.hull2, [0, 0, 12], [6, 6, 3]], [SPH, c.hull2, [0, 0, -12], [6, 6, 3]], [C16, c.dark2, [0, 0, 0], [6.3, 2, 6.3], [Math.PI / 2, 0, 0]], [C16, c.dark2, [0, 0, 7], [6.3, 1, 6.3], [Math.PI / 2, 0, 0]], [C16, c.dark2, [0, 0, -7], [6.3, 1, 6.3], [Math.PI / 2, 0, 0]]];
+    for (let i = 0; i < 8; i++) for (const a of [0.5, 1.3, 2.1, -0.5, -1.3, -2.1]) p.push([B, c.win, [Math.sin(a) * 6.02, Math.cos(a) * 6.02, -10 + i * 2.8], [0.9, 0.5, 1.2], [0, 0, -a], i % 3 ? 1 : 0.4]);
+    p.push([C8, c.hull2, [0, 8, 4], [0.25, 6, 0.25]], [SPH, c.red, [0, 11.2, 4], [0.45, 0.45, 0.45], [0, 0, 0], 1], [B, c.panel, [12, 0, 0], [14, 0.2, 6]], [B, c.panel, [-12, 0, 0], [14, 0.2, 6]], [C8, c.dark2, [0, 0, 0], [0.35, 28, 0.35], [0, 0, Math.PI / 2]]);
+    G.hab = lookGeo(p); }
+  // landing pad: an octagonal deck, glowing ring and H, light posts, a parked shuttle and a little tower
+  { const p = [[C8, c.dark2, [0, -1, 0], [16, 2, 16]], [C8, c.hull2, [0, 0.05, 0], [15, 0.1, 15]], [TOR, c.gold, [0, 0.15, 0], [10, 10, 10], [Math.PI / 2, 0, 0], 1], [B, c.gold, [0, 0.15, 0], [1, 0.1, 8], [0, 0, 0], 1], [B, c.gold, [0, 0.15, 0], [5, 0.1, 1], [0, 0, 0], 1],
+      [CN4, c.dark, [0, -9, 0], [10, 14, 10], [Math.PI, Math.PI / 8, 0]], [C8, c.cyan, [0, -16.5, 0], [2.4, 1, 2.4], [0, 0, 0], 1]];
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; p.push([C8, c.hull, [Math.sin(a) * 15, 1.5, Math.cos(a) * 15], [0.2, 3, 0.2]], [SPH, i % 2 ? c.cyan : c.pink, [Math.sin(a) * 15, 3.2, Math.cos(a) * 15], [0.45, 0.45, 0.45], [0, 0, 0], 1]); }
+    // the shuttle: a wedge body, cockpit, fins, glowing engines
+    p.push([CN4, c.white, [5, 2.3, 0], [2.6, 9, 1.4], [Math.PI / 2, Math.PI / 4, 0]], [B, c.pink, [5, 1.8, -2], [9, 0.3, 3]], [SPH, c.cyan, [5, 2.9, 2.2], [0.9, 0.6, 1.4], [0, 0, 0], 0.6], [B, c.white, [5, 3.8, -3.6], [0.3, 2.6, 2]], [C8, c.cyan, [3.6, 2, -4.6], [0.7, 0.6, 0.7], [Math.PI / 2, 0, 0], 1], [C8, c.cyan, [6.4, 2, -4.6], [0.7, 0.6, 0.7], [Math.PI / 2, 0, 0], 1]);
+    p.push([B, c.hull, [-10, 4, -6], [3, 8, 3]], [B, c.win, [-10, 7, -6], [3.2, 1.2, 3.2], [0, 0, 0], 1], [B, c.dark2, [-10, 8.3, -6], [4, 0.6, 4]]);
+    G.pad = lookGeo(p); }
+  // radar dish on a lattice mast
+  { const p = [[B, c.dark2, [0, 0, 0], [6, 3, 6]], [C8, c.hull2, [0, 6, 0], [0.8, 10, 0.8]], [new T.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, 1.1), c.white, [0, 12, 0], [7, 3, 7], [-0.9, 0, 0]], [C8, c.hull2, [0, 13.5, 2.2], [0.15, 6, 0.15], [-0.9, 0, 0]], [SPH, c.red, [0, 15.4, 4.4], [0.5, 0.5, 0.5], [0, 0, 0], 1]];
+    for (let i = 0; i < 4; i++) p.push([B, c.dark2, [0, 3 + i * 2.2, 0], [2.4, 0.15, 0.15], [0, i * 0.8, 0.6]]);
+    G.dish = lookGeo(p); }
+  // fuel tanks: three spheres in a frame, striped
+  { const p = []; for (let i = 0; i < 3; i++) { const x = (i - 1) * 7.5; p.push([SPH, c.white, [x, 6, 0], [3.4, 3.4, 3.4]], [C16, c.orange, [x, 6, 0], [3.45, 0.8, 3.45]], [C8, c.dark2, [x, 1.5, 0], [0.4, 3, 0.4]]); }
+    p.push([B, c.dark2, [0, 0, 0], [24, 1, 6]], [C8, c.hull2, [0, 9.6, 0], [0.35, 22, 0.35], [0, 0, Math.PI / 2]], [B, c.gold, [0, 0.55, 3.05], [24, 0.3, 0.1], [0, 0, 0], 1]);
+    G.tanks = lookGeo(p); }
+  // cargo: stacked containers in station colours on a pallet deck with a crane arm
+  { const p = [[B, c.dark2, [0, -0.6, 0], [22, 1.2, 12]]], cols = [c.orange, c.teal, c.white, c.pink, 0x5a6aa0, c.gold];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) for (let l = 0; l < 3 - (i % 2); l++) p.push([B, cols[(i * 3 + j * 2 + l) % cols.length], [-7.5 + i * 5, 1.25 + l * 2.6, -2.8 + j * 5.6], [4.6, 2.5, 5.2]]);
+    p.push([B, c.gold, [10, 7, 0], [1, 14, 1]], [B, c.gold, [4, 14, 0], [13, 0.9, 0.9]], [C8, c.dark, [0, 11, 0], [0.06, 6, 0.06]], [B, c.orange, [0, 7.6, 0], [4.6, 2.5, 5.2]], [SPH, c.red, [10, 14.6, 0], [0.4, 0.4, 0.4], [0, 0, 0], 1]);
+    G.cargo = lookGeo(p); }
+  // antenna mast: a tall lattice with cross bars and a blinking tip (the tips are separate glow points)
+  { const p = [[B, c.dark2, [0, 0, 0], [4, 2, 4]]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) p.push([C8, c.hull2, [a * 0.8, 15, b * 0.8], [0.12, 30, 0.12]]);
+    for (let i = 0; i < 10; i++) p.push([B, c.hull2, [0, 2 + i * 2.8, 0], [1.8, 0.1, 0.1], [0, i * 0.5, 0]]);
+    p.push([C8, c.hull, [0, 33, 0], [0.08, 6, 0.08]], [B, c.white, [0, 24, 0], [5, 0.2, 0.2]], [B, c.white, [0, 20, 0], [3.4, 0.2, 0.2], [0, 1.57, 0]]);
+    G.mast = lookGeo(p); }
+  // solar array: a long spine with blue panels
+  { const p = [[B, c.hull2, [0, 0, 0], [0.5, 0.5, 60]]]; for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { p.push([B, c.panel, [s * 5.5, 0, -25 + i * 10], [10, 0.15, 8.6]], [B, 0x3a5ab0, [s * 5.5, 0.08, -25 + i * 10], [9.6, 0.02, 0.1]], [B, 0x3a5ab0, [s * 5.5, 0.08, -25 + i * 10], [0.1, 0.02, 8.4]]); }
+    p.push([C16, c.hull, [0, 0, 32], [2, 6, 2], [Math.PI / 2, 0, 0]]); G.solar = lookGeo(p); }
+  // the truss under the deck: a cross beam, two diagonals, a lamp (one per 12 m)
+  G.truss = lookGeo([[B, c.dark2, [0, -3.2, 0], [26, 0.6, 0.6]], [B, c.dark2, [6, -5.2, 0], [0.5, 4.8, 0.5], [0, 0, 0.7]], [B, c.dark2, [-6, -5.2, 0], [0.5, 4.8, 0.5], [0, 0, -0.7]], [B, c.dark2, [0, -7.4, 0], [6, 0.5, 0.5]], [SPH, c.cyan, [0, -7.9, 0], [0.4, 0.4, 0.4], [0, 0, 0], 1]]);
+  // a lamp post on the deck edge: slim pole leaning out over space, a glowing head
+  G.post = lookGeo([[B, c.dark2, [0, 0.2, 0], [0.8, 0.4, 0.8]], [C8, c.hull2, [0, 2.6, 0], [0.12, 5, 0.12]], [B, c.hull2, [0.6, 5.0, 0], [1.4, 0.15, 0.25]], [B, c.cyan, [1.2, 4.85, 0], [0.9, 0.15, 0.5], [0, 0, 0], 1]]);
+  G.stud = lookGeo([[B, c.cyan, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1]]);
+  G.studP = lookGeo([[B, c.pink, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1]]);
+
+  // ---------- where the decks are ----------
+  const inJump = k => S.jumps && S.jumps.some(J => { let d = k - J.k0; if (d < 0) d += N; return d <= J.len + 4; });
+  const inTube = k => { const t = S.tube; if (!t) return false; let d = k - t.k0; if (d < 0) d += N; return d <= t.len + 2; };
+  const lists = {}, add = (kind, x, y, z, ry, s) => (lists[kind] || (lists[kind] = [])).push(s && s.length ? [x, y, z, ry, ...s] : [x, y, z, ry, s || 1]);
+  const at = (k, lat, y) => [P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat];
+  const yaw = k => Math.atan2(TAN[k].x, TAN[k].z);
+  const tips = [];
+  // station modules out in space either side of the runs, every ~45 m, kept below the deck near it and only
+  // rising tall well out to the side (the road ahead always stays in view)
+  const kinds = ['hab', 'pad', 'dish', 'tanks', 'cargo', 'mast', 'solar'];
+  const step = Math.round(42 / SPACING);
+  for (let k = 0; k < N; k += step) {
+    if (inJump(k)) continue;
+    for (const sd of [-1, 1]) {
+      if (rnd() < 0.15) continue;
+      const kind = kinds[Math.floor(rnd() * kinds.length)], kk = (k + Math.floor(rnd() * step)) % N;
+      let lat = sd * (edgeW(kk) + 26 + rnd() * 60), y = -14 - rnd() * 26;
+      if (kind === 'mast') { lat = sd * (edgeW(kk) + 50 + rnd() * 50); y = -30 - rnd() * 10; }
+      if (kind === 'solar') { y = -6 - rnd() * 14; lat = sd * (edgeW(kk) + 30 + rnd() * 40); }
+      const [x, yy, z] = at(kk, lat, y), ry = yaw(kk) + (kind === 'hab' || kind === 'solar' ? 0 : rnd() * 6.28);
+      add(kind, x, yy, z, ry, kind === 'pad' ? 1 : 0.9 + rnd() * 0.5);
+      if (kind === 'mast') tips.push(x, yy + 36, z);
+      if (kind === 'hab' && rnd() < 0.6) { const [x2, y2, z2] = at(kk, lat + sd * 22, y - 6); add('solar', x2, y2, z2, ry, 0.7); }
+    }
+  }
+  // trusses under the decks, lamp posts on the edges, studs along the lanes
+  for (let k = 0; k < N; k++) {
+    if (inJump(k) || inTube(k)) continue;
+    const g = S.gaps.concat(S.wings).some(g => { let d = k - g.k0; if (d < 0) d += N; return d >= -2 && d <= Math.round((g.len) / SPACING) + 2; }) || S.ships.some(sh => { let d = k - sh.k0; if (d < 0) d += N; return d >= 0 && d <= Math.round((sh.ramp + sh.len + 10) / SPACING); });
+    if (g) continue;
+    const ry = yaw(k), d = Math.round(k * SPACING);
+    if (k % Math.round(12 / SPACING) === 0) add('truss', ...at(k, 0, 0), ry + Math.PI / 2, [edgeW(k) / 13, 1, 1]);
+    if (k % Math.round(24 / SPACING) === 0) for (const sd of [-1, 1]) add('post', ...at(k, sd * (edgeW(k) + 0.25), 0), ry + (sd > 0 ? -Math.PI / 2 : Math.PI / 2), 1);
+    if (k % Math.round(6 / SPACING) === 0) for (const sd of [-1, 1]) add(d % 48 < 24 ? 'stud' : 'studP', ...at(k, sd * (ROAD_W - 1.2), 0.07), ry, 1);
+  }
+  for (const kd in lists) {
+    const small = kd === 'stud' || kd === 'studP';
+    const im = lookBatch(root, G[kd], kd === 'pad' || kd === 'hab' ? mat : kd === 'truss' || small || kd === 'post' ? matlo : mat, lists[kd], { shadow: false, cell: 100000 });
+    if (im) im.castShadow = false;
+  }
+  L.blink = lookGlowPts(root, tips, 6, 0xff3b3b, { fog: false });
+
+  // ---------- hero: the Starport control spire beside the start, rising from the halo floor ----------
+  {
+    const k = Math.round(N * 0.985) % N, sd = 1, [x, , z] = at(k, sd * 70, 0), base = HALO.floor;
+    const p = [[C16, c.dark2, [0, 30, 0], [14, 60, 14]], [C16, c.hull, [0, 70, 0], [6, 40, 6]], [C16, c.hull2, [0, 96, 0], [24, 6, 24]], [C16, c.win, [0, 96, 0], [24.3, 2, 24.3], [0, 0, 0], 1], [SPH, c.hull, [0, 101, 0], [18, 5, 18]],
+      [C8, c.hull2, [0, 118, 0], [0.6, 30, 0.6]], [SPH, c.red, [0, 133, 0], [1.4, 1.4, 1.4], [0, 0, 0], 1], [TOR, c.cyan, [0, 85, 0], [10, 10, 10], [Math.PI / 2, 0, 0], 1], [TOR, c.pink, [0, 60, 0], [15.5, 15.5, 15.5], [Math.PI / 2, 0, 0], 1]];
+    for (let i = 0; i < 12; i++) p.push([B, c.win, [Math.sin(i / 12 * 6.28) * 14.05, 10 + (i % 4) * 12, Math.cos(i / 12 * 6.28) * 14.05], [2, 6, 0.3], [0, i / 12 * 6.28, 0], 1]);
+    for (const a of [0, 2.09, 4.19]) p.push([B, c.hull2, [Math.sin(a) * 20, 96, Math.cos(a) * 20], [3, 1, 18], [0, a, 0]], [B, c.dark2, [Math.sin(a) * 30, 96, Math.cos(a) * 30], [10, 2.5, 10], [0, a, 0]]);
+    lookBatch(root, lookGeo(p), mat, [[x, base, z, 0, 1]], { cell: 100000 });
+    tips.push(x, base + 133, z);
+  }
+  // ---------- hologram signs floating beside the runs ----------
+  {
+    const holoTex = (lines, colA, colB) => lookTex(512, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.strokeStyle = colA; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = colA; g.globalAlpha = 0.15; g.fillRect(8, 8, w - 16, h - 16); g.globalAlpha = 1;
+      for (let y = 12; y < h; y += 6) { g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(8, y, w - 16, 2); }
+      g.fillStyle = colB; g.textAlign = 'center'; g.font = 'bold 72px Arial Black, Arial'; g.fillText(lines[0], w / 2, lines[1] ? 112 : 150);
+      if (lines[1]) { g.font = 'bold 44px Arial Black, Arial'; g.fillStyle = colA; g.fillText(lines[1], w / 2, 190); }
+    });
+    const signs = [[['STARPORT', 'LOOP'], '#3ee6ff', '#ffffff'], [['WARP', 'GATE AHEAD'], '#ff4fa0', '#ffffff'], [['HALO', 'JUMP'], '#ffd23f', '#ffffff'], [['DOCK 7', 'CARGO'], '#7dff9a', '#ffffff'], [['NO', 'BRAKES'], '#ff4fa0', '#ffd23f'], [['FUEL', 'STOP'], '#3ee6ff', '#ffd23f']];
+    let n = 0;
+    for (const frac of [0.02, 0.12, 0.27, 0.45, 0.55, 0.68, 0.8, 0.9]) {
+      const k = Math.round(frac * N) % N; if (inJump(k)) continue;
+      const sd = n % 2 ? 1 : -1, [x, y, z] = at(k, sd * (edgeW(k) + 34), 12), s = signs[n % signs.length]; n++;
+      const m = new T.Mesh(new T.PlaneGeometry(30, 15), new T.MeshBasicMaterial({ map: holoTex(...s), transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false, opacity: 0.9 }));
+      m.position.set(x, y, z); m.rotation.y = yaw(k) + Math.PI + sd * 0.5; m.userData.dynamic = true; root.add(m);
+      L.holo.push({ m, o: 0.9, ph: n * 1.7 });
+      // a projector under each sign
+      const pj = lookGeo([[C8, c.dark2, [0, 0, 0], [3, 1.4, 3]], [CN4, c.cyan, [0, 4, 0], [3, 6, 3], [0, Math.PI / 4, 0], 1], [C8, c.hull2, [0, -10, 0], [0.5, 20, 0.5]]]);
+      lookBatch(root, pj, matlo, [[x, y - 11, z, 0, 1]], { cell: 100000 });
+    }
+    // a slowly turning hologram planet over the start
+    { const k = Math.round(N * 0.995) % N, [x, y, z] = at(k, -(edgeW(k) + 45), 26);
+      const m = new T.Mesh(new T.SphereGeometry(12, 24, 16), new T.MeshBasicMaterial({ color: 0x3ee6ff, wireframe: true, transparent: true, opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+      m.position.set(x, y, z); m.userData.dynamic = true; root.add(m); L.holo.push({ m, o: 0.35, ph: 0, spin: 0.3 });
+      const r = new T.Mesh(new T.TorusGeometry(20, 0.4, 6, 64), new T.MeshBasicMaterial({ color: 0xff4fa0, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending, fog: false })); r.rotation.x = 1.2; m.add(r); }
+  }
+  // ---------- ship traffic: lanes of little craft streaming past the halo ----------
+  {
+    const craft = lookGeo([[CN4, c.white, [0, 0, 0], [1.2, 5, 0.7], [0, Math.PI / 4, -Math.PI / 2]], [B, c.pink, [-0.8, 0, 0], [1.6, 0.15, 4]], [SPH, c.cyan, [-3, 0, 0], [0.9, 0.5, 0.5], [0, 0, 0], 1]]);
+    const freighter = lookGeo([[B, c.hull2, [0, 0, 0], [24, 4, 6]], [B, c.orange, [-3, 3, 0], [12, 2, 5]], [B, c.dark2, [10, 2.6, 0], [3, 3, 4]], [SPH, c.cyan, [-12.5, 0, 1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [SPH, c.cyan, [-12.5, 0, -1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [B, c.win, [11.6, 2.8, 0], [0.2, 0.8, 3], [0, 0, 0], 1]]);
+    const bands = S.ring ? S.ring.bands : [0];
+    let li = 0;
+    for (const bz of bands) for (const [side, out, y, v, n, big] of [[-1, 70, 18, 45, 12, 0], [1, 95, -12, -38, 10, 0], [-1, 120, 45, 22, 5, 1], [1, 60, 60, -55, 14, 0]]) {
+      const g = new T.Group(); g.userData.dynamic = true; root.add(g); spNoBend(g);
+      const list = []; for (let i = 0; i < n; i++) list.push([(i - n / 2) * (big ? 260 : 120) + (rnd() - 0.5) * 30, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8, v > 0 ? 0 : Math.PI, big ? 1.4 : 1]);
+      const geo = big ? freighter : craft;
+      const im = new T.InstancedMesh(geo, mat, n), d = new T.Object3D();
+      // (the shapes point along +x; yaw 0 = flying +x)
+      list.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(0, q[3], 0); d.scale.setScalar(q[4]); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+      im.frustumCulled = false; g.add(im); spNoBend(im);
+      L.lanes.push({ g, off: rnd() * 400, v, y, z: bz + side * (HALO.width / 2 + out), span: n * (big ? 260 : 120) });
+      li++;
+    }
+  }
+  // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------
+  const keep = new Set();
+  for (const a of [S.navLights, S.beacons, S.warn, S.swarmWarn]) for (const o of a || []) if (o && o.m) keep.add(o.m);
+  const saved = lookMergeStatic(trackGroup, keep);
+  L.built = true;
+  window.__lookSp = { lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])), merged: saved };
+}
 
 })();
 </script>
