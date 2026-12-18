@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B113 · 2026-12-18 · Voices are short barks now (1.5 s gap), with one-on-one banter on long straights when two cars are left; the sound studio keeps your key safe across page updates (shows its last 4 characters, Forget key button)
 - B112 · 2026-12-18 · Sound studio: stop buttons, and the voice previews are short now
 - B111 · 2026-12-17 · The sound studio page can make the game's sound effects on ElevenLabs too (three takes each, keep the ones you like); a recorded crowd replaces the synth cheer once made
 - B110 · 2026-12-17 · 11 funnier comedy characters, and each car gets a random one every match
