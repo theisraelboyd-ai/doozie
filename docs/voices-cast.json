@@ -1,5 +1,5 @@
 {
-  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html. Voice descriptions say 'adult voice actor' and avoid ages, children and real people: ElevenLabs' safety filter blocks those (12-18).",
+  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html. Voice descriptions say 'adult voice actor' and avoid ages, children and real people: ElevenLabs' safety filter blocks those (12-18). Effects are realistic film-style, not cartoon (Quentin 12-18).",
   "events": {
     "start": "the race starts (GO!)",
     "pickup": "grabs a weapon crate",
@@ -521,62 +521,62 @@
   "effects": {
     "explode": {
       "name": "Explosion",
-      "prompt": "cartoon toy pop and boom, punchy thump with little plastic bits rattling down, short and fun",
+      "prompt": "realistic close explosion, sharp punchy blast with a deep thump, metal debris clattering down, film sound effect",
       "secs": 1.5
     },
     "explode.big": {
       "name": "Big explosion",
-      "prompt": "huge cinematic boom, deep sub thump and long rumbling tail, rubble settling",
+      "prompt": "huge realistic explosion, massive deep boom, shockwave and long rolling rumble, debris raining down, cinematic film sound effect",
       "secs": 3
     },
     "ko.smash": {
       "name": "Knock-out crash",
-      "prompt": "small plastic toy car bursting into pieces, crunchy plastic clatter, springs and bits bouncing, cartoon",
+      "prompt": "realistic car crash, heavy metal impact and crunch, glass shattering, parts scraping and settling",
       "secs": 1.5
     },
     "ko.fall": {
       "name": "Fall off the track",
-      "prompt": "cartoon slide whistle falling down, then a distant comedy crash",
+      "prompt": "car tumbling off a cliff, wind rushing past, then a distant heavy metal crash far below",
       "secs": 2
     },
     "ko.splash": {
       "name": "Splash into the sea",
-      "prompt": "toy car falling into the sea, big comedy splash and bubbles",
+      "prompt": "car plunging into the sea, heavy deep splash, water rushing in, bubbling",
       "secs": 1.5
     },
     "cheer": {
       "name": "Crowd cheer",
-      "prompt": "small excited stadium crowd cheering and clapping, kids and adults, joyful",
+      "prompt": "excited stadium crowd cheering and clapping, roar of applause, joyful",
       "secs": 3
     },
     "tsunami.hit": {
       "name": "Tsunami hit",
-      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water",
+      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water, realistic",
       "secs": 4
     },
     "volcano.erupt": {
       "name": "Volcano eruption",
-      "prompt": "volcano erupting, huge deep boom then rumbling lava and tumbling rocks",
+      "prompt": "realistic volcano eruption, huge deep explosive boom, rumbling ground, rocks falling, hissing lava",
       "secs": 5
     },
     "ship.flyby": {
       "name": "Spaceship fly-by",
-      "prompt": "sci-fi cargo spaceship flying past overhead, deep engine whoosh with doppler",
+      "prompt": "large spaceship flying low overhead, deep powerful engine roar with doppler whoosh, film sound effect",
       "secs": 2.5
     },
     "fire.missile": {
       "name": "Missile launch",
-      "prompt": "small toy firework rocket launching with a hiss and whoosh",
+      "prompt": "rocket launching, sharp ignition burst and fiery hissing whoosh into the distance, realistic",
       "secs": 1.2
     },
     "boost": {
       "name": "Turbo boost",
-      "prompt": "cartoon turbo boost, jet whoosh with a rising whine, short",
+      "prompt": "race car turbo boost, engine surge with roaring exhaust and turbo whistle, short",
       "secs": 1
     },
     "pickup": {
       "name": "Crate pickup",
-      "prompt": "wooden crate cracking open with a magical sparkle chime, game pickup",
+      "prompt": "heavy metal case latch snapping open with a bright mechanical click and shimmer, game pickup",
       "secs": 0.8
     }
   }
