@@ -346,23 +346,28 @@ const WIDE_SHOTS = ['wide', 'sweep', 'crane', 'reveal'];
 // Edit them on the TV with the camera track editor (src/32-cam-rail.js, dev builds: L3 or K).
 // Keys are saved on the device first; "Copy" gives the text to paste in here.
 const CAM_RAILS = {};
-// Quentin 12-17: "behind the cars, then swoop out to look at something, then back right behind them" (not a stream
-  // of side views). So: chase behind the cars by default, with a few swoops: out over the bay to the sea and the ramp
-  // (land side, high), the sweep round the lighthouse onto the cliff top, and the reveal down to the beach
+// Quentin's own plan (12-18), section by section: chase behind the cars, with special shots:
+  // 2 a brief sweep over the huts looking out to sea (sets up the jump and the rest of the track), 3 crest reveal,
+  // 4 over the top of the cars at the jump, opening to a wide side view, 5 chase (line up the lighthouse),
+  // 6-7 sweep round the lighthouse then back to chase, 8-9 chase, 10 high and wide from inland over the beach
+  // to the sea and the horizon (the wave, the huts)
 CAM_RAILS.beach = [
-  { f: 0, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Seafront promenade: behind
-  { f: 0.1052, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay: swoop out, land side, high, looking out over the bay and the sea
-  { f: 0.146, s: 35, b: 30, h: 22, fov: 58 }, // Round the bay (see the ramp and the jump ahead, and the wave come in)
-  { f: 0.1873, s: 35, b: 30, h: 22, fov: 58 }, // Lifeguard cliff jump
-  { f: 0.2755, s: 35, b: 30, h: 22, fov: 58 }, // Harbour corner
-  { f: 0.3293, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Cliff road: back behind
-  { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // Lighthouse: swoop round it
-  { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // Lighthouse
-  { f: 0.4515, s: -76.5, b: 31.7, h: 28, fov: 50 }, // Cliff top
-  { f: 0.5, s: -60, b: 23.3, h: 20.3, fov: 50 }, // Cliff top
-  { f: 0.53, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Cliff top: back behind, through the hairpins
-  { f: 0.8595, s: 19.9, b: 33.4, h: 32, fov: 50, shot: 'reveal' }, // Down to the beach: look down at it
-  { f: 0.93, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Down to the beach: back behind
+  { f: 0, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // 1 Seafront promenade: chase
+  { f: 0.06, s: 30, b: 10, h: 18, fov: 60 }, // 2 Beach-hut alley: brief sweep over the huts, looking out to sea
+  { f: 0.09, s: 30, b: 10, h: 18, fov: 60 }, // 2 Beach-hut alley
+  { f: 0.1052, s: 0, b: 28, h: 10, fov: 58, shot: 'reveal' }, // 3 Round the bay: crest reveal
+  { f: 0.1873, s: 0, b: 12, h: 28, fov: 60 }, // 4 Lifeguard cliff jump: over the top of the cars...
+  { f: 0.23, s: 45, b: 0, h: 25, fov: 58 }, // 4 ...opening to a wide side view, out to sea
+  { f: 0.27, s: 45, b: 0, h: 25, fov: 58 }, // 4
+  { f: 0.2755, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // 5 Harbour corner: chase, line up the lighthouse
+  { f: 0.37, s: -40, b: 0, h: 15, fov: 58 }, // 6 Cliff road: side sweep...
+  { f: 0.4095, s: -69, b: -15.6, h: 20, fov: 50 }, // 7 Lighthouse: ...round it
+  { f: 0.43, s: -98.2, b: -5.3, h: 28, fov: 50 }, // 7 Lighthouse
+  { f: 0.4515, s: -50, b: 25, h: 20, fov: 55 }, // 8 Cliff top: back behind...
+  { f: 0.47, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // 8-9 Cliff top and the hairpins: chase
+  { f: 0.8595, s: -60, b: 0, h: 40, fov: 60 }, // 10 Down to the beach: high and wide from inland, the beach, the sea, the horizon
+  { f: 0.94, s: -60, b: 0, h: 40, fov: 60 }, // 10
+  { f: 0.97, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // 1 back to chase onto the promenade
 ];
 // behind the cars by default (Quentin 12-17), with swoops: side-on along the eruption bridge, and one high wide
   // look round the foot after the descent (behind all the way down the face); Whole mountain / Eruption take over
