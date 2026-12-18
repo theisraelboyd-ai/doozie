@@ -27,23 +27,25 @@ TUNING_RANGES.beachSign = {
 };
 const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F: null, u: null, G: null, kL: 0, baseY: 0, h0: 0, h1: 0, greedy: new Set(), syncT: 0, sent: '' };
 
-// where it goes (Quentin, B135: "it is in the middle of the track. It needs to be on the edge of the
-// track on the grass"): on the grass on the inside of the corner at the end of the cliff-top straight,
-// its ramp starting at the edge of the verge, pointing at the road down to the beach (the board lies
-// back along that line towards the straight)
+// where it goes (Quentin, 12-18 14:18: "It needs to be on the outer wall of the beach side so we can
+// jump over the cliff onto the next piece of track... We'd shoot it, fall away, and then collapse into a
+// bridge, and then we jump over that bridge"): standing on the outer (sea-side) edge at the end of the
+// cliff-top straight, facing the cars. Shot, it falls away from them out over the cliff edge and lands
+// on a rock stack, a sloping bridge pointing at the road down to the beach. Its lip is bsign.lip.
 function bsignPlace() {
   const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
   const ct = sec('Cliff top'), dtb = sec('Down to the beach');
   const kC = (Math.round(ct.from * N) + Math.round(442 / SPACING)) % N; // where the straight ends and the corner starts
   const kL = (Math.round(dtb.from * N) + Math.round(28 / SPACING)) % N; // the landing spot
   const tC = TAN[kC], horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
-  // the foot of the ramp on the inside grass, its near edge on the verge so you can drive onto it
-  const kF = (kC - Math.round(16 / SPACING) + N) % N, F = trackPoint(kF, ROAD_W + SH[kF] + C.half - 2.5);
+  // the sign stands on the outer verge; when it falls its foot stays there, half on the outside lane
+  const kF = (kC - Math.round(8 / SPACING) + N) % N, F = trackPoint(kF, -(ROAD_W + SH[kF] - 1.5)); // on the outer edge, the far side over the drop
   let ux = P[kL].x - F.x, uz = P[kL].z - F.z; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
-  // aim half-way between straight on and the landing, so you take it without a sharp turn
-  ux = ux * 0.55 + tC.x * 0.45; uz = uz * 0.55 + tC.z * 0.45; const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
+  // nearly straight on along the straight (the road turns away inland from it, so it stays out over the cliff)
+  ux = ux * 0.2 + tC.x * 0.8 - NRM[kC].x * 0.12; uz = uz * 0.2 + tC.z * 0.8 - NRM[kC].z * 0.12; // a touch outwards const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
   bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
-  bsign.L = { x: F.x + ux * horiz, z: F.z + uz * horiz };
+  bsign.lip = { x: F.x + ux * horiz, z: F.z + uz * horiz };
+  bsign.L = { x: F.x, z: F.z }; // where the sign stands (what weapons aim at)
   bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
   bsign.baseY = P[kC].y; bsign.kC = kC;
   bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
@@ -79,16 +81,18 @@ function bsignBuild() {
   const C = TUNING.beachSign;
   if (bsign.g && bsign.g.parent) bsign.g.parent.remove(bsign.g);
   bsignPlace();
-  const g = new T.Group(); g.position.set(bsign.L.x, bsign.baseY, bsign.L.z); g.rotation.y = Math.atan2(bsign.u.x, bsign.u.z); // local +z: away from the cars
+  const g = new T.Group(); g.position.set(bsign.F.x, bsign.baseY, bsign.F.z); g.rotation.y = Math.atan2(bsign.u.x, bsign.u.z); // local +z: away from the cars
   g.userData.dynamic = true; trackGroup.add(g); bsign.g = g;
   const wood = new T.MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 }), face = new T.MeshStandardMaterial({ map: bsignTexture(), roughness: 0.85 }), back = new T.MeshStandardMaterial({ map: bsignTexture().back, roughness: 0.85 });
-  for (const sx of [-1, 1]) { const p = new T.Mesh(boxGeo, wood); p.scale.set(0.9, C.rampH + 1, 0.9); p.position.set(sx * C.half * 0.7, (C.rampH + 1) / 2 - 1, 0); p.castShadow = true; g.add(p); }
-  // the board hangs from a hinge at the top of the posts; it topples towards the cars
-  const pivot = new T.Group(); pivot.position.set(0, C.rampH, 0); g.add(pivot); bsign.board = pivot;
+  // a rock stack out on the cliff edge: the fallen board's far end lands on it
+  const rockM = new T.MeshStandardMaterial({ color: 0x9b8b78, roughness: 1, flatShading: true });
+  for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.DodecahedronGeometry(1.6 + (i % 2) * 0.6), rockM); r.position.set((i - 2) * C.half * 0.4, C.rampH * 0.45 - 0.6, bsign.horiz + 0.3); r.scale.y = 1.4; r.rotation.set(i, i * 2, 0); r.castShadow = true; g.add(r); }
+  // the board stands on its bottom edge, hinged at the ground, and falls away from the cars
+  const pivot = new T.Group(); pivot.position.set(0, 0.3, 0); g.add(pivot); bsign.board = pivot;
   // (one material per mesh: the track teardown can't take material arrays) a plain board, a painted face each side
   const board = new T.Mesh(boxGeo, wood); board.scale.set(C.half * 2, C.len, 0.6); board.position.set(0, C.len / 2, 0); board.castShadow = board.receiveShadow = true; pivot.add(board);
   for (const [m, z, ry] of [[face, -0.31, Math.PI], [back, 0.31, 0]]) { const pl = new T.Mesh(new T.PlaneGeometry(C.half * 2, C.len), m); pl.position.set(0, C.len / 2, z); pl.rotation.y = ry; pivot.add(pl); }
-  for (const sx of [-1, 1]) { const b = new T.Mesh(boxGeo, wood); b.scale.set(0.5, C.len, 0.5); b.position.set(sx * C.half * 0.7, C.len / 2, 0.5); pivot.add(b); } // battens behind
+  for (const sx of [-1, 1]) { const b = new T.Mesh(boxGeo, wood); b.scale.set(0.5, C.len + 2, 0.5); b.position.set(sx * C.half * 0.7, C.len / 2 - 1, 0.5); pivot.add(b); } // the legs behind it
 }
 function bsignUp() {
   bsign.st = 0; bsign.t = 0; bsign.hp = 1; bsign.greedy.clear();
@@ -114,11 +118,11 @@ function bsignTick(dt, host) {
   const C = TUNING.beachSign;
   if (bsign.st !== 1) return;
   bsign.t += dt;
-  const u = Math.min(1, bsign.t / C.fall), e = u * u, end = -(Math.PI / 2 + Math.asin(Math.min(0.95, C.rampH / C.len)));
+  const u = Math.min(1, bsign.t / C.fall), e = u * u, end = Math.PI / 2 - Math.asin(Math.min(0.95, C.rampH / C.len)); // away from the cars, the far end up on the rocks
   bsign.board.rotation.x = end * e;
   if (u < 1) return;
   bsign.st = 2;
-  const F = bsign.F, L = bsign.L;
+  const F = bsign.F, L = bsign.lip;
   for (let s = 0; s <= 1; s += 0.25) burst(F.x + (L.x - F.x) * s, bsign.baseY + 1, F.z + (L.z - F.z) * s, 0xd7b98a, 8, 7, 6, 1.2);
   if (!host) return;
   wsfx('explode.big', { x: F.x, z: F.z }, 0.8, () => { noise(1.2, 0.5, 250); tone(45, 1.2, 'sine', 0.25, -15); });

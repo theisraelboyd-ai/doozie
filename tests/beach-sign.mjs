@@ -12,11 +12,11 @@ try {
   await waitFor(page, () => window.__shunt && window.__bsign, null, 30000, 'game never loaded');
   await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.settings.target = 99; s.settings.mode = 'laps'; s.startMatch(); }); // laps: nobody is knocked out of the round while cars are moved about
   await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'race on the beach never started');
-  const ROAD = 15;
+  const ROAD = 11; // its middle at least on the outer verge (the road is 8 m either side of its middle)
   const st = await page.evaluate(() => { const b = window.__bsign.bsign, P = window.__tsuP; let bd = 1e9; for (let k = 0; k < 900; k++) { const p = P(k); bd = Math.min(bd, Math.hypot(p.x - b.L.x, p.z - b.L.z)); }
     return { on: b.on, st: b.st, houses: window.__beach.houses || 0, off: +bd.toFixed(1), br: window.__bsign.breakables().map(o => o.id) }; });
   if (st.br.includes('beachSign') && st.br.includes('lighthouse')) pass('breakables() lists the sign and the lighthouse for weapons to aim at'); else fail('breakables(): ' + JSON.stringify(st.br));
-  if (st.on && st.st === 0 && st.off > ROAD) pass(`The BEACH THIS WAY sign stands on the grass beside the end of the cliff-top straight (${st.off} m from the road's middle)`); else fail('Sign: ' + JSON.stringify(st));
+  if (st.on && st.st === 0 && st.off > ROAD) pass(`The BEACH THIS WAY sign stands on the outer cliff edge at the end of the cliff-top straight (${st.off} m from the road's middle)`); else fail('Sign: ' + JSON.stringify(st));
   if (st.houses >= 60) pass(`${st.houses} more houses on the beach front and inland`); else fail(`Only ${st.houses} houses placed`);
 
   const r = await page.evaluate(async () => {
@@ -35,7 +35,7 @@ try {
     const t0 = performance.now(); while (performance.now() - t0 < 5000 && b.st !== 2) await new Promise(r => setTimeout(r, 50));
     const down = b.st;
     // up the ramp at speed
-    const c = s.cars[1]; place(c, b.F.x - b.u.x * 25, b.F.z - b.u.z * 25, Math.atan2(b.u.x, b.u.z), 30);
+    const c = s.cars[1]; place(c, b.F.x - b.u.x * 25, b.F.z - b.u.z * 25, Math.atan2(b.u.x, b.u.z), 30); b.greedy.add(c); // a computer car that fancies it
     const p0 = c.prog; let flew = false, top = 0; const t1 = performance.now();
     while (performance.now() - t1 < 7000) {
       await new Promise(r => setTimeout(r, 50));
