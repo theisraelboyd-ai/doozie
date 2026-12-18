@@ -1,5 +1,5 @@
 {
-  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html. Voice descriptions say 'adult voice actor' and avoid ages, children and real people: ElevenLabs' safety filter blocks those (12-18). Effects are realistic film-style, not cartoon (Quentin 12-18).",
+  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html. Voice descriptions say 'adult voice actor' and avoid ages, children and real people: ElevenLabs' safety filter blocks those (12-18). Effects are realistic film-style, not cartoon (Quentin 12-18). 'redo': true means the studio remakes that character's lines even though they're already in the game.",
   "events": {
     "start": "the race starts (GO!)",
     "pickup": "grabs a weapon crate",
@@ -23,17 +23,26 @@
         "pickup": [
           "Ooh, a parcel!",
           "Is it a biscuit?",
-          "For ME?"
+          "For ME?",
+          "Lovely jubbly!",
+          "Batteries included?",
+          "Ooh, a gadget!"
         ],
         "fire": [
           "Take THAT!",
           "Whippersnapper!",
-          "[gleeful] Catch!"
+          "[gleeful] Catch!",
+          "Have some of that!",
+          "Tally-ho, chaps!",
+          "Out of my way!"
         ],
         "hurt": [
           "My HIP!",
           "Good heavens!",
-          "Hooligan!"
+          "Hooligan!",
+          "My spectacles!",
+          "Steady on!",
+          "Watch it, sonny!"
         ],
         "ko": [
           "Not again!",
@@ -69,17 +78,26 @@
         "pickup": [
           "Ooh, shiny!",
           "Perfect. Like me.",
-          "Jackpot!"
+          "Jackpot!",
+          "Upgrade! Like me.",
+          "Finally, an accessory.",
+          "Ooh, matches my car."
         ],
         "fire": [
           "Pew pew!",
           "You're welcome!",
-          "Bye bye!"
+          "Bye bye!",
+          "Say cheese!",
+          "Too fast, too fabulous!",
+          "Signed, sealed, BOOM!"
         ],
         "hurt": [
           "NOT THE HAIR!",
           "My paint job!",
-          "Rude!"
+          "Rude!",
+          "Not the face!",
+          "I'm suing!",
+          "My sunglasses!"
         ],
         "ko": [
           "My fans!",
@@ -115,17 +133,26 @@
         "pickup": [
           "Mine mine mine!",
           "PRESENT!",
-          "[giggles] Ooh!"
+          "[giggles] Ooh!",
+          "Shiny shiny!",
+          "Ooh ooh ooh!",
+          "Pip's now!"
         ],
         "fire": [
           "Bonk bonk!",
           "Surprise!",
-          "Oopsie!"
+          "Oopsie!",
+          "Pew pew pew!",
+          "Tee-hee!",
+          "Catch!"
         ],
         "hurt": [
           "Owie!",
           "RUDE!",
-          "[squeaks] Hey!"
+          "[squeaks] Hey!",
+          "Meanie!",
+          "Pip's tail!",
+          "Waaah!"
         ],
         "ko": [
           "Weeeee!",
@@ -151,49 +178,59 @@
     },
     "doug": {
       "name": "Big Doug",
-      "voice": "Adult voice actor doing a cartoon voice: a giant, very slow, very deep-voiced gentle giant who tries to sound tough but is a big soft teddy bear, a bit dim and very kind. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a huge, very deep-voiced, dim but lovable gentle giant who speaks in quick short grunts and single words, never slow or drawn out. Clear studio recording.",
       "lines": {
         "start": [
-          "Doug... go.",
-          "Crush time.",
-          "Move. Please."
+          "GO!",
+          "Doug drive!",
+          "Vroom."
         ],
         "pickup": [
-          "Doug likes.",
-          "Ooh. Present.",
-          "Mine. Steve."
+          "Ooh!",
+          "Mine.",
+          "Shiny!",
+          "Doug like.",
+          "Present!",
+          "Yum?"
         ],
         "fire": [
-          "Doug SMASH!",
-          "Have it.",
-          "Sorry!"
+          "SMASH!",
+          "Bonk!",
+          "Sorry!",
+          "Take!",
+          "Boom.",
+          "Oops."
         ],
         "hurt": [
-          "Ow.",
+          "Ow!",
+          "Hey!",
+          "Ouch.",
           "Why?",
-          "Feelings!"
+          "Rude!",
+          "Ooof!"
         ],
         "ko": [
-          "Doug... nap.",
-          "[sad] Ohhh no.",
-          "Dooooug!"
+          "Uh oh.",
+          "Bye!",
+          "Doug sad."
         ],
         "win": [
-          "DOUG WINS!",
-          "[happy laugh] Hugs!",
-          "Big win!"
+          "DOUG WIN!",
+          "Yay!",
+          "Hugs!"
         ],
         "taunt": [
-          "Doug is coming. Doug is very big. Bye bye.",
-          "Little car. Doug could put you in pocket.",
-          "Doug is sorry for what happens next."
+          "Doug big. You small. Bye!",
+          "Doug coming. Beep beep!",
+          "Move, little car!"
         ],
         "reply": [
-          "Doug's feelings are hurt. Doug will cry later.",
-          "Doug... does not understand. But Doug is cross.",
-          "Mean. Doug is telling Mum."
+          "Mean! Doug tell Mum.",
+          "Doug cross now.",
+          "Huh? Doug confused."
         ]
-      }
+      },
+      "redo": true
     },
     "maureen": {
       "name": "Maureen",
@@ -207,17 +244,26 @@
         "pickup": [
           "Signed for.",
           "Another parcel.",
-          "Ta, love."
+          "Ta, love.",
+          "Needs a signature.",
+          "Leave it on the step.",
+          "Another one. Great."
         ],
         "fire": [
           "Special delivery!",
           "Return to sender!",
-          "Parcel for you!"
+          "Parcel for you!",
+          "First class!",
+          "Next day delivery!",
+          "Mind the step!"
         ],
         "hurt": [
           "Oi!",
           "Typical.",
-          "My schedule!"
+          "My schedule!",
+          "Do you mind?",
+          "That's a complaint.",
+          "Oh, give over."
         ],
         "ko": [
           "Brilliant.",
@@ -253,17 +299,26 @@
         "pickup": [
           "Treasure!",
           "Booty!",
-          "Ooh, snacks?"
+          "Ooh, snacks?",
+          "Ooh, a chest!",
+          "Pieces of eight!",
+          "Snack time!"
         ],
         "fire": [
           "Have at ye!",
           "Cannonball!",
-          "Walk the plank!"
+          "Walk the plank!",
+          "Broadside!",
+          "Taste me cannon!",
+          "Yo ho, BOOM!"
         ],
         "hurt": [
           "Me crisps!",
           "Shiver me timbers!",
-          "Mutiny!"
+          "Mutiny!",
+          "Me parrot!",
+          "Me peg leg!",
+          "Blimey!"
         ],
         "ko": [
           "Not the water!",
@@ -299,17 +354,26 @@
         "pickup": [
           "Fascinating!",
           "A specimen!",
-          "Ooh, volatile!"
+          "Ooh, volatile!",
+          "Hmm, radioactive?",
+          "Into the lab!",
+          "Eureka!"
         ],
         "fire": [
           "For SCIENCE!",
           "[cackles] Ka-pow!",
-          "It works!"
+          "It works!",
+          "Release the beaker!",
+          "Experiment two!",
+          "Behold!"
         ],
         "hurt": [
           "My eyebrows!",
           "Not in my notes!",
-          "Ouch-ium!"
+          "Ouch-ium!",
+          "My hypothesis!",
+          "Data lost!",
+          "Ow! Noted."
         ],
         "ko": [
           "Failed experiment!",
@@ -345,17 +409,26 @@
         "pickup": [
           "In the cheeks!",
           "Supplies!",
-          "Excellent!"
+          "Excellent!",
+          "Requisitioned!",
+          "Ammo! Good!",
+          "Stash it!"
         ],
         "fire": [
           "Charge!",
           "Incoming!",
-          "Special delivery!"
+          "Special delivery!",
+          "Open fire!",
+          "Eat seeds!",
+          "Hamster strike!"
         ],
         "hurt": [
           "Hamster down!",
           "Not regulation!",
-          "I'm not fluffy!"
+          "I'm not fluffy!",
+          "Medic!",
+          "Man down! Hamster down!",
+          "Not the whiskers!"
         ],
         "ko": [
           "Retreeeat!",
@@ -391,17 +464,26 @@
         "pickup": [
           "Is it tuna?",
           "A box. Mine.",
-          "Acceptable."
+          "Acceptable.",
+          "I'll allow it.",
+          "Bring it here.",
+          "Mine. Obviously."
         ],
         "fire": [
           "Shoo!",
           "[hisses] Begone!",
-          "Off the table!"
+          "Off the table!",
+          "Hairball!",
+          "Dismissed!",
+          "Away with you!"
         ],
         "hurt": [
           "How DARE you!",
           "[hisses] My fur!",
-          "Meow! I mean... rude."
+          "Meow! I mean... rude.",
+          "My whiskers!",
+          "Unacceptable!",
+          "Peasant!"
         ],
         "ko": [
           "Meant to do that.",
@@ -437,17 +519,26 @@
         "pickup": [
           "GOLD!",
           "Eureka!",
-          "[cackles] Pay dirt!"
+          "[cackles] Pay dirt!",
+          "Nugget!",
+          "Hot diggity!",
+          "Thar she blows!"
         ],
         "fire": [
           "Git along!",
           "Dagnabbit, take it!",
-          "Yee-haw!"
+          "Yee-haw!",
+          "Dynamite!",
+          "Fire in the mine!",
+          "Git, varmint!"
         ],
         "hurt": [
           "Varmint!",
           "Dagnabbit!",
-          "Me beard!"
+          "Me beard!",
+          "Ma hat!",
+          "Dad-burn it!",
+          "Ow, me teeth!"
         ],
         "ko": [
           "Consarn it!",
@@ -483,17 +574,26 @@
         "pickup": [
           "Is it cheese?",
           "Ooh là là!",
-          "Better than English food!"
+          "Better than English food!",
+          "Ooh, a baguette?",
+          "Très bien!",
+          "For moi?"
         ],
         "fire": [
           "Zis is for Waterloo!",
           "Bon appétit!",
-          "Sacré bleu! Take zat!"
+          "Sacré bleu! Take zat!",
+          "Voilà!",
+          "Au revoir!",
+          "Pardon my French!"
         ],
         "hurt": [
           "Sacré bleu!",
           "How very English!",
-          "My beret!"
+          "My beret!",
+          "Mon dieu!",
+          "Zut alors!",
+          "Typical rosbif!"
         ],
         "ko": [
           "What, no guillotine?",

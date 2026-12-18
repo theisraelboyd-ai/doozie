@@ -13,7 +13,7 @@ TUNING_RANGES.sound.voices = [0, 3, 0.05, 'Sound: character voices level'];
 TUNING_RANGES.sound.voiceGap = [0.5, 10, 0.5, 'Sound: least gap between voice lines (s)'];
 TUNING_RANGES.sound.voiceChat = [0, 1, 0.05, 'Sound: how chatty the cars are'];
 const VOICE_MUST = { ko: 1, win: 1, start: 1 };
-const voice_ = { last: -99, carLast: new Map(), busyTill: 0 };
+const voice_ = { last: -99, carLast: new Map(), busyTill: 0, bags: new Map(), lastIdx: new Map(), evLast: new Map() };
 function voiceCast() { // characters that have any recordings
   const ids = new Set(); if (typeof sfxFiles !== 'undefined') for (const k of sfxFiles.bufs.keys()) if (k.startsWith('voice.')) ids.add(k.split('.')[1]);
   return [...ids];
@@ -32,9 +32,12 @@ function carSays(car, ev, force) {
     if (now < voice_.busyTill || now - voice_.last < S.voiceGap) return;
     if (now - (voice_.carLast.get(car) || -99) < S.voiceGap * 2.5) return;
     if (Math.random() > S.voiceChat * (car.human ? 1 : 0.45)) return;
+    if (now - (voice_.evLast.get(car.i + ev) || -99) < 12) return; // the same car doesn't repeat the same kind of line within 12 s
   } else if (now < voice_.busyTill - 0.6) return; // let a knock-out line finish before the next
-  voice_.last = now; voice_.carLast.set(car, now);
-  const b = list[Math.floor(Math.random() * list.length)];
+  voice_.last = now; voice_.carLast.set(car, now); voice_.evLast.set(car.i + ev, now);
+  // never the same line twice running: a shuffled bag per character and event
+  let bag = voice_.bags.get(name); if (!bag || !bag.length) { bag = list.map((_, i) => i).sort(() => Math.random() - 0.5); if (bag.length > 1 && bag[0] === voice_.lastIdx.get(name)) bag.push(bag.shift()); voice_.bags.set(name, bag); }
+  const bi = bag.shift(); voice_.lastIdx.set(name, bi); const b = list[bi];
   voice_.busyTill = now + b.duration;
   sfxSay(name, b, car);
   return b.duration;

@@ -56,6 +56,8 @@ const $ = s => document.querySelector(s);
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('dz-voices-' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('dz-voices-' + k, JSON.stringify(v)) };
 const clips = new Map(); // path -> Uint8Array
 let CAST = null;
+const inGame = new Set(); // files the game already has (sfx/manifest.json): Make all lines skips them
+fetch('sfx/manifest.json', { cache: 'no-cache' }).then(r => r.json()).then(m => { for (const l of Object.values(m.sounds || {})) for (const f of [].concat(l)) inGame.add(f); }).catch(() => {});
 // everything made is also kept in this browser (IndexedDB), so a reload or closed tab loses nothing
 const keep = (() => { let db; const open = () => db || (db = new Promise((res, rej) => { const r = indexedDB.open('dz-studio', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const tx = async (mode, f) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('files', mode), st = t.objectStore('files'), out = f(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
@@ -146,7 +148,7 @@ $('#makeAll').onclick = async () => {
     for (const [ev, ls] of Object.entries(c.lines)) for (let i = 0; i < ls.length; i++) {
       if (stopAll) break;
       const name = `${car}-${ev}-${i + 1}`;
-      if (clips.has(`voices/${name}.mp3`)) { $('#count').textContent = `${++n} of ${total}`; continue; } // already made: carry on where you stopped
+      if (clips.has(`voices/${name}.mp3`) || (!c.redo && inGame.has(`voices/${name}.mp3`))) { $('#count').textContent = `${++n} of ${total}`; continue; } /* already made, or already in the game: skip */
       try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); keep.put('clip:voices/' + name + '.mp3', b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
       catch (e) { if (e.message === 'no key') { stopAll = true; break; } bad++; log(`${c.name} · ${ev} · "${ls[i]}": ${why(e)}`); }
       $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;

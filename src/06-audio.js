@@ -7,7 +7,7 @@
 // where it is on screen) or nothing (plays in the middle). k = 0..1 strength. Unknown names play a blip.
 TUNING.sound = {
   master: 1.6,   // overall level
-  music: 1,      // music level (x the mood's own level)
+  music: 0.8,    // music level (x the mood's own level)
   sfx: 1,        // effects level
   engines: 1,    // engine level
   engineTone: 1600, // how bright the engines are (lower = softer, less buzzy)
@@ -382,7 +382,7 @@ function sfxFilesLoad() {
 }
 const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
 // recorded files that come out too hot next to the rest (Quentin 12-18: the boost 'scream' is way too loud)
-const SAMPLE_GAIN = { boost: 0.3, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7 };
+const SAMPLE_GAIN = { boost: 0.3, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7, explode: 0.55, 'explode.big': 0.6, 'ko.smash': 0.55, 'ko.fall': 0.45, 'ko.splash': 0.55, 'fire.nuke': 0.7 }; // Quentin 12-18: explosions and falls too loud
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
