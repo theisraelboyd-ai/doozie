@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B126 · 2026-12-18 · Quentin's recorded weapon effects are in the game, echo tails trimmed off every recorded effect, and studio prompts ask for dry sound
 - B125 · 2026-12-18 · Sound studio fixed: B123 had broken its script (saved key not loaded, buttons dead); a missing key now asks on the page
 - B124 · 2026-12-18 · Recorded effects, voices and music play dry (no concert-hall reverb), and the boost recording is turned down
 - B123 · 2026-12-18 · 17 realistic weapon effects in the sound studio (the 12 already made are skipped); weapons that still beeped play their recorded sound once one exists
