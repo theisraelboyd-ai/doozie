@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":152,"date":"2026-12-18","name":"Every track: the chequered start/finish line runs straight across the road, and roadside signs face oncoming cars (Thistlebridge gate signs now hang on the arch where you can see them)"};
+const BUILD = {"n":155,"date":"2026-12-18","name":"Volcano Run: the eruption is back on screen; when it blows the camera swings up to a wide shot of the whole mountain for about 5 s, with a bigger fireball, lava blobs and an ash cloud"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6880,14 +6880,26 @@ KITS.dunes = function (def) {
     const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
     torch(x, z, isArm(k) ? P[k].y : undefined);
   }
-  // ---------- the camel short cut: a rutted track across the inside of Camel corner, signed and torch-lit ----------
+  // ---------- the camel short cut: a red Persian rug across the inside of Camel corner, signed and torch-lit ----------
   {
     const cutLen = cc.to - cc.from, cutU = k => (k * SPACING - cc.from) / cutLen, cutLat = k => 40 * Math.sin(Math.PI * cutU(k)) * 0.85;
-    const cutTex = cvTex(128, 256, (g, w, h) => {
-      g.fillStyle = '#efcf97'; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(150,100,50,.35)'; [0.3, 0.7].forEach(u => g.fillRect(u * w - 7, 0, 14, h));
-      for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(120,80,40,.35)'; const x = w * (0.4 + rnd2() * 0.2), y = rnd2() * h; g.beginPath(); g.ellipse(x, y, 3, 4, 0, 0, 7); g.fill(); } // hoof prints
-      g.fillStyle = '#a8743f'; g.fillRect(0, 0, w * 0.05, h); g.fillRect(w * 0.95, 0, w * 0.05, h);
+    // a long red Persian rug laid across the sand (Quentin 12-18): border bands down both sides, medallions down the middle
+    const cutTex = cvTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#9c1c1c'; g.fillRect(0, 0, w, h);
+      // field pattern: small gold and cream lozenges on a lattice
+      for (let y = 8; y < h; y += 32) for (let x = 56; x < w - 50; x += 24) { g.fillStyle = ((x + y) / 8) % 2 ? 'rgba(240,200,110,.55)' : 'rgba(250,236,210,.4)'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 4, y); g.lineTo(x, y + 5); g.lineTo(x - 4, y); g.fill(); }
+      // the central medallion: stacked diamonds in navy, gold, cream and red
+      const cx = w / 2, cy = h / 2, dia = (r, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r * 1.6); g.lineTo(cx - r, cy); g.fill(); };
+      dia(64, '#1d2f5c'); dia(54, '#e8b54a'); dia(46, '#7a1212'); dia(36, '#f3e2c0'); dia(26, '#1d2f5c'); dia(14, '#e8b54a');
+      for (const sy of [0, h]) { g.save(); g.translate(0, sy - cy); dia(40, '#1d2f5c'); dia(30, '#e8b54a'); dia(20, '#9c1c1c'); g.restore(); } // half medallions top and bottom join the next tile
+      // border bands down both long sides
+      for (const [x0, dir] of [[0, 1], [w, -1]]) {
+        const band = (o, ww, c) => { g.fillStyle = c; g.fillRect(dir > 0 ? x0 + o : x0 - o - ww, 0, ww, h); };
+        band(0, 6, '#f3e2c0'); band(6, 30, '#1d2f5c'); band(36, 4, '#e8b54a'); band(40, 6, '#5e0f0f');
+        for (let y = 0; y < h; y += 16) { g.fillStyle = (y / 16) % 2 ? '#e8b54a' : '#c0301c'; const x = dir > 0 ? x0 + 21 : x0 - 21; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8, y + 8); g.lineTo(x, y + 16); g.lineTo(x - 8, y + 8); g.fill(); }
+      }
+      // a little wear from the camels
+      for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(230,190,130,.10)'; g.fillRect(rnd2() * w, rnd2() * h, 2 + rnd2() * 6, 2 + rnd2() * 4); }
     });
     cutTex.wrapS = cutTex.wrapT = T.RepeatWrapping;
     const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0.05 && u < 0.95) ks.push(k); }
@@ -7225,11 +7237,16 @@ function spShipAt(x, z, k) {
   return null;
 }
 // ground on a ship: up the ramp, along the deck (open space either side of it), then a smooth drop off the tail
+// How fast the ground falls away past a lip, a ship's tail or a deck edge, in metres per metre. The physics
+// reads a ground change of over 2 m in one tick (120 a second) as a teleport and drops the car onto the new
+// ground with no upward speed, so a fall of 5 m/m ate every car at 58 m/s (Track fun Speed 1.5, 12-18).
+// 2 m/m keeps the jumps flying up to ~110 m/s.
+const SP_FALL = 2;
 function spShipGround(hit, base) {
   const { sh, s, lat } = hit, out = Math.abs(lat) - sh.half, top = base + sh.H;
   if (s < sh.ramp) return base + sh.H * Math.sin(s / sh.ramp * Math.PI / 2);  // the nose ramp: curves up and levels out onto the deck (no launch off its top)
-  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space
-  return Math.max(base, top - 4 * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
+  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space (sideways speeds are low, so this can stay steep)
+  return Math.max(base, top - SP_FALL * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
 }
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
@@ -7291,7 +7308,7 @@ function starportGround(x, z, k) {
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (g.wing) { // off the wing's edge the ground falls away fast (smoothly: never a step) and comes back at the far end
     const [m, w] = spWingHalf(g, s), out = Math.abs(lat - m) - w;
-    return out <= 0 ? base : base + Math.max(-6, -5 * out, -5 * (g.len - s));
+    return out <= 0 ? base : base + Math.max(-6, -SP_FALL * out, -SP_FALL * (g.len - s));
   }
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
@@ -7301,8 +7318,8 @@ function starportGround(x, z, k) {
   // beside the hauler's deck the ground slopes away from its edge too, never a sheer step: the deck slides
   // sideways under cars at 22 m/s, and a sheer edge read as a 6 m teleport, dropping a car through the gap
   // (12-18: three computer cars lost at once as the hauler came across under them)
-  const h = STARPORT.hauler, edge = h && h.on && h.gap === g ? -5 * Math.max(0, Math.abs(lat - h.u) - h.half) : -99;
-  return base + Math.max(-6, L - 5 * s, -5 * (g.len - s), edge);
+  const h = STARPORT.hauler, edge = h && h.on && h.gap === g ? -SP_FALL * Math.max(0, Math.abs(lat - h.u) - h.half) : -99;
+  return base + Math.max(-6, L - SP_FALL * s, -SP_FALL * (g.len - s), edge);
 }
 
 KITS.starport = function (def) {
@@ -16997,11 +17014,11 @@ addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW'
 // each one checking it is on Sunfall Dunes first, so every other track is untouched:
 //   edgeCheck      soft dune banks you bounce off (no falling off), walls between the pyramid's roads
 //   driveCar       sand verges and the camel short cut are only a little slower, boost pads, the oasis water
-//   respawnPoint   never back on the pyramid's roads, the statue's arm or the oasis kicker
+//   respawnPoint   never on the pyramid's middle ramp (out on a side road), the statue's arm or the oasis kicker/pool; 3 s grace
 //   modeAiTarget   computer cars pick a pyramid road, hit the boosters, sometimes take the camel short cut
 //   setupCrates    the pyramid's own weapons (one good one on the summit), the floating oasis weapon, weapons hidden in sand piles and pots
 // and dunesTick (the kit's themeTick) runs the day: dawn -> hot midday -> sunset (sandstorm) -> night,
-// one quarter of the day per lap of the leader, carried on from round to round through a match.
+// a new time of day every half lap of the leader (dayPerLap), round and round, in every mode.
 TUNING.dunes = {
   sandTop: 28,       // top speed on the sand verges (the road's top speed is TUNING.feel.topSpeed)
   cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
@@ -17011,7 +17028,7 @@ TUNING.dunes = {
   superTime: 1.8,
   waterTop: 12,      // top speed splashing through the oasis pool
   bounce: 0.45,      // how hard the dune banks bat you back
-  dayPerLap: 1,      // quarters of a day per lap of the leader (1 = dawn, midday, sunset, night over 4 laps)
+  dayPerLap: 2,      // quarters of a day per lap of the leader (2 = a new time of day every half lap: dawn, midday, sunset, night, daybreak...)
   storm: 1,          // sandstorm round sunset (0 = never)
   herdNear: 42,      // the camel herd scatters when a car comes this close (m)
   herdBack: 7,       // ... and wanders back this long after the last car has gone (s)
@@ -17020,7 +17037,7 @@ TUNING.dunes = {
   pyrCamUp: 90,      // ... its height above the plateau (m)
   pyrCamBack: 70,    // ... how far behind the middle of the pack it sits (m)
   pyrCamFov: 55,     // ... its lens
-  pyrCamIn: 1.2,     // ... how fast it swings up and back down (1/s)
+  pyrCamIn: 0.8,     // ... how fast it swings up and back down (1/s)
   stuckGap: 140,     // a car this far behind the leader loses its short cut / pyramid knock-out protection (m)
 };
 TUNING_RANGES.dunes = {
@@ -17103,14 +17120,27 @@ driveCar = function (car, inp, dt) {
 
 // ----- respawn: back onto plain road before a feature -----
 const dunesBaseRespawnPoint = respawnPoint;
+let dunesRespawnLat = null; // set when the respawn spot should be out on a pyramid side road
 respawnPoint = function () {
-  const k = dunesBaseRespawnPoint();
+  const k = dunesBaseRespawnPoint(); dunesRespawnLat = null;
   if (!dunesOn()) return k;
-  const D = DUNES, S = D.S, back = (d) => ((Math.round(d / SPACING) % N) + N) % N;
-  const u = dunesPyrU(k); if (u >= 0 && u < 0.97) return back(S['The pyramid'].from - 15);
-  const st = dunesIn(k, 'Statue leap'); if (st >= D.armFrom - 12 && st < D.armTo + 130) return back(S['Statue leap'].from + D.armFrom - 25);
-  const oa = dunesIn(k, 'Oasis jump'); if (oa >= D.padAt - 8 && oa < D.kickTo + D.poolLen + 12) return back(S['Oasis jump'].from + D.padAt - 25);
+  const D = DUNES, S = D.S, at = (d) => ((Math.round(d / SPACING) % N) + N) % N;
+  // (the base spot is just behind the middle of the screen: move as little as possible, so the car comes
+  //  back where the camera can see it; a spot far behind it gets knocked out again straight away)
+  const u = dunesPyrU(k); if (u >= 0 && u < 0.97) { dunesRespawnLat = (Math.random() < 0.5 ? -1 : 1) * dunesSideOff(u); return k; }
+  const near = (x, a, b, from) => (x - a < b - x ? at(from + a) : at(from + b));
+  const st = dunesIn(k, 'Statue leap'), sa = D.armFrom - 25, sb = D.armTo + 130; if (st >= sa + 13 && st < sb) return near(st, sa, sb, S['Statue leap'].from);
+  const oa = dunesIn(k, 'Oasis jump'), oa0 = D.padAt - 25, ob = D.kickTo + D.poolLen + 12; if (oa >= D.padAt - 8 && oa < ob) return near(oa, oa0, ob, S['Oasis jump'].from);
   return k;
+};
+const dunesBaseFinishRespawn = finishRespawn;
+finishRespawn = function (car) {
+  dunesBaseFinishRespawn(car);
+  if (!dunesOn()) return;
+  const k = car.idx;
+  if (dunesRespawnLat != null) { car.pos.x = P[k].x + NRM[k].x * dunesRespawnLat; car.pos.z = P[k].z + NRM[k].z * dunesRespawnLat; car.gyTick = null; settleCar(car); }
+  dunesRespawnLat = null;
+  car.off = Math.min(car.off || 0, -3); // three seconds to get back into the picture before it can be knocked out again
 };
 
 // ----- computer drivers -----
@@ -17211,7 +17241,7 @@ const dunesBaseBuildTrack = buildTrack;
 buildTrack = function (id) { SUN_OFF.copy(DUNES_SUN0); return dunesBaseBuildTrack(id); };
 const dtc = new T.Color(), dtv = new T.Vector3();
 function dunesApplyDay(x, st) {
-  const D = DUNES, n = DUNES_TOD.length, i = Math.floor(((x % n) + n) % n), f = (((x % n) + n) % n) - i, a = DUNES_TOD[i], b = DUNES_TOD[(i + 1) % n], L = k => a[k] + (b[k] - a[k]) * f;
+  const D = DUNES, n = DUNES_TOD.length, i = Math.floor(((x % n) + n) % n), f0 = (((x % n) + n) % n) - i, f = f0 * f0 * (3 - 2 * f0), /* (eased: each time of day lingers a moment) */ a = DUNES_TOD[i], b = DUNES_TOD[(i + 1) % n], L = k => a[k] + (b[k] - a[k]) * f;
   const fancy = settings.gfx === 'fancy', night = L('night');
   dtv.copy(a.sun).lerp(b.sun, f).normalize();
   // the shadow-casting sun stays well up (a low sun's shadows stretch for miles), the sky shows the real one
@@ -17247,7 +17277,6 @@ function dunesDayTick(dt) {
   const run = activeCars().filter(c => c.alive && !c.falling);
   if (!run.length || (state !== 'race' && state !== 'roundEnd')) { ck.lead = null; return; }
   const lead = Math.max(...run.map(c => c.prog - (c.startProg || 0)));
-  if (settings.mode === 'laps' && typeof raceSamples === 'function') { ck.day = Math.min(3, 3 * Math.max(0, lead) / raceSamples()); return; }
   if (ck.lead != null) { const d = (lead - ck.lead) / N; if (d > 0 && d < 0.2) ck.day = (ck.day + d * C.dayPerLap) % 4; }
   ck.lead = lead;
 }
@@ -17325,17 +17354,27 @@ function dunesCamGuard() {
 }
 // Over the pyramid the pack splits three ways, 100 m across: the chase cam swings up to a very high shot
 // behind the pack, with all three roads in view, and back down behind the cars once they're over.
-const dunesHigh = { w: 0, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
+const dunesHigh = { w: 0, along: null, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
 function dunesHighCam(dt) {
   const C = TUNING.dunes, Y = DUNES.pyr, H = dunesHigh;
+  // every car from a little before the pyramid to a little past it counts (so the aim never jumps as one
+  // comes or goes); the shot is up while any of them hasn't reached the far end yet
   let on = false, sum = 0, n = 0;
   if (dunesOn() && Y && C.pyrCam > 0 && state === 'race') for (const c of activeCars()) {
     if (!c.alive || c.falling) continue;
-    const u = dunesPyrU(c.idx); if (u < -0.5) { const d = c.idx * SPACING - Y.from; if (d > -60 && d < 0) { on = true; sum += d; n++; } continue; }
-    on = on || u < 0.97; sum += u * Y.len; n++;
+    let d = c.idx * SPACING - Y.from; const L = N * SPACING; if (d > L / 2) d -= L; if (d < -L / 2) d += L;
+    if (d < -80 || d > Y.len + 80) continue;
+    if (d > -60 && d < Y.len * 0.97) on = true;
+    sum += d; n++;
   }
   H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.pyrCamIn));
-  if (n) { const along = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2; H.aim.set(Y.x + Y.tx * along, Y.y + 10, Y.z + Y.tz * along); }
+  if (n) {
+    const tgt = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2;
+    if (H.along == null || H.w <= dt * C.pyrCamIn + 1e-6) H.along = tgt; // first frame of the shot: start on the pack
+    const step = (tgt - H.along) * Math.min(1, dt * 1.5);
+    H.along += Math.max(-60 * dt, Math.min(60 * dt, step)); // glide, never jump
+  }
+  if (H.along != null) H.aim.set(Y.x + Y.tx * H.along, Y.y + 10, Y.z + Y.tz * H.along);
   if (H.w <= 0) return;
   const e = H.w * H.w * (3 - 2 * H.w);
   H.want.set(H.aim.x - Y.tx * C.pyrCamBack, Y.y + C.pyrCamUp, H.aim.z - Y.tz * C.pyrCamBack);
@@ -17388,6 +17427,7 @@ TUNING.starport = {
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
   bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
+  maxFlight: 90,     // no take-off flies further than this, metres (keeps landings on the road at any Track fun Speed/Jumps; 0 = off)
   jumpCut: 2,        // halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
 TUNING_RANGES.starport = {
@@ -17396,7 +17436,7 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0.3, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0.3, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -17653,7 +17693,9 @@ driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
   if (window.__sp.noSteer === car) inp = { thr: 1, st: 0, boost: false }; // tests: hold one car straight, foot down
   const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
-  F.gravity = C.gravity; F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
+  // Track fun's Jumps slider divides gravity; past 2x the floaty cars drift off the ships' 12 m decks, so here it stops at 2x
+  const fj = (TUNING.fun && TUNING.fun.jumps) || 1;
+  F.gravity = C.gravity * Math.max(1, fj / 2); F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed;
   try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
   car.spDeck = false;
   // launch pads: a car on a kicker ramp, pointing forwards, is boosted up to launchMin along the road, so a
@@ -17726,6 +17768,12 @@ driveCar = function (car, inp, dt) {
         let dh = Math.atan2(tx, tz) - car.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); car.h += dh * Math.min(1, 6 * dt);
       }
     } else if (u < 0) car.spSling = false;
+  }
+  // a take-off never flies further than about maxFlight metres: with Track fun's Speed and Jumps both high a
+  // kicker threw cars 160 m, past the landing and off the narrow wing beyond (12-18)
+  if (!wasAir && car.air && car.alive && spJumpU(car.idx) < 0 && C.maxFlight > 0) {
+    const g = C.gravity / Math.max(0.1, Math.min(2, fj)), v = Math.hypot(car.vel.x, car.vel.y);
+    if (v > 1) car.vy = Math.min(car.vy || 0, g * C.maxFlight / (2 * v));
   }
   if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
   if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
@@ -18345,6 +18393,12 @@ TUNING.volcano = {
   bermKeep: 0.7,     // how much of your sideways speed a berm turns into forwards speed (0 = none, 1 = all)
   spillTop: 0.45,    // top speed while you're in a lava spill (x normal)
   spillGrow: 2.5,    // seconds a lava spill takes to spread across its half of the road
+  blowCam: 1,        // 1 = the eruption shot while it blows: the chase cam swings up and back to show the whole mountain going off over the pack, then back down behind the cars (the one break from the chase cam)
+  blowCamUp: 85,     // ...how high above the pack (m; at least above the crater rim, to see into it)
+  blowCamBack: 120,  // ...how far behind it (m)
+  blowCamFov: 62,    // ...lens
+  blowCamIn: 1.2,    // ...how fast it swings out and back (1 = a second)
+  blowCamHold: 5.5,  // ...seconds it holds the shot (the blow lasts blowTime)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down on lap 3. Quentin (B48): far too many, so off
 };
 TUNING_RANGES.volcano = {
@@ -18352,6 +18406,7 @@ TUNING_RANGES.volcano = {
   safeBack: [0, 200, 5, 'Volcano: big blow zone starts before the line (m)'], safeAhead: [50, 400, 10, 'Volcano: big blow zone ends after the line (m)'], blowTime: [2, 20, 0.5, 'Volcano: big blow lasts (s)'],
   spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], spillGrow: [0.2, 8, 0.1, 'Volcano: lava spill spreads in (s)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'],
   flowSpeed: [5, 60, 1, 'Volcano: lava down the face after the blow (m/s)'], flowDownhill: [1, 3, 0.05, 'Volcano: lava faster down the face (x)'], flowCool: [3, 60, 1, 'Volcano: lava cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
+  blowCam: [0, 1, 1, 'Volcano: eruption shot (1 = on)'], blowCamUp: [10, 250, 1, 'Volcano: eruption shot height (m)'], blowCamBack: [0, 300, 1, 'Volcano: eruption shot behind the pack (m)'], blowCamFov: [35, 85, 1, 'Volcano: eruption shot lens'], blowCamIn: [0.2, 4, 0.1, 'Volcano: eruption shot swing speed'], blowCamHold: [1, 20, 0.5, 'Volcano: eruption shot holds (s)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, level: 0, stage: 'build', armed: false, cyc: 0, blowT: 0, blowK: 0, rockHits: 0, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0, blows: 0,
@@ -18406,6 +18461,7 @@ function volcanoBlow() {
   // the lava pours out of the summit, over the bridge and down the face you've just come down (for show)
   const f = volc.flow, F = VOLC.flow;
   if (F) { volcanoFlowReset(); f.on = true; f.front = F.from; if (typeof sfx === 'function') sfx('lava.hiss', { x: P[F.from].x, z: P[F.from].z }); }
+  volcanoPlumeStart();
   if (typeof volcanoBlowHook === 'function') volcanoBlowHook();
 }
 // back to a sleepy volcano for the next three laps (a new match, or after the blow)
@@ -18479,6 +18535,7 @@ function volcanoTick(dt, t) {
   if (volc.blowT > 0) { volc.blowT -= dt; if (volc.blowT <= 0) volcanoSetPhase('calm'); }
   volc.blowK = Math.max(0, Math.min(1, volc.blowT / Math.max(0.1, V.blowTime) * 1.5));
   volcanoFlowTick(dt, t);
+  volcanoPlumeTick(dt);
   const blow = volc.phase === 'blowing', hot = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (hot ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
   // the bridge stays in place all race (Quentin, B56: a bridge sunk out of sight left a road missing at the
@@ -18741,6 +18798,88 @@ modeAiTarget = function (car) {
   }
   return volBaseAiTarget(car);
 };
+
+// ---------- the eruption shot (Quentin 12-18: "a big explosion cutscene" on the bottom straight) ----------
+// The camera is a plain chase cam on every track (TUNING.camera.onlyChase), so the blow happened behind the
+// camera's back. While it blows, the chase cam swings up and back over the pack, looking past the cars at the
+// crater so the whole mountain going off fills the picture, holds it, then swings back down behind the cars.
+// Everyone is safe on the straight and in the shot, so nobody is knocked out as off screen while it's up.
+const volCam = { w: 0, hold: 0, pos: new T.Vector3(), look: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3(), dir: new T.Vector3() };
+function volcanoBlowCam(dt) {
+  const V = TUNING.volcano, H = volCam;
+  if (!curTrack || curTrack.id !== 'volcano' || V.blowCam <= 0) { H.w = 0; H.hold = 0; return; }
+  if (volc.phase === 'blowing' && volc.blowT > V.blowTime - 0.2) H.hold = V.blowCamHold; // it just blew
+  H.hold -= dt;
+  const on = H.hold > 0 && state !== 'menu';
+  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * V.blowCamIn));
+  if (H.w <= 0) return;
+  // the pack's middle, and the way from it to the crater
+  let x = 0, y = 0, z = 0, n = 0;
+  for (const c of activeCars()) if (c.alive && !c.falling) { x += c.pos.x; y += (c.gy || 0); z += c.pos.z; n++; }
+  if (!n) return;
+  x /= n; y /= n; z /= n;
+  const g = VOLC.crater; let dx = g.x - x, dz = g.z - z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  H.want.set(x - dx * V.blowCamBack, Math.max(y + V.blowCamUp, VOLC.RIM_Y + 15), z - dz * V.blowCamBack);
+  // aim halfway (by angle) between the pack and the top of the eruption: the cars low in the picture, the
+  // crater and the plume above them
+  const ax = x - H.want.x, ay = y - H.want.y, az = z - H.want.z, al = Math.hypot(ax, ay, az) || 1;
+  const bx = g.x - H.want.x, by = g.y + 90 - H.want.y, bz = g.z - H.want.z, bl = Math.hypot(bx, by, bz) || 1;
+  H.aim.set(ax / al + bx / bl, ay / al + by / bl, az / al + bz / bl).normalize().multiplyScalar(120).add(H.want);
+  const e = H.w * H.w * (3 - 2 * H.w);
+  camera.getWorldDirection(H.dir);
+  H.look.copy(camera.position).addScaledVector(H.dir, Math.max(10, camera.position.distanceTo(camTarget)));
+  H.look.lerp(H.aim, e);
+  camera.position.lerp(H.want, e); camera.lookAt(H.look);
+  const fov = camera.fov + (V.blowCamFov - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  if (e > 0.3 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0);
+}
+const volBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) { volBaseUpdateCamera(dt); volcanoBlowCam(dt); };
+volc.cam = volCam;
+
+// ---------- the plume: what the eruption shot looks at ----------
+// A fountain of big glowing lava blobs thrown high out of the crater (they fall back), and a dark ash cloud
+// boiling up above it, all billboards so it reads from anywhere (and in Low detail, where the smoke is off).
+const volPlume = { parts: [], group: null };
+function volcanoPlumeStart() {
+  const P2 = volPlume, g = VOLC.crater;
+  if (!P2.group || P2.group.parent !== scene) {
+    P2.group = new T.Group(); scene.add(P2.group); P2.parts.length = 0;
+    const lavaT = softTexture(255, 120, 30), ashT = softTexture(45, 38, 36);
+    for (let n = 0; n < 91; n++) {
+      const lava = n < 40 || n === 90, m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: lava ? lavaT : ashT, transparent: true, depthWrite: false, blending: lava ? T.AdditiveBlending : T.NormalBlending, fog: !lava }));
+      m.visible = false; P2.group.add(m); P2.parts.push({ m, lava, v: new T.Vector3(), life: 0, age: 0, size: 1 });
+    }
+  }
+  for (const p of P2.parts) {
+    const a = Math.random() * 6.283, sp = p.lava ? 10 + Math.random() * 30 : 4 + Math.random() * 14;
+    p.v.set(Math.cos(a) * sp, p.lava ? 60 + Math.random() * 70 : 35 + Math.random() * 45, Math.sin(a) * sp);
+    p.m.position.set(g.x + Math.cos(a) * 4, g.y, g.z + Math.sin(a) * 4);
+    p.age = -Math.random() * (p.lava ? 2.5 : 1.5); p.life = p.lava ? 4 + Math.random() * 2 : 7 + Math.random() * 3;
+    p.size = p.lava ? 18 + Math.random() * 20 : 70 + Math.random() * 70; p.m.visible = false;
+    if (p === P2.parts[90]) { p.flash = true; p.v.set(0, 12, 0); p.age = 0; p.life = 2.2; p.size = 260; } // the fireball
+  }
+}
+function volcanoPlumeTick(dt) {
+  const P2 = volPlume;
+  if (!P2.group) return;
+  if (!curTrack || curTrack.id !== 'volcano') { scene.remove(P2.group); P2.group = null; return; }
+  for (const p of P2.parts) {
+    if (p.life <= 0) continue;
+    p.age += dt;
+    if (p.age < 0) { p.m.visible = false; continue; }
+    if (p.age > p.life) { p.life = 0; p.m.visible = false; continue; }
+    const u = p.age / p.life, m = p.m;
+    m.visible = true;
+    if (p.flash) { p.v.y *= 1 - dt; } else if (p.lava) p.v.y -= 22 * dt; else { p.v.multiplyScalar(1 - 0.35 * dt); p.v.y += 1.5 * dt; }
+    m.position.addScaledVector(p.v, dt);
+    const sz = p.size * (p.flash ? 0.5 + u : p.lava ? 1 - u * 0.5 : 0.4 + u * 1.8);
+    m.scale.set(sz, sz, 1); m.quaternion.copy(camera.quaternion);
+    m.material.opacity = (p.lava ? 1 - u * u : 1 - u * u) * Math.min(1, p.age * 4);
+  }
+}
 
 // ===== src/29-beach-smash.js =====
 // ---------- Tsunami Beach: spectators smash the scenery ----------

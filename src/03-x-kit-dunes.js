@@ -331,14 +331,26 @@ KITS.dunes = function (def) {
     const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
     torch(x, z, isArm(k) ? P[k].y : undefined);
   }
-  // ---------- the camel short cut: a rutted track across the inside of Camel corner, signed and torch-lit ----------
+  // ---------- the camel short cut: a red Persian rug across the inside of Camel corner, signed and torch-lit ----------
   {
     const cutLen = cc.to - cc.from, cutU = k => (k * SPACING - cc.from) / cutLen, cutLat = k => 40 * Math.sin(Math.PI * cutU(k)) * 0.85;
-    const cutTex = cvTex(128, 256, (g, w, h) => {
-      g.fillStyle = '#efcf97'; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(150,100,50,.35)'; [0.3, 0.7].forEach(u => g.fillRect(u * w - 7, 0, 14, h));
-      for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(120,80,40,.35)'; const x = w * (0.4 + rnd2() * 0.2), y = rnd2() * h; g.beginPath(); g.ellipse(x, y, 3, 4, 0, 0, 7); g.fill(); } // hoof prints
-      g.fillStyle = '#a8743f'; g.fillRect(0, 0, w * 0.05, h); g.fillRect(w * 0.95, 0, w * 0.05, h);
+    // a long red Persian rug laid across the sand (Quentin 12-18): border bands down both sides, medallions down the middle
+    const cutTex = cvTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#9c1c1c'; g.fillRect(0, 0, w, h);
+      // field pattern: small gold and cream lozenges on a lattice
+      for (let y = 8; y < h; y += 32) for (let x = 56; x < w - 50; x += 24) { g.fillStyle = ((x + y) / 8) % 2 ? 'rgba(240,200,110,.55)' : 'rgba(250,236,210,.4)'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 4, y); g.lineTo(x, y + 5); g.lineTo(x - 4, y); g.fill(); }
+      // the central medallion: stacked diamonds in navy, gold, cream and red
+      const cx = w / 2, cy = h / 2, dia = (r, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r * 1.6); g.lineTo(cx - r, cy); g.fill(); };
+      dia(64, '#1d2f5c'); dia(54, '#e8b54a'); dia(46, '#7a1212'); dia(36, '#f3e2c0'); dia(26, '#1d2f5c'); dia(14, '#e8b54a');
+      for (const sy of [0, h]) { g.save(); g.translate(0, sy - cy); dia(40, '#1d2f5c'); dia(30, '#e8b54a'); dia(20, '#9c1c1c'); g.restore(); } // half medallions top and bottom join the next tile
+      // border bands down both long sides
+      for (const [x0, dir] of [[0, 1], [w, -1]]) {
+        const band = (o, ww, c) => { g.fillStyle = c; g.fillRect(dir > 0 ? x0 + o : x0 - o - ww, 0, ww, h); };
+        band(0, 6, '#f3e2c0'); band(6, 30, '#1d2f5c'); band(36, 4, '#e8b54a'); band(40, 6, '#5e0f0f');
+        for (let y = 0; y < h; y += 16) { g.fillStyle = (y / 16) % 2 ? '#e8b54a' : '#c0301c'; const x = dir > 0 ? x0 + 21 : x0 - 21; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 8, y + 8); g.lineTo(x, y + 16); g.lineTo(x - 8, y + 8); g.fill(); }
+      }
+      // a little wear from the camels
+      for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(230,190,130,.10)'; g.fillRect(rnd2() * w, rnd2() * h, 2 + rnd2() * 6, 2 + rnd2() * 4); }
     });
     cutTex.wrapS = cutTex.wrapT = T.RepeatWrapping;
     const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0.05 && u < 0.95) ks.push(k); }

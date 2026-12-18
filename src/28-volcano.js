@@ -27,6 +27,12 @@ TUNING.volcano = {
   bermKeep: 0.7,     // how much of your sideways speed a berm turns into forwards speed (0 = none, 1 = all)
   spillTop: 0.45,    // top speed while you're in a lava spill (x normal)
   spillGrow: 2.5,    // seconds a lava spill takes to spread across its half of the road
+  blowCam: 1,        // 1 = the eruption shot while it blows: the chase cam swings up and back to show the whole mountain going off over the pack, then back down behind the cars (the one break from the chase cam)
+  blowCamUp: 85,     // ...how high above the pack (m; at least above the crater rim, to see into it)
+  blowCamBack: 120,  // ...how far behind it (m)
+  blowCamFov: 62,    // ...lens
+  blowCamIn: 1.2,    // ...how fast it swings out and back (1 = a second)
+  blowCamHold: 5.5,  // ...seconds it holds the shot (the blow lasts blowTime)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down on lap 3. Quentin (B48): far too many, so off
 };
 TUNING_RANGES.volcano = {
@@ -34,6 +40,7 @@ TUNING_RANGES.volcano = {
   safeBack: [0, 200, 5, 'Volcano: big blow zone starts before the line (m)'], safeAhead: [50, 400, 10, 'Volcano: big blow zone ends after the line (m)'], blowTime: [2, 20, 0.5, 'Volcano: big blow lasts (s)'],
   spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], spillGrow: [0.2, 8, 0.1, 'Volcano: lava spill spreads in (s)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'],
   flowSpeed: [5, 60, 1, 'Volcano: lava down the face after the blow (m/s)'], flowDownhill: [1, 3, 0.05, 'Volcano: lava faster down the face (x)'], flowCool: [3, 60, 1, 'Volcano: lava cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
+  blowCam: [0, 1, 1, 'Volcano: eruption shot (1 = on)'], blowCamUp: [10, 250, 1, 'Volcano: eruption shot height (m)'], blowCamBack: [0, 300, 1, 'Volcano: eruption shot behind the pack (m)'], blowCamFov: [35, 85, 1, 'Volcano: eruption shot lens'], blowCamIn: [0.2, 4, 0.1, 'Volcano: eruption shot swing speed'], blowCamHold: [1, 20, 0.5, 'Volcano: eruption shot holds (s)'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, level: 0, stage: 'build', armed: false, cyc: 0, blowT: 0, blowK: 0, rockHits: 0, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0, blows: 0,
@@ -88,6 +95,7 @@ function volcanoBlow() {
   // the lava pours out of the summit, over the bridge and down the face you've just come down (for show)
   const f = volc.flow, F = VOLC.flow;
   if (F) { volcanoFlowReset(); f.on = true; f.front = F.from; if (typeof sfx === 'function') sfx('lava.hiss', { x: P[F.from].x, z: P[F.from].z }); }
+  volcanoPlumeStart();
   if (typeof volcanoBlowHook === 'function') volcanoBlowHook();
 }
 // back to a sleepy volcano for the next three laps (a new match, or after the blow)
@@ -161,6 +169,7 @@ function volcanoTick(dt, t) {
   if (volc.blowT > 0) { volc.blowT -= dt; if (volc.blowT <= 0) volcanoSetPhase('calm'); }
   volc.blowK = Math.max(0, Math.min(1, volc.blowT / Math.max(0.1, V.blowTime) * 1.5));
   volcanoFlowTick(dt, t);
+  volcanoPlumeTick(dt);
   const blow = volc.phase === 'blowing', hot = volc.phase === 'erupting';
   volc.rise = Math.max(0, Math.min(1, volc.rise + (hot ? 1 : -0.3) * dt / Math.max(0.1, V.rise)));
   // the bridge stays in place all race (Quentin, B56: a bridge sunk out of sight left a road missing at the
@@ -423,3 +432,85 @@ modeAiTarget = function (car) {
   }
   return volBaseAiTarget(car);
 };
+
+// ---------- the eruption shot (Quentin 12-18: "a big explosion cutscene" on the bottom straight) ----------
+// The camera is a plain chase cam on every track (TUNING.camera.onlyChase), so the blow happened behind the
+// camera's back. While it blows, the chase cam swings up and back over the pack, looking past the cars at the
+// crater so the whole mountain going off fills the picture, holds it, then swings back down behind the cars.
+// Everyone is safe on the straight and in the shot, so nobody is knocked out as off screen while it's up.
+const volCam = { w: 0, hold: 0, pos: new T.Vector3(), look: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3(), dir: new T.Vector3() };
+function volcanoBlowCam(dt) {
+  const V = TUNING.volcano, H = volCam;
+  if (!curTrack || curTrack.id !== 'volcano' || V.blowCam <= 0) { H.w = 0; H.hold = 0; return; }
+  if (volc.phase === 'blowing' && volc.blowT > V.blowTime - 0.2) H.hold = V.blowCamHold; // it just blew
+  H.hold -= dt;
+  const on = H.hold > 0 && state !== 'menu';
+  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * V.blowCamIn));
+  if (H.w <= 0) return;
+  // the pack's middle, and the way from it to the crater
+  let x = 0, y = 0, z = 0, n = 0;
+  for (const c of activeCars()) if (c.alive && !c.falling) { x += c.pos.x; y += (c.gy || 0); z += c.pos.z; n++; }
+  if (!n) return;
+  x /= n; y /= n; z /= n;
+  const g = VOLC.crater; let dx = g.x - x, dz = g.z - z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  H.want.set(x - dx * V.blowCamBack, Math.max(y + V.blowCamUp, VOLC.RIM_Y + 15), z - dz * V.blowCamBack);
+  // aim halfway (by angle) between the pack and the top of the eruption: the cars low in the picture, the
+  // crater and the plume above them
+  const ax = x - H.want.x, ay = y - H.want.y, az = z - H.want.z, al = Math.hypot(ax, ay, az) || 1;
+  const bx = g.x - H.want.x, by = g.y + 90 - H.want.y, bz = g.z - H.want.z, bl = Math.hypot(bx, by, bz) || 1;
+  H.aim.set(ax / al + bx / bl, ay / al + by / bl, az / al + bz / bl).normalize().multiplyScalar(120).add(H.want);
+  const e = H.w * H.w * (3 - 2 * H.w);
+  camera.getWorldDirection(H.dir);
+  H.look.copy(camera.position).addScaledVector(H.dir, Math.max(10, camera.position.distanceTo(camTarget)));
+  H.look.lerp(H.aim, e);
+  camera.position.lerp(H.want, e); camera.lookAt(H.look);
+  const fov = camera.fov + (V.blowCamFov - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  if (e > 0.3 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0);
+}
+const volBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) { volBaseUpdateCamera(dt); volcanoBlowCam(dt); };
+volc.cam = volCam;
+
+// ---------- the plume: what the eruption shot looks at ----------
+// A fountain of big glowing lava blobs thrown high out of the crater (they fall back), and a dark ash cloud
+// boiling up above it, all billboards so it reads from anywhere (and in Low detail, where the smoke is off).
+const volPlume = { parts: [], group: null };
+function volcanoPlumeStart() {
+  const P2 = volPlume, g = VOLC.crater;
+  if (!P2.group || P2.group.parent !== scene) {
+    P2.group = new T.Group(); scene.add(P2.group); P2.parts.length = 0;
+    const lavaT = softTexture(255, 120, 30), ashT = softTexture(45, 38, 36);
+    for (let n = 0; n < 91; n++) {
+      const lava = n < 40 || n === 90, m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: lava ? lavaT : ashT, transparent: true, depthWrite: false, blending: lava ? T.AdditiveBlending : T.NormalBlending, fog: !lava }));
+      m.visible = false; P2.group.add(m); P2.parts.push({ m, lava, v: new T.Vector3(), life: 0, age: 0, size: 1 });
+    }
+  }
+  for (const p of P2.parts) {
+    const a = Math.random() * 6.283, sp = p.lava ? 10 + Math.random() * 30 : 4 + Math.random() * 14;
+    p.v.set(Math.cos(a) * sp, p.lava ? 60 + Math.random() * 70 : 35 + Math.random() * 45, Math.sin(a) * sp);
+    p.m.position.set(g.x + Math.cos(a) * 4, g.y, g.z + Math.sin(a) * 4);
+    p.age = -Math.random() * (p.lava ? 2.5 : 1.5); p.life = p.lava ? 4 + Math.random() * 2 : 7 + Math.random() * 3;
+    p.size = p.lava ? 18 + Math.random() * 20 : 70 + Math.random() * 70; p.m.visible = false;
+    if (p === P2.parts[90]) { p.flash = true; p.v.set(0, 12, 0); p.age = 0; p.life = 2.2; p.size = 260; } // the fireball
+  }
+}
+function volcanoPlumeTick(dt) {
+  const P2 = volPlume;
+  if (!P2.group) return;
+  if (!curTrack || curTrack.id !== 'volcano') { scene.remove(P2.group); P2.group = null; return; }
+  for (const p of P2.parts) {
+    if (p.life <= 0) continue;
+    p.age += dt;
+    if (p.age < 0) { p.m.visible = false; continue; }
+    if (p.age > p.life) { p.life = 0; p.m.visible = false; continue; }
+    const u = p.age / p.life, m = p.m;
+    m.visible = true;
+    if (p.flash) { p.v.y *= 1 - dt; } else if (p.lava) p.v.y -= 22 * dt; else { p.v.multiplyScalar(1 - 0.35 * dt); p.v.y += 1.5 * dt; }
+    m.position.addScaledVector(p.v, dt);
+    const sz = p.size * (p.flash ? 0.5 + u : p.lava ? 1 - u * 0.5 : 0.4 + u * 1.8);
+    m.scale.set(sz, sz, 1); m.quaternion.copy(camera.quaternion);
+    m.material.opacity = (p.lava ? 1 - u * u : 1 - u * u) * Math.min(1, p.age * 4);
+  }
+}

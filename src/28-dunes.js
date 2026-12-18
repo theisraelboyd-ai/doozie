@@ -3,11 +3,11 @@
 // each one checking it is on Sunfall Dunes first, so every other track is untouched:
 //   edgeCheck      soft dune banks you bounce off (no falling off), walls between the pyramid's roads
 //   driveCar       sand verges and the camel short cut are only a little slower, boost pads, the oasis water
-//   respawnPoint   never back on the pyramid's roads, the statue's arm or the oasis kicker
+//   respawnPoint   never on the pyramid's middle ramp (out on a side road), the statue's arm or the oasis kicker/pool; 3 s grace
 //   modeAiTarget   computer cars pick a pyramid road, hit the boosters, sometimes take the camel short cut
 //   setupCrates    the pyramid's own weapons (one good one on the summit), the floating oasis weapon, weapons hidden in sand piles and pots
 // and dunesTick (the kit's themeTick) runs the day: dawn -> hot midday -> sunset (sandstorm) -> night,
-// one quarter of the day per lap of the leader, carried on from round to round through a match.
+// a new time of day every half lap of the leader (dayPerLap), round and round, in every mode.
 TUNING.dunes = {
   sandTop: 28,       // top speed on the sand verges (the road's top speed is TUNING.feel.topSpeed)
   cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
@@ -17,7 +17,7 @@ TUNING.dunes = {
   superTime: 1.8,
   waterTop: 12,      // top speed splashing through the oasis pool
   bounce: 0.45,      // how hard the dune banks bat you back
-  dayPerLap: 1,      // quarters of a day per lap of the leader (1 = dawn, midday, sunset, night over 4 laps)
+  dayPerLap: 2,      // quarters of a day per lap of the leader (2 = a new time of day every half lap: dawn, midday, sunset, night, daybreak...)
   storm: 1,          // sandstorm round sunset (0 = never)
   herdNear: 42,      // the camel herd scatters when a car comes this close (m)
   herdBack: 7,       // ... and wanders back this long after the last car has gone (s)
@@ -26,7 +26,7 @@ TUNING.dunes = {
   pyrCamUp: 90,      // ... its height above the plateau (m)
   pyrCamBack: 70,    // ... how far behind the middle of the pack it sits (m)
   pyrCamFov: 55,     // ... its lens
-  pyrCamIn: 1.2,     // ... how fast it swings up and back down (1/s)
+  pyrCamIn: 0.8,     // ... how fast it swings up and back down (1/s)
   stuckGap: 140,     // a car this far behind the leader loses its short cut / pyramid knock-out protection (m)
 };
 TUNING_RANGES.dunes = {
@@ -109,14 +109,27 @@ driveCar = function (car, inp, dt) {
 
 // ----- respawn: back onto plain road before a feature -----
 const dunesBaseRespawnPoint = respawnPoint;
+let dunesRespawnLat = null; // set when the respawn spot should be out on a pyramid side road
 respawnPoint = function () {
-  const k = dunesBaseRespawnPoint();
+  const k = dunesBaseRespawnPoint(); dunesRespawnLat = null;
   if (!dunesOn()) return k;
-  const D = DUNES, S = D.S, back = (d) => ((Math.round(d / SPACING) % N) + N) % N;
-  const u = dunesPyrU(k); if (u >= 0 && u < 0.97) return back(S['The pyramid'].from - 15);
-  const st = dunesIn(k, 'Statue leap'); if (st >= D.armFrom - 12 && st < D.armTo + 130) return back(S['Statue leap'].from + D.armFrom - 25);
-  const oa = dunesIn(k, 'Oasis jump'); if (oa >= D.padAt - 8 && oa < D.kickTo + D.poolLen + 12) return back(S['Oasis jump'].from + D.padAt - 25);
+  const D = DUNES, S = D.S, at = (d) => ((Math.round(d / SPACING) % N) + N) % N;
+  // (the base spot is just behind the middle of the screen: move as little as possible, so the car comes
+  //  back where the camera can see it; a spot far behind it gets knocked out again straight away)
+  const u = dunesPyrU(k); if (u >= 0 && u < 0.97) { dunesRespawnLat = (Math.random() < 0.5 ? -1 : 1) * dunesSideOff(u); return k; }
+  const near = (x, a, b, from) => (x - a < b - x ? at(from + a) : at(from + b));
+  const st = dunesIn(k, 'Statue leap'), sa = D.armFrom - 25, sb = D.armTo + 130; if (st >= sa + 13 && st < sb) return near(st, sa, sb, S['Statue leap'].from);
+  const oa = dunesIn(k, 'Oasis jump'), oa0 = D.padAt - 25, ob = D.kickTo + D.poolLen + 12; if (oa >= D.padAt - 8 && oa < ob) return near(oa, oa0, ob, S['Oasis jump'].from);
   return k;
+};
+const dunesBaseFinishRespawn = finishRespawn;
+finishRespawn = function (car) {
+  dunesBaseFinishRespawn(car);
+  if (!dunesOn()) return;
+  const k = car.idx;
+  if (dunesRespawnLat != null) { car.pos.x = P[k].x + NRM[k].x * dunesRespawnLat; car.pos.z = P[k].z + NRM[k].z * dunesRespawnLat; car.gyTick = null; settleCar(car); }
+  dunesRespawnLat = null;
+  car.off = Math.min(car.off || 0, -3); // three seconds to get back into the picture before it can be knocked out again
 };
 
 // ----- computer drivers -----
@@ -217,7 +230,7 @@ const dunesBaseBuildTrack = buildTrack;
 buildTrack = function (id) { SUN_OFF.copy(DUNES_SUN0); return dunesBaseBuildTrack(id); };
 const dtc = new T.Color(), dtv = new T.Vector3();
 function dunesApplyDay(x, st) {
-  const D = DUNES, n = DUNES_TOD.length, i = Math.floor(((x % n) + n) % n), f = (((x % n) + n) % n) - i, a = DUNES_TOD[i], b = DUNES_TOD[(i + 1) % n], L = k => a[k] + (b[k] - a[k]) * f;
+  const D = DUNES, n = DUNES_TOD.length, i = Math.floor(((x % n) + n) % n), f0 = (((x % n) + n) % n) - i, f = f0 * f0 * (3 - 2 * f0), /* (eased: each time of day lingers a moment) */ a = DUNES_TOD[i], b = DUNES_TOD[(i + 1) % n], L = k => a[k] + (b[k] - a[k]) * f;
   const fancy = settings.gfx === 'fancy', night = L('night');
   dtv.copy(a.sun).lerp(b.sun, f).normalize();
   // the shadow-casting sun stays well up (a low sun's shadows stretch for miles), the sky shows the real one
@@ -253,7 +266,6 @@ function dunesDayTick(dt) {
   const run = activeCars().filter(c => c.alive && !c.falling);
   if (!run.length || (state !== 'race' && state !== 'roundEnd')) { ck.lead = null; return; }
   const lead = Math.max(...run.map(c => c.prog - (c.startProg || 0)));
-  if (settings.mode === 'laps' && typeof raceSamples === 'function') { ck.day = Math.min(3, 3 * Math.max(0, lead) / raceSamples()); return; }
   if (ck.lead != null) { const d = (lead - ck.lead) / N; if (d > 0 && d < 0.2) ck.day = (ck.day + d * C.dayPerLap) % 4; }
   ck.lead = lead;
 }
@@ -331,17 +343,27 @@ function dunesCamGuard() {
 }
 // Over the pyramid the pack splits three ways, 100 m across: the chase cam swings up to a very high shot
 // behind the pack, with all three roads in view, and back down behind the cars once they're over.
-const dunesHigh = { w: 0, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
+const dunesHigh = { w: 0, along: null, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
 function dunesHighCam(dt) {
   const C = TUNING.dunes, Y = DUNES.pyr, H = dunesHigh;
+  // every car from a little before the pyramid to a little past it counts (so the aim never jumps as one
+  // comes or goes); the shot is up while any of them hasn't reached the far end yet
   let on = false, sum = 0, n = 0;
   if (dunesOn() && Y && C.pyrCam > 0 && state === 'race') for (const c of activeCars()) {
     if (!c.alive || c.falling) continue;
-    const u = dunesPyrU(c.idx); if (u < -0.5) { const d = c.idx * SPACING - Y.from; if (d > -60 && d < 0) { on = true; sum += d; n++; } continue; }
-    on = on || u < 0.97; sum += u * Y.len; n++;
+    let d = c.idx * SPACING - Y.from; const L = N * SPACING; if (d > L / 2) d -= L; if (d < -L / 2) d += L;
+    if (d < -80 || d > Y.len + 80) continue;
+    if (d > -60 && d < Y.len * 0.97) on = true;
+    sum += d; n++;
   }
   H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.pyrCamIn));
-  if (n) { const along = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2; H.aim.set(Y.x + Y.tx * along, Y.y + 10, Y.z + Y.tz * along); }
+  if (n) {
+    const tgt = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2;
+    if (H.along == null || H.w <= dt * C.pyrCamIn + 1e-6) H.along = tgt; // first frame of the shot: start on the pack
+    const step = (tgt - H.along) * Math.min(1, dt * 1.5);
+    H.along += Math.max(-60 * dt, Math.min(60 * dt, step)); // glide, never jump
+  }
+  if (H.along != null) H.aim.set(Y.x + Y.tx * H.along, Y.y + 10, Y.z + Y.tz * H.along);
   if (H.w <= 0) return;
   const e = H.w * H.w * (3 - 2 * H.w);
   H.want.set(H.aim.x - Y.tx * C.pyrCamBack, Y.y + C.pyrCamUp, H.aim.z - Y.tz * C.pyrCamBack);
