@@ -75,7 +75,7 @@ try {
   // character voices: give car 0 a knock-out line, knock it out, and it speaks
   const said = await page.evaluate(async () => {
     const S = window.__shunt, c = S.cars.find(c => c.active && c.alive), ctx = window.__sound.ctx, b = ctx.createBuffer(1, 22050, 44100);
-    window.__voices.addClip('voice.testy.ko', b); const before = window.__voices.state.last;
+    window.__voices.addClip('voice.testy.ko', b); window.__voices.state.busyTill = 0; const before = window.__voices.state.last; // real chatter may be mid-line: the test isn't about waiting for it
     S.knock(c.i); await new Promise(r => setTimeout(r, 200));
     return window.__voices.state.last > before;
   });
