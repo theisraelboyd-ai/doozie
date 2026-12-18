@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B151 · 2026-12-18 · Sunfall Dunes: cars can't get stuck on camels, a car stuck far behind loses its short-cut protection, the camera rises high over the pyramid to show all three roads, and the boost-pad arrows point forward
 - B150 · 2026-12-18 · Tsunami Beach: the BEACH THIS WAY sign moves just round the first cliff hairpin (wider, leaning over the drop) and skips only the second hairpin; the sign and lighthouse stay down all match, and the fallen lighthouse lies across the road as a jump
 - B149 · 2026-12-18 · Music plays at its true speed again (no more slowed-down songs), and fewer audio drop-outs on the TV box
 - B148 · 2026-12-18 · Quentin's own new music for Thistlebridge and Sunfall Dunes, mixed from his stems with smooth loops
