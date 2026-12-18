@@ -61,11 +61,16 @@ function spShipAt(x, z, k) {
   return null;
 }
 // ground on a ship: up the ramp, along the deck (open space either side of it), then a smooth drop off the tail
+// How fast the ground falls away past a lip, a ship's tail or a deck edge, in metres per metre. The physics
+// reads a ground change of over 2 m in one tick (120 a second) as a teleport and drops the car onto the new
+// ground with no upward speed, so a fall of 5 m/m ate every car at 58 m/s (Track fun Speed 1.5, 12-18).
+// 2 m/m keeps the jumps flying up to ~110 m/s.
+const SP_FALL = 2;
 function spShipGround(hit, base) {
   const { sh, s, lat } = hit, out = Math.abs(lat) - sh.half, top = base + sh.H;
   if (s < sh.ramp) return base + sh.H * Math.sin(s / sh.ramp * Math.PI / 2);  // the nose ramp: curves up and levels out onto the deck (no launch off its top)
-  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space
-  return Math.max(base, top - 4 * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
+  if (s <= sh.ramp + sh.len) return out <= 0 ? top : top + Math.max(-sh.H - 6, -5 * out); // off the side: down into space (sideways speeds are low, so this can stay steep)
+  return Math.max(base, top - SP_FALL * (s - sh.ramp - sh.len));                    // off the tail: back down to the road
 }
 function spDeckAt(g, lat, s) {
   if (g.wing) { if (s == null) return false; const [m, w] = spWingHalf(g, s); return Math.abs(lat - m) < w; }
@@ -127,7 +132,7 @@ function starportGround(x, z, k) {
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (g.wing) { // off the wing's edge the ground falls away fast (smoothly: never a step) and comes back at the far end
     const [m, w] = spWingHalf(g, s), out = Math.abs(lat - m) - w;
-    return out <= 0 ? base : base + Math.max(-6, -5 * out, -5 * (g.len - s));
+    return out <= 0 ? base : base + Math.max(-6, -SP_FALL * out, -SP_FALL * (g.len - s));
   }
   if (s <= 0) return base + L * (s + STARPORT.kick) / STARPORT.kick; // up the kicker
   if (spDeckAt(g, lat)) return base;                                  // on the hauler's deck, flush with the road
@@ -137,8 +142,8 @@ function starportGround(x, z, k) {
   // beside the hauler's deck the ground slopes away from its edge too, never a sheer step: the deck slides
   // sideways under cars at 22 m/s, and a sheer edge read as a 6 m teleport, dropping a car through the gap
   // (12-18: three computer cars lost at once as the hauler came across under them)
-  const h = STARPORT.hauler, edge = h && h.on && h.gap === g ? -5 * Math.max(0, Math.abs(lat - h.u) - h.half) : -99;
-  return base + Math.max(-6, L - 5 * s, -5 * (g.len - s), edge);
+  const h = STARPORT.hauler, edge = h && h.on && h.gap === g ? -SP_FALL * Math.max(0, Math.abs(lat - h.u) - h.half) : -99;
+  return base + Math.max(-6, L - SP_FALL * s, -SP_FALL * (g.len - s), edge);
 }
 
 KITS.starport = function (def) {
