@@ -386,7 +386,7 @@ KITS.dunes = function (def) {
     const k = 0, p = P[k], ang = Math.atan2(TAN[k].x, TAN[k].z), h = D.road + 3;
     for (const sd of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 9, 8), darkWood); m.position.set(p.x + NRM[k].x * h * sd, p.y + 4.5, p.z + NRM[k].z * h * sd); m.castShadow = true; addTo(m); }
     const ban = cvTex(512, 96, (g, w, hh) => { g.fillStyle = '#c0301c'; g.fillRect(0, 0, w, hh); g.fillStyle = '#ffc93c'; g.fillRect(0, 8, w, 6); g.fillRect(0, hh - 14, w, 6); g.fillStyle = '#fff4e0'; g.font = 'bold 54px Arial Black, Arial'; g.textAlign = 'center'; g.fillText('SUNFALL DUNES', w / 2, 68); });
-    const bm = new T.Mesh(new T.PlaneGeometry(h * 2, 3.4), new T.MeshStandardMaterial({ map: ban, side: T.DoubleSide, roughness: 0.8 })); bm.position.set(p.x, p.y + 7.6, p.z); bm.rotation.y = ang + Math.PI / 2; addTo(bm);
+    const bm = new T.Mesh(new T.PlaneGeometry(h * 2, 3.4), new T.MeshStandardMaterial({ map: ban, side: T.DoubleSide, roughness: 0.8 })); bm.position.set(p.x, p.y + 7.6, p.z); bm.rotation.y = ang + Math.PI; addTo(bm); // across the road, facing the oncoming cars
     // tents both sides of the camp straights (the start and the run home)
     let ti = 0;
     for (const [name, a, b] of [['Caravan camp', 10, 125], ['Caravan camp ', 40, 290]]) for (let x = a; x < b; x += 26) for (const sd of [-1, 1]) {

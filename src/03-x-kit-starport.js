@@ -622,9 +622,9 @@ KITS.starport = function (def) {
   }
   // a sign on the launch pad
   const wk = Math.round(14 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);
-  for (const o of [-1.6, 1.6]) mesh(boxGeo, mat(0x9aa3bd), wp.x + TAN[wk].x * o, P[wk].y + 1.4, wp.z + TAN[wk].z * o).scale.set(0.25, 2.8, 0.25);
+  for (const o of [-1.6, 1.6]) mesh(boxGeo, mat(0x9aa3bd), wp.x + NRM[wk].x * o, P[wk].y + 1.4, wp.z + NRM[wk].z * o).scale.set(0.25, 2.8, 0.25);
   const ws = new T.Mesh(new T.PlaneGeometry(4.6, 2.9), new T.MeshBasicMaterial({ map: signTexture(['STARPORT', 'LOOP'], '#ff4fa0', '#10132a'), side: T.DoubleSide }));
-  ws.position.set(wp.x, P[wk].y + 3.6, wp.z); ws.rotation.y = Math.atan2(TAN[wk].x, TAN[wk].z) + Math.PI / 2; addTo(ws);
+  ws.position.set(wp.x, P[wk].y + 3.6, wp.z); ws.rotation.y = Math.atan2(TAN[wk].x, TAN[wk].z) + Math.PI; addTo(ws); // faces the oncoming cars
 
   themeTick = (dt, t) => starportTick(dt, t);
 };

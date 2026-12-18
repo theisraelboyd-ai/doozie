@@ -373,7 +373,8 @@ KITS.volcano = function (def) {
     for (let n = 0; n < 5; n++) {
       const i = br0 + Math.round((n + 0.5) / 5 * turnEnd), k = i % N, w = ROAD_W + SH[k] + 1.5;
       const m = new T.Mesh(new T.PlaneGeometry(5, 2.5), chevM); m.position.copy(trackPoint(k, w, 2.2));
-      m.rotation.y = Math.atan2(NRM[k].x, NRM[k].z); bridge.add(m);
+      // face the oncoming cars, arrows pointing into the turn (the board's right is the road's +NRM side)
+      m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z) + Math.PI; m.scale.x = -1; bridge.add(m);
       const post = new T.Mesh(boxGeo, pierM); post.scale.set(0.4, 2.2, 0.4); post.position.copy(trackPoint(k, w, 0.9)); bridge.add(post);
     }
   }
