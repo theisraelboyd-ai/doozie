@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B138 · 2026-12-18 · Thistlebridge, the castle town (?track=thistle): a huge courtyard start, out through the North Gate onto wide country lanes, smash through the Coaching Inn doors, jump the crest by the windmill, cross the Big Bridge (miss it and you're in the river), back in through the East Gate; good weapons hide in hay carts and market stalls; the bell rings on the last lap
 - B137 · 2026-12-18 · Hold fire with oil, mines or a drum bomb to aim (dotted arc and landing ring) and let go to throw it ahead; a tap still drops it behind. Car weapons smash beach huts, the boat ramp, the sign and the lighthouse, and lock on to the breakable thing ahead when nobody is in front
 - B136 · 2026-12-18 · Camera: plain steady chase cam right behind the cars for the whole race on every track (no camera track, cues or cuts; saved camera settings ignored; R3 can't switch it). Starport's corkscrew keeps its tunnel cam
 - B135 · 2026-12-18 · Tsunami Beach: a BEACH THIS WAY sign at the end of the cliff-top straight topples into a ramp (car weapon or spectator bomb) that flies cars over both hairpins; car weapons can topple the lighthouse; about 100 houses on the beach front and inland
