@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B118 · 2026-12-18 · Gaston, a dim, relaxed Frenchman, replaces Brody the surfer
 - B117 · 2026-12-18 · Brody the surfer rewritten as a dim, sleepy beach guy with new lines
 - B116 · 2026-12-18 · Sound studio: effect prompts (explosions, crashes, boost, missile and more) are realistic film-style instead of cartoon
 - B115 · 2026-12-18 · New cast: Gold Rush Gus (prospector) and Brody (surfer dude) replace Bruno and Ziggy
