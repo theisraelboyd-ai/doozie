@@ -522,62 +522,159 @@
     "explode": {
       "name": "Explosion",
       "prompt": "realistic close explosion, sharp punchy blast with a deep thump, metal debris clattering down, film sound effect",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "explode.big": {
       "name": "Big explosion",
       "prompt": "huge realistic explosion, massive deep boom, shockwave and long rolling rumble, debris raining down, cinematic film sound effect",
-      "secs": 3
+      "secs": 3,
+      "done": true
     },
     "ko.smash": {
       "name": "Knock-out crash",
       "prompt": "realistic car crash, heavy metal impact and crunch, glass shattering, parts scraping and settling",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "ko.fall": {
       "name": "Fall off the track",
       "prompt": "car tumbling off a cliff, wind rushing past, then a distant heavy metal crash far below",
-      "secs": 3
+      "secs": 3,
+      "done": true
     },
     "ko.splash": {
       "name": "Splash into the sea",
       "prompt": "car plunging into the sea, heavy deep splash, water rushing in, bubbling",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "cheer": {
       "name": "Crowd cheer",
       "prompt": "excited stadium crowd cheering and clapping, roar of applause, joyful",
-      "secs": 3
+      "secs": 3,
+      "done": true
     },
     "tsunami.hit": {
       "name": "Tsunami hit",
       "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water, realistic",
-      "secs": 4
+      "secs": 4,
+      "done": true
     },
     "volcano.erupt": {
       "name": "Volcano eruption",
       "prompt": "realistic volcano eruption, huge deep explosive boom, rumbling ground, rocks falling, hissing lava",
-      "secs": 5
+      "secs": 5,
+      "done": true
     },
     "ship.flyby": {
       "name": "Spaceship fly-by",
       "prompt": "large spaceship flying low overhead, deep powerful engine roar with doppler whoosh, film sound effect",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "fire.missile": {
       "name": "Missile launch",
       "prompt": "rocket launching, sharp ignition burst and fiery hissing whoosh into the distance, realistic",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "boost": {
       "name": "Turbo boost",
       "prompt": "race car turbo boost, engine surge with roaring exhaust and turbo whistle, short",
-      "secs": 2.5
+      "secs": 2.5,
+      "done": true
     },
     "pickup": {
       "name": "Crate pickup",
       "prompt": "heavy metal case latch snapping open with a bright mechanical click and shimmer, game pickup",
+      "secs": 1.5,
+      "done": true
+    },
+    "fire.homing": {
+      "name": "Homing missile launch",
+      "prompt": "guided missile launch, short electronic lock-on chirp then a rocket ignition and whoosh, realistic film sound effect",
+      "secs": 2.5
+    },
+    "homing.lock": {
+      "name": "Homing lock-on",
+      "prompt": "targeting system locking on, fast rising electronic beeps ending in a solid lock tone, military cockpit",
+      "secs": 1.2
+    },
+    "fire.gun": {
+      "name": "Machine gun",
+      "prompt": "short machine gun burst, rapid realistic gunfire with shell casings tinkling",
       "secs": 1.5
+    },
+    "fire.flame": {
+      "name": "Flamethrower",
+      "prompt": "flamethrower burst, roaring whoosh of fire with crackling flames",
+      "secs": 2
+    },
+    "fire.shell": {
+      "name": "Mortar launch",
+      "prompt": "mortar firing, deep hollow thump as a shell launches, then a faint whistle",
+      "secs": 1.5
+    },
+    "fire.nuke": {
+      "name": "Super bomb whistle",
+      "prompt": "long bomb whistle falling from high up, descending pitch, building tension",
+      "secs": 3
+    },
+    "fire.swarm": {
+      "name": "Missile swarm",
+      "prompt": "volley of small rockets launching in quick succession, several hissing whooshes",
+      "secs": 2.5
+    },
+    "fire.oil": {
+      "name": "Oil slick",
+      "prompt": "thick oil glugging out of a can and splattering onto the road",
+      "secs": 1.5
+    },
+    "fire.mine": {
+      "name": "Drop a mine",
+      "prompt": "heavy metal disc dropped onto the road with a clunk, then a short arming beep",
+      "secs": 1.2
+    },
+    "fire.drum": {
+      "name": "Drum bomb",
+      "prompt": "metal barrel dropped onto the road and rolling, with a fizzing fuse",
+      "secs": 2
+    },
+    "fire.shock": {
+      "name": "Shockwave",
+      "prompt": "powerful shockwave blast, deep pulse thump with crackling electricity",
+      "secs": 2
+    },
+    "fire.shield": {
+      "name": "Shield on",
+      "prompt": "energy force field powering up, rising hum and shimmer",
+      "secs": 1.5
+    },
+    "shield.pop": {
+      "name": "Shield deflect",
+      "prompt": "energy force field deflecting a hit, sharp electric zap and ring",
+      "secs": 1
+    },
+    "fire.ram": {
+      "name": "Ram boost",
+      "prompt": "car ramming boost, sudden engine roar and heavy rushing whoosh",
+      "secs": 2
+    },
+    "punch": {
+      "name": "Side punch hit",
+      "prompt": "heavy spring-loaded punch hitting a car door, solid metal thud and spring twang",
+      "secs": 1
+    },
+    "punch.miss": {
+      "name": "Side punch miss",
+      "prompt": "fast spring whoosh swinging through empty air",
+      "secs": 0.8
+    },
+    "sky.rocket": {
+      "name": "Rocket into the sky",
+      "prompt": "rocket launching straight up into the sky, roaring hiss fading away",
+      "secs": 2
     }
   }
 }
