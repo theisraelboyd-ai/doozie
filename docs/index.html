@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":161,"date":"2026-12-18","name":"Tsunami Beach: the sign is easy to shoot (weapons lock on, a missile row on the straight), landing short between the mansions is safe, a longer S-bend and wider last bend with JUMP boards and roof arrows, and a calmer flood with less wave spin"};
+const BUILD = {"n":162,"date":"2026-12-18","name":"Thistlebridge: the courtyard gets a garden road through the middle under a bell-tower arch, boost pads round the outside, a grandstand and 24 smashable market stalls (explosions smash stalls and bales); fixes cars being thrown onto invisible beach roofs on other tracks"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -7859,7 +7859,13 @@ const THISTLE = {
   WINDMILL: [175, -535],
   DRAGON: [281, -531],  // where the dragon lands, on the gorge's edge above the Big Bridge approach (lap 2 on)
   ARMY: [[-40, -255], [32, -255], [32, -315], [-40, -315]], // the army's march, out of the North Gate then back and forth across the Country Lanes
-  BELL: [-38, 92], FOUNTAIN: [28, 150],
+  BELL: [-38, 92], FOUNTAIN: [28, 150], // (the bell tower is moved onto the garden road's line below)
+  // Quentin 12-18 19:02: "a shortcut through the central pillar or multiple routes... like the pyramid": the garden
+  // road runs straight through the middle of the courtyard (in at the north, under the bell tower's arch, out by the
+  // North Gate). It's slower (gravel) but has the weapons; the lane round the outside has boost pads instead.
+  GROAD: { a: [51, 270], b: [-94, -27], w: 8 },   // from a lane spot to a lane spot, half width
+  PADS: [[-28, 273], [-101, 248], [-156, 169], [-155, 71], [-122, 1]], // boost pads on the outside of the lane round the courtyard
+  SPOKE: -0.52, STAND: 5.5, // the grandstand across the east of the courtyard (angle from the town centre, half thickness)
   SECTIONS: [ // [name, x, z]: each starts at the road nearest that spot (Quentin calls shots by these numbers)
     ['Castle Courtyard', -158, 130], ['North Gate', -12, -100], ['Country Lanes', -10, -200], ['Coaching Inn', -4, -370],
     ['Windmill Hill', 150, -472], ['Big Bridge', 310, -472], ['East Fields', 560, -300], ['Under the Walls', 400, 240], ['East Gate', 200, 250],
@@ -7871,6 +7877,20 @@ const THISTLE = {
   GOLD: [[-10, -225, -1], [230, -472, 1], [568, -150, 1], [300, 251, 1]],
 };
 const thTownD = (x, z) => Math.hypot(x - THISTLE.TOWN.x, z - THISTLE.TOWN.z);
+// the garden road: s = metres along it from a, p = metres to its side
+(() => {
+  const TB = THISTLE, G = TB.GROAD, dx = G.b[0] - G.a[0], dz = G.b[1] - G.a[1];
+  G.L = Math.hypot(dx, dz); G.ux = dx / G.L; G.uz = dz / G.L; G.px = -G.uz; G.pz = G.ux; G.ry = Math.atan2(G.ux, G.uz);
+  const S = (x, z) => (x - G.a[0]) * G.ux + (z - G.a[1]) * G.uz, Pp = (x, z) => (x - G.a[0]) * G.px + (z - G.a[1]) * G.pz;
+  G.sT = S(TB.BELL[0], TB.BELL[1]); TB.BELL = [G.a[0] + G.ux * G.sT, G.a[1] + G.uz * G.sT]; // the bell tower stands over the road
+  G.sC = S(TB.TOWN.x, TB.TOWN.z); G.pC = Pp(TB.TOWN.x, TB.TOWN.z);
+  const h = Math.sqrt(TB.ISLE * TB.ISLE - G.pC * G.pC); G.sIn = G.sC - h; G.sOut = G.sC + h; // where it crosses the garden wall
+})();
+function thGR(x, z) { const G = THISTLE.GROAD, dx = x - G.a[0], dz = z - G.a[1]; return { s: dx * G.ux + dz * G.uz, p: dx * G.px + dz * G.pz }; }
+function thOnGRoad(x, z, pad = 0) { const G = THISTLE.GROAD, g = thGR(x, z); return g.s > -pad && g.s < G.L + pad && Math.abs(g.p) < G.w + pad; }
+// the grandstand: r = metres out from the town centre along it, p = metres to its side
+function thStand(x, z) { const a = THISTLE.SPOKE, dx = x - THISTLE.TOWN.x, dz = z - THISTLE.TOWN.z; return { r: dx * Math.cos(a) + dz * Math.sin(a), p: -dx * Math.sin(a) + dz * Math.cos(a) }; }
+function thInStand(x, z, pad = 0) { const o = thStand(x, z); return o.r > THISTLE.ISLE - 2 - pad && o.r < THISTLE.CY + 4 + pad && Math.abs(o.p) < THISTLE.STAND + pad; }
 function thSegDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 function thPolyDist(L, x, z) { let d = 1e9; for (let i = 0; i < L.length - 1; i++) d = Math.min(d, thSegDist(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return d; }
 function thRiverDist(x, z) { const P2 = THISTLE.POND; return Math.min(thPolyDist(THISTLE.RIVER, x, z), Math.hypot(x - P2[0], z - P2[1]) - P2[2] + 6); }
@@ -8126,36 +8146,53 @@ KITS.thistle = function (def) {
     const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70, 70); tex.colorSpace = T.SRGBColorSpace;
     const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; addTo(ring);
-    // the central garden: a raised lawn with a low stone wall round it
-    put(cyl, 0x6aa84a, TW.x, 0.4, TW.z, TB.ISLE, 0.8, TB.ISLE);
-    for (let a = 0; a < Math.PI * 2; a += 4 / TB.ISLE) { const x = TW.x + Math.cos(a) * (TB.ISLE + 0.4), z = TW.z + Math.sin(a) * (TB.ISLE + 0.4); blk(0xa79f8e, x, 0, z, 1.4, 1.6, 4.3, -a); }
-    for (let n = 0; n < 26; n++) { const a = rnd() * 6.283, r = 20 + rnd() * (TB.ISLE - 28), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
-      if (Math.hypot(x - TB.BELL[0], z - TB.BELL[1]) < 16 || Math.hypot(x - TB.FOUNTAIN[0], z - TB.FOUNTAIN[1]) < 14 || Math.hypot(x - TW.x, z - TW.z) < 18) continue;
-      const s = 0.8 + rnd() * 0.6; put(cyl6, 0x6b4a2a, x, 0.8 + 2 * s, z, 0.5 * s, 4 * s, 0.5 * s); put(new T.SphereGeometry(1, 8, 6), 0x3f7f35, x, 0.8 + 6 * s, z, 3.6 * s, 3.4 * s, 3.6 * s); }
-    // the market hall in the middle: a timber hall up on posts
-    { const g = new T.Group(); g.position.set(TW.x, 0.8, TW.z); g.rotation.y = 0.5; addTo(g);
+    // the central garden: a lawn with a low stone wall round it, open where the garden road goes through
+    const G = TB.GROAD, GY = 0.1, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
+    put(cyl, 0x6aa84a, TW.x, GY / 2, TW.z, TB.ISLE, GY, TB.ISLE);
+    for (let a = 0; a < Math.PI * 2; a += 4 / TB.ISLE) { const x = TW.x + Math.cos(a) * (TB.ISLE + 0.4), z = TW.z + Math.sin(a) * (TB.ISLE + 0.4); if (thOnGRoad(x, z, 1.5)) continue; blk(0xa79f8e, x, 0, z, 1.4, 1.6, 4.3, -a); }
+    const fp = thGR(TB.FOUNTAIN[0], TB.FOUNTAIN[1]).p, hallSide = fp > 0 ? -1 : 1, hall = gp(G.sC, hallSide * (G.w + 17));
+    for (let n = 0; n < 34; n++) { const a = rnd() * 6.283, r = 20 + rnd() * (TB.ISLE - 28), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
+      if (Math.hypot(x - TB.BELL[0], z - TB.BELL[1]) < 16 || Math.hypot(x - TB.FOUNTAIN[0], z - TB.FOUNTAIN[1]) < 14 || Math.hypot(x - hall[0], z - hall[1]) < 18 || thOnGRoad(x, z, 6)) continue;
+      const s = 0.8 + rnd() * 0.6; put(cyl6, 0x6b4a2a, x, GY + 2 * s, z, 0.5 * s, 4 * s, 0.5 * s); put(new T.SphereGeometry(1, 8, 6), 0x3f7f35, x, GY + 6 * s, z, 3.6 * s, 3.4 * s, 3.6 * s); }
+    // the garden road itself: gravel, edged in stone, all the way from lane to lane (so you can see where it goes),
+    // with low box hedges either side through the garden and stone gate posts where it goes through the wall
+    put(boxGeo, 0xcdb58a, (G.a[0] + G.b[0]) / 2, 0.11, (G.a[1] + G.b[1]) / 2, G.w * 2, 0.06, G.L, G.ry);
+    for (const v of [-1, 1]) put(boxGeo, 0x8f8676, ...(([x, z]) => [x, 0.13, z])(gp(G.L / 2, v * (G.w - 0.4))), 0.8, 0.06, G.L, G.ry);
+    for (let u = 0; u < G.L; u += 9) put(boxGeo, 0xb39b70, ...(([x, z]) => [x, 0.14, z])(gp(u + 3, 0)), 1.2, 0.04, 3.2, G.ry); // a dotted middle line
+    for (let u = G.sIn + 2; u < G.sOut - 2; u += 4.2) {
+      if (Math.abs(u - G.sT) < 8.5) continue; // (the tower's piers)
+      for (const v of [-1, 1]) { const [x, z] = gp(u, v * (G.w + 0.9)); blk(0x2f6b2a, x, 0, z, 1.5, 1.3, 4.1, G.ry); }
+    }
+    for (const u of [G.sIn, G.sOut]) for (const v of [-1, 1]) { const [x, z] = gp(u, v * (G.w + 1.6)); blk(0xa79f8e, x, 0, z, 2, 3.6, 2, G.ry); put(new T.SphereGeometry(1, 10, 8), 0xa79f8e, x, 4.3, z, 1, 1, 1); }
+    // the market hall: a timber hall up on posts, beside the road
+    { const g = new T.Group(); g.position.set(hall[0], GY, hall[1]); g.rotation.y = G.ry + Math.PI / 2; addTo(g);
       for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) blk(0x4a3424, sx * 11, 0, sz * 6, 0.9, 6, 0.9, 0, g);
       blk(0xf0e3c6, 0, 6, 0, 24, 6, 13, 0, g); for (const sx of [-1, 1]) blk(0x4a3424, sx * 11.9, 6, 6.6, 0.4, 6, 0.3, 0, g);
-      put(prism, 0x8e3b2a, 0, 12, 0, 15, 7, 26, Math.PI / 2, g); burnable(g, 14, 16, 'town2'); }
+      put(prism, 0x8e3b2a, 0, 12, 0, 15, 7, 26, Math.PI / 2, g); burnable(g, 14, 16, 'town2'); placed.push([hall[0], hall[1], 16]); }
   }
-  // the bell tower (it rings on the last lap: src/28-thistle.js swings TB.bell)
+  // the bell tower, standing over the garden road on a great arch: you drive right through it
+  // (it rings on the last lap: src/28-thistle.js swings TB.bell)
   {
-    const [x, z] = TB.BELL, g = new T.Group(); g.position.set(x, 0.8, z); addTo(g);
-    blk(0xb9ae98, 0, 0, 0, 11, 30, 11, 0, g);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0xb9ae98, sx * 4.6, 30, sz * 4.6, 1.8, 8, 1.8, 0, g); // the open belfry
-    blk(0xa59a84, 0, 38, 0, 12, 1.2, 12, 0, g);
-    put(cone4, 0x5a5f6b, 0, 39.2 + 6, 0, 8.6, 12, 8.6, Math.PI / 4, g);
-    for (let f = 0; f < 4; f++) for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2; blk(0x2c3440, Math.sin(a) * 5.55, 8 + f * 6, Math.cos(a) * 5.55, 1.3, 2.4, 1.3, a, g); }
+    const [x, z] = TB.BELL, G = TB.GROAD, W = G.w, AH = 10, B0 = AH + 4, g = new T.Group(); g.position.set(x, 0.1, z); g.rotation.y = G.ry; addTo(g);
+    for (const s of [-1, 1]) { blk(0xb9ae98, s * (W + 2.6), 0, 0, 5.2, AH, 13, 0, g); blk(0x8f8676, s * (W + 0.2), 0, 0, 0.5, AH, 13.2, 0, g); }
+    blk(0xb9ae98, 0, AH, 0, W * 2 + 10.4, 4, 13, 0, g); // over the arch
+    for (const e of [-1, 1]) blk(0x8f8676, 0, AH - 0.9, e * 6.6, W * 2 + 0.6, 0.9, 0.3, 0, g);
+    for (const e of [-1, 1]) for (let i = -4; i <= 4; i++) blk([0xd32f2f, 0xfdd835, 0x1e88e5][(i + 4) % 3], i * 1.9, AH - 2.6, e * 6.4, 1.2, 1.6, 0.1, 0, g); // pennants under the arch
+    blk(0xb9ae98, 0, B0, 0, 11, 24, 11, 0, g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0xb9ae98, sx * 4.6, B0 + 24, sz * 4.6, 1.8, 8, 1.8, 0, g); // the open belfry
+    blk(0xa59a84, 0, B0 + 32, 0, 12, 1.2, 12, 0, g);
+    put(cone4, 0x5a5f6b, 0, B0 + 33.2 + 6, 0, 8.6, 12, 8.6, Math.PI / 4, g);
+    for (let f = 0; f < 3; f++) for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2; blk(0x2c3440, Math.sin(a) * 5.55, B0 + 3 + f * 5, Math.cos(a) * 5.55, 1.3, 2.4, 1.3, a, g); }
     // the clock faces
-    for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2, f = put(cyl, 0xf4efe3, Math.sin(a) * 5.6, 26, Math.cos(a) * 5.6, 2.4, 0.3, 2.4, 0, g); f.rotation.set(Math.PI / 2, 0, a); f.rotation.order = 'YXZ'; f.rotation.y = a; }
-    const bell = new T.Group(); bell.position.set(0, 36.5, 0); bell.userData.dynamic = true; g.add(bell);
+    for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2, f = put(cyl, 0xf4efe3, Math.sin(a) * 5.6, B0 + 20, Math.cos(a) * 5.6, 2.4, 0.3, 2.4, 0, g); f.rotation.set(Math.PI / 2, 0, a); f.rotation.order = 'YXZ'; f.rotation.y = a; }
+    const bell = new T.Group(); bell.position.set(0, B0 + 30.5, 0); bell.userData.dynamic = true; g.add(bell);
     const b = put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
     put(new T.SphereGeometry(0.5, 8, 6), 0x6b5a2a, 0, -3.5, 0, 1, 1, 1, 0, bell);
-    TB.bell = bell; placed.push([x, z, 12]);
+    TB.bell = bell; TB.bellTop = B0 + 32; placed.push([x, z, 14]);
   }
   // the fountain with its knight statue (Quentin: knock it later to spray the square; TB.statue)
   {
-    const [x, z] = TB.FOUNTAIN, g = new T.Group(); g.position.set(x, 0.8, z); addTo(g);
+    const [x, z] = TB.FOUNTAIN, g = new T.Group(); g.position.set(x, 0.1, z); addTo(g);
     put(cyl, 0xa79f8e, 0, 0.6, 0, 9, 1.2, 9, 0, g);
     const wtr = put(cyl, 0x4fa3d1, 0, 1.15, 0, 8.3, 0.1, 8.3, 0, g, { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 });
     put(cyl, 0xa79f8e, 0, 3, 0, 1.2, 4.5, 1.2, 0, g); put(cyl, 0xa79f8e, 0, 5.2, 0, 3.4, 0.5, 3.4, 0, g);
@@ -8169,9 +8206,10 @@ KITS.thistle = function (def) {
   // bunting: strings from the bell tower top out over the garden, little flags in every colour
   {
     const flags = [], cols = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047, 0xfb8c00, 0x8e24aa, 0xffffff];
-    const top = new T.Vector3(TB.BELL[0], 38, TB.BELL[1]);
+    const top = new T.Vector3(TB.BELL[0], (TB.bellTop || 38) + 0.1, TB.BELL[1]);
     for (let a = 0; a < 6.283; a += 0.42) {
       const end = new T.Vector3(TW.x + Math.cos(a) * (TB.ISLE - 3), 7, TW.z + Math.sin(a) * (TB.ISLE - 3));
+      if (thOnGRoad(end.x, end.z, 3)) continue;
       put(cyl6, 0x6b4a2a, end.x, 0.8 + 3.2, end.z, 0.25, 6.4, 0.25);
       const L = top.distanceTo(end), n = Math.floor(L / 2.2);
       for (let i = 1; i < n; i++) { const u = i / n, p = top.clone().lerp(end, u); p.y -= Math.sin(u * Math.PI) * 4; flags.push([p, cols[i % cols.length], Math.atan2(end.x - top.x, end.z - top.z)]); }
@@ -8200,8 +8238,41 @@ KITS.thistle = function (def) {
       crowd.push([x, z, Math.atan2(TW.x - x, TW.z - z)]);
     }
     for (let a = 0; a < 6.283; a += 2.4 / TB.ISLE) { // and on the garden wall
-      const r = TB.ISLE - 2 - rnd() * 1.5, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (rnd() < 0.35) continue;
+      const r = TB.ISLE - 2 - rnd() * 1.5, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (rnd() < 0.35 || thOnGRoad(x, z, 3)) continue;
       crowd.push([x, z, Math.atan2(x - TW.x, z - TW.z), 0.8]);
+    }
+    // the grandstand: a long timber stand across the east side of the courtyard, packed with townsfolk on both
+    // faces (it also stops a cut from the East Gate straight round to the North Gate)
+    {
+      const a = TB.SPOKE, ca = Math.cos(a), sa = Math.sin(a), r0 = TB.ISLE - 1, r1 = TB.CY + 3, len = r1 - r0;
+      const g = new T.Group(); g.position.set(TW.x + ca * (r0 + r1) / 2, 0, TW.z + sa * (r0 + r1) / 2); g.rotation.y = Math.atan2(ca, sa); addTo(g); // local z runs out along it
+      for (let i = 0; i < 3; i++) blk([0x7a5232, 0x8a6a48, 0x6b4a2a][i], 0, 0, 0, (TB.STAND - i * 1.6) * 2, 1.4 * (i + 1), len, 0, g);
+      blk(0xa79f8e, 0, 0, 0, TB.STAND * 2 + 0.6, 0.5, len + 0.6, 0, g);
+      const CL = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047, 0xffffff];
+      for (let u = -len / 2 + 4; u < len / 2; u += 12) { blk(0x5a3a22, 0, 4.2, u, 0.3, 6, 0.3, 0, g); blk(CL[Math.floor(u + 99) % 5], 0, 8.6, u + 1.6, 0.12, 1.8, 3.2, 0, g); }
+      for (const e of [-1, 1]) { blk(0xb9ae98, 0, 0, e * (len / 2 + 1.5), TB.STAND * 2 + 1, 6, 3, 0, g); }
+      for (let u = r0 + 3; u < r1 - 2; u += 1.7) for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) {
+        if (rnd() < 0.3) continue;
+        const pp = sd * (TB.STAND - i * 1.6 - 0.8), x = TW.x + ca * u - sa * pp, z = TW.z + sa * u + ca * pp;
+        crowd.push([x, z, Math.atan2(-sa * sd, ca * sd), 1.4 * (i + 1)]);
+      }
+    }
+    // market stalls out on the cobbles to smash through (src/28-thistle.js bursts them; they come back later)
+    {
+      const STALL = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047, 0xfb8c00, 0x8e24aa], GOODS = [0xe53935, 0xffb300, 0x7cb342, 0x8d6e63, 0xf5f5f5, 0xf08a1e];
+      TB.stalls = [];
+      for (let n = 0, tries = 0; n < 24 && tries < 400; tries++) {
+        const a = rnd() * 6.283, r = TB.ISLE + 10 + rnd() * (TB.CY - TB.ISLE - 18), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
+        if (nearLane(x, z, 7) || thOnGRoad(x, z, 9) || thInStand(x, z, 9) || !clear(x, z, 7)) continue;
+        placed.push([x, z, 7]);
+        const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = rnd() * 6.283; g.userData.dynamic = true; addTo(g);
+        const col = STALL[n % STALL.length];
+        blk(0x8a6a48, 0, 0, 0, 6, 1.1, 2.6, 0, g);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0x5a3a22, sx * 2.8, 0, sz * 1.2, 0.22, 3.2, 0.22, 0, g);
+        put(prism, col, 0, 3.2, 0, 3.2, 1.2, 6.6, Math.PI / 2, g);
+        for (let i = 0; i < 4; i++) blk(GOODS[(n + i) % GOODS.length], -2.1 + i * 1.4, 1.1, 0.2, 1, 0.6, 1, 0, g);
+        TB.stalls.push({ g, x, z, col, alive: true, t: 0 }); n++;
+      }
     }
     // houses: a row of tall ones against the castle wall (their roofs peep over it from outside)
     let hn = 0;
@@ -8443,9 +8514,9 @@ KITS.thistle = function (def) {
       for (let i = 0; i < n; i++) { const p = trackPoint(k + Math.round((i - n / 2) * 3 / SPACING), lat + (rnd() - 0.5) * 3); add(Math.abs(sdK(k, K(def.crestF))) < 260 && rnd() < 0.5 ? 'logs' : 'hay', p.x, p.y, p.z, Math.atan2(TAN[k].x, TAN[k].z) + (rnd() - 0.5) * 0.6); }
     }
     // barrels, crates and pumpkins dotted round the courtyard cobbles (off the lane)
-    for (let n = 0; n < 60; n++) {
+    for (let n = 0; n < 110; n++) {
       const a = rnd() * 6.283, r = TB.ISLE + 6 + rnd() * (TB.CY - TB.ISLE - 10), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
-      if (nearLane(x, z, 2)) continue;
+      if (nearLane(x, z, 2) || thInStand(x, z, 3) || thOnGRoad(x, z, 1)) continue;
       const kind = ['barrel', 'crate', 'pumpkin'][n % 3];
       for (let i = 0; i < 3; i++) add(kind, x + (rnd() - 0.5) * 4, 0, z + (rnd() - 0.5) * 4, rnd() * 3);
     }
@@ -8568,6 +8639,27 @@ KITS.thistle = function (def) {
     const geo = new T.SphereGeometry(1, 8, 6), puffs = [];
     for (let i = 0; i < 70; i++) { const p = new T.Mesh(geo, sm.clone()); p.visible = false; S.add(p); puffs.push({ m: p, t: 0, life: 1, vy: 0 }); }
     TB.smoke = puffs;
+  }
+  // the garden road's place on the lap (src/28-thistle.js counts a car on it as moving along the lane between these)
+  {
+    const G = TB.GROAD, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
+    G.kA = nearestOnTrack(G.a[0], G.a[1]).i; G.kB = nearestOnTrack(G.b[0], G.b[1]).i;
+    G.kIn = nearestOnTrack(...gp(G.sIn, 0)).i; G.kOut = nearestOnTrack(...gp(G.sOut, 0)).i;
+    const k = G.kA, dx = P[k].x - TW.x, dz = P[k].z - TW.z; TB.outSide = Math.sign(dx * NRM[k].x + dz * NRM[k].z) || -1; // which side of the lane is away from the garden
+  }
+  // boost pads on the outside of the lane round the courtyard (the long way round, made quick)
+  {
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
+    g.strokeStyle = '#ffd23f'; g.lineWidth = 10; g.lineJoin = 'round'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(8, 40 + i * 36); g.lineTo(32, 14 + i * 36); g.lineTo(56, 40 + i * 36); g.stroke(); }
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
+    const pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xffb030 }); pm.userData.keep = true;
+    TB.pads = [];
+    for (const [px, pz] of TB.PADS) {
+      const k = nearestOnTrack(px, pz).i, lat = TB.outSide * 6.5, len = 14, w = 7;
+      const m = new T.Mesh(new T.PlaneGeometry(w, len), pm); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
+      m.position.set(P[k].x + NRM[k].x * lat, P[k].y + 0.16, P[k].z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
+      TB.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, m });
+    }
   }
   if (typeof thistleBuilt === 'function') thistleBuilt(def);
   themeTick = (dt, t) => { if (typeof thistleTick === 'function') thistleTick(dt, t); };
@@ -18090,6 +18182,14 @@ TUNING.thistle = {
   breathEvery: 4,   // seconds the dragon rests between breaths
   breathTime: 2.4,  // seconds each breath sweeps across the road
   burnTime: 2,      // seconds a car stays on fire (slower) after the breath catches it
+  // the courtyard (Quentin 12-18 19:02: "multiple routes... boosters on the outside, slower in the middle, weapons
+  // in the middle", "more stalls, more stuff to blow up, more weapons")
+  gardenTop: 26,    // top speed on the garden road through the middle, m/s
+  padBoost: 1.35,   // the boost pads round the outside: up to this much of top speed ...
+  padTime: 1.2,     // ... for this long
+  gardenAi: 0.4,    // share of computer cars that take the garden road
+  grace: 150,       // in the courtyard nobody is knocked out for being off screen or behind unless this far behind (m)
+  stallSlow: 0.86,  // speed kept smashing through a market stall
 };
 TUNING_RANGES.thistle = {
   cobbleTop: [15, 40, 1, 'Thistlebridge: top speed on the cobbles'],
@@ -18106,6 +18206,12 @@ TUNING_RANGES.thistle = {
   breathEvery: [1, 15, 0.5, 'Thistlebridge: dragon rests between breaths (s)'],
   breathTime: [0.5, 6, 0.1, 'Thistlebridge: dragon breath sweep (s)'],
   burnTime: [0, 5, 0.1, 'Thistlebridge: seconds on fire after the breath'],
+  gardenTop: [12, 40, 1, 'Thistlebridge: top speed on the garden road'],
+  padBoost: [1, 2, 0.05, 'Thistlebridge: courtyard boost pads (x top speed)'],
+  padTime: [0.2, 4, 0.1, 'Thistlebridge: boost pad time (s)'],
+  gardenAi: [0, 1, 0.05, 'Thistlebridge: computer cars taking the garden road'],
+  grace: [0, 400, 10, 'Thistlebridge: courtyard knock-out protection (m behind)'],
+  stallSlow: [0.3, 1, 0.02, 'Thistlebridge: speed kept smashing a stall'],
 };
 // the church bell: a deep FM bell with a hum under it
 SFX['thistle.bell'] = { v: 0.9, gap: 0.4, f(t, o) { aBell(196, t, 3.2, 0.32, o, 2.76, 3.2); aBell(392, t + 0.005, 2.2, 0.12, o, 3.1, 1.6); aBell(98, t, 3.6, 0.18, o, 2.0, 1.2); } };
@@ -18149,7 +18255,15 @@ edgeCheck = function (car, dt) {
     car.thDeck = false;
   }
   const td = thTownD(x, z), rx = (x - TW.x) / (td || 1), rz = (z - TW.z) / (td || 1);
-  if (td < TB.ISLE) return thWall(car, rx, rz, TB.ISLE - td); // the garden wall in the middle of the courtyard
+  if (td < TB.ISLE) { // the garden in the middle of the courtyard: its wall holds you, except on the garden road
+    const G = TB.GROAD, g = thGR(x, z);
+    if (g.s > 0 && g.s < G.L && Math.abs(g.p) < G.w + 3) { if (Math.abs(g.p) > G.w) { const s = Math.sign(g.p); thWall(car, -G.px * s, -G.pz * s, Math.abs(g.p) - G.w); } return; }
+    return thWall(car, rx, rz, TB.ISLE - td);
+  }
+  if (td <= TB.CY + 4 && thInStand(x, z)) { // the grandstand: bounce off its side
+    const o = thStand(x, z), a = TB.SPOKE, s = Math.sign(o.p) || 1;
+    return thWall(car, -Math.sin(a) * s, Math.cos(a) * s, TB.STAND - Math.abs(o.p));
+  }
   if (td <= TB.CY) return;
   const inWall = td < TW.r + 6, lim = inWall ? TB.HALF + 1 : (lat > 0 ? TB.LIM_L[k] : TB.LIM_R[k]);
   if (Math.abs(lat) <= lim) return;
@@ -18164,6 +18278,20 @@ edgeCheck = function (car, dt) {
   thWall(car, best.nx, best.nz, best.pen);
 };
 
+// a car on the garden road is a long way from the lane: count it as moving along the lane from where the road
+// goes into the garden to where it comes out (so its place in the race, and the knock-out rules, stay fair)
+function thGardenIdx(x, z) {
+  const G = THISTLE.GROAD; if (G.kIn == null || thTownD(x, z) > THISTLE.ISLE + 1) return -1;
+  const g = thGR(x, z); if (g.s < G.sIn - 2 || g.s > G.sOut + 2 || Math.abs(g.p) > G.w + 4) return -1;
+  let span = G.kOut - G.kIn; if (span < 0) span += N;
+  return Math.round(G.kIn + Math.max(0, Math.min(1, (g.s - G.sIn) / (G.sOut - G.sIn))) * span) % N;
+}
+const thBaseNearestIdx = nearestIdx;
+nearestIdx = function (car, full) {
+  if (!full && car && car.pos && thOn()) { const k = thGardenIdx(car.pos.x, car.pos.z); if (k >= 0) return k; }
+  return thBaseNearestIdx(car, full);
+};
+
 // surfaces, the cobble rumble, and the inn doors
 const thBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
@@ -18173,6 +18301,7 @@ driveCar = function (car, inp, dt) {
   let top = null;
   const inn = off && td > TB.TOWN.r ? thInnNear(x, z) : null;
   if (inn && inn.d < TB.INNW) top = F.topSpeed * P2.innTop;
+  else if (off && td < TB.ISLE + 1 && thOnGRoad(x, z, 3)) top = P2.gardenTop;
   else if (off && td > TB.ISLE && td <= TB.CY + 1) top = P2.cobbleTop;
   // the inn doors: smash them by driving into them
   const D = TH.door, fr = TB.innFrame;
@@ -18186,10 +18315,28 @@ driveCar = function (car, inp, dt) {
     car.thRum = (car.thRum || 0) - dt;
     if (sp > 6 && car.thRum <= 0) { car.thRum = 0.13; rumble(car, P2.rumble * 0.25, P2.rumble * Math.min(1, sp / 30), 70); }
   }
-  if (top == null) return thBaseDriveCar.apply(this, arguments);
-  const v0 = F.vergeTop; F.vergeTop = top;
-  try { return thBaseDriveCar.apply(this, arguments); } finally { F.vergeTop = v0; }
+  // the boost pads round the outside of the courtyard
+  const pd = thPadAt(car);
+  if (pd && car.alive) {
+    const fw = Math.sin(car.h) * TAN[car.idx].x + Math.cos(car.h) * TAN[car.idx].z;
+    if (fw > 0.5) {
+      const want = F.topSpeed * P2.padBoost, vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+      if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      if (!(car.thBoost > 0.2)) { sfx('boost.pad', car, 0.7); burst(car.pos.x, (car.gy || 0) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); if (car.human) rumble(car, 0.3, 0.5, 120); }
+      car.thBoost = P2.padTime;
+    }
+  }
+  const t0 = F.topSpeed, v0 = F.vergeTop;
+  if (car.thBoost > 0) { car.thBoost -= dt; F.topSpeed *= 1 + (P2.padBoost - 1) * Math.min(1, car.thBoost / 0.5); }
+  if (top != null) F.vergeTop = top;
+  try { return thBaseDriveCar.apply(this, arguments); } finally { F.vergeTop = v0; F.topSpeed = t0; }
 };
+function thPadAt(car) {
+  if (car.air) return null;
+  const lat = thLat(car, car.idx);
+  for (const pd of THISTLE.pads || []) { let d = car.idx - pd.k0; if (d < 0) d += N; if (d <= pd.len && Math.abs(lat - pd.lat) < pd.w) return pd; }
+  return null;
+}
 function thSmashDoor(car) {
   const D = TH.door, fr = THISTLE.innFrame;
   D.up = false; D.t = 0; D.fly = 0; D.by = car;
@@ -18243,6 +18390,26 @@ setupCrates = function () {
     const C = TB.INNCUT, x = (C[1][0] + C[2][0]) / 2, z = (C[1][1] + C[2][1]) / 2, k = nearestOnTrack(x, z).i, item = PICKUPS.plain[Math.floor(rnd() * PICKUPS.plain.length)];
     crates.push({ m: makePickup(item, false), x, z, y: 0, k, lat: (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, gold: false, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true });
   }
+  { // the garden road's weapons: a row of everyday ones at the way in, two good ones in market stalls beside the
+    // road, and a good one hanging right under the bell tower's arch (the slow way through has the weapons)
+    const G = TB.GROAD, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
+    const add = (u, v, gold, hide) => {
+      const [x, z] = gp(u, v), k = nearestOnTrack(x, z).i, list = gold ? PICKUPS.good : PICKUPS.plain, item = list[Math.floor(rnd() * list.length)];
+      const e = { m: makePickup(item, gold), x, z, y: 0, k, lat: 0, gold, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true };
+      crates.push(e);
+      if (hide && typeof hideIn === 'function') { hideIn(e, thLootProp(true), 3.6); e.hide.g.rotation.y = G.ry + Math.PI / 2; scene.add(e.hide.g); }
+    };
+    for (const v of [-5, 0, 5]) add(G.sIn + 12, v, false);
+    add(G.sIn + 50, 4, true, true); add(G.sIn + 88, -4, true, true);
+    add(G.sT, 0, true);
+    // and everyday ones by every other market stall out on the cobbles
+    (TB.stalls || []).forEach((st, i) => {
+      if (i % 2) return;
+      const dx = TB.TOWN.x - st.x, dz = TB.TOWN.z - st.z, d = Math.hypot(dx, dz) || 1, x = st.x + dx / d * 6, z = st.z + dz / d * 6, k = nearestOnTrack(x, z).i;
+      const item = PICKUPS.plain[Math.floor(rnd() * PICKUPS.plain.length)];
+      crates.push({ m: makePickup(item, false), x, z, y: 0, k, lat: 0, gold: false, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true });
+    });
+  }
   for (const c of crates) { const gy = groundAt(c.x, c.z, c.k); c.y = gy + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); if (!c.m.parent) scene.add(c.m); if (c.hide) c.hide.g.position.set(c.x, gy, c.z); }
 };
 // more good weapons out in the fields, each in its own hay cart (the weapons lane clears these "extra"
@@ -18293,7 +18460,30 @@ function thSmashTick(dt, live) {
     }
   }
 }
-function thSmashReset() { for (const o of THISTLE.smash || []) { o.alive = true; o.t = 0; thSmashPose(o); } }
+function thSmashReset() { for (const o of THISTLE.smash || []) { o.alive = true; o.t = 0; thSmashPose(o); } for (const st of THISTLE.stalls || []) { st.alive = true; st.t = 0; st.g.visible = true; } }
+// the market stalls on the cobbles: drive through one and it bursts (it's back half a minute later)
+function thStallBurst(st, car) {
+  st.alive = false; st.t = 0; st.g.visible = false;
+  burst(st.x, 1.5, st.z, st.col, 18, 8, 8, 1); burst(st.x, 1.2, st.z, 0x8a6a48, 14, 7, 7, 0.9); burst(st.x, 2, st.z, 0xffb300, 8, 5, 9, 0.8);
+  sfx('bump', car || { x: st.x, z: st.z }, 0.7);
+  if (car) { car.vel.x *= TUNING.thistle.stallSlow; car.vel.y *= TUNING.thistle.stallSlow; if (car.human) rumble(car, 0.45, 0.5, 140); }
+}
+function thStallTick(dt, live) {
+  for (const st of THISTLE.stalls || []) {
+    if (!st.alive) { st.t += dt; if (st.t > 30 && !live.some(c => Math.abs(c.pos.x - st.x) + Math.abs(c.pos.z - st.z) < 60)) { st.alive = true; st.g.visible = true; } continue; }
+    if (state !== 'race') continue;
+    for (const c of live) if (Math.abs(c.pos.x - st.x) < 4.2 && Math.abs(c.pos.z - st.z) < 4.2 && (c.y || 0) < 3) { thStallBurst(st, c); break; }
+  }
+}
+// explosions smash the stalls, bales, barrels, crates and pumpkins near them too
+function thBlastAt(x, z, R) {
+  for (const o of THISTLE.smash || []) if (o.alive && Math.hypot(o.x - x, o.z - z) < R) { o.alive = false; o.t = 0; thSmashPose(o); burst(o.x, o.y + 1, o.z, o.K.burst[0], 12, 8, 7, 0.9); burst(o.x, o.y + 1.2, o.z, o.K.burst[1], 8, 6, 8, 1); }
+  for (const st of THISTLE.stalls || []) if (st.alive && Math.hypot(st.x - x, st.z - z) < R + 3) thStallBurst(st, null);
+}
+if (typeof explode === 'function') {
+  const thBaseExplode = explode;
+  explode = function (x, z, byGun, y) { const r = thBaseExplode.apply(this, arguments); if (thOn() && state === 'race') thBlastAt(x, z, BLAST_R + 1.5); return r; };
+}
 function thistleBuilt() {
   if (!TH || !TH.story) return; // (the very first track is built before this file has run: the countdown resets it)
   thStoryReset();
@@ -18316,7 +18506,13 @@ function thistleTick(dt, t) {
     if (D.t > TUNING.thistle.doorBack && !live.some(c => Math.hypot(c.pos.x - fr.x, c.pos.z - fr.z) < 30)) thDoorStand();
   }
   if (state === 'countdown' || state === 'menu') { if (!D.up) thDoorStand(); TH.rung = false; if (!TH.fresh) { TH.fresh = true; thSmashReset(); thStoryRound(); } } else TH.fresh = false;
-  thSmashTick(dt, live);
+  thSmashTick(dt, live); thStallTick(dt, live);
+  // the courtyard is huge and open: nobody's knocked out for wandering off screen or cutting about in it (only a car
+  // stuck a long way behind the leader still drops out)
+  if (state === 'race' && live.length > 1) {
+    const lead = Math.max(...live.map(c => c.prog));
+    for (const c of live) if (thTownD(c.pos.x, c.pos.z) < TB.TOWN.r && (lead - c.prog) * SPACING < TUNING.thistle.grace) c.off = Math.min(c.off || 0, -0.6);
+  }
   // the bell rings on the last lap (or once it's down to the final two in a knock-out)
   const B = TH.bell, last = state === 'race' && (settings.mode === 'laps' ? typeof finalLapSaid !== 'undefined' && finalLapSaid : live.length === 2 && cars.filter(c => c.active).length > 2);
   if (last && !TH.rung) { TH.rung = true; B.ring = true; B.strokes = 0; B.t = 0; }
@@ -18345,6 +18541,26 @@ function thistleTick(dt, t) {
 }
 const thM4 = new T.Matrix4(), thQ = new T.Quaternion(), thV = new T.Vector3(), thS = new T.Vector3(), thE = new T.Euler();
 // tests and tools
+// computer drivers in the courtyard: some take the garden road through the middle, the rest ride the boost pads
+const thBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  const base = thBaseAiTarget(car);
+  if (base || !thOn()) return base;
+  const TB = THISTLE, G = TB.GROAD; if (G.kA == null) return null;
+  const lap = Math.floor(car.prog / N);
+  let d = G.kA - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N; // samples before the garden road's turn-in
+  if (d > 0 && d < 100 && car.thRouteLap !== lap) { car.thRouteLap = lap; car.thRoute = Math.random() < TUNING.thistle.gardenAi; }
+  const g = thGR(car.pos.x, car.pos.z);
+  if (car.thRoute) {
+    if (g.s > G.L - 14 || (d < -80 && g.s < G.sIn)) { car.thRoute = false; return null; }
+    if (d < 40 && thTownD(car.pos.x, car.pos.z) < TB.TOWN.r + 10) { const u = Math.max(0, g.s) + 22 + Math.min(20, Math.abs(g.p) * 0.4), q = Math.min(G.L, u); return { x: G.a[0] + G.ux * q, z: G.a[1] + G.uz * q }; }
+    return null;
+  }
+  // round the outside: along the line of boost pads
+  let e = G.kB - car.idx; if (e < -N / 2) e += N; if (e > N / 2) e -= N;
+  if (d < 10 && e > 0) { const sp = car.vel.length(), ti = (car.idx + Math.round((14 + sp * 0.55) / SPACING)) % N, lat = TB.outSide * 6.5; return { x: P[ti].x + NRM[ti].x * lat, z: P[ti].z + NRM[ti].z * lat }; }
+  return null;
+};
 window.__thistle = { TB: THISTLE, TH, tuning: TUNING.thistle, smash: thSmashDoor, stand: thDoorStand, inn: thInnNear };
 
 // ================= the lap-by-lap story (Quentin, 12-18) =================
@@ -19235,6 +19451,9 @@ function roofsBuild() {
 }
 const rfBaseKit = KITS.beach;
 KITS.beach = function (def) { rfBaseKit(def); try { roofsBuild(); } catch (e) { console.warn('roofs', e); mansions.routes = []; } };
+// switching to another track drops the beach's roof routes (they were left active there: cars on Thistlebridge's
+// courtyard, which overlaps where they are, were thrown onto invisible roofs and jumped round the lap)
+{ const rfBaseBuildTrack = buildTrack; buildTrack = function (id) { mansions.routes = []; return rfBaseBuildTrack.apply(this, arguments); }; }
 
 // ----- hooks -----
 const rfBaseGround = tsunamiGround;
