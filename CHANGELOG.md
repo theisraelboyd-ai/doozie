@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B150 · 2026-12-18 · Tsunami Beach: the BEACH THIS WAY sign moves just round the first cliff hairpin (wider, leaning over the drop) and skips only the second hairpin; the sign and lighthouse stay down all match, and the fallen lighthouse lies across the road as a jump
 - B149 · 2026-12-18 · Music plays at its true speed again (no more slowed-down songs), and fewer audio drop-outs on the TV box
 - B148 · 2026-12-18 · Quentin's own new music for Thistlebridge and Sunfall Dunes, mixed from his stems with smooth loops
 - B147 · 2026-12-18 · Sunfall Dunes: the pyramid middle goes up a steep ramp and over a 26 m summit (one weapon on top, lands in time with the side roads); the camel short cut gets a path, sign, torches and arch; more huts, stalls, palm groves and ruins, and warmer, smoother sand
