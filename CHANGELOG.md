@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B128 · 2026-12-18 · Music down to 0.65 and boost about half as loud; the music swells up when only two cars are left or after 8 s with no weapons or chatter
 - B127 · 2026-12-18 · Sound balance: quieter recorded explosions, falls and crashes, music at 0.8, no back-to-back repeated voice lines, silence trimmed from every voice clip; more lines per character in the studio
 - B126 · 2026-12-18 · Quentin's recorded weapon effects are in the game, echo tails trimmed off every recorded effect, and studio prompts ask for dry sound
 - B125 · 2026-12-18 · Sound studio fixed: B123 had broken its script (saved key not loaded, buttons dead); a missing key now asks on the page
