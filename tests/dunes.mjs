@@ -49,9 +49,9 @@ try {
   // drive the test car ourselves through a stub "human" input
   await page.evaluate(() => { const s = window.__shunt; for (const c of s.cars) c.__ai = c.ai; });
 
-  // 1 the pyramid: the middle road climbs to the slot, the super booster throws you off the far face
-  const mid = await page.evaluate(async () => { await window.__h.ready(); const c = window.__shunt.cars[0]; return window.__h.run(c, 'The pyramid', 60, 0, 30, 14); });
-  if (mid.alive && mid.top > 14 + 15 && mid.air > 0.6 && mid.at > 400) pass(`Pyramid middle road: up to ${mid.top} m, ${mid.air} s in the air off the far face, still racing ${mid.at} m in`);
+  // 1 the pyramid: the middle road climbs the steep ramp up and over the summit and flies off the far face
+  const mid = await page.evaluate(async () => { await window.__h.ready(); const c = window.__shunt.cars[0]; return window.__h.run(c, 'The pyramid', 60, 0, 30, 18); });
+  if (mid.alive && mid.top > 14 + 15 && mid.air > 0.6 && mid.at > 400) pass(`Pyramid middle road: up to ${mid.top} m, ${mid.air} s in the air over the summit, still racing ${mid.at} m in`);
   else fail('Pyramid middle: ' + JSON.stringify(mid));
   const side = await page.evaluate(async () => { await window.__h.ready(); const c = window.__shunt.cars[1], Q = window.__dunesPlay, s = window.__shunt; window.__h.place(c, 'The pyramid', -30, 0, 28);
     c.dRoute = -1; c.dRouteLap = c.prog - (c.prog % s.N); // the right-hand road

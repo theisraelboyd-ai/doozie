@@ -5,7 +5,7 @@
 //   driveCar       sand verges and the camel short cut are only a little slower, boost pads, the oasis water
 //   respawnPoint   never back on the pyramid's roads, the statue's arm or the oasis kicker
 //   modeAiTarget   computer cars pick a pyramid road, hit the boosters, sometimes take the camel short cut
-//   setupCrates    the pyramid's own weapons, the floating oasis weapon, weapons hidden in sand piles and pots
+//   setupCrates    the pyramid's own weapons (one good one on the summit), the floating oasis weapon, weapons hidden in sand piles and pots
 // and dunesTick (the kit's themeTick) runs the day: dawn -> hot midday -> sunset (sandstorm) -> night,
 // one quarter of the day per lap of the leader, carried on from round to round through a match.
 TUNING.dunes = {
@@ -13,7 +13,7 @@ TUNING.dunes = {
   cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
   padBoost: 1.4,     // boost pads: up to this much of top speed ...
   padTime: 1.3,      // ... for this long (s)
-  superBoost: 1.75,  // the super booster in the pyramid's slot
+  superBoost: 1.75,  // big boost pads (the oasis)
   superTime: 1.8,
   waterTop: 12,      // top speed splashing through the oasis pool
   bounce: 0.45,      // how hard the dune banks bat you back
@@ -174,8 +174,8 @@ setupCrates = function () {
   const pt = (d, lat) => { const k = kd(d); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; };
   // side roads: missiles on the right, mines on the left (Quentin's mock-up: rockets right, bombs left)
   for (const [sgn, item] of [[-1, 'missile'], [1, 'mine']]) for (const o of [-3.6, 0, 3.6]) { const q = pt(py.from + 0.5 * len, sgn * dunesSideOff(0.5) + o); dunesPickup(q.x, q.z, q.k, item, false); }
-  // the slot on top: one good weapon, high up on the causeway
-  { const q = pt(py.from + 0.5 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
+  // the summit: one good weapon on top
+  { const q = pt(py.from + 0.48 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
   // the oasis: a good weapon floating over the pool, right on a boosted car's flight line
   { const o = S['Oasis jump'], q = pt(o.from + D.kickTo + 26, 0); dunesPickup(q.x, q.z, q.k, 'mortar', true, D.kickH + 3.6); }
   // (until the weapons lane's hideouts are in the build: plain gold pickups on those spots)
@@ -216,7 +216,7 @@ function dunesApplyDay(x, st) {
   const sI = L('sunI') * (1 - 0.75 * st), hI = L('hI') * (1 - 0.3 * st);
   sun.color.copy(a.sunC).lerp(b.sunC, f); sun.intensity = fancy ? sI : sI * 0.62;
   hemi.color.copy(a.hs).lerp(b.hs, f); hemi.groundColor.copy(a.hg).lerp(b.hg, f); hemi.intensity = fancy ? hI : hI * 1.4;
-  if (fancy) renderer.toneMappingExposure = L('exp');
+  if (fancy) { renderer.toneMappingExposure = L('exp') * 0.92; scene.environment = null; } // (the shared sky reflection washed the sand out pale)
   const U = D.skyU;
   if (U) {
     U.sun.value.copy(dtv); U.top.value.copy(a.top).lerp(b.top, f); U.mid.value.copy(a.mid).lerp(b.mid, f); U.hor.value.copy(a.hor).lerp(b.hor, f);
@@ -297,19 +297,17 @@ function dunesTick(dt, t) {
   }
 }
 // The camera frames every car; with the pack split round the pyramid it can end up inside it. Lift it clear
-// (over the pyramid's slope, keeping its aim), unless it is riding through the slot behind the middle car.
+// (over the pyramid's steps, keeping its aim).
 const dunesLook = new T.Vector3(), dunesDir = new T.Vector3();
 function dunesPyrHeight(x, z) {
-  const Y = DUNES.pyr; if (!Y) return -1e9;
+  const Y = DUNES.pyr; if (!Y || !Y.layers) return -1e9;
   const dx = x - Y.x, dz = z - Y.z, b = dx * Y.tx + dz * Y.tz, a = dx * -Y.tz + dz * Y.tx;
-  const m = Math.max(Math.abs(a) / Y.half, Math.abs(b) / Y.ln); if (m >= 1) return -1e9;
-  return { y: Y.y + Y.pk * Math.min(1, (1 - m) / 0.86), a };
+  let y = -1e9; for (const L of Y.layers) if (Math.abs(a) < L.w && b > L.a0 && b < L.a1) y = L.y;
+  return y;
 }
 function dunesCamGuard() {
   const h = dunesPyrHeight(camera.position.x, camera.position.z); if (h === -1e9) return;
-  const Y = DUNES.pyr, want = h.y + 5, cy = camera.position.y;
-  if (Math.abs(h.a) < Y.slot - 1 && cy > Y.y + DUNES.pyrH && cy < Y.y + DUNES.pyrH + 6) return;
-  if (cy >= want) return;
+  const want = h + 4; if (camera.position.y >= want) return;
   camera.getWorldDirection(dunesDir);
   dunesLook.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
   camera.position.y = want; camera.lookAt(dunesLook); camera.updateMatrixWorld();
