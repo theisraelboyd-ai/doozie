@@ -38,7 +38,7 @@ function frame(now) {
       if (state === 'race') inp = c.human ? humanInput(c) : aiInput(c, dt);
       else if (racing) inp = { thr: 0, st: 0, boost: false };
       driveCar(c, inp, dt);
-      if (state === 'race') { if (inp.fire && !c.firePrev) useItem(c); c.firePrev = !!inp.fire; }
+      if (state === 'race') fireInput(c, !!inp.fire, dt); // tap to fire; hold a bomb to aim a throw (18-weapons.js)
       // jump height (c.y above the road), crests and landings are worked out inside driveCar (09-physics.js)
       const ni = nearestIdx(c, false);
       let d = ni - c.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;

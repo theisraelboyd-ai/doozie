@@ -239,6 +239,33 @@ try {
   });
   if (pn.v > 20) pass(`The side punch knocks the car alongside sideways at ${pn.v.toFixed(0)} m/s`); else fail('Side punch too weak or missed: ' + JSON.stringify(pn));
   if (pn.ammo === 1) pass('The side punch has a second go left'); else fail('Punch ammo wrong: ' + JSON.stringify(pn));
+
+  // 15) bombs: hold fire to aim (an arc shows), let go to throw it ahead; a tap still drops it behind
+  const th = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const c = s.cars.filter(q => q.active && q.alive && !q.falling)[0], wasHuman = c.human;
+    c.human = true;
+    // tap with mines: dropped behind
+    c.item = null; W.giveItem(c, 'mine'); const h0 = W.hazardsAt().length;
+    W.fireInput(c, true, 0.016); W.fireInput(c, false, 0.016);
+    const dropped = W.hazardsAt().slice(h0)[0], f = { x: Math.sin(c.h), z: Math.cos(c.h) };
+    const behind = dropped ? (dropped.x - c.pos.x) * f.x + (dropped.z - c.pos.z) * f.z : null;
+    // hold with a drum bomb: an arc, then a throw that lands ahead
+    c.item = null; W.giveItem(c, 'drum');
+    W.fireInput(c, true, 0.016); for (let q = 0; q < 40; q++) W.fireInput(c, true, 0.03);
+    const arc = W.arcs.includes(c.i);
+    W.fireInput(c, false, 0.016);
+    const lob = W.lobs.slice(-1)[0], ahead = lob ? (lob.tx - c.pos.x) * f.x + (lob.tz - c.pos.z) * f.z : null;
+    const noArc = !W.arcs.includes(c.i);
+    c.human = wasHuman;
+    // it lands and goes off
+    let landed = false; const t0 = s.raceT;
+    for (let q = 0; q < 400 && s.state === 'race' && s.raceT - t0 < 3; q++) { for (const o of s.cars) o.off = Math.min(o.off, -60); await fr(); if (!W.lobs.some(l => l.tx === lob.tx && l.tz === lob.tz)) { landed = true; break; } }
+    return { behind, arc, ahead, noArc, landed, item: c.item };
+  });
+  if (th.behind != null && th.behind < -1) pass('A quick tap with mines still drops them behind'); else fail('Tap did not drop behind: ' + JSON.stringify(th));
+  if (th.arc && th.noArc) pass('Holding fire with a bomb shows an aiming arc, which goes when you let go'); else fail('Aim arc wrong: ' + JSON.stringify(th));
+  if (th.ahead > 30 && th.landed) pass(`Letting go throws the drum bomb ${th.ahead.toFixed(0)} m ahead, and it goes off where it lands`); else fail('Throw wrong: ' + JSON.stringify(th));
   if (errors.length) fail('Page errors: ' + errors.join(' | ')); else pass('No page errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close && site.close();

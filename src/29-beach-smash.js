@@ -128,7 +128,7 @@ function smashAt(x, z, R, who = {}) {
     else if (t.kind === 'lh' && now - smash.lh.last > 1) { smash.lh.last = now; smash.lh.hits++; hits.push(smashLhHit(true)); }
   }
   if (hits.length) {
-    const by = who.heli != null && typeof HELI_NAMES !== 'undefined' ? `🚁 <b>${HELI_NAMES[who.heli % HELI_NAMES.length]} chopper</b>` : '🖱️ <b>The gunner</b>';
+    const by = who.car && who.car.color ? `<b style="color:${who.car.color.css}">${who.car.color.name}</b>` : who.heli != null && typeof HELI_NAMES !== 'undefined' ? `🚁 <b>${HELI_NAMES[who.heli % HELI_NAMES.length]} chopper</b>` : '🖱️ <b>The gunner</b>';
     const uniq = [...new Set(hits)], crate = hits.includes('a beach hut') && settings.weapons;
     toast(`${by} smashed ${uniq.join(' + ')}!${crate ? ' Weapons inside!' : ''}`);
     if (who.p) phoneSend(who.p, { t: 'msg', text: `💥 You smashed ${uniq.join(' + ')}!` });
@@ -345,6 +345,7 @@ const smBaseBlast = blast;
 blast = function (x, z, R, power, color, y) {
   smBaseBlast(x, z, R, power, color, y);
   if (smash.inDrops) { const d = drops.find(o => o.x === x && o.z === z); smashAt(x, z, R, d ? { p: d.p, heli: d.k } : {}); }
+  else if (typeof blastBy !== 'undefined' && blastBy) smashAt(x, z, R, { car: blastBy }); // car weapons break things too (Quentin, 12-18)
 };
 // a new round: hut crates from last round go
 const smBaseResetWeapons = resetWeapons;

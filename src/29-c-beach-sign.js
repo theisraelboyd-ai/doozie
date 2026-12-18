@@ -184,7 +184,7 @@ blast = function (x, z, R, power, color, y) {
 const bsBaseSmashAt = smashAt;
 smashAt = function (x, z, R, who = {}) {
   const hits = bsBaseSmashAt(x, z, R, who);
-  if (!netClient && state === 'race' && bsignNearSign(x, z, R * 0.7) && bsignHit(1)) hits.push('the beach sign');
+  if (!netClient && state === 'race' && !who.car && bsignNearSign(x, z, R * 0.7) && bsignHit(1)) hits.push('the beach sign'); // car blasts hit the sign in blast() above
   return hits;
 };
 // missiles and bullets fly straight on: they stop on the sign or the lighthouse instead of passing through
