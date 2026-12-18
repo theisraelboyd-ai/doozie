@@ -92,7 +92,7 @@ try {
     const p2 = s.camera.position.clone(), d2 = Math.hypot(p2.x - g.x, p2.z - g.z);
     return { d0: +d0.toFixed(1), d1: +d1.toFixed(1), d2: +d2.toFixed(1), turned: +turned.toFixed(2) };
   });
-  if (orbit.turned > 0.5 && Math.abs(orbit.d1 - orbit.d0) < 4 && orbit.d2 < orbit.d1 - 6) pass(`The camera swings round the spot it films (${orbit.turned} rad, distance kept at ${orbit.d1} m) and moves nearer (${orbit.d2} m)`);
+  if (orbit.turned > 0.5 && Math.abs(orbit.d1 - orbit.d0) < 4 && orbit.d2 < orbit.d1 * 0.6) pass(`The camera swings round the spot it films (${orbit.turned} rad, distance kept at ${orbit.d1} m) and moves nearer (${orbit.d2} m)`);
   else fail('Orbit: ' + JSON.stringify(orbit));
 
   // whole-track view and the copy text

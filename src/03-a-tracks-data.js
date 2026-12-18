@@ -86,7 +86,7 @@ TRACKS.push({
 // Tsunami Beach (Jo's idea, the one to perfect): a sunny seaside lap that lulls you in.
 // Promenade start, the beach road bows inland round the bay (the bay is the seabed shortcut once
 // the sea pulls out), beach-hut alley, a rocky ledge you drive off by the lifeguard tower (a cliff jump), then up the east cliff
-// road to the lighthouse, along the cliff top, down two hairpins and back to the beach.
+// road to the lighthouse, along the cliff top in an S round the beach mansions, down the cliff bends and back to the beach.
 // The outside of the loop is sea on the south, east and north; the town is to the west.
 TRACKS.push({
   id: 'beach', name: 'Tsunami Beach', theme: 'beach',
@@ -96,8 +96,12 @@ TRACKS.push({
     ['S', 45, { y: 7, name: 'Lifeguard cliff jump' }], ['S', 3, { y: 0 }], ['S', 40], ['L', 40, 110],
     ['S', 30, { name: 'Harbour corner' }], ['L', 90, 45],
     ['S', 150, { y: 20, name: 'Cliff road' }], ['L', 90, 50, { name: 'Lighthouse' }],
-    ['S', 200, { y: 24, name: 'Cliff top' }], ['S', 242, { y: 22 }], ['L', 90, 40],
-    ['S', 60, { y: 16, name: 'Cliff hairpins' }], ['R', 180, 22], ['S', 60, { y: 8 }], ['L', 180, 22],
+    // (Quentin 12-18 16:33, his drawing: "the road following the red line") the cliff top swings inland
+    // round the beach mansions in an S, then a second S drops down off the cliff; no more hairpins. The
+    // old straight line is now the mansion roof-jump routes (src/29-d-beach-roofs.js).
+    ['S', 100, { y: 24, name: 'Cliff top' }], ['S', 80],
+    ['L', 58, 53, { name: 'Mansion row' }], ['R', 116, 53, { y: 23 }], ['L', 58, 53, { y: 22 }],
+    ['S', 28, { y: 20, name: 'Cliff bends' }], ['L', 60, 60, { y: 17 }], ['R', 120, 55, { y: 12 }], ['L', 150, 18, { y: 9 }], ['S', 1, { y: 8 }],
     ['S', 160, { y: 0, name: 'Down to the beach' }], ['L', 90, 40], ['S', 40],
   ],
 });
