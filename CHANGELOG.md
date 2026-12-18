@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B136 · 2026-12-18 · Camera: plain steady chase cam right behind the cars for the whole race on every track (no camera track, cues or cuts; saved camera settings ignored; R3 can't switch it). Starport's corkscrew keeps its tunnel cam
 - B135 · 2026-12-18 · Tsunami Beach: a BEACH THIS WAY sign at the end of the cliff-top straight topples into a ramp (car weapon or spectator bomb) that flies cars over both hairpins; car weapons can topple the lighthouse; about 100 houses on the beach front and inland
 - B134 · 2026-12-18 · Dev builds: a 👁 Final view button (or D-pad up in a race, or F9) hides every dev label and button so you see the game as players will; the faint 👁 brings them back. A 🗺 button jumps straight into a race on the next track
 - B133 · 2026-12-18 · Tsunami Beach camera follows Quentin's plan section by section: chase behind, a sweep over the huts out to sea, a crest reveal round the bay, a shot over the jump opening to a wide side view, a sweep round the lighthouse, and a high wide view from inland on the way down
