@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B132 · 2026-12-18 · Starport Loop: the cargo hauler's deck has no sheer edge any more, so it can't drop a car through the first gap as it slides in
 - B131 · 2026-12-18 · Camera pass: Test Hill sits behind the cars with swoops over the hilltop hairpin, the steep descent and the crest; Starport's cameras sit right behind and closer on the runs (plus steadier sound and Starport tests)
 - B130 · 2026-12-18 · Fairer knock-outs: too far back is now 75 m (was 40) and only after 1 s past it with the ring flashing; off-screen grace 0.4 s; cars a track marks as safe (like on the halo jump) stay safe on screen too
 - B129 · 2026-12-18 · Starport Loop: the halo jump only loses cars that launch more than 2 seconds after the leader, instead of anyone a few metres back
