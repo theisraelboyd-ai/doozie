@@ -505,9 +505,9 @@ KITS.beach = function (def) {
 
   // a welcome sign by the start
   const wk = Math.round(6 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);
-  for (const o of [-1.4, 1.4]) mesh(boxGeo, mat(0xffffff), wp.x + TAN[wk].x * o, P[wk].y + 1.3, wp.z + TAN[wk].z * o).scale.set(0.2, 2.6, 0.2);
+  for (const o of [-1.4, 1.4]) mesh(boxGeo, mat(0xffffff), wp.x + NRM[wk].x * o, P[wk].y + 1.3, wp.z + NRM[wk].z * o).scale.set(0.2, 2.6, 0.2);
   const ws = new T.Mesh(new T.PlaneGeometry(4.4, 2.75), new T.MeshStandardMaterial({ map: signTexture(['SUNNY BAY', 'have fun!'], '#8fe3c4', '#0d5c7a'), side: T.DoubleSide }));
-  ws.position.set(wp.x, P[wk].y + 3.4, wp.z); ws.rotation.y = yawAt(wk) + Math.PI / 2; addTo(ws);
+  ws.position.set(wp.x, P[wk].y + 3.4, wp.z); ws.rotation.y = yawAt(wk) + Math.PI; addTo(ws); // faces the oncoming cars
 
   // ---- seaside dressing ----
   // bunting: little flags strung roof to roof along the hut alley and lamp to lamp on the promenade

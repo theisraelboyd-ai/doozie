@@ -417,7 +417,11 @@ KITS.thistle = function (def) {
       blk(0xb3a993, x, 22, z, 10, 6, (TB.HALF + 5.5) * 2, ry); // the arch over the lane (high: the camera rides under it)
       for (let i = -5; i <= 5; i++) blk(0x3b3026, x - Math.sin(a) * i * 2.4, 20.2, z + Math.cos(a) * i * 2.4, 0.5, 1.8, 0.4, ry); // portcullis teeth (raised)
       const sign = new T.Mesh(new T.PlaneGeometry(16, 4), new T.MeshBasicMaterial({ map: signTexture(['THISTLEBRIDGE'], '#7b1f1f', '#f5e6b0'), side: T.DoubleSide }));
-      sign.position.set(x, 24.5, z); sign.rotation.y = Math.PI / 2 - a; addTo(sign);
+      // read the right way round by the cars driving through: face back along the road towards them
+      const out = TAN[g.k].x * Math.cos(a) + TAN[g.k].z * Math.sin(a) > 0;
+      const sry = Math.PI / 2 - a + (out ? Math.PI : 0);
+      // hung on the face of the arch (it used to sit inside the 10 m deep arch block, so nobody ever saw it)
+      sign.position.set(x + Math.sin(sry) * 5.3, 25, z + Math.cos(sry) * 5.3); sign.rotation.y = sry; addTo(sign);
     }
     TB.gates = gates;
   }
