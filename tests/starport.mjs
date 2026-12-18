@@ -173,15 +173,15 @@ try {
     let top = 0, inJump = false, landed = false;
     await H.wait(16, () => { const u = window.__sp.jumpU(c.idx); if (u >= 0) inJump = true; if (inJump && u < 0) landed = true; top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (landed || !c.alive) return false; });
     const ok1 = landed && c.alive && !c.falling;
-    // now a straggler: the leader is far ahead
+    // now a straggler: the leader is far ahead (12-18: nobody is knocked out round the U-bend any more)
     const b = s.cars[1], lead = c, gap = s.tuning.ko.maxGap;
     s.tuning.ko.maxGap = 0; // this checks the halo's own cut: the general too-far-back knock-out would get there first
     H.place(b, p.x, p.z, Math.atan2(p.tx, p.tz), 40); b.prog = lead.prog - 400;
     try { await H.wait(4, () => { if (window.__sp.sp.cut.includes(b)) return false; }); } finally { s.tuning.ko.maxGap = gap; }
     const cut = window.__sp.sp.cut.includes(b); // judged by the jump's own cut (a car knocked out in an earlier check stays on the out list, so its alive flag may not flip)
-    return { ok: ok1 && cut, landed, alive: c.alive, top: Math.round(top), cut };
+    return { ok: ok1 && !cut && b.alive, landed, alive: c.alive, top: Math.round(top), cut, bAlive: b.alive };
   });
-  if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is lost in space`); else fail('Halo jump: ' + JSON.stringify(sling));
+  if (sling.ok) pass(`The halo jump carries a car across space at ${sling.top} m/s and lands it on the other halo; a straggler far behind is not knocked out round the U-bend (Quentin, 12-18: it's on autopilot)`); else fail('Halo jump: ' + JSON.stringify(sling));
 
   await page.evaluate(() => { window.__hSafe = false; }); // the computer cars race for real: off-screen knock-outs on
   // computer cars get round: a fresh race, 100 s of game time, count laps and who fell in the gaps.
