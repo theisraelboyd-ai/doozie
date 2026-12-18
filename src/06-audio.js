@@ -48,7 +48,7 @@ function audioGraph(ctx) {
 }
 function audio() {
   if (!actx) {
-    try { actx = new (window.AudioContext || window.webkitAudioContext)(); audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
+    try { actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' }); /* a little more buffer: fewer audio drop-outs on a busy TV box */ audioGraph(actx); applySoundSetting(); } catch (e) { actx = null; }
   }
   if (actx && actx.state === 'suspended') actx.resume();
 }
