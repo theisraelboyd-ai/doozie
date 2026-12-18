@@ -12,8 +12,11 @@ try {
   await waitFor(page, () => window.__shunt && window.__bsign, null, 30000, 'game never loaded');
   await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.settings.target = 99; s.settings.mode = 'laps'; s.startMatch(); }); // laps: nobody is knocked out of the round while cars are moved about
   await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'race on the beach never started');
-  const st = await page.evaluate(() => ({ on: window.__bsign.bsign.on, st: window.__bsign.bsign.st, houses: window.__beach.houses || 0 }));
-  if (st.on && st.st === 0) pass('The BEACH THIS WAY sign stands at the end of the cliff-top straight'); else fail('Sign: ' + JSON.stringify(st));
+  const ROAD = 15;
+  const st = await page.evaluate(() => { const b = window.__bsign.bsign, P = window.__tsuP; let bd = 1e9; for (let k = 0; k < 900; k++) { const p = P(k); bd = Math.min(bd, Math.hypot(p.x - b.L.x, p.z - b.L.z)); }
+    return { on: b.on, st: b.st, houses: window.__beach.houses || 0, off: +bd.toFixed(1), br: window.__bsign.breakables().map(o => o.id) }; });
+  if (st.br.includes('beachSign') && st.br.includes('lighthouse')) pass('breakables() lists the sign and the lighthouse for weapons to aim at'); else fail('breakables(): ' + JSON.stringify(st.br));
+  if (st.on && st.st === 0 && st.off > ROAD) pass(`The BEACH THIS WAY sign stands on the grass beside the end of the cliff-top straight (${st.off} m from the road's middle)`); else fail('Sign: ' + JSON.stringify(st));
   if (st.houses >= 60) pass(`${st.houses} more houses on the beach front and inland`); else fail(`Only ${st.houses} houses placed`);
 
   const r = await page.evaluate(async () => {
@@ -25,7 +28,8 @@ try {
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
     };
     // a missile fired down the straight at the sign
-    const k = b.kC - 70, p = P(k), c0 = s.cars[0];
+    // from the middle of the road, 100 m back: it curls onto the sign, which stands on the grass beside the corner
+    const k = b.kC - Math.round(100 / B.spacing), p = P(k), c0 = s.cars[0];
     place(c0, p.x, p.z, Math.atan2(p.tx, p.tz), 0);
     B.missile(0);
     const t0 = performance.now(); while (performance.now() - t0 < 5000 && b.st !== 2) await new Promise(r => setTimeout(r, 50));
