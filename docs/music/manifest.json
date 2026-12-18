@@ -31,6 +31,22 @@
       "gain": 1,
       "loopStart": 39.729,
       "loopEnd": 137.369
+    },
+    "thistle": {
+      "stems": {
+        "mix": "thistle/mix.m4a"
+      },
+      "gain": 0.5,
+      "loopStart": 44.907,
+      "loopEnd": 168.786
+    },
+    "dunes": {
+      "stems": {
+        "mix": "dunes/mix.m4a"
+      },
+      "gain": 0.5,
+      "loopStart": 13.63,
+      "loopEnd": 208.144
     }
   }
 }
