@@ -138,6 +138,9 @@ function roofsBuild() {
 }
 const rfBaseKit = KITS.beach;
 KITS.beach = function (def) { rfBaseKit(def); try { roofsBuild(); } catch (e) { console.warn('roofs', e); mansions.routes = []; } };
+// switching to another track drops the beach's roof routes (they were left active there: cars on Thistlebridge's
+// courtyard, which overlaps where they are, were thrown onto invisible roofs and jumped round the lap)
+{ const rfBaseBuildTrack = buildTrack; buildTrack = function (id) { mansions.routes = []; return rfBaseBuildTrack.apply(this, arguments); }; }
 
 // ----- hooks -----
 const rfBaseGround = tsunamiGround;
