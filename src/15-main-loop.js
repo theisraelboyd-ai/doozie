@@ -61,13 +61,16 @@ function frame(now) {
       const e = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
       c.warn = e > 0.84 ? Math.min(1, (e - 0.84) / 0.16 + c.off) : 0;
       // while the camera is swinging round a bend, the timer runs slower so it stays fair
-      if (e > 1.0) c.off += dt * (camSwing > 0.4 ? 0.45 : 1); else c.off = Math.max(0, c.off - dt * 2);
+      if (e > 1.0) c.off += dt * (camSwing > 0.4 ? 0.45 : 1); else c.off = c.off < 0 ? Math.min(0, c.off + dt) : Math.max(0, c.off - dt * 2); // c.off < 0 = a lane's immunity (jump, seabed): keep it on screen too, wearing off in real time
       if (c.warn > 0 && Math.floor(wt * 3) !== c.wb) { c.wb = Math.floor(wt * 3); rumble(c, 0.15, 0.35, 90); }
       // too far behind the leader: out, wherever the camera is (c.off < 0 = a lane's own immunity, e.g. the seabed)
       const gapM = KO.maxGap > 0 && racing.length > 1 && c.off >= 0 && !respawnMode() ? (leadProg - c.prog) * SPACING : 0;
       if (gapM > KO.maxGap * KO.warnAt) c.warn = Math.max(c.warn, Math.min(1, (gapM / KO.maxGap - KO.warnAt) / (1 - KO.warnAt)));
       if (c.off > KO.offGrace) knockOut(c, 'got left behind');
-      else if (gapM > KO.maxGap) knockOut(c, 'dropped too far back');
+      else {
+        c.gapT = gapM > KO.maxGap ? (c.gapT || 0) + dt : 0;
+        if (c.gapT > KO.gapGrace) { c.gapT = 0; knockOut(c, 'dropped too far back'); }
+      }
       if (state !== 'race') break;
     }
   }

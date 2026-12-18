@@ -21,7 +21,7 @@ function placeCars(atIdx) {
     const w = side * 3.6;
     c.idx = k; c.pos.set(P[k].x + NRM[k].x * w, 0, P[k].z + NRM[k].z * w);
     c.h = Math.atan2(TAN[k].x, TAN[k].z);
-    c.vel.set(0, 0); c.y = 0; c.vy = 0; settleCar(c); c.alive = true; c.falling = false; c.lost = false; c.off = 0; c.warn = 0; c.spin = 0; c.boostCd = 0;
+    c.vel.set(0, 0); c.y = 0; c.vy = 0; settleCar(c); c.alive = true; c.falling = false; c.lost = false; c.off = 0; c.gapT = 0; c.warn = 0; c.spin = 0; c.boostCd = 0;
     c.mesh.group.visible = c.mesh.shadow.visible = c.mesh.ring.visible = true;
     c.mesh.group.rotation.set(0, c.h, 0);
     c.prog = atIdx - row * Math.round(7 / SPACING);
@@ -73,9 +73,12 @@ function newRound(atIdx) {
 // maxGap (Quentin, 12-17: "be more ruthless... if you drop so far back, you get destroyed"): a car this many
 // metres of road behind the leader is out even if the camera could still fit it, so the camera keeps its
 // set shots instead of pulling back for stragglers. 0 turns it off. The ring starts flashing at warnAt of it.
-TUNING.ko = { offGrace: 0.15, slowmo: 0, maxGap: 40, warnAt: 0.7 };
+// Quentin 12-18: 40 m was far too strict ("the slightest bit ahead and the person behind gets blown up"; AI
+// rounds ended in 10-25 s). Now 75 m (about where the old camera dropped stragglers) and you must stay past it
+// for gapGrace seconds, with the ring flashing, so a boost can still save you. offGrace 0.15 -> 0.4 likewise.
+TUNING.ko = { offGrace: 0.4, slowmo: 0, maxGap: 75, warnAt: 0.7, gapGrace: 1.0 };
 TUNING_RANGES.ko = { offGrace: [0, 1.5, 0.05, 'Seconds off screen before out'], slowmo: [0, 1, 0.05, 'Slow-motion after a knock-out (s)'],
-  maxGap: [0, 150, 5, 'Metres behind the leader before out (0 = off)'], warnAt: [0.3, 0.95, 0.05, 'Warning starts at this share of it'] };
+  maxGap: [0, 150, 5, 'Metres behind the leader before out (0 = off)'], warnAt: [0.3, 0.95, 0.05, 'Warning starts at this share of it'], gapGrace: [0, 3, 0.1, 'Seconds past it before out'] };
 
 // A car moved by the game (grid, respawn) lands fresh: without this the physics read the jump in
 // road height between where it was and where it was put as the road shooting upwards, and launched it.

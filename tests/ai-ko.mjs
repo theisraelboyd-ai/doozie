@@ -55,7 +55,7 @@ try {
   if (spun.reversing <= 2 && spun.forwardFor >= 2) pass(`A spun computer car turns round (${spun.reversing} s going backwards) and drives on forwards`);
   else fail('Spun computer car: ' + JSON.stringify(spun));
 
-  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 40; });
+  await page.evaluate(() => { window.__shunt.tuning.ko.maxGap = 75; });
   await start(); // fresh race for each check
   // 2) item hold: a computer car given an oil slick with a rival 10 m behind doesn't drop it at once
   const held = await page.evaluate(async () => {
@@ -99,7 +99,7 @@ try {
     }
     return { out: !c.alive, falling: !!c.falling, shown: c.mesh.group.visible, ms: gOff >= 0 && gOut >= 0 ? Math.round((gOut - gOff) * 1000) : -1, gOff, gOut };
   });
-  if (ko.out && !ko.falling && !ko.shown && ko.ms >= 0 && ko.ms < 500) pass(`A car left behind is out ${ko.ms} ms (game time) after leaving the picture, no wait, and vanishes`);
+  if (ko.out && !ko.falling && !ko.shown && ko.ms >= 0 && ko.ms < 1000) pass(`A car left behind is out ${ko.ms} ms (game time) after leaving the picture, and vanishes`);
   else fail('Knock-out: ' + JSON.stringify(ko));
 
   // 4) too far back (Quentin, 12-17): a car more than TUNING.ko.maxGap metres of road behind the leader is out,
@@ -114,15 +114,15 @@ try {
       const put = (c, metres) => { const k = ((lead.idx - Math.round(metres / s.spacing)) % N + N) % N; const p = s.trackPoint(k, 0);
         c.pos.x = p.x; c.pos.z = p.z; c.idx = k; c.prog = lead.prog - Math.round(metres / s.spacing); c.vel.copy(lead.vel); c.h = lead.h; c.off = 0; };
       const g0 = s.raceT; let tOut = -1;
-      while (s.raceT - g0 < 1.5 && s.state === 'race') {
+      while (s.raceT - g0 < ko.gapGrace + 1.5 && s.state === 'race') {
         put(near, ko.maxGap * 0.5); if (tOut < 0) put(back, ko.maxGap + 15);
         await new Promise(r => requestAnimationFrame(r));
         if (tOut < 0 && !back.alive) tOut = s.raceT - g0;
       }
-      return { backOut: !back.alive, nearIn: near.alive, tOut: +tOut.toFixed(2), maxGap: ko.maxGap };
+      return { backOut: !back.alive, nearIn: near.alive, tOut: +tOut.toFixed(2), maxGap: ko.maxGap, grace: ko.gapGrace };
     } finally { ko.offGrace = keep; }
   });
-  if (far.backOut && far.nearIn && far.tOut >= 0 && far.tOut < 0.3) pass(`A car more than ${far.maxGap} m behind the leader is out at once; one half that far back races on`);
+  if (far.backOut && far.nearIn && far.tOut >= far.grace - 0.1 && far.tOut < far.grace + 0.4) pass(`A car more than ${far.maxGap} m behind the leader is out after ${far.tOut} s of warning; one half that far back races on`);
   else fail('Too far back: ' + JSON.stringify(far));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors in the browser console');
