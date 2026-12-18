@@ -460,10 +460,71 @@
    "fx/explode.big-2.mp3",
    "fx/explode.big-3.mp3"
   ],
+  "fire.drum": [
+   "fx/fire.drum-1.mp3",
+   "fx/fire.drum-2.mp3",
+   "fx/fire.drum-3.mp3"
+  ],
+  "fire.flame": [
+   "fx/fire.flame-1.mp3",
+   "fx/fire.flame-2.mp3",
+   "fx/fire.flame-3.mp3"
+  ],
+  "fire.gun": [
+   "fx/fire.gun-1.mp3",
+   "fx/fire.gun-2.mp3",
+   "fx/fire.gun-3.mp3"
+  ],
+  "fire.homing": [
+   "fx/fire.homing-1.mp3",
+   "fx/fire.homing-2.mp3"
+  ],
+  "fire.mine": [
+   "fx/fire.mine-1.mp3",
+   "fx/fire.mine-2.mp3"
+  ],
   "fire.missile": [
    "fx/fire.missile-1.mp3",
    "fx/fire.missile-2.mp3",
    "fx/fire.missile-3.mp3"
+  ],
+  "fire.nuke": [
+   "fx/fire.nuke-1.mp3",
+   "fx/fire.nuke-2.mp3",
+   "fx/fire.nuke-3.mp3"
+  ],
+  "fire.oil": [
+   "fx/fire.oil-1.mp3",
+   "fx/fire.oil-2.mp3",
+   "fx/fire.oil-3.mp3"
+  ],
+  "fire.ram": [
+   "fx/fire.ram-1.mp3",
+   "fx/fire.ram-2.mp3"
+  ],
+  "fire.shell": [
+   "fx/fire.shell-1.mp3",
+   "fx/fire.shell-2.mp3",
+   "fx/fire.shell-3.mp3"
+  ],
+  "fire.shield": [
+   "fx/fire.shield-1.mp3",
+   "fx/fire.shield-2.mp3",
+   "fx/fire.shield-3.mp3"
+  ],
+  "fire.shock": [
+   "fx/fire.shock-1.mp3",
+   "fx/fire.shock-2.mp3",
+   "fx/fire.shock-3.mp3"
+  ],
+  "fire.swarm": [
+   "fx/fire.swarm-1.mp3",
+   "fx/fire.swarm-2.mp3",
+   "fx/fire.swarm-3.mp3"
+  ],
+  "homing.lock": [
+   "fx/homing.lock-1.mp3",
+   "fx/homing.lock-2.mp3"
   ],
   "ko.fall": [
    "fx/ko.fall-1.mp3",
@@ -485,10 +546,28 @@
    "fx/pickup-2.mp3",
    "fx/pickup-3.mp3"
   ],
+  "punch": [
+   "fx/punch-1.mp3",
+   "fx/punch-2.mp3",
+   "fx/punch-3.mp3"
+  ],
+  "punch.miss": [
+   "fx/punch.miss-1.mp3"
+  ],
+  "shield.pop": [
+   "fx/shield.pop-1.mp3",
+   "fx/shield.pop-2.mp3",
+   "fx/shield.pop-3.mp3"
+  ],
   "ship.flyby": [
    "fx/ship.flyby-1.mp3",
    "fx/ship.flyby-2.mp3",
    "fx/ship.flyby-3.mp3"
+  ],
+  "sky.rocket": [
+   "fx/sky.rocket-1.mp3",
+   "fx/sky.rocket-2.mp3",
+   "fx/sky.rocket-3.mp3"
   ],
   "tsunami.hit": [
    "fx/tsunami.hit-1.mp3",
