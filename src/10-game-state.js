@@ -147,7 +147,7 @@ function endMatch(champ) {
   const order = activeCars().slice().sort((a, b) => b.points - a.points);
   bigMsg(`<span style="color:${champ.color.css}">${champ.color.name}</span> is the CHAMPION!`,
     order.map((c, k) => `<span style="color:${c.color.css}">${k + 1}. ${c.color.name} ${c.points}</span>`).join(' &nbsp; ') +
-    '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
+    '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');
   cheer(1.6);
 }

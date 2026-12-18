@@ -103,6 +103,35 @@ try {
   const backInMenu = await page.evaluate(() => document.getElementById('menu').style.display !== 'none' && document.getElementById('hud').style.display === 'none');
   paused && backInMenu ? pass('START pauses, then D-pad right + A on Menu goes back to the lobby') : fail(`Pause menu from the pad: paused ${paused}, back in lobby ${backInMenu}`);
 
+  // end of the match: highlight on Play again, D-pad to Menu, A presses it; then A on Play again
+  const toEnd = async () => {
+    await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'off', 'off']; s.padOf = [0, null, null, null]; s.target = 1; s.mode = 'knockout'; window.__shunt.startMatch(); });
+    for (let k = 0; k < 60; k++) {
+      await page.waitForTimeout(1000);
+      const st = await page.evaluate(() => window.__shunt.state);
+      if (st === 'race') await page.evaluate(() => window.__shunt.knock(1));
+      if (st === 'matchEnd') return true;
+    }
+    return false;
+  };
+  const endFocus = () => page.evaluate(() => { const el = document.querySelector('#big .padfocus'); return el ? el.dataset.act : null; });
+  if (await toEnd()) {
+    await page.waitForTimeout(1600);
+    let ef = await endFocus();
+    ef === 'again' ? pass('End of match: the highlight sits on Play again') : fail('End of match highlight: ' + ef);
+    await tap(15); ef = await endFocus();
+    ef === 'menu' ? pass('D-pad right moves it to Menu') : fail('D-pad right on the end screen: ' + ef);
+    await tap(0);
+    const st = await page.evaluate(() => window.__shunt.state);
+    st === 'menu' ? pass('A on Menu goes back to the lobby') : fail('A on Menu left the game in ' + st);
+    if (await toEnd()) {
+      await page.waitForTimeout(1600);
+      await tap(0); await page.waitForTimeout(800);
+      const st2 = await page.evaluate(() => window.__shunt.state);
+      st2 !== 'matchEnd' && st2 !== 'menu' ? pass('A on Play again starts the next match (' + st2 + ')') : fail('A on Play again left the game in ' + st2);
+    } else fail('Second match never ended');
+  } else fail('Match never reached the end screen');
+
   if (errors.length) fail('Console errors:\n  ' + errors.slice(0, 5).join('\n  ')); else pass('No console errors');
 } catch (e) { fail(e.message); }
 finally { await browser.close(); site.close(); peers.close(); }

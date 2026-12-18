@@ -13,19 +13,15 @@
 // Host runs it; viewers get the state in a 'bsign' snapshot event. All hooks are wraps, from this file.
 TUNING.beachSign = {
   len: 15.5,      // the sign board: how tall it stands, and how long a ramp it makes lying down (m)
-  rampH: 4,       // its posts: how high the far end of the ramp is (m)
   half: 7.5,      // half the board's width (m)
   flight: 1.8,    // seconds in the air from the lip to the landing
-  signAt: 146,    // where it stands: metres into the 'Cliff hairpins' section (just round the first hairpin)
-  landAt: 6,      // where you land: metres into 'Down to the beach' (just out of the second hairpin)
-  angle: 42,      // degrees the fallen ramp points away from the road, out over the drop
   lean: 0.3,      // how far the standing sign leans out over the cliff edge (radians)
   minSpeed: 12,   // slower than this up the ramp and you don't fly, you roll off the cliff
   aiShare: 0.5,   // share of computer cars that take the ramp once it's down
   fall: 1.3,      // seconds it takes to topple
 };
 TUNING_RANGES.beachSign = {
-  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 12, 0.5, 'Sign: half width'],
+  len: [8, 24, 0.5, 'Sign: board height / ramp length'], half: [4, 12, 0.5, 'Sign: half width'],
   flight: [1.5, 4, 0.1, 'Sign: seconds in the air'], minSpeed: [0, 30, 1, 'Sign: speed needed to fly'], aiShare: [0, 1, 0.05, 'Sign: computer cars that take it'],
   fall: [0.4, 3, 0.1, 'Sign: seconds to topple'],
 };
@@ -37,23 +33,23 @@ const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F:
 // cliff-top straight, facing the cars. Shot, it falls away from them out over the cliff edge and lands
 // on a rock stack, a sloping bridge pointing at the road down to the beach. Its lip is bsign.lip.
 function bsignPlace() {
-  const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
-  const dtb = sec('Down to the beach'), hp = sec('Cliff hairpins');
-  const kL = (Math.round(dtb.from * N) + Math.round(C.landAt / SPACING)) % N; // the landing spot
-  const horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
-  // (Quentin 16:05: "rather than the edge of the cliff, just round the corner a little bit... if they do take
-  // the hairpins, they should still have a chance barely to make it") just round the first hairpin, on the
-  // edge that drops down to the road below; the ramp skips only the second hairpin
-  const kF = (Math.round(hp.from * N) + Math.round(C.signAt / SPACING)) % N, tF = TAN[kF];
-  const side = Math.sign(NRM[kF].x * (P[kL].x - P[kF].x) + NRM[kF].z * (P[kL].z - P[kF].z)) || 1; // the side the lower road is on
-  const F = trackPoint(kF, side * (ROAD_W + SH[kF] - 1.5)), an = C.angle * Math.PI / 180;
-  const ux = tF.x * Math.cos(an) + NRM[kF].x * side * Math.sin(an), uz = tF.z * Math.cos(an) + NRM[kF].z * side * Math.sin(an);
-  bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
-  bsign.lip = { x: F.x + ux * horiz, z: F.z + uz * horiz };
+  // (Quentin 16:40, the new cliff top) the sign stands across the entrance to the first mansion roof route
+  // (29-b-beach-roofs.js), where the road bends inland and the old straight line carries straight on. Shot,
+  // it falls away from the cars onto the edge of the first mansion's roof: a bridge up onto the roofs.
+  const C = TUNING.beachSign, r = mansions.routes.find(x => x.start === 'sign');
+  if (!r) { bsign.F = null; return; }
+  // its foot sits on the ground the route has there (a ramp starting above the ground is a step, and a
+  // step throws cars into the sky)
+  const m = r.mans[0]; let horiz = 14, sF = m.a + 0.6 - horiz;
+  for (let it = 0; it < 3; it++) {
+    bsign.baseY = roofTerr(r, sF, 0); bsign.rampH = Math.max(1.5, m.Y - bsign.baseY + 0.15);
+    horiz = Math.sqrt(Math.max(1, C.len * C.len - bsign.rampH * bsign.rampH)); sF = m.a + 0.6 - horiz;
+  }
+  const F = { x: r.A.x + r.ux * sF, z: r.A.z + r.uz * sF };
+  bsign.F = F; bsign.u = { x: r.ux, z: r.uz }; bsign.horiz = horiz;
+  bsign.lip = { x: F.x + r.ux * horiz, z: F.z + r.uz * horiz };
   bsign.L = { x: F.x, z: F.z }; // where the sign stands (what weapons aim at)
-  bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
-  bsign.baseY = P[kF].y; bsign.kF = kF; bsign.side = side;
-  bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
+  bsign.kF = (r.kA + Math.round(sF / SPACING)) % N; bsign.kL = r.kB; bsign.G = null; // no scripted flight: you drive up onto the roof
 }
 // height the lying sign adds at (x, z), 0 off it (and 0 while it's standing)
 function bsignRampAt(x, z) {
@@ -61,7 +57,7 @@ function bsignRampAt(x, z) {
   const C = TUNING.beachSign, rx = x - bsign.F.x, rz = z - bsign.F.z, s = rx * bsign.u.x + rz * bsign.u.z, l = Math.abs(-rx * bsign.u.z + rz * bsign.u.x);
   if (s < 0 || s > bsign.horiz || l > C.half + 1.2) return 0;
   const side = Math.min(1, (C.half + 1.2 - l) / 1.2); // its edges slope down, so there's no step to hit from the side
-  return C.rampH * s / bsign.horiz * side;
+  return bsign.rampH * s / bsign.horiz * side;
 }
 // along / across the ramp line for a point
 function bsignLocal(x, z) { const rx = x - bsign.F.x, rz = z - bsign.F.z; return [rx * bsign.u.x + rz * bsign.u.z, -rx * bsign.u.z + rz * bsign.u.x]; }
@@ -86,12 +82,10 @@ function bsignBuild() {
   const C = TUNING.beachSign;
   if (bsign.g && bsign.g.parent) bsign.g.parent.remove(bsign.g);
   bsignPlace();
+  if (!bsign.F) { bsign.on = false; bsign.g = null; return; }
   const g = new T.Group(); g.position.set(bsign.F.x, bsign.baseY, bsign.F.z); g.rotation.y = Math.atan2(bsign.u.x, bsign.u.z); // local +z: away from the cars
   g.userData.dynamic = true; trackGroup.add(g); bsign.g = g;
   const wood = new T.MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 }), face = new T.MeshStandardMaterial({ map: bsignTexture(), roughness: 0.85 }), back = new T.MeshStandardMaterial({ map: bsignTexture().back, roughness: 0.85 });
-  // a rock stack out on the cliff edge: the fallen board's far end lands on it
-  const rockM = new T.MeshStandardMaterial({ color: 0x9b8b78, roughness: 1, flatShading: true });
-  for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.DodecahedronGeometry(1.6 + (i % 2) * 0.6), rockM); r.position.set((i - 2) * C.half * 0.4, C.rampH * 0.45 - 0.6, bsign.horiz + 0.3); r.scale.y = 1.4; r.rotation.set(i, i * 2, 0); r.castShadow = true; g.add(r); }
   // the board stands on its bottom edge, hinged at the ground, and falls away from the cars
   const pivot = new T.Group(); pivot.position.set(0, 0.3, 0); g.add(pivot); bsign.board = pivot;
   // (one material per mesh: the track teardown can't take material arrays) a plain board, a painted face each side
@@ -107,7 +101,7 @@ function bsignUp() {
 function bsignHit(dmg, host = true) {
   if (!bsign.on || bsign.st !== 0) return false;
   bsign.hp -= dmg;
-  const L = bsign.L, y = bsign.baseY + TUNING.beachSign.rampH + 4;
+  const L = bsign.L, y = bsign.baseY + 6;
   burst(L.x, y, L.z, 0xc8955a, 8, 6, 6, 0.8);
   if (bsign.hp > 0) return true;
   bsign.st = 1; bsign.t = 0;
@@ -123,7 +117,7 @@ function bsignTick(dt, host) {
   const C = TUNING.beachSign;
   if (bsign.st !== 1) return;
   bsign.t += dt;
-  const u = Math.min(1, bsign.t / C.fall), e = u * u, end = Math.PI / 2 - Math.asin(Math.min(0.95, C.rampH / C.len)); // away from the cars, the far end up on the rocks
+  const u = Math.min(1, bsign.t / C.fall), e = u * u, end = Math.PI / 2 - Math.asin(Math.min(0.95, bsign.rampH / C.len)); // away from the cars, the far end up on the rocks
   bsign.board.rotation.x = C.lean + (end - C.lean) * e;
   if (u < 1) return;
   bsign.st = 2;
@@ -231,7 +225,7 @@ function bsignFlames(dt) {
 // what can be destroyed in front of the user"). Each: { id, x, y, z, r, hit(dmg) }; y is the middle of it.
 function breakables() {
   const out = [];
-  if (bsign.on && bsign.st === 0 && bsign.L) out.push({ id: 'beachSign', x: bsign.L.x, y: bsign.baseY + TUNING.beachSign.rampH + TUNING.beachSign.len / 2, z: bsign.L.z, r: TUNING.beachSign.half + 3, hit: (d = 1) => bsignHit(d) });
+  if (bsign.on && bsign.st === 0 && bsign.L) out.push({ id: 'beachSign', x: bsign.L.x, y: bsign.baseY + TUNING.beachSign.len / 2, z: bsign.L.z, r: TUNING.beachSign.half + 3, hit: (d = 1) => bsignHit(d) });
   const L = typeof BEACH !== 'undefined' && BEACH.lighthouse;
   if (L && typeof smash !== 'undefined' && smash.on && smash.lh.st < 2) out.push({ id: 'lighthouse', x: L.x, y: L.y + 10, z: L.z, r: 5, hit: () => bsignLhHit(L.x, L.z, 1) });
   return out;
@@ -312,14 +306,16 @@ tsunamiReset = function () {
   if (!bsign.on) return;
   const rebuilt = !bsign.g || bsign.g.parent !== trackGroup;
   if (rebuilt) bsignBuild();
+  if (!bsign.on) return;
   bsignUp();
-  if (keep && !rebuilt && signWas >= 1) { bsign.st = 2; bsign.board.rotation.x = Math.PI / 2 - Math.asin(Math.min(0.95, TUNING.beachSign.rampH / TUNING.beachSign.len)); }
+  if (keep && !rebuilt && signWas >= 1) { bsign.st = 2; bsign.board.rotation.x = Math.PI / 2 - Math.asin(Math.min(0.95, bsign.rampH / TUNING.beachSign.len)); }
 };
 // the ramp is ground
 const bsBaseGround = tsunamiGround;
 tsunamiGround = function (x, z, k) {
-  const g = bsBaseGround(x, z, k); if (g !== null) return g;
-  const h = bsignRampAt(x, z); return h > 0 ? bsign.baseY + h : null;
+  const g = bsBaseGround(x, z, k), h = bsignRampAt(x, z);
+  if (h > 0) return Math.max(g === null ? -1e9 : g, bsign.baseY + h);
+  return g;
 };
 // on the ramp or flying off it: not off the road
 const bsBaseEdgeCheck = edgeCheck;
@@ -337,7 +333,7 @@ driveCar = function (car, inp, dt) {
   if (bsign.st !== 2 || netClient || !car.alive || car.falling) return;
   const [s, l] = bsignLocal(car.pos.x, car.pos.z), sp = Math.hypot(car.vel.x, car.vel.y);
   const along = (car.vel.x * bsign.u.x + car.vel.y * bsign.u.z) / (sp || 1);
-  if (s > bsign.horiz - 2 && s < bsign.horiz + 2.5 && Math.abs(l) < TUNING.beachSign.half && sp > TUNING.beachSign.minSpeed && along > 0.5) bsignLaunch(car);
+  if (bsign.G && s > bsign.horiz - 2 && s < bsign.horiz + 2.5 && Math.abs(l) < TUNING.beachSign.half && sp > TUNING.beachSign.minSpeed && along > 0.5) bsignLaunch(car);
 };
 // mid-air the car keeps the landing spot as its place on the track
 const bsBaseNearestIdx = nearestIdx;
@@ -400,7 +396,7 @@ KITS.beach = function (def) {
   try { bsignPlace(); } catch (e) {} // where the sign goes, so no house stands there
   let seed = 4242; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pastel = [0xff8fb1, 0x8fe3c4, 0xffe27a, 0x8cc8ff, 0xc9a4ff, 0xffb37a, 0xfafafa];
-  const spots = [], clear = (x, z) => { const n = nearestOnTrack(x, z), d = Math.hypot(x - P[n.i].x, z - P[n.i].z); return d > ROAD_W + SH[n.i] + 9; };
+  const spots = [], clear = (x, z) => { const n = nearestOnTrack(x, z), d = Math.hypot(x - P[n.i].x, z - P[n.i].z); return d > ROAD_W + SH[n.i] + 9 && !mansions.routes.some(r => { const [s, l] = roofLocal(r, x, z); return s > -15 && s < r.len + 15 && Math.abs(l) < TUNING.roofs.half + 14; }); }; // and off the mansion routes
   const free = (x, z) => spots.every(s => Math.hypot(s.x - x, s.z - z) > 9);
   const flat = (x, z, h) => [[3, 3], [-3, 3], [3, -3], [-3, -3]].every(([a, b]) => Math.abs(B.groundH(x + a, z + b) - h) < 1.6);
   const tryAt = (x, z) => {

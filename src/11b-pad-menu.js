@@ -1,4 +1,5 @@
 // ---------- Pad menus: drive the lobby, the settings drawer and the pause screen from a controller ----------
+// Also the end-of-match screen (Play again / Menu).
 // Any connected pad: D-pad or left stick moves a yellow highlight, A presses the highlighted thing
 // (on a player card it cycles Controller -> Computer -> Empty -> Keyboard, like a click),
 // LB / RB change the highlighted card's car, or step the highlighted track / mode / setting back and forth.
@@ -9,6 +10,7 @@ const padNav = { key: null, held: {}, rep: {}, on: false }; // key = what's high
 function padNavItems() {
   const vis = el => el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
   const dr = document.getElementById('drawer');
+  if (state === 'matchEnd') return [...document.querySelectorAll('#big .bigbtns button')].filter(vis).map(el => ({ key: 'end:' + el.dataset.act, el }));
   if (state === 'paused') return [...document.querySelectorAll('#pause .bigbtns button')].filter(vis).map(el => ({ key: 'pause:' + el.dataset.act, el }));
   if (dr.classList.contains('open')) return [...dr.querySelectorAll('button.opt, #drClose, details.dr-help > summary')].filter(vis).map(el => ({ key: el.id ? '#' + el.id : 'help', el }));
   const items = [...document.querySelectorAll('#slots > .slot')].map((el, i) => ({ key: 'slot:' + i, el }));
@@ -61,6 +63,16 @@ function padNavPress() {
   if (k.startsWith('pause:')) { audio(); sfx('ui.select'); const a = k.slice(6); padNav.key = null; if (a === 'menu') { toMenu(); padNav.key = '#go'; } else togglePause(); return; }
   cur.el.click();
   padNavShow();
+}
+// screens in front of everything that the pad must be able to get past. Returns true when one was up.
+function padOverlays(hit) {
+  // the "Loading the music…" screen before a race: A, B or START skips it (it used to need a mouse)
+  const ml = document.getElementById('musicLoad');
+  if (ml && ml.style.display !== 'none') { if (hit(0) || hit(1) || hit(9)) { const s = ml.querySelector('[data-s]'); if (s) s.click(); } return true; }
+  // the Join a game box needs a keyboard to type the code; B (or A) closes it again
+  const jd = document.getElementById('joinDlg');
+  if (jd && jd.style.display === 'flex') { if (hit(1) || hit(0)) { const c = document.getElementById('joinCancel'); if (c) c.click(); else jd.style.display = 'none'; } return true; }
+  return false;
 }
 // called by pollPads for each pad while the lobby or pause screen is up. Returns true when it used B.
 function padMenu(i, p, now, hit) {

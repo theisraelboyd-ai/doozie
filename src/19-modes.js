@@ -193,7 +193,7 @@ function endTeamMatch(champ) {
   const w = teamOf(champ), names = activeCars().filter(c => teamOf(c) === w).map(c => `<span style="color:${c.color.css}">${c.color.name}</span>`).join(' &amp; ');
   bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> are the CHAMPIONS!`,
     `${names} · ${teamPts[w]} to ${teamPts[1 - w]}` +
-    '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
+    '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');
   cheer(1.6);
 }

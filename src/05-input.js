@@ -56,6 +56,7 @@ function pollPads() {
     padPrev[i] = now;
     if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
     if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
+    if (padOverlays(hit)) continue; // music loading screen, Join a game box
     if (state === 'menu') {
       // moving round the lobby, A to press, LB/RB to change things: src/11b-pad-menu.js
       if (padMenu(i, p, now, hit)) continue;
@@ -64,8 +65,12 @@ function pollPads() {
     } else if (state === 'matchEnd') {
       // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
       // A only restarts after a 2 s grace; START works straight away
-      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); }
-      if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
+      // A only works after a short grace; then a highlight sits on Play again, the D-pad / stick moves it
+      // to Menu, and A presses it. START plays again and B goes to the menu straight away.
+      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); padNav.key = null; }
+      if (performance.now() - padEndAt > 1200) { padNav.on = true; padMenu(i, p, now, hit); }
+      if (state !== 'matchEnd') continue; // A just pressed Play again or Menu
+      if (hit(9)) { startMatch(); continue; }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
       padMenu(i, p, now, hit);
