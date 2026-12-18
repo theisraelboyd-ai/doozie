@@ -379,98 +379,6 @@
         ]
       }
     },
-    "bruno": {
-      "name": "Bonkers Bruno",
-      "voice": "Adult voice actor doing a cartoon voice: a big goofy giggly caveman who only knows a few simple words, babbles happily and laughs at everything. Clear studio recording.",
-      "lines": {
-        "start": [
-          "Vroom vroom!",
-          "Bruno go!",
-          "[giggles] Ugga!"
-        ],
-        "pickup": [
-          "Toy!",
-          "Mine!",
-          "Shiny!"
-        ],
-        "fire": [
-          "Bonk!",
-          "Uh-oh!",
-          "Throw it!"
-        ],
-        "hurt": [
-          "Owie!",
-          "No!",
-          "Ugga!"
-        ],
-        "ko": [
-          "Again!",
-          "[giggles] Bye-bye!",
-          "Uh-oh!"
-        ],
-        "win": [
-          "Bruno win!",
-          "Yay! Cake!",
-          "[squeals] Me!"
-        ],
-        "taunt": [
-          "Bruno faster! Na-na!",
-          "You slow! [giggles]",
-          "Bye-bye, slow car!"
-        ],
-        "reply": [
-          "[blows raspberry]",
-          "No! Bruno faster!",
-          "Meanie!"
-        ]
-      }
-    },
-    "ziggy": {
-      "name": "Ziggy",
-      "voice": "Adult voice actor doing a cartoon voice: a cheerful alien tourist visiting Earth for the first time, odd sing-song robotic voice, gets every Earth phrase slightly wrong, very polite. Clear studio recording.",
-      "lines": {
-        "start": [
-          "Activate go-fast!",
-          "Greetings! Go!",
-          "Zoom-zoom, Earth!"
-        ],
-        "pickup": [
-          "Sky cube!",
-          "Earth gift!",
-          "[beeps] A box!"
-        ],
-        "fire": [
-          "Zap zap!",
-          "Hello! Boom!",
-          "With love!"
-        ],
-        "hurt": [
-          "Rude Earthling!",
-          "My antenna!",
-          "[beeps] Ow!"
-        ],
-        "ko": [
-          "Beam me up!",
-          "Mothership!",
-          "Bye, Earth!"
-        ],
-        "win": [
-          "Ziggy wins!",
-          "I love Earth!",
-          "Victory dance!"
-        ],
-        "taunt": [
-          "On my planet, you would be called... slow-zorp!",
-          "Ziggy has seen faster space potatoes!",
-          "Greetings, slow friend! Goodbye, slow friend!"
-        ],
-        "reply": [
-          "That is not polite in any galaxy!",
-          "Ziggy is reporting you to the mothership!",
-          "Earth words are confusing. But rude!"
-        ]
-      }
-    },
     "purrsula": {
       "name": "Duchess Purrsula",
       "voice": "Adult voice actress doing a cartoon voice: an extremely posh, snooty, lazy cat who thinks she is royalty, long purring vowels, bored and dramatic, occasionally meows by accident. Clear studio recording.",
@@ -514,6 +422,98 @@
           "I'm ignoring you. Majestically.",
           "[hisses] How very common.",
           "Was that meant to impress me? Adorable."
+        ]
+      }
+    },
+    "gus": {
+      "name": "Gold Rush Gus",
+      "voice": "Adult voice actor doing a cartoon voice: a crusty old gold prospector from the Wild West, raspy and wheezy, excitable, whoops and hollers, chews his words. Clear studio recording.",
+      "lines": {
+        "start": [
+          "Yee-haw!",
+          "Giddy-up!",
+          "[whoops] Let's ride!"
+        ],
+        "pickup": [
+          "GOLD!",
+          "Eureka!",
+          "[cackles] Pay dirt!"
+        ],
+        "fire": [
+          "Git along!",
+          "Dagnabbit, take it!",
+          "Yee-haw!"
+        ],
+        "hurt": [
+          "Varmint!",
+          "Dagnabbit!",
+          "Me beard!"
+        ],
+        "ko": [
+          "Consarn it!",
+          "[wheezes] Tarnation!",
+          "Me mule!"
+        ],
+        "win": [
+          "Struck it rich!",
+          "[whoops] Yee-haw!",
+          "Beans for all!"
+        ],
+        "taunt": [
+          "Slower'n molasses in January, you are!",
+          "Ma mule could out-run ya, and she's asleep!",
+          "Eat my dust, ya greenhorn!"
+        ],
+        "reply": [
+          "Why, you no-good claim jumper!",
+          "Them's fightin' words, partner!",
+          "I've et beans tougher'n you!"
+        ]
+      }
+    },
+    "brody": {
+      "name": "Brody",
+      "voice": "Adult voice actor doing a cartoon voice: a super laid-back Californian surfer dude, slow sunny drawl, totally chill, says dude and gnarly a lot, easily amazed. Clear studio recording.",
+      "lines": {
+        "start": [
+          "Cowabunga!",
+          "Let's shred!",
+          "[laughs] Radical!"
+        ],
+        "pickup": [
+          "Gnarly!",
+          "Sweet!",
+          "Whoa, dude!"
+        ],
+        "fire": [
+          "Wipeout!",
+          "Catch this wave!",
+          "Later, dude!"
+        ],
+        "hurt": [
+          "Bogus!",
+          "Harsh, dude!",
+          "Not cool!"
+        ],
+        "ko": [
+          "Total wipeout!",
+          "[laughs] Worth it!",
+          "Bummer!"
+        ],
+        "win": [
+          "Totally tubular!",
+          "Stoked!",
+          "Hang loose!"
+        ],
+        "taunt": [
+          "Dude, you're like, so far behind. It's kinda sad.",
+          "Paddle harder, little buddy!",
+          "Whoa, are you parked, dude?"
+        ],
+        "reply": [
+          "Dude. Not chill. Not chill at all.",
+          "Whatever, man. I'm still stoked.",
+          "Harsh vibes, bro. Harsh vibes."
         ]
       }
     }
