@@ -6,7 +6,9 @@
     "fire": "fires a weapon",
     "hurt": "gets blasted or shoved",
     "ko": "is knocked out",
-    "win": "wins the round"
+    "win": "wins the round",
+    "taunt": "one on one, on a long straight: teases the other car (a few seconds is fine)",
+    "reply": "answers the other car's tease (a few seconds is fine)"
   },
   "cast": {
     "reg": {
@@ -42,6 +44,16 @@
           "Still got it!",
           "[chuckles] Nap time.",
           "Tea's on me!"
+        ],
+        "taunt": [
+          "In my day, we raced properly! With horses!",
+          "I've got slippers faster than you, sonny!",
+          "Pull over, I need the loo!"
+        ],
+        "reply": [
+          "Cheeky! I'll tell your mother!",
+          "Pardon? Speak up, dear!",
+          "Oh, I've heard worse. From my wife."
         ]
       }
     },
@@ -78,6 +90,16 @@
           "Obviously.",
           "I'm amazing!",
           "Autographs!"
+        ],
+        "taunt": [
+          "Admire me in your mirror, it's free!",
+          "You drive like my nan. My nan's a tortoise!",
+          "Hey, slowpoke! I'll save you an autograph!"
+        ],
+        "reply": [
+          "Whatever. My hair still looks great.",
+          "That's it, you're off my Christmas list!",
+          "Talk to my agent!"
         ]
       }
     },
@@ -114,6 +136,16 @@
           "Pip WON!",
           "[squeals] Yay!",
           "Sweeties!"
+        ],
+        "taunt": [
+          "Na na na-na na! Can't catch Pip!",
+          "Pip is faster than a sneeze!",
+          "You're slow like a sleepy snail!"
+        ],
+        "reply": [
+          "Pip not listening! La la la!",
+          "Pip tell on you!",
+          "[blows raspberry]"
         ]
       }
     },
@@ -150,6 +182,16 @@
           "DOUG WINS!",
           "[happy laugh] Hugs!",
           "Big win!"
+        ],
+        "taunt": [
+          "Doug is coming. Doug is very big. Bye bye.",
+          "Little car. Doug could put you in pocket.",
+          "Doug is sorry for what happens next."
+        ],
+        "reply": [
+          "Doug's feelings are hurt. Doug will cry later.",
+          "Doug... does not understand. But Doug is cross.",
+          "Mean. Doug is telling Mum."
         ]
       }
     },
@@ -186,6 +228,16 @@
           "Delivered.",
           "[flat] Lovely.",
           "Kettle on."
+        ],
+        "taunt": [
+          "You're holding up my parcels, love.",
+          "I've seen faster bin lorries.",
+          "Move over, I'm on double time."
+        ],
+        "reply": [
+          "Yeah, yeah. Heard it all before.",
+          "I'll pretend I didn't hear that.",
+          "That's going in my complaints book."
         ]
       }
     },
@@ -222,6 +274,16 @@
           "Arrr, victory!",
           "Yo ho ho!",
           "Snacks for me!"
+        ],
+        "taunt": [
+          "Arrr! Ye drive like a soggy biscuit!",
+          "Surrender yer snacks, landlubber!",
+          "I've seen faster seaweed!"
+        ],
+        "reply": [
+          "Ye scurvy dog! Me mum'll hear about this!",
+          "Arrr, that be hurtful!",
+          "Ye'll walk the plank for that!"
         ]
       }
     },
@@ -258,6 +320,16 @@
           "IT WORKED!",
           "Write that down!",
           "Genius!"
+        ],
+        "taunt": [
+          "My calculations say you lose! Ha!",
+          "Hypothesis: you are slow. Confirmed!",
+          "I built a faster toaster than you!"
+        ],
+        "reply": [
+          "Insulting a genius? Bold!",
+          "I'll invent a comeback! Give me a week!",
+          "Noted! In my revenge book!"
         ]
       }
     },
@@ -294,6 +366,16 @@
           "Mission complete!",
           "Medals for me!",
           "HOO-RAH!"
+        ],
+        "taunt": [
+          "Is that the best you got, cadet?!",
+          "My nan runs faster in her wheel!",
+          "Pick up the pace, soldier! Hut hut!"
+        ],
+        "reply": [
+          "Insubordination! Twenty laps!",
+          "I'll stuff that in my cheeks for later!",
+          "Permission to be offended: GRANTED!"
         ]
       }
     },
@@ -330,6 +412,16 @@
           "Bruno win!",
           "Yay! Cake!",
           "[squeals] Me!"
+        ],
+        "taunt": [
+          "Bruno faster! Na-na!",
+          "You slow! [giggles]",
+          "Bye-bye, slow car!"
+        ],
+        "reply": [
+          "[blows raspberry]",
+          "No! Bruno faster!",
+          "Meanie!"
         ]
       }
     },
@@ -366,6 +458,16 @@
           "Ziggy wins!",
           "I love Earth!",
           "Victory dance!"
+        ],
+        "taunt": [
+          "On my planet, you would be called... slow-zorp!",
+          "Ziggy has seen faster space potatoes!",
+          "Greetings, slow friend! Goodbye, slow friend!"
+        ],
+        "reply": [
+          "That is not polite in any galaxy!",
+          "Ziggy is reporting you to the mothership!",
+          "Earth words are confusing. But rude!"
         ]
       }
     },
@@ -402,6 +504,16 @@
           "Naturally.",
           "Bow, peasants.",
           "[purrs] Nap time."
+        ],
+        "taunt": [
+          "How tragic. You're still behind me.",
+          "Even my nap was faster than you.",
+          "Do keep up, darling. Or don't."
+        ],
+        "reply": [
+          "I'm ignoring you. Majestically.",
+          "[hisses] How very common.",
+          "Was that meant to impress me? Adorable."
         ]
       }
     }
