@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":130,"date":"2026-12-18","name":"Fairer knock-outs: too far back is now 75 m (was 40) and only after 1 s past it with the ring flashing; off-screen grace 0.4 s; cars a track marks as safe (like on the halo jump) stay safe on screen too"};
+const BUILD = {"n":131,"date":"2026-12-18","name":"Camera pass: Test Hill sits behind the cars with swoops over the hilltop hairpin, the steep descent and the crest; Starport's cameras sit right behind and closer on the runs (plus steadier sound and Starport tests)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9929,13 +9929,13 @@ CAM_RAILS.volcano = [
   // through its keys, so far-apart keys would cut straight across the arc), Crest reveal on the second run,
   // side-on and high over the deck jumps, low behind for planetfall and the last dive, chase cam across the home jump
 CAM_RAILS.starport = [
-  { f: 0, s: -20, b: 40, h: 25, fov: 50, shot: 'wide' }, // Launch
-  { f: 0.012, s: -25, b: 45, h: 30, fov: 55 }, // Hauler drop
-  { f: 0.0717, s: -20, b: 32, h: 12, fov: 58 }, // Shuttle run
-  { f: 0.1554, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
-  { f: 0.235, s: -15, b: 35, h: 8, fov: 62 }, // Mothership dive
-  { f: 0.255, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive: look ahead to the launch
-  { f: 0.305, s: -8, b: 42, h: 6, fov: 68 }, // Mothership dive
+  { f: 0, s: -4, b: 24, h: 11, fov: 58 }, // Launch: behind (a one-second Wide flick across the line was too short)
+  { f: 0.012, s: -6, b: 24, h: 12, fov: 58 }, // Hauler drop
+  { f: 0.0717, s: -4, b: 22, h: 9, fov: 60 }, // Shuttle run
+  { f: 0.1554, s: -4, b: 22, h: 9, fov: 60 }, // Mothership dive
+  { f: 0.235, s: -4, b: 22, h: 9, fov: 60 }, // Mothership dive
+  { f: 0.255, s: 0, b: 22, h: 8, fov: 64 }, // Mothership dive: look ahead to the launch
+  { f: 0.305, s: 0, b: 22, h: 8, fov: 64 }, // Mothership dive
   { f: 0.318, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.335, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.36, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
@@ -9946,10 +9946,10 @@ CAM_RAILS.starport = [
   { f: 0.47, s: 0, b: 25, h: 8, fov: 62 }, // Halo jump: chase cam behind the cars (Quentin 12-17)
   { f: 0.4761, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Second run: behind
   { f: 0.5478, s: -35, b: 0, h: 25, fov: 55 }, // Deck jumps
-  { f: 0.6315, s: -10, b: 40, h: 10, fov: 60 }, // Planetfall
-  { f: 0.70, s: 15, b: 35, h: 8, fov: 62 }, // Planetfall: rim side
-  { f: 0.74, s: 8, b: 42, h: 6, fov: 68 }, // Last dive: look ahead to the warp
-  { f: 0.805, s: 8, b: 42, h: 6, fov: 68 }, // Last dive
+  { f: 0.6315, s: -4, b: 22, h: 9, fov: 60 }, // Planetfall
+  { f: 0.70, s: 4, b: 22, h: 9, fov: 60 }, // Planetfall: rim side
+  { f: 0.74, s: 0, b: 22, h: 8, fov: 64 }, // Last dive: look ahead to the warp
+  { f: 0.805, s: 0, b: 22, h: 8, fov: 64 }, // Last dive
   { f: 0.818, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
   { f: 0.835, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
   { f: 0.86, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
@@ -9959,26 +9959,16 @@ CAM_RAILS.starport = [
   { f: 0.96, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
   { f: 0.97, s: 0, b: 25, h: 8, fov: 62 }, // Home jump: chase cam behind the cars
 ];
-// a trackside camera at the end of the long straight, one at the top of the steep climb watching cars come up,
-  // the old section cues in between, side-on down the back straight
+// behind the cars by default (Quentin 12-17), with swoops: low behind looking up the steep climb,
+  // high over the hilltop hairpin, the reveal down the steep descent, and the crest reveal
 CAM_RAILS.test = [
-  { f: 0, s: -28, b: -205, h: 7, fov: 48 }, // Long straight
-  { f: 0.07, s: -28, b: -18.1, h: 7, fov: 48 }, // Long straight
-  { f: 0.0899, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Fast sweeper
-  { f: 0.1733, s: 15, b: 30, h: 22, fov: 50, shot: 'close' }, // S-bend
-  { f: 0.2294, s: 15.8, b: -190.4, h: 44, fov: 46 }, // Steep climb
-  { f: 0.2931, s: 16.6, b: -19.6, h: 28, fov: 50, shot: 'crane' }, // Hilltop hairpin
-  { f: 0.3213, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Steep descent
-  { f: 0.385, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Flat hairpin
-  { f: 0.4132, s: 15, b: 30, h: 22, fov: 50, shot: 'wide' }, // Switchback climb
-  { f: 0.4581, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Switchback 1
-  { f: 0.5595, s: 15, b: 30, h: 22, fov: 50, shot: 'flyby' }, // Narrow ridge
-  { f: 0.6119, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Ridge corner
-  { f: 0.6879, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Crest
-  { f: 0.7103, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Dip
-  { f: 0.7788, s: -30, b: 10, h: 14, fov: 52 }, // Back straight
-  { f: 0.9, s: -30, b: 10, h: 14, fov: 52 }, // Back straight
-  { f: 0.9229, s: 15, b: 30, h: 22, fov: 50, shot: 'auto' }, // Final corner
+  { f: 0, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Long straight: behind, through the sweeper and the S-bend
+  { f: 0.2294, s: 0, b: 28, h: 6, fov: 62, shot: 'ground' }, // Steep climb: low behind, looking up the climb
+  { f: 0.2931, s: 16.6, b: -19.6, h: 28, fov: 50, shot: 'crane' }, // Hilltop hairpin: high over it
+  { f: 0.3213, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Steep descent: the drop below
+  { f: 0.385, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Flat hairpin: back behind, over the switchbacks and the ridge
+  { f: 0.6879, s: 15, b: 30, h: 22, fov: 50, shot: 'reveal' }, // Crest: the reveal
+  { f: 0.7103, s: 0, b: 28, h: 10, fov: 58, shot: 'chase' }, // Dip: back behind to the line
 ];
 const CAM_RAILS_KEY = 'doozie-cam-rails';
 let camSavedRails = {};
