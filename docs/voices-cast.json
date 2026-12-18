@@ -1,5 +1,5 @@
 {
-  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html.",
+  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html. Voice descriptions say 'adult voice actor' and avoid ages, children and real people: ElevenLabs' safety filter blocks those (12-18).",
   "events": {
     "start": "the race starts (GO!)",
     "pickup": "grabs a weapon crate",
@@ -13,7 +13,7 @@
   "cast": {
     "reg": {
       "name": "Grandad Reg",
-      "voice": "A very old, very posh British grandad, plummy and wobbly, easily flustered, keeps losing his train of thought. Warm and silly. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a very old, very posh British gentleman, plummy and wobbly, easily flustered, keeps losing his train of thought. Warm and silly. Clear studio recording.",
       "lines": {
         "start": [
           "Tally-ho!",
@@ -28,7 +28,7 @@
         "fire": [
           "Take THAT!",
           "Whippersnapper!",
-          "[gleeful] Bombs away!"
+          "[gleeful] Catch!"
         ],
         "hurt": [
           "My HIP!",
@@ -59,7 +59,7 @@
     },
     "chase": {
       "name": "Chase Velocity",
-      "voice": "A ridiculously smug young race-car show-off with a big American action-movie voice, totally in love with himself, overdramatic. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a ridiculously smug race-car show-off with a big booming American announcer voice, totally in love with himself, overdramatic. Clear studio recording.",
       "lines": {
         "start": [
           "Watch THIS!",
@@ -105,7 +105,7 @@
     },
     "pip": {
       "name": "Pip",
-      "voice": "A tiny hyperactive gremlin with a very high squeaky voice, giggles constantly, talks super fast, chaotic and naughty but sweet. Clear studio recording.",
+      "voice": "Adult voice actress doing a cartoon voice: a tiny hyperactive goblin creature with a very high squeaky voice, giggles a lot, talks super fast, cheeky but sweet. Clear studio recording.",
       "lines": {
         "start": [
           "Wheeeee!",
@@ -118,7 +118,7 @@
           "[giggles] Ooh!"
         ],
         "fire": [
-          "Boom boom!",
+          "Bonk bonk!",
           "Surprise!",
           "Oopsie!"
         ],
@@ -151,7 +151,7 @@
     },
     "doug": {
       "name": "Big Doug",
-      "voice": "A giant, very slow, very deep-voiced gentle giant who tries to sound scary but is a big soft teddy bear, a bit dim and very kind. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a giant, very slow, very deep-voiced gentle giant who tries to sound tough but is a big soft teddy bear, a bit dim and very kind. Clear studio recording.",
       "lines": {
         "start": [
           "Doug... go.",
@@ -197,7 +197,7 @@
     },
     "maureen": {
       "name": "Maureen",
-      "voice": "A tired, totally unimpressed northern English lady delivery driver, deadpan and dry, has been on shift forever, funny because nothing excites her. Clear studio recording.",
+      "voice": "Adult voice actress: a tired, totally unimpressed northern English delivery driver, deadpan and dry, has been on shift forever, funny because nothing excites her. Clear studio recording.",
       "lines": {
         "start": [
           "[sighs] Here we go.",
@@ -222,7 +222,7 @@
         "ko": [
           "Brilliant.",
           "I'm on my break.",
-          "Sod it."
+          "Oh, lovely."
         ],
         "win": [
           "Delivered.",
@@ -243,7 +243,7 @@
     },
     "crumb": {
       "name": "Captain Crumb",
-      "voice": "A loud, booming cartoon pirate captain who is secretly terrified of water and obsessed with snacks, very dramatic, rolls his R's. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a loud, booming pirate captain who is secretly scared of water and obsessed with snacks, very dramatic, rolls his R's. Clear studio recording.",
       "lines": {
         "start": [
           "Arrr! Go!",
@@ -256,7 +256,7 @@
           "Ooh, snacks?"
         ],
         "fire": [
-          "FIRE!",
+          "Have at ye!",
           "Cannonball!",
           "Walk the plank!"
         ],
@@ -289,7 +289,7 @@
     },
     "fizz": {
       "name": "Doctor Fizzwick",
-      "voice": "A wildly excited mad scientist with a high, cracking voice, cackles a lot, treats everything as a brilliant experiment, very theatrical. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a wildly excited eccentric inventor with a high, cracking voice, cackles a lot, treats everything as a brilliant experiment, very theatrical. Clear studio recording.",
       "lines": {
         "start": [
           "Experiment begins!",
@@ -303,7 +303,7 @@
         ],
         "fire": [
           "For SCIENCE!",
-          "[cackles] Kaboom!",
+          "[cackles] Ka-pow!",
           "It works!"
         ],
         "hurt": [
@@ -335,7 +335,7 @@
     },
     "sarge": {
       "name": "Sergeant Nibbles",
-      "voice": "A very shouty, very serious army drill sergeant who is actually a tiny hamster, small squeaky voice trying to sound tough, barking orders. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a pet hamster who acts like a shouty sergeant, small squeaky voice trying very hard to sound tough, barking orders. Clear studio recording.",
       "lines": {
         "start": [
           "MOVE MOVE MOVE!",
@@ -348,9 +348,9 @@
           "Excellent!"
         ],
         "fire": [
-          "FIRE!",
+          "Charge!",
           "Incoming!",
-          "Fire in the hole!"
+          "Special delivery!"
         ],
         "hurt": [
           "Hamster down!",
@@ -380,13 +380,13 @@
       }
     },
     "bruno": {
-      "name": "Baby Bruno",
-      "voice": "A giggly little toddler around two years old who somehow drives a car, babbles, uses baby words, laughs at everything. Clear studio recording.",
+      "name": "Bonkers Bruno",
+      "voice": "Adult voice actor doing a cartoon voice: a big goofy giggly caveman who only knows a few simple words, babbles happily and laughs at everything. Clear studio recording.",
       "lines": {
         "start": [
           "Vroom vroom!",
           "Bruno go!",
-          "[giggles] Wheee!"
+          "[giggles] Ugga!"
         ],
         "pickup": [
           "Toy!",
@@ -394,14 +394,14 @@
           "Shiny!"
         ],
         "fire": [
-          "Boom!",
+          "Bonk!",
           "Uh-oh!",
           "Throw it!"
         ],
         "hurt": [
           "Owie!",
           "No!",
-          "Mummy!"
+          "Ugga!"
         ],
         "ko": [
           "Again!",
@@ -427,7 +427,7 @@
     },
     "ziggy": {
       "name": "Ziggy",
-      "voice": "A cheerful little alien tourist visiting Earth for the first time, odd sing-song robotic voice, gets every Earth phrase slightly wrong, very polite. Clear studio recording.",
+      "voice": "Adult voice actor doing a cartoon voice: a cheerful alien tourist visiting Earth for the first time, odd sing-song robotic voice, gets every Earth phrase slightly wrong, very polite. Clear studio recording.",
       "lines": {
         "start": [
           "Activate go-fast!",
@@ -473,7 +473,7 @@
     },
     "purrsula": {
       "name": "Duchess Purrsula",
-      "voice": "An extremely posh, snooty, lazy cat who thinks she is royalty, long purring vowels, bored and dramatic, occasionally meows by accident. Clear studio recording.",
+      "voice": "Adult voice actress doing a cartoon voice: an extremely posh, snooty, lazy cat who thinks she is royalty, long purring vowels, bored and dramatic, occasionally meows by accident. Clear studio recording.",
       "lines": {
         "start": [
           "[yawns] Fine.",
@@ -521,17 +521,17 @@
   "effects": {
     "explode": {
       "name": "Explosion",
-      "prompt": "cartoon toy explosion, punchy boom with little plastic bits rattling down, short and fun",
+      "prompt": "cartoon toy pop and boom, punchy thump with little plastic bits rattling down, short and fun",
       "secs": 1.5
     },
     "explode.big": {
       "name": "Big explosion",
-      "prompt": "huge cinematic explosion, deep sub boom and long rumbling tail, debris falling",
+      "prompt": "huge cinematic boom, deep sub thump and long rumbling tail, rubble settling",
       "secs": 3
     },
     "ko.smash": {
       "name": "Knock-out crash",
-      "prompt": "small toy car smashing apart, crunchy plastic impact, springs and bits flying, cartoon",
+      "prompt": "small plastic toy car bursting into pieces, crunchy plastic clatter, springs and bits bouncing, cartoon",
       "secs": 1.5
     },
     "ko.fall": {
@@ -551,12 +551,12 @@
     },
     "tsunami.hit": {
       "name": "Tsunami hit",
-      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, debris and spray",
+      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water",
       "secs": 4
     },
     "volcano.erupt": {
       "name": "Volcano eruption",
-      "prompt": "volcano erupting, huge explosive boom then rumbling lava and falling rocks",
+      "prompt": "volcano erupting, huge deep boom then rumbling lava and tumbling rocks",
       "secs": 5
     },
     "ship.flyby": {
@@ -566,7 +566,7 @@
     },
     "fire.missile": {
       "name": "Missile launch",
-      "prompt": "small toy rocket launching with a fiery hiss and whoosh",
+      "prompt": "small toy firework rocket launching with a hiss and whoosh",
       "secs": 1.2
     },
     "boost": {

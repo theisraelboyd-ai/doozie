@@ -74,6 +74,8 @@ async function api(path, body, binary) {
   }
   return binary ? new Uint8Array(await r.arrayBuffer()) : r.json();
 }
+const isBlocked = e => /blocked_generation|safety guidelines/i.test(e && e.message || '');
+const why = e => isBlocked(e) ? "blocked by ElevenLabs' safety filter, skipped (try other words)" : e.message;
 const b64ToUrl = b => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'audio/mpeg' }));
 let nowPlaying = null, stopAll = false;
 function stopSound() { if (nowPlaying) { nowPlaying.pause(); nowPlaying = null; } }
@@ -116,7 +118,7 @@ function renderCast() {
           prev.appendChild(row);
         });
         status.textContent = 'listen, then pick one';
-      } catch (err) { status.textContent = 'failed: ' + err.message; status.className = 'bad'; }
+      } catch (err) { status.textContent = isBlocked(err) ? "ElevenLabs' safety filter blocked this description. Change a few words in the box above (no ages, children or real people) and press Design again." : 'failed: ' + err.message; status.className = 'bad'; log(`${c.name} voice: ${why(err)}`); }
       btn.disabled = false;
     };
     box.appendChild(d);
@@ -125,7 +127,7 @@ function renderCast() {
 
 async function speak(vid, text) {
   try { return await api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text, model_id: 'eleven_v3' }, true); }
-  catch (e) { return api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text: text.replace(/\[[^\]]*\]\s*/g, ''), model_id: 'eleven_multilingual_v2' }, true); }
+  catch (e) { if (isBlocked(e)) throw e; return api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text: text.replace(/\[[^\]]*\]\s*/g, ''), model_id: 'eleven_multilingual_v2' }, true); }
 }
 function making(on) { stopAll = false; $('#stopMake').style.display = on ? '' : 'none'; }
 $('#makeAll').onclick = async () => {
@@ -140,7 +142,7 @@ $('#makeAll').onclick = async () => {
       const name = `${car}-${ev}-${i + 1}`;
       if (clips.has(`voices/${name}.mp3`)) { $('#count').textContent = `${++n} of ${total}`; continue; } // already made: carry on where you stopped
       try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
-      catch (e) { bad++; log(`${name}: ${e.message}`); }
+      catch (e) { if (e.message === 'no key') { stopAll = true; break; } bad++; log(`${c.name} · ${ev} · "${ls[i]}": ${why(e)}`); }
       $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;
     }
   }
@@ -185,7 +187,7 @@ async function makeFx(id, d) {
     try {
       const data = await api('/sound-generation?output_format=mp3_44100_128', { text: e.prompt, duration_seconds: e.secs, prompt_influence: 0.45 }, true);
       fxTakes.set(id + '#' + n, { data, keep: true }); out.push(n);
-    } catch (err) { log(`${e.name} take ${n}: ${err.message}`); }
+    } catch (err) { log(`${e.name} take ${n}: ${why(err)}`); if (isBlocked(err)) break; }
   }
   span.innerHTML = '';
   for (const n of out) {
@@ -194,7 +196,7 @@ async function makeFx(id, d) {
     w.querySelector('button').onclick = () => play(u); w.querySelector('input').onchange = ev => { t.keep = ev.target.checked; updateZip(); };
     span.appendChild(w);
   }
-  if (!out.length) span.innerHTML = '<span class="bad">failed, see the log below</span>';
+  if (!out.length) span.innerHTML = '<span class="bad">failed, see the log below (you can edit the words and press Make 3 takes again)</span>';
   btn.disabled = false; updateZip();
 }
 $('#makeFx').onclick = async () => {
