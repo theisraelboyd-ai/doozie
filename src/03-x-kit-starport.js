@@ -134,7 +134,11 @@ function starportGround(x, z, k) {
   // nothing there: the ground falls away steeply from the lip and climbs back to the far edge, so cars
   // fly the gap (a smooth fall, never a step, so the physics never mistakes it for a teleport)
   // (only 6 m deep: a car is lost once it drops 1 m below the road, and the off-screen check looks at the ground under a car)
-  return base + Math.max(-6, L - 5 * s, -5 * (g.len - s));
+  // beside the hauler's deck the ground slopes away from its edge too, never a sheer step: the deck slides
+  // sideways under cars at 22 m/s, and a sheer edge read as a 6 m teleport, dropping a car through the gap
+  // (12-18: three computer cars lost at once as the hauler came across under them)
+  const h = STARPORT.hauler, edge = h && h.on && h.gap === g ? -5 * Math.max(0, Math.abs(lat - h.u) - h.half) : -99;
+  return base + Math.max(-6, L - 5 * s, -5 * (g.len - s), edge);
 }
 
 KITS.starport = function (def) {
