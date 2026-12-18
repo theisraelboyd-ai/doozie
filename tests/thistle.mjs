@@ -8,7 +8,7 @@ import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib
 const site = await startSite(), browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
-const start = async (mode = 'knockout', weapons = false) => {
+const start = async (mode = 'knockout', weapons = true) => {
   await page.evaluate(([mode, weapons]) => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'thistle'; s.settings.mode = mode; s.settings.weapons = weapons; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, [mode, weapons]);
   await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'race never started on Thistlebridge');
 };
@@ -97,16 +97,16 @@ try {
   });
   if (hay.ok) pass('Driving into a hay bale bursts it'); else fail('Hay: ' + JSON.stringify(hay));
 
-  // a hay cart hides a good weapon: smash it and it's yours
+  // a hay cart hides a good weapon (the weapons lane's hideouts): smash it and it's yours
   const cart = await page.evaluate(async () => {
-    await window.__h.ready(); const s = window.__shunt; s.settings.weapons = true; const H = window.__h, c = H.leader(), o = H.TB.smash.find(o => o.kind === 'cart' && o.alive);
-    if (!o) return { ok: false, why: 'no hay carts' };
-    const hidden = !o.crate.m.visible;
+    await window.__h.ready(); const H = window.__h, c = H.leader(), W = window.__weapons;
+    const o = W.hideouts.find(h => !h.broken && h.propOn && h.gone <= 0);
+    if (!o) return { ok: false, why: 'no hideouts showing', n: W.hideouts.length };
     c.item = null; const a = H.at(o.x, o.z, 0); H.place(c, o.x - a.tx * 25, o.z - a.tz * 25, a.h, 20);
-    await H.wait(3, () => { c.h = Math.atan2(o.x - c.pos.x, o.z - c.pos.z); if (c.item) return false; });
-    return { ok: hidden && !o.alive && !!c.item, hidden, smashed: !o.alive, item: c.item };
+    let broke = false; await H.wait(4, () => { c.h = Math.atan2(o.x - c.pos.x, o.z - c.pos.z); const h = W.hideouts.find(q => q.ci === o.ci); if (h && h.broken) broke = true; if (broke && c.item) return false; });
+    return { ok: broke && !!c.item, broke, item: c.item, n: W.hideouts.length };
   });
-  if (cart.ok) pass(`A hay cart hides a good weapon: smash it and you get it (${cart.item})`); else fail('Hay cart weapon: ' + JSON.stringify(cart));
+  if (cart.ok) pass(`${cart.n} hay carts and market stalls hide good weapons: smash one and you get it (${cart.item})`); else fail('Hay cart weapon: ' + JSON.stringify(cart));
 
   // the story: the army marches across the Country Lanes and a car can knock soldiers flying
   const army = await page.evaluate(async () => {
