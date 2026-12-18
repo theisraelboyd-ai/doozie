@@ -22,7 +22,7 @@ TUNING_RANGES.sound = {
   engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
 };
-let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null;
+let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null, dryBus = null;
 function audioGraph(ctx) {
   // master → speakers: a little low-end lift for TV speakers, a glue compressor, then a hard limiter so pile-ups never clip
   const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(ctx.destination);
@@ -39,6 +39,7 @@ function audioGraph(ctx) {
   verbSend = ctx.createGain(); verbSend.gain.value = TUNING.sound.reverb; verbSend.connect(verb);
   musicVerbSend = ctx.createGain(); musicVerbSend.gain.value = 0.2; musicVerbSend.connect(verb);
   sfxBus = ctx.createGain(); sfxBus.connect(masterBus); sfxBus.connect(verbSend);
+  dryBus = ctx.createGain(); dryBus.connect(masterBus); // recorded sounds and voices: no added room (Quentin 12-18: they have their own)
   musicDuck = ctx.createGain(); musicDuck.connect(masterBus);
   musicFilt = ctx.createBiquadFilter(); musicFilt.type = 'lowpass'; musicFilt.frequency.value = 20000; musicFilt.Q.value = 0.9; musicFilt.connect(musicDuck);
   musicBus = ctx.createGain(); musicBus.connect(musicFilt); musicBus.connect(musicVerbSend);
@@ -104,8 +105,8 @@ function panNode(dest) {
   if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.connect(dest); return p; }
   const g = actx.createGain(); g.connect(dest); g.pan = { value: 0, setTargetAtTime() {}, setValueAtTime() {} }; return g;
 }
-function sndOut(at, vol) { // a fresh output for one sound: gain → pan → sfx bus
-  const pl = sndPlace(at), p = panNode(sfxBus); p.pan.value = pl.pan;
+function sndOut(at, vol, dry) { // a fresh output for one sound: gain → pan → sfx bus (dry: no reverb)
+  const pl = sndPlace(at), p = panNode(dry && dryBus ? dryBus : sfxBus); p.pan.value = pl.pan;
   return aG(p, vol * pl.gain * TUNING.sound.sfx);
 }
 // dip the music under a big moment
@@ -379,6 +380,8 @@ function sfxFilesLoad() {
   }).catch(() => {});
 }
 const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
+// recorded files that come out too hot next to the rest (Quentin 12-18: the boost 'scream' is way too loud)
+const SAMPLE_GAIN = { boost: 0.3, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7 };
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
@@ -399,5 +402,5 @@ function sfx(name, at, k = 1) {
   sfxLast.set(name, now); sfxVoices++; setTimeout(() => sfxVoices--, 700);
   k = Math.max(0, Math.min(1, isFinite(k) ? k : 1));
   sfxFilesLoad();
-  try { const o = sndOut(at, s.v != null ? s.v : 1); if (!sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
+  try { const rec = sfxFiles.bufs.has(name), o = sndOut(at, rec ? (SAMPLE_GAIN[name] || 1) : s.v != null ? s.v : 1, rec); if (!sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
 }

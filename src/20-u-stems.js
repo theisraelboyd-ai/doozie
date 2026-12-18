@@ -87,6 +87,7 @@ function stemsTick() {
   let set = stemsFor(name);
   if (!set && name === 'storm' && !(stems.manifest && stems.manifest.songs.storm)) { set = stemsFor('seaside'); dark = !!set; } // no storm files: the beach tune, broken
   const want = set ? name : null;
+  if (musicVerbSend) musicVerbSend.gain.value = stems.playing || want ? 0 : 0.2; // real recordings bring their own room
   if (!want) {
     if (stems.playing) stemsStop();
     // still loading the real music: stay quiet rather than play the old synth tune first
