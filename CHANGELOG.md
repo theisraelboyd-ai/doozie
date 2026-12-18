@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B163 · 2026-12-18 · Guests: type your name, then Fly & bomb (landscape only, tap a car to drop a bomb on it, a friendly pilot explains, pick which car to chase); spaceships on Starport; guest names on the TV
 - B162 · 2026-12-18 · Thistlebridge: the courtyard gets a garden road through the middle under a bell-tower arch, boost pads round the outside, a grandstand and 24 smashable market stalls (explosions smash stalls and bales); fixes cars being thrown onto invisible beach roofs on other tracks
 - B161 · 2026-12-18 · Tsunami Beach: the sign is easy to shoot (weapons lock on, a missile row on the straight), landing short between the mansions is safe, a longer S-bend and wider last bend with JUMP boards and roof arrows, and a calmer flood with less wave spin
 - B160 · 2026-12-18 · Starport Loop: the corkscrew keeps the plain chase cam (no more Tunnel cam), drawn in so it never sits outside or through the twisting deck
