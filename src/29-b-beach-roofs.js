@@ -20,18 +20,20 @@ TUNING.roofs = {
   roofH: 6,       // how high the mansion roofs stand above their gardens (m)
   half: 7,        // half the width of the drivable roof / route (m)
   lip: 0.8,       // the kick at the end of each roof that throws you to the next (m)
+  safe: 9,        // (Quentin 18:50: "if you land short... you die") metres of garden either side of a route that are safe to land on
   aiShare: 0.35,  // share of computer cars that go for a roof route each lap
 };
 TUNING_RANGES.roofs = {
   roofH: [3, 10, 0.5, 'Mansions: roof height'], half: [5, 10, 0.5, 'Mansions: roof half width'],
-  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
+  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], safe: [0, 15, 0.5, 'Mansions: safe garden either side (m)'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
 };
 // Each route: a straight line from road sample kA to kB (section name + metres in), mansions at [from, to]
 // metres along it, how you get onto the first roof ('sign' = only once the sign is down, 'drive' = a ramp).
 const ROOF_ROUTES = [
-  { name: 'Mansion row', a: ['Mansion row', 0], b: ['Cliff bends', 0], start: 'sign', mans: [[60, 77], [89, 106], [118, 133]] },
-  { name: 'Cliff bends', a: ['Cliff bends', 10], b: ['Cliff bends', 212], start: 'drive', ramp: 12, mans: [[78, 98], [110, 130]] },
-  { name: 'Big drop', a: ['Cliff bends', 154], b: ['Down to the beach', 50], start: 'drive', ramp: 12, mans: [[40, 58]] },
+  // (18:50: the S-bend is longer now, so the first route has four mansions)
+  { name: 'Mansion row', a: ['Mansion row', 0], b: ['Cliff bends', 0], start: 'sign', mans: [[75, 93], [107, 125], [139, 157], [171, 190]] },
+  { name: 'Cliff bends', a: ['Cliff bends', 0], b: ['Cliff bends', 215], start: 'drive', ramp: 12, mans: [[60, 80], [94, 114], [126, 140]] },
+  { name: 'Big drop', a: ['Cliff bends', 120], b: ['Down to the beach', 45], start: 'drive', ramp: 12, mans: [[45, 65]] },
 ];
 const mansions = { routes: [], greedy: new Map() };
 
@@ -49,12 +51,17 @@ function roofsPlace() {
     const A = P[kA], B = P[kB], len = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / len, uz = (B.z - A.z) / len;
     const r = { name: d.name, kA, kB, A: { x: A.x, z: A.z }, ux, uz, len, start: d.start, ramp: d.ramp || 0, mans: [] };
     // the garden ground along it, sampled once (1 m along, 1 m across)
-    const W = C.half + 3, ns = Math.ceil(len) + 11, nl = 2 * W + 1;
-    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = W;
+    // (18:50) the whole stretch between the route and the road is safe too, so a car that lands short can
+    // drive back to the road: the grid reaches across to the road on the road's side
+    const mid = roofRoadNear(A.x + ux * len / 2, A.z + uz * len / 2), mx = A.x + ux * len / 2, mz = A.z + uz * len / 2;
+    const roadSide = Math.sign(-(P[mid.k].x - mx) * uz + (P[mid.k].z - mz) * ux) || 1, reach = Math.ceil(Math.hypot(P[mid.k].x - mx, P[mid.k].z - mz) + 4);
+    const W = Math.ceil(C.half + C.safe + 2), lo = roadSide > 0 ? -W : -Math.max(W, reach), hi = roadSide > 0 ? Math.max(W, reach) : W;
+    const ns = Math.ceil(len) + 11, nl = hi - lo + 1;
+    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = -lo; r.lo = lo; r.hi = hi; r.roadSide = roadSide;
     // the garden, eased up to the road surface over the last few metres before the road edge, so driving
     // on or off the route never meets a step (any step, even 0.7 m, throws a car into the sky)
     for (let i = 0; i < ns; i++) for (let j = 0; j < nl; j++) {
-      const s = i - 5, l = j - W, x = A.x + ux * s - uz * l, z = A.z + uz * s + ux * l, rd = roofRoadNear(x, z), t = smooth01(1 - rd.e / 6);
+      const s = i - 5, l = j + lo, x = A.x + ux * s - uz * l, z = A.z + uz * s + ux * l, rd = roofRoadNear(x, z), t = smooth01(1 - rd.e / 6);
       r.terr[i * nl + j] = rd.e <= 0 ? rd.y : BEACH.groundH(x, z) * (1 - t) + rd.y * t; r.edge[i * nl + j] = rd.e;
     }
     for (const [a, b] of d.mans) {
@@ -74,7 +81,7 @@ function roofRoadNear(x, z) {
 }
 // garden height at (s along, l across) a route
 function roofTerr(r, s, l, grid) {
-  const fi = Math.max(0, Math.min(r.ns - 1.001, s + 5)), fj = Math.max(0, Math.min(r.nl - 1.001, l + r.W)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, n = r.nl, t = r.terr;
+  const fi = Math.max(0, Math.min(r.ns - 1.001, s + 5)), fj = Math.max(0, Math.min(r.nl - 1.001, l - r.lo)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, n = r.nl, t = r.terr;
   if (grid) { const g = grid; return (g[i * n + j] * (1 - u) + g[(i + 1) * n + j] * u) * (1 - v) + (g[i * n + j + 1] * (1 - u) + g[(i + 1) * n + j + 1] * u) * v; }
   return (t[i * n + j] * (1 - u) + t[(i + 1) * n + j] * u) * (1 - v) + (t[i * n + j + 1] * (1 - u) + t[(i + 1) * n + j + 1] * u) * v;
 }
@@ -82,10 +89,10 @@ function roofLocal(r, x, z) { const rx = x - r.A.x, rz = z - r.A.z; return [rx *
 function roofOpen(r) { return r.start !== 'sign' || (typeof bsign !== 'undefined' && bsign.st === 2); }
 // the route a point is on (open ones only), with s and l, or null
 function roofAt(x, z) {
-  const W = TUNING.roofs.half;
+  const W = TUNING.roofs.half + TUNING.roofs.safe; // the roofs and the gardens either side
   for (const r of mansions.routes) {
     const [s, l] = roofLocal(r, x, z);
-    if (s > -2 && s < r.len + 2 && Math.abs(l) < W && roofOpen(r)) return { r, s, l };
+    if (s > -2 && s < r.len + 2 && roofOpen(r) && (Math.abs(l) < W || (l * r.roadSide > 0 && Math.abs(l) < Math.abs(r.roadSide > 0 ? r.hi : r.lo) - 1))) return { r, s, l };
   }
   return null;
 }
@@ -94,6 +101,7 @@ function roofAt(x, z) {
 // built height at s along a route (roofs, their awnings and kicks, the drive-up ramp), -1e9 where nothing is built
 function roofBuilt(r, s, l) {
   const C = TUNING.roofs; let h = -1e9;
+  const side = Math.abs(l) - C.half; if (side > 1.6) return h; // off the side of the roofs: the garden (steep edge, never a sheer step)
   r.mans.forEach((m, n) => {
     if (s >= m.a && s <= m.b) h = Math.max(h, m.Y + C.lip * smooth01((s - (m.b - 4)) / 4)); // the roof, kicking up at its far end
     else if (s > m.b && s < m.b + 8) h = Math.max(h, m.Y + C.lip - (s - m.b) * 4); // its far edge (steep, but never a sheer step)
@@ -102,26 +110,51 @@ function roofBuilt(r, s, l) {
       else if (n > 0 && s > m.a - 20) h = Math.max(h, m.Y - (m.a - s) * 0.95); // a canvas awning up from the garden
     }
   });
-  return h;
+  return side > 0 ? h - side * 5 : h;
 }
 // ground on a route: the built height or the garden, whichever is higher; null on the road itself
 function roofGround(x, z, k) {
   if (!mansions.routes.length) return null;
   const at = roofAt(x, z); if (!at) return null;
-  return Math.max(roofBuilt(at.r, at.s, at.l), roofTerr(at.r, at.s, at.l)); // (on the road part of a route the garden grid is the road)
+  const b = roofBuilt(at.r, at.s, at.l);
+  if (b < -1e8 && roofTerr(at.r, at.s, at.l, at.r.edge) <= 0) return null; // on the road itself: the road
+  return Math.max(b, roofTerr(at.r, at.s, at.l)); // (the garden eases up to the road surface at the road edge)
 }
 
 // ----- the mansions themselves -----
+// (18:50: "make it more obvious with the mansions where the jumps are") yellow-and-black arrow boards
+// at every way in, bright yellow ramps, and big arrows painted along every roof
+let roofTex = null;
+function roofTextures() {
+  if (roofTex) return roofTex;
+  const mk = (bg, w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); if (bg) { c.fillStyle = bg; c.fillRect(0, 0, w, h); } return [cv, c]; };
+  const [b, bc] = mk('#111', 512, 256); // the board: JUMP and chevrons
+  for (let i = 0; i < 512; i += 64) { bc.fillStyle = '#ffd23f'; bc.beginPath(); bc.moveTo(i, 0); bc.lineTo(i + 32, 0); bc.lineTo(i, 32); bc.fill(); bc.beginPath(); bc.moveTo(i, 256); bc.lineTo(i + 32, 256); bc.lineTo(i, 224); bc.fill(); }
+  bc.fillStyle = '#ffd23f'; bc.font = 'bold 120px Arial Black, Arial'; bc.textAlign = 'center'; bc.fillText('JUMP', 256, 160); bc.font = 'bold 60px Arial Black, Arial'; bc.fillText('>>>', 256, 218);
+  const [f, fc] = mk(null, 256, 512); // the roof arrow: points up the texture (along the route)
+  fc.fillStyle = 'rgba(255,210,63,0.95)';
+  for (const y0 of [40, 200, 360]) { fc.beginPath(); fc.moveTo(128, y0); fc.lineTo(236, y0 + 110); fc.lineTo(196, y0 + 140); fc.lineTo(128, y0 + 72); fc.lineTo(60, y0 + 140); fc.lineTo(20, y0 + 110); fc.closePath(); fc.fill(); }
+  const t = cv => { const x = new T.CanvasTexture(cv); x.colorSpace = T.SRGBColorSpace; return x; };
+  return (roofTex = { board: t(b), arrow: t(f) });
+}
 function roofsBuild() {
   roofsPlace();
   const C = TUNING.roofs, pastel = [0xfafafa, 0xfff3e0, 0xe0f7fa, 0xfce4ec, 0xfffde7];
   const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const roofM = M(0xd8d2c4), glassM = new T.MeshStandardMaterial({ color: 0x2b5d8a, roughness: 0.2, metalness: 0.4 }), poolM = new T.MeshStandardMaterial({ color: 0x29b6f6, roughness: 0.1 });
-  const rampM = M(0xb0a99a), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
+  const rampM = M(0xffc400), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
   let n = 0;
   for (const r of mansions.routes) {
     const yaw = Math.atan2(r.ux, r.uz), at = (s, l) => ({ x: r.A.x + r.ux * s - r.uz * l, z: r.A.z + r.uz * s + r.ux * l });
     const box = (m, s, l, y, w, h, d, rx = 0) => { const p = at(s, l), o = new T.Mesh(boxGeo, m); o.position.set(p.x, y, p.z); o.rotation.order = 'YXZ'; o.rotation.set(rx, yaw, 0); o.scale.set(w, h, d); o.castShadow = o.receiveShadow = true; trackGroup.add(o); return o; };
+    // arrow boards either side of the way in
+    { const m0 = r.mans[0], s0 = m0.a - (r.start === 'drive' ? r.ramp : 16) - 4, bm = new T.MeshStandardMaterial({ map: roofTextures().board, roughness: 0.6 }), poleM = M(0x333333);
+      for (const sd of [-1, 1]) {
+        const l = sd * (C.half + 2.5), p = at(s0, l), gy = roofTerr(r, s0, l);
+        const pole = new T.Mesh(boxGeo, poleM); pole.scale.set(0.3, 7, 0.3); pole.position.set(p.x, gy + 3.5, p.z); trackGroup.add(pole);
+        const bd = new T.Mesh(new T.PlaneGeometry(5, 2.5), bm); bd.position.set(p.x, gy + 6.2, p.z); bd.rotation.y = yaw + Math.PI; trackGroup.add(bd);
+        const back = new T.Mesh(boxGeo, poleM); back.scale.set(5.1, 2.6, 0.12); back.rotation.y = yaw; back.position.set(p.x + r.ux * 0.1, gy + 6.2, p.z + r.uz * 0.1); trackGroup.add(back);
+      } }
     r.mans.forEach((m, i) => {
       const mid = (m.a + m.b) / 2, L = m.b - m.a, W = C.half * 2 + 2, base = Math.min(roofTerr(r, m.a, 0), roofTerr(r, m.b, 0), roofTerr(r, mid, C.half), roofTerr(r, mid, -C.half)) - 2;
       const wall = M(pastel[n++ % pastel.length]), hgt = m.Y - 0.3 - base;
@@ -132,6 +165,8 @@ function roofsBuild() {
       box(poolM, mid - L * 0.15, C.half * 0.55, m.Y + 0.02, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
       const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, m.Y + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); // the kick
       if (i === 0 && r.start === 'drive') { const rise = C.roofH + 0.7, ang = Math.atan(rise / r.ramp); box(rampM, m.a - r.ramp / 2, 0, m.Y - rise / 2 - 0.2, W - 2, 0.5, r.ramp / Math.cos(ang), -ang); }
+      // a big arrow painted along the roof
+      { const tx = roofTextures(), pl = new T.Mesh(new T.PlaneGeometry(C.half * 1.1, L * 0.8), new T.MeshBasicMaterial({ map: tx.arrow, transparent: true, depthWrite: false })); const p = at(mid, 0); pl.position.set(p.x, m.Y + 0.06, p.z); pl.rotation.order = 'YXZ'; pl.rotation.set(-Math.PI / 2, yaw + Math.PI, 0); trackGroup.add(pl); }
       if (i > 0) for (let st = 0; st < 6; st++) { const ang = Math.atan(0.95), wd = (W - 2) / 6; box(st % 2 ? awnA : awnB, m.a - 3.5, -(W - 2) / 2 + wd * (st + 0.5), m.Y - 3.4, wd, 0.2, 7 / Math.cos(ang), -ang); } // striped awning
     });
   }

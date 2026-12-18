@@ -27,7 +27,8 @@ TUNING.tsunami = {
   safeHeight: 6,   // road higher than this (the cliffs) is safe
   floodY: 0.35,    // after the wave the low beach road stays under this much water for the rest of the match
   floodTop: 0.72,  // top speed in the flood (x normal)
-  floodGrip: 0.4,  // tyre grip in the flood (x normal): it slides
+  hitSpin: 0.25,   // how much the wave spins a car it hits on the road (was 0.7: cars spun out)
+  floodGrip: 0.75, // tyre grip in the flood (x normal): a little slidey (0.4 spun cars out: Quentin 12-18 18:50)
   seabedTop: 1.1,  // top speed on the open seabed (x normal road top speed): hard wet sand, the shortcut has to pay
   devRepeat: 30,   // dev builds only (Quentin tests on his phone, no keyboard): the wave comes 20-40 s into a match and again this long after each wreck; 0 = off
   holdMax: 70,     // longest the clues wait for the pack to come down to the beach, seconds
@@ -39,7 +40,7 @@ TUNING_RANGES.tsunami = {
   drainTime: [1, 15, 0.5, 'Wave: seconds to drain the bay'], cutLead: [0.5, 4, 0.1, 'Wave: hard cut lead (s)'],
   cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], hardCut: [0, 1, 1, 'Wave: silent hard cut (1 = on)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
   height: [6, 30, 0.5, 'Wave: height'], seabedTop: [0.6, 1.4, 0.01, 'Seabed: top speed (x normal)'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
-  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
+  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], hitSpin: [0, 1, 0.05, 'Wave: spin when it hits you'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
 };
 const tsu = {
   on: false, mt: 0, at: 0, rel: -1e9, round: 0, wrecked: false, cut: false, clued: false, told: false, roared: false,
@@ -277,7 +278,7 @@ function tsunamiTick(dt) {
         knockOut(c, 'was swept out to sea');
       } else {
         c.vel.x += tsu.dir.x * C.shove; c.vel.y += tsu.dir.z * C.shove;
-        c.spin = Math.max(c.spin || 0, 0.7); c.vy = Math.max(c.vy || 0, 5); c.y = Math.max(c.y || 0, 0.3); c.air = true;
+        c.spin = Math.max(c.spin || 0, TUNING.tsunami.hitSpin); c.vy = Math.max(c.vy || 0, 5); c.y = Math.max(c.y || 0, 0.3); c.air = true;
         rumble(c, 1, 1, 700);
       }
       if (state !== 'race') break;

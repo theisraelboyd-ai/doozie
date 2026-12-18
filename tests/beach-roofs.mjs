@@ -17,10 +17,20 @@ try {
     return { routes: R.roofs.routes.map(r => r.name), mans: R.roofs.routes.reduce((a, r) => a + r.mans.length, 0), closed: !R.roofAt(mid.x, mid.z), signOn: window.__bsign.bsign.on,
       secs: R.sections() };
   });
-  if (lay.routes.length === 3 && lay.mans === 6) pass(`Three roof routes over ${lay.mans} beach mansions`); else fail('Routes: ' + JSON.stringify(lay));
+  if (lay.routes.length === 3 && lay.mans === 8) pass(`Three roof routes over ${lay.mans} beach mansions`); else fail('Routes: ' + JSON.stringify(lay));
   if (!lay.secs.includes('Cliff hairpins') && lay.secs.includes('Mansion row') && lay.secs.includes('Cliff bends')) pass('The hairpins are gone: the road runs in S-bends round the mansions'); else fail('Sections: ' + JSON.stringify(lay.secs));
   if (lay.closed && lay.signOn) pass('The first route is shut while the BEACH THIS WAY sign stands'); else fail('Route 1 with the sign up: ' + JSON.stringify(lay));
 
+  // no steps on the road itself where the routes overlap it (a step of even half a metre throws a car up)
+  const steps = await page.evaluate(() => {
+    const R = window.__roofs, P = window.__tsuP; let worst = 0, n = 0;
+    for (let k = 0; k < 900; k++) for (const lat of [-7, -4, 0, 4, 7]) {
+      const p = P(k), x = p.x + p.nx * lat, z = p.z + p.nz * lat, g = R.ground(x, z, k);
+      if (g === null) continue; n++; worst = Math.max(worst, Math.abs(g - p.y));
+    }
+    return { worst: +worst.toFixed(2), n };
+  });
+  if (steps.worst < 0.25) pass(`The road surface is untouched where the routes cross it (${steps.n} spots checked, off by ${steps.worst} m at most)`); else fail('Road steps: ' + JSON.stringify(steps));
   // drive a computer car down each route (the sign shot down first)
   const res = [];
   for (let n = 0; n < 3; n++) {
@@ -37,7 +47,7 @@ try {
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
       for (const k of [...Array(8).keys()]) R.roofs.greedy.set((1 + n) + ':' + rt.name + ':' + (Math.floor(c.prog / 900) + k - 2), true);
       const p0 = c.prog; const hits = []; let onRoof = 0, maxS = -1e9, top = 0; const t1 = performance.now();
-      while (performance.now() - t1 < 9000 && c.alive && !c.falling) {
+      while (performance.now() - t1 < 15000 && c.alive && !c.falling) {
         await new Promise(r => setTimeout(r, 40));
         const [ss, ll] = R.roofLocal(rt, c.pos.x, c.pos.z); maxS = Math.max(maxS, ss);
         const gy = (c.gy || 0) + (c.y || 0); top = Math.max(top, gy);
@@ -50,6 +60,30 @@ try {
     if (r.alive && r.hits.length === r.hits.filter(Boolean).length && r.hits.filter(Boolean).length >= 1 && r.top < r.roofTop + 8 && r.maxS > r.len) pass(`${r.name}: a car takes the ramp, jumps the mansion roofs and lands back on the road, still racing (on every roof, never higher than ${(r.top - r.roofTop).toFixed(1)} m over them)`);
     else fail('Roof route: ' + JSON.stringify(r));
   }
+  // (Quentin 18:50) landing short between two mansions, or beside them, is safe
+  const short = await page.evaluate(async () => {
+    const s = window.__shunt, R = window.__roofs, rt = R.roofs.routes[1], c = s.cars[1], m = rt.mans[1]; window.__tsu.ko.maxGap = 0; window.__tsu.ko.offGrace = 99;
+    const out = [];
+    for (const [ss, ll] of [[m.a - 5, 0], [(m.a + m.b) / 2, 12]]) {
+      const x = rt.A.x + rt.ux * ss - rt.uz * ll, z = rt.A.z + rt.uz * ss + rt.ux * ll, h = Math.atan2(rt.ux, rt.uz);
+      c.alive = true; c.falling = false; c.y = 3; c.vy = -5; c.gyTick = null; c.off = 0; c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * 8, Math.cos(h) * 8);
+      await new Promise(r => setTimeout(r, 1200));
+      out.push(c.alive && !c.falling);
+    }
+    return out;
+  });
+  if (short.every(Boolean)) pass('Landing short in the garden between mansions, or beside them, is safe'); else fail('Landing short: ' + JSON.stringify(short));
+  // the sign is what your weapon locks on to on the cliff top, and there are missiles on the straight
+  const lock = await page.evaluate(async () => {
+    const s = window.__shunt, P = window.__tsuP, b = window.__bsign.bsign;
+    window.__bsign.newMatch(); await new Promise(r => setTimeout(r, 300));
+    const c = s.cars[0], k = b.kF - Math.round(90 / window.__bsign.spacing), p = P(k);
+    c.pos.x = p.x; c.pos.z = p.z; c.h = Math.atan2(p.tx, p.tz); c.idx = k;
+    const r2 = s.cars[1]; r2.pos.x = p.x + p.tx * 20; r2.pos.z = p.z + p.tz * 20; // a rival just ahead
+    return { sign: b.st, lock: window.__bsign.lockOn(0), missiles: window.__bsign.signRow() };
+  });
+  if (lock.sign === 0 && lock.lock === 'sign') pass('On the cliff top your weapon locks on to the standing sign, even with a rival just ahead'); else fail('Sign lock-on: ' + JSON.stringify(lock));
+  if (lock.missiles >= 3) pass(`${lock.missiles} missiles wait on the cliff-top straight, for shooting the sign`); else fail('Missile row: ' + JSON.stringify(lock));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();

@@ -99,9 +99,11 @@ TRACKS.push({
     // (Quentin 12-18 16:33, his drawing: "the road following the red line") the cliff top swings inland
     // round the beach mansions in an S, then a second S drops down off the cliff; no more hairpins. The
     // old straight line is now the mansion roof-jump routes (src/29-d-beach-roofs.js).
-    ['S', 100, { y: 24, name: 'Cliff top' }], ['S', 80],
-    ['L', 58, 53, { name: 'Mansion row' }], ['R', 116, 53, { y: 23 }], ['L', 58, 53, { y: 22 }],
-    ['S', 28, { y: 20, name: 'Cliff bends' }], ['L', 60, 60, { y: 17 }], ['R', 120, 55, { y: 12 }], ['L', 150, 18, { y: 9 }], ['S', 1, { y: 8 }],
+    // (18:50: "make that S-bend slightly longer and slightly more fun... there's still a really tight hairpin
+    // at the end") a longer, sweeping S round the mansions, and the last bend opened out (radius 18 -> 34 m)
+    ['S', 100, { y: 24, name: 'Cliff top' }],
+    ['L', 45.9, 90.5, { name: 'Mansion row' }], ['R', 91.8, 90.5, { y: 23 }], ['L', 45.9, 90.5, { y: 22 }],
+    ['L', 60, 70, { y: 18, name: 'Cliff bends' }], ['R', 132, 45, { y: 13 }], ['L', 162, 34, { y: 9 }], ['S', 3.1, { y: 8 }],
     ['S', 160, { y: 0, name: 'Down to the beach' }], ['L', 90, 40], ['S', 40],
   ],
 });
