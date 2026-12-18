@@ -1,0 +1,606 @@
+// ---------- Thistlebridge (medieval castle town) ----------
+// Quentin's approved mock-up (v5, 2026-12-18): https://claude.ai/artifact/Kt5L4Ez3cmNJSxGY1hmhjx
+// "Clear for production, just make the castle courtyard much bigger and about a quarter of the track."
+// And for the real track: "longer, more linear, more fun, more open and more simple... more generous."
+// So: a big rounded rectangle, about 2.5 km, with a wide 26 m lane and drivable fields either side.
+// Very few ways to fall off (only the river gorge under the Big Bridge): you get lost, not knocked off.
+// The lap: start in the huge castle courtyard (a quarter of the lap, one long left sweep round a central
+// garden with the bell tower and the fountain) → North Gate → Country Lanes (long straight) → Coaching Inn
+// (big sweeping bend, smash through the inn's carriage door to cut it) → Windmill Hill (crest jump by the
+// windmill, lumberjacks) → Big Bridge over the river gorge → East Fields (long fast run) → Under the Walls
+// → East Gate → back into the courtyard.
+// Runtime (soft walls, the bridge fall, the inn door, cobble rumble, bell on the last lap, the crowd):
+// src/28-thistle.js. Layout data is the mock-up's CP array (x, z metres).
+const THISTLE = {
+  HALF: 13,           // lane half width (26 m lane); the physics road (ROAD_W) is this wide here
+  FIELD: 30,          // drivable fields beyond the lane edge, metres (hedges at the far side)
+  TOWN: { x: -10, z: 130, r: 210 }, // the castle walls ring the town
+  ISLE: 80,           // the central garden in the courtyard (bell tower, fountain, market hall): you drive round it
+  CY: 188,            // the courtyard's drivable outer radius (crowd fence, stalls and houses beyond)
+  WALL_H: 15,
+  BRIDGE: { x: 340, z: -472, half: 36, deck: 11.5, arch: 2.5 }, // the Big Bridge: half its length, deck half width, hump
+  GORGE: 18,          // river gorge half width: the one place on the lap you can fall
+  INNW: 8,            // half width of the inn's carriage passage (the shortcut)
+  CP: [
+    [-158, 130], [-152, 60], [-125, 5], [-78, -40], [-30, -70], [-12, -110], [-10, -200], [-10, -290], [-6, -360], [22, -425], [85, -462], [180, -472], [260, -472], [340, -472], [420, -470],
+    [495, -452], [548, -405], [568, -330], [572, -220], [566, -90], [555, 40], [530, 150], [470, 218], [380, 246], [280, 252], [190, 250],
+    [110, 258], [30, 272], [-55, 268], [-118, 235], [-152, 185],
+  ],
+  INNCUT: [[-9, -330], [38, -395], [105, -466]],      // the smash-through inn shortcut (cuts the inside of the Coaching Inn bend)
+  RIVER: [[285, -620], [305, -540], [340, -472], [352, -390], [362, -300], [368, -250]],
+  POND: [372, -222, 30],
+  HILLC: [180, -545],
+  WINDMILL: [175, -535],
+  BELL: [-38, 92], FOUNTAIN: [28, 150],
+  SECTIONS: [ // [name, x, z]: each starts at the road nearest that spot (Quentin calls shots by these numbers)
+    ['Castle Courtyard', -158, 130], ['North Gate', -12, -100], ['Country Lanes', -10, -200], ['Coaching Inn', -4, -370],
+    ['Windmill Hill', 150, -472], ['Big Bridge', 310, -472], ['East Fields', 560, -300], ['Under the Walls', 400, 240], ['East Gate', 200, 250],
+  ],
+  // weapon rows (lap spots nearest these points): just outside the North Gate, halfway up the lanes, out of the inn bend,
+  // before the bridge, top and bottom of the East Fields, under the walls, just inside the East Gate, and in the courtyard
+  ROWS: [[-11, -135], [-10, -250], [130, -470], [262, -472], [570, -250], [560, -20], [420, 240], [120, 257], [-140, 210], [-140, 20]],
+  // good weapons out in the fields on raised mounds (a detour that costs speed): [x, z] near the lane, lat picked by the runtime
+  GOLD: [[-10, -225, -1], [230, -472, 1], [568, -150, 1], [300, 251, 1]],
+};
+const thTownD = (x, z) => Math.hypot(x - THISTLE.TOWN.x, z - THISTLE.TOWN.z);
+function thSegDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+function thPolyDist(L, x, z) { let d = 1e9; for (let i = 0; i < L.length - 1; i++) d = Math.min(d, thSegDist(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return d; }
+function thRiverDist(x, z) { const P2 = THISTLE.POND; return Math.min(thPolyDist(THISTLE.RIVER, x, z), Math.hypot(x - P2[0], z - P2[1]) - P2[2] + 6); }
+// the countryside: gentle rolls, Windmill Hill, higher ground at the far edges; flat inside the walls
+function thHill0(x, z) {
+  const H = THISTLE.HILLC;
+  return 26 * Math.exp(-((x - H[0]) ** 2 + (z - H[1]) ** 2) / (2 * 55 * 55)) + 5 * Math.sin(x * 0.018) * Math.cos(z * 0.015) + 5 + 34 * smooth01((Math.hypot((x - 190) / 1.12, z + 90) - 450) / 90);
+}
+function thHill(x, z) { const t = 1 - smooth01((thTownD(x, z) - THISTLE.TOWN.r - 5) / 45); return thHill0(x, z) * (1 - t); }
+
+function thistleLayout(def) {
+  const TB = THISTLE;
+  const curve = new T.CatmullRomCurve3(TB.CP.map(([x, z]) => new T.Vector3(x, 0, z)), true, 'centripetal');
+  const n = 2600, S = curve.getSpacedPoints(n).slice(0, n), L = curve.getLength(), ds = L / n;
+  const sd = (i, j) => { const a = Math.abs(i - j); return Math.min(a, n - a) * ds; };
+  const near = (x, z) => { let b = 0, bd = 1e18; for (let i = 0; i < n; i++) { const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+  let Y = S.map(p => thHill(p.x, p.z));
+  // the Big Bridge: a straight line between its ends with a gentle hump, so the gorge never shows in the road
+  const bi = near(TB.BRIDGE.x, TB.BRIDGE.z), bh = Math.round(TB.BRIDGE.half / ds), a = (bi - bh + n) % n, b = (bi + bh) % n;
+  Y = Y.map((y, i) => sd(i, bi) < TB.BRIDGE.half ? Y[a] + (Y[b] - Y[a]) * (((i - a + n) % n) / ((b - a + n) % n)) + TB.BRIDGE.arch * Math.cos(sd(i, bi) / TB.BRIDGE.half * Math.PI / 2) : y);
+  for (let k = 0; k < 10; k++) { const o = []; for (let i = 0; i < n; i++) { let s = 0; for (let j = -5; j <= 5; j++) s += Y[(i + j + n) % n]; o.push(s / 11); } Y = o; }
+  // the crest jump on Windmill Hill, right beside the windmill
+  const ci = near(180, -472);
+  Y = Y.map((y, i) => y + 2.6 * Math.exp(-(sd(i, ci) ** 2) / (2 * 10 * 10)));
+  const pts = S.map((p, i) => [p.x, p.z, Y[i], i * ds]);
+  const sections = TB.SECTIONS.map(([name, x, z], k) => ({ name, from: k === 0 ? 0 : near(x, z) / n })).sort((p, q) => p.from - q.from);
+  sections.forEach((s, k) => { s.to = k + 1 < sections.length ? sections[k + 1].from : 1; });
+  def.rowF = TB.ROWS.map(([x, z]) => near(x, z) / n).sort((p, q) => p - q);
+  def.goldF = TB.GOLD.map(([x, z, s]) => [near(x, z) / n, s]);
+  def.bridgeF = bi / n; def.crestF = ci / n;
+  def.innF = [near(...TB.INNCUT[0]) / n, near(...TB.INNCUT[TB.INNCUT.length - 1]) / n];
+  return { pts, length: L, zones: [], sections };
+}
+
+TRACKS.push({
+  id: 'thistle', name: 'Thistlebridge', theme: 'thistle', samples: 1300, roadW: THISTLE.HALF, expand: thistleLayout,
+});
+{ // plain points for track maps (vote screen), every 20 m
+  const t = TRACKS[TRACKS.length - 1], ex = thistleLayout(t);
+  let last = -1e9;
+  t.points = ex.pts.filter(p => p[3] - last >= 20 && (last = p[3], true)).map(p => [p[0], p[1], p[2]]);
+  t.crates = t.rowF; // weapon rows (18-weapons.js reads curTrack.crates)
+}
+
+// ---------- Theme kit: Thistlebridge ----------
+KITS.thistle = function (def) {
+  const TB = THISTLE, TW = TB.TOWN;
+  curTrack.fallText = 'fell in the river';
+  curTrack.sky = { fancy: 0xb7d6ee, simple: 0x9fcdee, fogNear: 320, fogFar: 1000 };
+  curTrack.light = { sun: 0xfff1d6, hemi: 0xe2f0ff, ground: 0x5f6e45 };
+  const K = f => ((Math.round(f * N) % N) + N) % N;
+  const sdK = (i, j) => { const a = Math.abs(i - j); return Math.min(a, N - a) * SPACING; };
+  const inRange = (k, a, b) => a <= b ? k >= a && k <= b : k >= a || k <= b;
+  const kBridge = K(def.bridgeF), kInn0 = K(def.innF[0]), kInn1 = K(def.innF[1]);
+  // which side of the road the inn shortcut is on (+1 = the NRM side)
+  const innMid = TB.INNCUT[1], kInnMid = nearestOnTrack(innMid[0], innMid[1]).i;
+  const innSide = Math.sign((innMid[0] - P[kInnMid].x) * NRM[kInnMid].x + (innMid[1] - P[kInnMid].z) * NRM[kInnMid].z) || 1;
+  // ---- how far you can drive off the lane at each sample (L = +NRM side, R = -NRM side) ----
+  const LIM_L = new Float32Array(N), LIM_R = new Float32Array(N), IN_TOWN = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const td = thTownD(P[k].x, P[k].z);
+    IN_TOWN[k] = td < TW.r + 4 ? 1 : 0;
+    let l = TB.HALF + TB.FIELD, r = l;
+    if (inRange(k, kInn0, kInn1)) { if (innSide > 0) l = TB.HALF + 3; else r = TB.HALF + 3; } // the inn's yard wall on the inside of the bend
+    LIM_L[k] = l; LIM_R[k] = r;
+    SH[k] = Math.max(l, r) - ROAD_W; // (weapons, camera framing and the off-road sound read this)
+    if (IN_TOWN[k]) SH[k] = 14;
+  }
+  TB.LIM_L = LIM_L; TB.LIM_R = LIM_R; TB.IN_TOWN = IN_TOWN; TB.kBridge = kBridge; TB.innSide = innSide; TB.kInn = [kInn0, kInn1];
+  TB.bridgeK = [K(def.bridgeF - TB.BRIDGE.half / def.length), K(def.bridgeF + TB.BRIDGE.half / def.length)];
+
+  // ---- materials and little builders ----
+  const MATS = new Map();
+  const mat = (c, o) => { const key = c + (o ? JSON.stringify(o) : ''); if (!MATS.has(key)) MATS.set(key, new T.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...(o || {}) })); return MATS.get(key); };
+  const cyl = new T.CylinderGeometry(1, 1, 1, 12), cyl6 = new T.CylinderGeometry(1, 1, 1, 6), cone = new T.ConeGeometry(1, 1, 10), cone4 = new T.ConeGeometry(1, 1, 4);
+  const prism = (() => { // a unit roof: 1 wide (x), 1 tall, 1 deep (z), ridge along z
+    const g = new T.BufferGeometry(), v = [];
+    const A = [-0.5, 0], B = [0.5, 0], C = [0, 1];
+    const tri = (p, q, r, z) => v.push(p[0], p[1], z, q[0], q[1], z, r[0], r[1], z);
+    tri(A, B, C, 0.5); tri(B, A, C, -0.5);
+    const quad = (p, q, z0, z1) => v.push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
+    quad(C, A, 0.5, -0.5); quad(B, C, 0.5, -0.5); quad(A, B, 0.5, -0.5);
+    g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+  })();
+  const put = (geo, c, x, y, z, sx, sy, sz, ry = 0, parent, o) => {
+    const m = new T.Mesh(geo, typeof c === 'number' ? mat(c, o) : c);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; m.castShadow = m.receiveShadow = true;
+    (parent || trackGroup).add(m); return m;
+  };
+  const blk = (c, x, y, z, sx, sy, sz, ry, parent, o) => put(boxGeo, c, x, y + sy / 2, z, sx, sy, sz, ry, parent, o); // a box standing on y
+  // local frame helper: a point u metres along (cos/sin of ry) and v metres across from (x, z)
+  const loc = (x, z, ry, u, v) => [x + Math.sin(ry) * u + Math.cos(ry) * v, z + Math.cos(ry) * u - Math.sin(ry) * v];
+  const nearLane = (x, z, pad) => { const o = nearestOnTrack(x, z); return o.d < TB.HALF + pad; };
+  const placed = []; // [x, z, r] things already standing, so nothing overlaps
+  const clear = (x, z, r) => !placed.some(q => (q[0] - x) ** 2 + (q[1] - z) ** 2 < (q[2] + r) ** 2);
+  // the drivable area at a point (the same rule the runtime uses for its soft walls)
+  const lane = (x, z) => { const o = nearestOnTrack(x, z), k = o.i, lat = (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z; return { k, lat, d: o.d, lim: lat > 0 ? LIM_L[k] : LIM_R[k] }; };
+  const drivable = (x, z, pad = 0) => {
+    const td = thTownD(x, z);
+    if (td < TB.ISLE + pad) return false;
+    if (td <= TB.CY + pad) return true;
+    const o = lane(x, z), lim = td < TW.r + 6 ? TB.HALF + 1 : o.lim;
+    if (Math.abs(o.lat) <= lim + pad) return true;
+    return thPolyDist(TB.INNCUT, x, z) < TB.INNW + pad;
+  };
+  TB.drivable = drivable;
+
+  // ---- the ground: one big heightfield. Fields beside the lane sit at road height (that's what the cars
+  // ride); further out it rolls away into the countryside; the river cuts a gorge; the town is flat ----
+  {
+    const X0 = -430, X1 = 840, Z0 = -740, Z1 = 520, step = 8;
+    const nx = Math.round((X1 - X0) / step), nz = Math.round((Z1 - Z0) / step);
+    const geo = new T.PlaneGeometry(X1 - X0, Z1 - Z0, nx, nz); geo.rotateX(-Math.PI / 2); geo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+    const pos = geo.attributes.position, col = [];
+    const FIELDS = [0x6fa64a, 0x80b552, 0x5f9a43, 0xb0b456, 0x8bbd5c, 0x6c9e3e, 0xc2b462];
+    const cBand = new T.Color(0x7db94f), cTown = new T.Color(0x8d7d63), cRock = new T.Color(0x7d6d58), cBed = new T.Color(0x6b6250), c = new T.Color();
+    let hint = 0;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v), z = pos.getZ(v), td = thTownD(x, z);
+      // nearest sample, starting from the last one (neighbouring vertices are close)
+      let bk = hint, bd = 1e18;
+      for (let k = 0; k < N; k += 6) { const d = (x - P[k].x) ** 2 + (z - P[k].z) ** 2; if (d < bd) { bd = d; bk = k; } }
+      for (let j = -6; j <= 6; j++) { const k = (bk + j + N) % N, d = (x - P[k].x) ** 2 + (z - P[k].z) ** 2; if (d < bd) { bd = d; bk = k; } }
+      hint = bk;
+      const lat = (x - P[bk].x) * NRM[bk].x + (z - P[bk].z) * NRM[bk].z, lim = lat > 0 ? LIM_L[bk] : LIM_R[bk], d = Math.sqrt(bd);
+      let y, inBand = false;
+      if (td < TW.r + 5) y = 0;
+      else {
+        const roadY = P[bk].y - 0.2, far = thHill0(x, z) * smooth01((td - TW.r - 5) / 45), u = smooth01((d - lim - 3) / 40);
+        y = roadY + (far - roadY) * u; inBand = d < lim + 1;
+      }
+      // the river gorge
+      const rd = thRiverDist(x, z), cut = smooth01((TB.GORGE + 8 - rd) / 12);
+      if (cut > 0) y = y * (1 - cut) + (Math.min(y, 0) - 14) * cut;
+      pos.setY(v, y);
+      if (td < TW.r + 5) c.copy(cTown);
+      else if (cut > 0.15) c.copy(cut > 0.85 ? cBed : cRock);
+      else if (inBand) c.copy(cBand);
+      else { const h = Math.abs(Math.sin(Math.floor(x / 70) * 12.9898 + Math.floor(z / 55) * 78.233) * 43758.5453) % 1; c.setHex(FIELDS[Math.floor(h * FIELDS.length)]); }
+      const j = 0.95 + 0.1 * ((Math.sin(x * 0.37 + z * 0.21) + 1) / 2); c.multiplyScalar(j);
+      col.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.receiveShadow = true; m.userData.dynamic = true; addTo(m);
+  }
+  // the river along the gorge floor, and the mill pond
+  waterNormal = makeWaterNormal(30);
+  {
+    const wm = new T.MeshStandardMaterial({ color: 0x2f7fa8, roughness: 0.1, metalness: 0.1, normalMap: waterNormal, normalScale: new T.Vector2(0.4, 0.4) });
+    const R = TB.RIVER, pos = [], idx = [];
+    const rc = new T.CatmullRomCurve3(R.map(([x, z]) => new T.Vector3(x, 0, z))), pts = rc.getSpacedPoints(80);
+    pts.forEach((p, i) => { const q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)], tx = q.x - o.x, tz = q.z - o.z, l = Math.hypot(tx, tz) || 1, nx = -tz / l, nz = tx / l;
+      pos.push(p.x + nx * 9, -13.2, p.z + nz * 9, p.x - nx * 9, -13.2, p.z - nz * 9); if (i < pts.length - 1) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); } });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const w = new T.Mesh(g, wm); w.material.side = T.DoubleSide; w.userData.dynamic = true; addTo(w);
+    const pond = new T.Mesh(new T.CircleGeometry(TB.POND[2] - 4, 32), wm); pond.rotation.x = -Math.PI / 2; pond.position.set(TB.POND[0], -13.2, TB.POND[1]); pond.userData.dynamic = true; addTo(pond);
+  }
+
+  // ---- the lane: pale packed earth in the country, big flagstones in town, stone on the bridge ----
+  const cLane = new T.Color(0xcdb385), cRut = new T.Color(0xb39a6c), cFlag = new T.Color(0xc2ae88), cFlagD = new T.Color(0xa8946e), cStone = new T.Color(0xa39a8a);
+  const onBridge = k => inRange(k, TB.bridgeK[0], TB.bridgeK[1]);
+  ribbon(k => -TB.HALF, k => TB.HALF, 0.05, k => IN_TOWN[k] ? cFlag : onBridge(k) ? cStone : cLane);
+  for (const s of [-1, 1]) ribbon(k => s * 3.5, k => s * 6, 0.07, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut);
+  for (const s of [-1, 1]) ribbon(k => s * (TB.HALF - 0.8), k => s * TB.HALF, 0.08, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut); // edge lines
+  // marker posts along both lane edges out in the country (white with a red top), so the way is always clear
+  {
+    const post = [], top = [];
+    for (let k = 0; k < N; k += Math.round(24 / SPACING)) {
+      if (IN_TOWN[k] || onBridge(k)) continue;
+      for (const s of [-1, 1]) { const p = trackPoint(k, s * (TB.HALF + 1.2)); post.push(p); top.push(p); }
+    }
+    const pm = new T.InstancedMesh(boxGeo, mat(0xf4f1e8), post.length), tm = new T.InstancedMesh(boxGeo, mat(0xc62828), top.length), m4 = new T.Matrix4();
+    post.forEach((p, i) => { m4.compose(new T.Vector3(p.x, p.y + 0.6, p.z), new T.Quaternion(), new T.Vector3(0.35, 1.2, 0.35)); pm.setMatrixAt(i, m4); m4.compose(new T.Vector3(p.x, p.y + 1.35, p.z), new T.Quaternion(), new T.Vector3(0.38, 0.3, 0.38)); tm.setMatrixAt(i, m4); });
+    pm.castShadow = tm.castShadow = true; addTo(pm); addTo(tm);
+  }
+
+  // ---- hedges along the far edge of the fields (the soft walls), stone walls along the inn yard ----
+  {
+    const hedge = [], wall = [], q = new T.Quaternion(), e = new T.Euler(), m4 = new T.Matrix4();
+    const stepK = Math.max(1, Math.round(6 / SPACING));
+    for (let k = 0; k < N; k += stepK) {
+      if (IN_TOWN[k]) continue;
+      for (const s of [-1, 1]) {
+        const lim = s > 0 ? LIM_L[k] : LIM_R[k], p = trackPoint(k, s * (lim + 1.2));
+        if (thTownD(p.x, p.z) < TW.r + 10) continue;
+        if (thRiverDist(p.x, p.z) < TB.GORGE + 6) continue;
+        if (thPolyDist(TB.INNCUT, p.x, p.z) < TB.INNW + 2) continue; // the shortcut's way in and out
+        // no hedge across another bit of the lane's fields
+        const o = lane(p.x, p.z); if (Math.abs(o.k - k) > 30 && Math.abs(o.k - k) < N - 30 && Math.abs(o.lat) < o.lim) continue;
+        (lim < 20 ? wall : hedge).push([p.x, p.y, p.z, Math.atan2(TAN[k].x, TAN[k].z)]);
+      }
+    }
+    const hm = new T.InstancedMesh(boxGeo, mat(0x3f6d2a), hedge.length), wm2 = new T.InstancedMesh(boxGeo, mat(0x9a9080), wall.length), cc = new T.Color();
+    hedge.forEach(([x, y, z, ry], i) => { q.setFromEuler(e.set(0, ry, 0)); m4.compose(new T.Vector3(x, y + 1.1, z), q, new T.Vector3(1.8, 2.2 + Math.sin(i) * 0.3, 6.6)); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setHex(0x3f6d2a).multiplyScalar(0.85 + 0.3 * ((i * 37) % 10) / 10)); });
+    wall.forEach(([x, y, z, ry], i) => { q.setFromEuler(e.set(0, ry, 0)); m4.compose(new T.Vector3(x, y + 0.75, z), q, new T.Vector3(1.2, 1.5, 6.6)); wm2.setMatrixAt(i, m4); });
+    hm.castShadow = hm.receiveShadow = wm2.castShadow = true; addTo(hm); addTo(wm2);
+  }
+
+  // ---- houses: timber-framed, plaster walls, steep roofs (big, so they read from the chase camera) ----
+  const WALLS = [0xf1e6cf, 0xe8d7b0, 0xf4efe3, 0xdcc49a, 0xe9dcc6, 0xc9d3c2], ROOFS = [0x8e3b2a, 0x6b4a3a, 0x5a5f6b, 0x9a4b2d, 0x7a3326];
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  function house(x, z, ry, w, d, h, parent) {
+    const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; (parent || trackGroup).add(g);
+    const wc = pick(WALLS), rc = pick(ROOFS);
+    blk(wc, 0, 0, 0, w, h, d, 0, g);
+    const floors = Math.max(1, Math.round(h / 4.5));
+    for (let f = 1; f < floors; f++) blk(0x4a3424, 0, f * h / floors - 0.25, d / 2 + 0.05, w + 0.1, 0.5, 0.25, 0, g); // timber floor beams on the front
+    for (const sx of [-1, 1]) blk(0x4a3424, sx * (w / 2 - 0.2), 0, d / 2 + 0.05, 0.45, h, 0.25, 0, g);
+    const nw = Math.max(1, Math.floor(w / 4));
+    for (let f = 0; f < floors; f++) for (let i = 0; i < nw; i++) {
+      const wx = -w / 2 + (i + 0.5) * w / nw, wy = f * h / floors + h / floors * 0.35;
+      if (f === 0 && i === Math.floor(nw / 2)) { blk(0x5a3a22, wx, 0, d / 2 + 0.06, 1.6, 2.8, 0.2, 0, g); continue; } // the front door
+      blk(0x2c3440, wx, wy, d / 2 + 0.06, 1.3, 1.6, 0.15, 0, g, { roughness: 0.3 });
+    }
+    put(prism, rc, 0, h, 0, d + 1.2, h * 0.45 + 2, w + 1.2, Math.PI / 2, g); // ridge along the front
+    if (rnd() < 0.6) blk(0x7a6a5a, w * 0.25, h, -d * 0.15, 1.2, h * 0.4 + 2.5, 1.2, 0, g);
+    return g;
+  }
+
+  // ---- the courtyard: a huge ring of cobbles round a central garden ----
+  {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+    cx.fillStyle = '#6f675c'; cx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const g = 120 + ((x * 7 + y * 13) % 5) * 10; cx.fillStyle = `rgb(${g},${g - 8},${g - 20})`; cx.beginPath(); cx.ellipse(x * 16 + 8 + (y % 2) * 8, y * 16 + 8, 7, 6.5, 0, 0, 7); cx.fill(); }
+    const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70, 70); tex.colorSpace = T.SRGBColorSpace;
+    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; addTo(ring);
+    // the central garden: a raised lawn with a low stone wall round it
+    put(cyl, 0x6aa84a, TW.x, 0.4, TW.z, TB.ISLE, 0.8, TB.ISLE);
+    for (let a = 0; a < Math.PI * 2; a += 4 / TB.ISLE) { const x = TW.x + Math.cos(a) * (TB.ISLE + 0.4), z = TW.z + Math.sin(a) * (TB.ISLE + 0.4); blk(0xa79f8e, x, 0, z, 1.4, 1.6, 4.3, -a); }
+    for (let n = 0; n < 26; n++) { const a = rnd() * 6.283, r = 20 + rnd() * (TB.ISLE - 28), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
+      if (Math.hypot(x - TB.BELL[0], z - TB.BELL[1]) < 16 || Math.hypot(x - TB.FOUNTAIN[0], z - TB.FOUNTAIN[1]) < 14 || Math.hypot(x - TW.x, z - TW.z) < 18) continue;
+      const s = 0.8 + rnd() * 0.6; put(cyl6, 0x6b4a2a, x, 0.8 + 2 * s, z, 0.5 * s, 4 * s, 0.5 * s); put(new T.SphereGeometry(1, 8, 6), 0x3f7f35, x, 0.8 + 6 * s, z, 3.6 * s, 3.4 * s, 3.6 * s); }
+    // the market hall in the middle: a timber hall up on posts
+    { const g = new T.Group(); g.position.set(TW.x, 0.8, TW.z); g.rotation.y = 0.5; addTo(g);
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) blk(0x4a3424, sx * 11, 0, sz * 6, 0.9, 6, 0.9, 0, g);
+      blk(0xf0e3c6, 0, 6, 0, 24, 6, 13, 0, g); for (const sx of [-1, 1]) blk(0x4a3424, sx * 11.9, 6, 6.6, 0.4, 6, 0.3, 0, g);
+      put(prism, 0x8e3b2a, 0, 12, 0, 15, 7, 26, Math.PI / 2, g); }
+  }
+  // the bell tower (it rings on the last lap: src/28-thistle.js swings TB.bell)
+  {
+    const [x, z] = TB.BELL, g = new T.Group(); g.position.set(x, 0.8, z); addTo(g);
+    blk(0xb9ae98, 0, 0, 0, 11, 30, 11, 0, g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0xb9ae98, sx * 4.6, 30, sz * 4.6, 1.8, 8, 1.8, 0, g); // the open belfry
+    blk(0xa59a84, 0, 38, 0, 12, 1.2, 12, 0, g);
+    put(cone4, 0x5a5f6b, 0, 39.2 + 6, 0, 8.6, 12, 8.6, Math.PI / 4, g);
+    for (let f = 0; f < 4; f++) for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2; blk(0x2c3440, Math.sin(a) * 5.55, 8 + f * 6, Math.cos(a) * 5.55, 1.3, 2.4, 1.3, a, g); }
+    // the clock faces
+    for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2, f = put(cyl, 0xf4efe3, Math.sin(a) * 5.6, 26, Math.cos(a) * 5.6, 2.4, 0.3, 2.4, 0, g); f.rotation.set(Math.PI / 2, 0, a); f.rotation.order = 'YXZ'; f.rotation.y = a; }
+    const bell = new T.Group(); bell.position.set(0, 36.5, 0); bell.userData.dynamic = true; g.add(bell);
+    const b = put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
+    put(new T.SphereGeometry(0.5, 8, 6), 0x6b5a2a, 0, -3.5, 0, 1, 1, 1, 0, bell);
+    TB.bell = bell; placed.push([x, z, 12]);
+  }
+  // the fountain with its knight statue (Quentin: knock it later to spray the square; TB.statue)
+  {
+    const [x, z] = TB.FOUNTAIN, g = new T.Group(); g.position.set(x, 0.8, z); addTo(g);
+    put(cyl, 0xa79f8e, 0, 0.6, 0, 9, 1.2, 9, 0, g);
+    const wtr = put(cyl, 0x4fa3d1, 0, 1.15, 0, 8.3, 0.1, 8.3, 0, g, { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 });
+    put(cyl, 0xa79f8e, 0, 3, 0, 1.2, 4.5, 1.2, 0, g); put(cyl, 0xa79f8e, 0, 5.2, 0, 3.4, 0.5, 3.4, 0, g);
+    const st = new T.Group(); st.position.set(0, 5.5, 0); g.add(st); st.userData.dynamic = true;
+    blk(0x8f948f, 0, 0, 0, 1.6, 2.6, 1, 0, st); blk(0x8f948f, 0, 2.6, 0, 2.2, 2.2, 1.2, 0, st); blk(0x8f948f, 0, 4.8, 0, 1.1, 1.2, 1.1, 0, st);
+    const sw = blk(0x8f948f, 1.6, 3, 0.4, 0.3, 4.5, 0.3, 0, st); sw.rotation.z = -0.3;
+    const spray = new T.Mesh(new T.ConeGeometry(2.2, 5, 10, 1, true), new T.MeshBasicMaterial({ color: 0xcfeaf7, transparent: true, opacity: 0.45, depthWrite: false, side: T.DoubleSide }));
+    spray.position.set(0, 3.4, 0); spray.rotation.x = Math.PI; g.add(spray); spray.userData.dynamic = true;
+    TB.statue = st; TB.spray = spray; TB.fountainWater = wtr; placed.push([x, z, 11]);
+  }
+  // bunting: strings from the bell tower top out over the garden, little flags in every colour
+  {
+    const flags = [], cols = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047, 0xfb8c00, 0x8e24aa, 0xffffff];
+    const top = new T.Vector3(TB.BELL[0], 38, TB.BELL[1]);
+    for (let a = 0; a < 6.283; a += 0.42) {
+      const end = new T.Vector3(TW.x + Math.cos(a) * (TB.ISLE - 3), 7, TW.z + Math.sin(a) * (TB.ISLE - 3));
+      put(cyl6, 0x6b4a2a, end.x, 0.8 + 3.2, end.z, 0.25, 6.4, 0.25);
+      const L = top.distanceTo(end), n = Math.floor(L / 2.2);
+      for (let i = 1; i < n; i++) { const u = i / n, p = top.clone().lerp(end, u); p.y -= Math.sin(u * Math.PI) * 4; flags.push([p, cols[i % cols.length], Math.atan2(end.x - top.x, end.z - top.z)]); }
+    }
+    const fm = new T.InstancedMesh(new T.ConeGeometry(0.55, 1.1, 3), new T.MeshStandardMaterial({ roughness: 0.8, side: T.DoubleSide }), flags.length), m4 = new T.Matrix4(), q = new T.Quaternion(), cc = new T.Color();
+    flags.forEach(([p, c, ry], i) => { q.setFromEuler(new T.Euler(Math.PI, ry, 0)); m4.compose(p, q, new T.Vector3(1, 1, 0.12)); fm.setMatrixAt(i, m4); fm.setColorAt(i, cc.setHex(c)); });
+    addTo(fm);
+  }
+  // round the outside of the courtyard: a crowd fence, market stalls, then tall houses against the castle wall
+  const crowd = []; // [x, z, face, colour] townsfolk (src/28-thistle.js makes them cheer)
+  {
+    for (let a = 0; a < 6.283; a += 3.2 / TB.CY) { const x = TW.x + Math.cos(a) * (TB.CY + 1.5), z = TW.z + Math.sin(a) * (TB.CY + 1.5); if (nearLane(x, z, 4)) continue; blk(0x7a5a3a, x, 0, z, 0.3, 1.1, 0.3); }
+    for (let a = 0; a < 6.283; a += 3 / TB.CY) { const x = TW.x + Math.cos(a) * (TB.CY + 1.5), z = TW.z + Math.sin(a) * (TB.CY + 1.5); if (nearLane(x, z, 4)) continue; blk(0x8a6a48, x, 0.9, z, 0.2, 0.15, 3.1, -a); }
+    const STALL = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047, 0xfb8c00, 0x8e24aa];
+    let n = 0;
+    for (let a = 0; a < 6.283; a += 13 / (TB.CY + 6)) {
+      const r = TB.CY + 6, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (nearLane(x, z, 12)) continue;
+      const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(TW.x - x, TW.z - z); addTo(g);
+      blk(0x8a6a48, 0, 0, 0, 7, 1.2, 3, 0, g); // the counter
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0x5a3a22, sx * 3.3, 0, sz * 1.4, 0.25, 3.6, 0.25, 0, g);
+      put(prism, STALL[n++ % STALL.length], 0, 3.6, 0, 3.6, 1.4, 7.6, Math.PI / 2, g); // striped awning
+      for (let i = 0; i < 4; i++) blk(pick([0xe53935, 0xffb300, 0x7cb342, 0x8d6e63, 0xf5f5f5]), -2.4 + i * 1.6, 1.2, 0.3, 1.1, 0.6, 1.1, 0, g); // the goods
+    }
+    for (let a = 0; a < 6.283; a += 0.9 / TB.CY * 2.2) { // townsfolk all round behind the fence
+      const r = TB.CY + 2.6 + rnd() * 1.8, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (nearLane(x, z, 3) || rnd() < 0.25) continue;
+      crowd.push([x, z, Math.atan2(TW.x - x, TW.z - z)]);
+    }
+    for (let a = 0; a < 6.283; a += 2.4 / TB.ISLE) { // and on the garden wall
+      const r = TB.ISLE - 2 - rnd() * 1.5, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (rnd() < 0.35) continue;
+      crowd.push([x, z, Math.atan2(x - TW.x, z - TW.z), 0.8]);
+    }
+    // houses: a row of tall ones against the castle wall (their roofs peep over it from outside)
+    for (let a = 0; a < 6.283; a += 16 / (TB.CY + 15)) {
+      const rr = TB.CY + 15.5, x = TW.x + Math.cos(a) * rr, z = TW.z + Math.sin(a) * rr; if (nearLane(x, z, 9)) continue;
+      house(x, z, Math.atan2(TW.x - x, TW.z - z), 14 + rnd() * 2, 9.5, 13 + rnd() * 8);
+    }
+  }
+  // ---- the castle walls: a ring with round towers, and a gatehouse wherever the lane goes through ----
+  const gates = [];
+  {
+    for (let k = 0; k < N; k++) { const a = thTownD(P[k].x, P[k].z) - TW.r, b = thTownD(P[(k + 1) % N].x, P[(k + 1) % N].z) - TW.r; if (a * b <= 0) gates.push({ k, ang: Math.atan2(P[k].z - TW.z, P[k].x - TW.x) }); }
+    const wr = TW.r + 3, gateHalf = (TB.HALF + 8) / wr;
+    const nearGate = a => gates.some(g => { let d = Math.abs(((a - g.ang) % 6.283 + 6.283) % 6.283); d = Math.min(d, 6.283 - d); return d < gateHalf; });
+    const seg = 6 / wr;
+    for (let a = 0; a < 6.283; a += seg) {
+      if (nearGate(a + seg / 2)) continue;
+      const am = a + seg / 2, x = TW.x + Math.cos(am) * wr, z = TW.z + Math.sin(am) * wr, ry = -am;
+      blk(0xb3a993, x, 0, z, 5, TB.WALL_H, 6.3, ry);
+      for (const s of [-1, 1]) { const [mx, mz] = [TW.x + Math.cos(am) * (wr + s * 2.1), TW.z + Math.sin(am) * (wr + s * 2.1)]; blk(0xa89e88, mx, TB.WALL_H, mz, 0.9, 1.6, 2.4, ry); }
+    }
+    for (let a = 0.12; a < 6.283; a += 0.3) {
+      if (nearGate(a) || gates.some(g => { let d = Math.abs(((a - g.ang) % 6.283 + 6.283) % 6.283); d = Math.min(d, 6.283 - d); return d < gateHalf + 0.06; })) continue;
+      const x = TW.x + Math.cos(a) * wr, z = TW.z + Math.sin(a) * wr;
+      put(cyl, 0xb9ae98, x, (TB.WALL_H + 7) / 2, z, 6.5, TB.WALL_H + 7, 6.5);
+      put(cone, 0x5a5f6b, x, TB.WALL_H + 7 + 4.5, z, 7.4, 9, 7.4);
+    }
+    const flagC = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047];
+    for (const g of gates) {
+      const a = g.ang, x = TW.x + Math.cos(a) * wr, z = TW.z + Math.sin(a) * wr, ry = -a;
+      for (const s of [-1, 1]) {
+        const b = a + s * (TB.HALF + 5.5) / wr, tx = TW.x + Math.cos(b) * wr, tz = TW.z + Math.sin(b) * wr;
+        blk(0xb9ae98, tx, 0, tz, 12, 28, 10, -b);
+        for (const m of [-1, 0, 1]) { const mx = tx + Math.cos(b) * m * 4, mz = tz + Math.sin(b) * m * 4; blk(0xa89e88, mx, 28, mz, 2.2, 2, 2.2, -b); }
+        const pole = blk(0x5a3a22, tx, 30, tz, 0.3, 7, 0.3); void pole;
+        blk(flagC[(gates.indexOf(g) * 2 + (s + 1) / 2) % 4], tx + Math.sin(-b) * 1.6, 34, tz + Math.cos(-b) * 1.6, 0.15, 2, 3.2, -b);
+      }
+      blk(0xb3a993, x, 22, z, 10, 6, (TB.HALF + 5.5) * 2, ry); // the arch over the lane (high: the camera rides under it)
+      for (let i = -5; i <= 5; i++) blk(0x3b3026, x - Math.sin(a) * i * 2.4, 20.2, z + Math.cos(a) * i * 2.4, 0.5, 1.8, 0.4, ry); // portcullis teeth (raised)
+      const sign = new T.Mesh(new T.PlaneGeometry(16, 4), new T.MeshBasicMaterial({ map: signTexture(['THISTLEBRIDGE'], '#7b1f1f', '#f5e6b0'), side: T.DoubleSide }));
+      sign.position.set(x, 24.5, z); sign.rotation.y = Math.PI / 2 - a; addTo(sign);
+    }
+    TB.gates = gates;
+  }
+
+  // ---- the countryside ----
+  // the Coaching Inn on the inside of its bend: a long two-storey inn with a carriage arch right through it.
+  // Smash the big wooden doors and drive through (the shortcut, src/28-thistle.js); the yard wall keeps the rest of the bend.
+  {
+    const C = TB.INNCUT, mx = C[1][0], mz = C[1][1];
+    const dx = C[2][0] - C[0][0], dz = C[2][1] - C[0][1], ry = Math.atan2(dx, dz); // the passage runs along ry
+    const g = new T.Group(); g.position.set(mx, thHill(mx, mz) - 0.06 + 0.0, mz); g.rotation.y = ry; addTo(g);
+    const gy = (() => { const o = lane(mx, mz); return P[o.k].y - 0.06; })(); g.position.y = gy;
+    const half = TB.INNW + 0.5;
+    for (const s of [-1, 1]) {
+      blk(0xece0c4, s * (half + 10), 0, 0, 20, 12, 16, 0, g);
+      for (const yy of [4, 8]) blk(0x4a3424, s * (half + 10), yy - 0.25, 8.05, 20.1, 0.5, 0.2, 0, g);
+      for (const yy of [4, 8]) blk(0x4a3424, s * (half + 10), yy - 0.25, -8.05, 20.1, 0.5, 0.2, 0, g);
+      for (let i = 0; i < 4; i++) for (const yy of [1.5, 5.5, 9]) blk(0x2c3440, s * (half + 3 + i * 4.6), yy, 8.1, 1.4, 1.7, 0.15, 0, g, { emissive: 0xffb74d, emissiveIntensity: 0.15 });
+    }
+    blk(0xece0c4, 0, 8, 0, half * 2, 4, 16, 0, g); // the room over the arch
+    const roof = put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
+    blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
+    const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
+    sign.position.set(0, 9.8, 8.3); g.add(sign);
+    TB.innFrame = { x: mx, z: mz, y: gy, ry, half };
+    // the carriage doors (smashable) at the way in, the end the lane comes from
+    const doors = new T.Group(); doors.userData.dynamic = true; g.add(doors); doors.position.set(0, 0, -8.4);
+    for (const s of [-1, 1]) {
+      const leaf = new T.Group(); leaf.position.set(s * half, 0, 0); doors.add(leaf);
+      blk(0x6d4426, -s * half / 2, 0, 0, half - 0.1, 7.4, 0.5, 0, leaf);
+      for (const yy of [1.2, 3.6, 6]) blk(0x2b2b2b, -s * half / 2, yy, -0.3, half - 0.4, 0.35, 0.1, 0, leaf, { metalness: 0.6, roughness: 0.4 });
+    }
+    // the door is "ahead" of the shortcut's start: point the doors at the way in
+    const enter = new T.Vector3(C[0][0], 0, C[0][1]).sub(new T.Vector3(mx, 0, mz));
+    if (enter.x * Math.sin(ry) + enter.z * Math.cos(ry) > 0) doors.position.z = 8.4;
+    TB.doors = doors;
+    // the yard wall along the inside of the bend, and walls lining the shortcut out in the open
+    for (const pts of [C]) {
+      const cv = new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z))), sp = cv.getSpacedPoints(60);
+      for (let i = 0; i < sp.length - 1; i++) {
+        const p = sp[i], q = sp[i + 1], ang = Math.atan2(q.x - p.x, q.z - p.z), nx = Math.cos(ang), nz = -Math.sin(ang);
+        for (const s of [-1, 1]) {
+          const x = (p.x + q.x) / 2 + nx * s * (TB.INNW + 0.8), z = (p.z + q.z) / 2 + nz * s * (TB.INNW + 0.8);
+          if (Math.hypot(x - mx, z - mz) < 22) continue; // the inn itself
+          const o = lane(x, z); if (Math.abs(o.lat) < o.lim + 0.5) continue;
+          blk(0x9a9080, x, P[o.k].y - 0.06, z, 1.2, 1.6, p.distanceTo(q) + 0.3, ang);
+          if (i % 6 === 0) { put(cyl6, 0x3b3026, x, P[o.k].y + 2, z, 0.18, 4, 0.18); const l = put(new T.SphereGeometry(0.45, 8, 6), 0xffcc66, x, P[o.k].y + 4.1, z, 1, 1, 1, 0, undefined, { emissive: 0xffaa33, emissiveIntensity: 1.2 }); void l; }
+        }
+      }
+    }
+    placed.push([mx, mz, 30]);
+    // hay carts in the inn yard
+    for (const s of [-1, 1]) { const [x, z] = loc(mx, mz, ry, 18, s * 24); if (!drivable(x, z, 4)) { blk(0x8a6a48, x, P[lane(x, z).k].y, z, 3, 1.6, 6, ry); blk(0xe6c36a, x, P[lane(x, z).k].y + 1.6, z, 2.8, 1.6, 5.6, ry); } }
+  }
+  // the windmill on Windmill Hill, right beside the crest jump; its sails turn (TB.sails)
+  {
+    const [x, z] = TB.WINDMILL, y = (() => { const o = lane(x, z); return Math.max(P[o.k].y, thHill(x, z)) - 0.5; })();
+    put(new T.CylinderGeometry(4.2, 6.5, 20, 12), 0xe9dfca, x, y + 10, z, 1, 1, 1);
+    put(cone, 0x6b4a3a, x, y + 23.5, z, 5.5, 7, 5.5);
+    const k = nearestOnTrack(x, z).i, face = Math.atan2(P[k].x - x, P[k].z - z);
+    blk(0x5a3a22, x + Math.sin(face) * 6.3, y, z + Math.cos(face) * 6.3, 2.4, 3.8, 0.4, face);
+    const sails = new T.Group(); sails.position.set(x + Math.sin(face) * 5.6, y + 19, z + Math.cos(face) * 5.6); sails.rotation.y = face; sails.userData.dynamic = true; addTo(sails);
+    const hub = new T.Group(); sails.add(hub);
+    for (let i = 0; i < 4; i++) { const arm = new T.Group(); arm.rotation.z = i * Math.PI / 2; hub.add(arm); blk(0x5a3a22, 0, 0, 0.6, 0.6, 16, 0.4, 0, arm); blk(0xf3ead6, 1.6, 3, 0.7, 2.6, 12.5, 0.15, 0, arm); }
+    TB.sails = hub; placed.push([x, z, 14]);
+    // sheep in a pen behind the windmill
+    for (let i = 0; i < 14; i++) { const sx = x - 30 + rnd() * 40, sz = z - 40 - rnd() * 30; if (drivable(sx, sz, 6)) continue; const sy = thHill(sx, sz); blk(0xf4f1ea, sx, sy + 0.5, sz, 1.3, 1.1, 2, rnd() * 6); blk(0x2b2b2b, sx, sy + 1, sz, 0.6, 0.6, 0.6, rnd() * 6); }
+  }
+  // lumberjacks and log piles down the far side of Windmill Hill (TB.jacks chop)
+  TB.jacks = [];
+  {
+    const k0 = K(def.crestF) + Math.round(25 / SPACING), k1 = kBridge - Math.round(50 / SPACING);
+    for (let k = k0, j = 0; k < k1; k += Math.round(22 / SPACING), j++) {
+      const s = j % 2 ? 1 : -1, lim = s > 0 ? LIM_L[k] : LIM_R[k], p = trackPoint(k, s * (lim + 6)), ry = Math.atan2(TAN[k].x, TAN[k].z);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4 - r; c++) { const m = put(cyl, 0x8a5a32, 0, 0, 0, 0.7, 7, 0.7); m.rotation.set(0, 0, Math.PI / 2); m.rotation.order = 'YZX'; m.rotation.y = ry;
+        const off = (c - (3 - r) / 2) * 1.45; m.position.set(p.x + NRM[k].x * s * off, p.y + 0.7 + r * 1.25, p.z + NRM[k].z * s * off); }
+      if (j % 2 === 0) {
+        const jg = new T.Group(); const q = trackPoint(k + 6, s * (lim + 3.5)); jg.position.set(q.x, q.y, q.z); jg.rotation.y = ry + Math.PI / 2 * s; jg.userData.dynamic = true; addTo(jg);
+        blk(0x2b2b2b, 0, 0, 0, 0.9, 1.1, 0.6, 0, jg); blk(0xc62828, 0, 1.1, 0, 1.1, 1.3, 0.7, 0, jg); blk(0xe0b48a, 0, 2.4, 0, 0.65, 0.65, 0.65, 0, jg);
+        const axe = new T.Group(); axe.position.set(0.6, 1.9, 0); jg.add(axe); blk(0x6b4a2a, 0, 0, 0.4, 0.15, 1.6, 0.15, 0, axe); blk(0x9e9e9e, 0, 1.4, 0.55, 0.15, 0.35, 0.6, 0, axe, { metalness: 0.7 });
+        TB.jacks.push({ axe, ph: j });
+      }
+    }
+  }
+  // the Big Bridge: a stone deck with parapets and two big arches over the gorge
+  {
+    const [k0, k1] = TB.bridgeK, kk = []; for (let k = k0; k !== k1; k = (k + 1) % N) kk.push(k);
+    for (let i = 0; i < kk.length - 1; i += 2) {
+      const k = kk[i], q = kk[Math.min(kk.length - 1, i + 2)], ry = Math.atan2(TAN[k].x, TAN[k].z), len = Math.hypot(P[q].x - P[k].x, P[q].z - P[k].z) + 0.2;
+      const cx = (P[k].x + P[q].x) / 2, cz = (P[k].z + P[q].z) / 2, cy = (P[k].y + P[q].y) / 2;
+      put(boxGeo, 0xa39a8a, cx, cy - 1.2, cz, (TB.BRIDGE.deck + 1.6) * 2, 2.4, len, ry);
+      for (const s of [-1, 1]) blk(0xb3a993, cx + NRM[k].x * s * (TB.BRIDGE.deck + 0.9), cy, cz + NRM[k].z * s * (TB.BRIDGE.deck + 0.9), 1.4, 1.3, len, ry);
+    }
+    const km = kBridge, ry = Math.atan2(TAN[km].x, TAN[km].z), y0 = P[km].y;
+    for (const s of [-1, 1]) { // the piers at the gorge edges and an arch between them
+      const p = trackPoint(km + s * Math.round(TB.GORGE * 1.15 / SPACING), 0);
+      put(boxGeo, 0x968c7c, p.x, (p.y - 16) / 2 + 0.0 - 1, p.z, (TB.BRIDGE.deck + 1.6) * 2, p.y + 16, 6, ry);
+    }
+    for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) { const p = trackPoint(km + Math.round(i * 5 / SPACING), s * (TB.BRIDGE.deck + 1.6 + 1)); put(cyl6, 0x968c7c, p.x, p.y - 9, p.z, 1.1, 16, 1.1); }
+    // fence posts with rope along the gorge edges beside the bridge, so the drop is easy to see
+    for (let k = km - Math.round(80 / SPACING); k < km + Math.round(80 / SPACING); k += 2) {
+      for (const s of [-1, 1]) for (let lat = TB.BRIDGE.deck + 4; lat < TB.HALF + TB.FIELD; lat += 3.2) {
+        const p = trackPoint(k, s * lat), rd = thRiverDist(p.x, p.z);
+        if (Math.abs(rd - TB.GORGE - 2) < 1.6 && (k % 6 === 0)) blk(0xe8e2d0, p.x, P[k].y - 0.06, p.z, 0.3, 1.2, 0.3);
+      }
+    }
+  }
+  // farmsteads, hay bales and lots of trees out in the country, never on the drivable fields
+  {
+    const X0 = -400, X1 = 800, Z0 = -700, Z1 = 500;
+    for (let n = 0, made = 0; n < 400 && made < 34; n++) {
+      const x = X0 + rnd() * (X1 - X0), z = Z0 + rnd() * (Z1 - Z0);
+      if (thTownD(x, z) < TW.r + 30 || thRiverDist(x, z) < TB.GORGE + 20 || !clear(x, z, 16) || drivable(x, z, 22)) continue;
+      placed.push([x, z, 16]); made++;
+      const y = thHill0(x, z) * smooth01((thTownD(x, z) - TW.r - 5) / 45), ry = rnd() * 3;
+      const g = house(x, z, ry, 12 + rnd() * 4, 9, 7 + rnd() * 3); g.position.y = y - 0.5;
+      if (rnd() < 0.5) { const [bx, bz] = loc(x, z, ry, 0, 16); if (!drivable(bx, bz, 12)) { const b = new T.Group(); b.position.set(bx, y - 0.5, bz); b.rotation.y = ry; addTo(b); blk(0xa0392a, 0, 0, 0, 12, 8, 16, 0, b); const r = put(prism, 0x4a4a4a, 0, 8, 0, 13, 5, 17, 0, b); void r; } }
+    }
+    const bales = [];
+    for (let n = 0; n < 900 && bales.length < 110; n++) {
+      const x = X0 + rnd() * (X1 - X0), z = Z0 + rnd() * (Z1 - Z0);
+      if (thTownD(x, z) < TW.r + 20 || thRiverDist(x, z) < TB.GORGE + 10 || !clear(x, z, 2) || drivable(x, z, 5)) continue;
+      bales.push([x, thHill0(x, z) * smooth01((thTownD(x, z) - TW.r - 5) / 45), z]);
+    }
+    const bm = new T.InstancedMesh(cyl, mat(0xe2c26a), bales.length), m4 = new T.Matrix4(), q = new T.Quaternion();
+    bales.forEach(([x, y, z], i) => { q.setFromEuler(new T.Euler(Math.PI / 2, rnd() * 3, 0, 'YXZ')); m4.compose(new T.Vector3(x, y + 1.2, z), q, new T.Vector3(1.3, 1.8, 1.3)); bm.setMatrixAt(i, m4); });
+    bm.castShadow = true; addTo(bm);
+    const trees = [];
+    for (let n = 0; n < 9000 && trees.length < 1300; n++) {
+      const x = X0 - 40 + rnd() * (X1 - X0 + 80), z = Z0 - 40 + rnd() * (Z1 - Z0 + 80);
+      // woods: thicker down the far side of Windmill Hill and along the river
+      const wood = (Math.hypot(x - 250, z + 560) < 120) || (thRiverDist(x, z) < 70);
+      if (!wood && rnd() < 0.55) continue;
+      if (thTownD(x, z) < TW.r + 14 || thRiverDist(x, z) < TB.GORGE + 4 || !clear(x, z, 3) || drivable(x, z, 6)) continue;
+      const y = thHill0(x, z) * smooth01((thTownD(x, z) - TW.r - 5) / 45);
+      // the gorge sides sink below the fields
+      const cut = smooth01((TB.GORGE + 8 - thRiverDist(x, z)) / 12);
+      trees.push([x, y * (1 - cut) + (Math.min(y, 0) - 14) * cut, z, 0.8 + rnd() * 0.7]);
+    }
+    const tm = new T.InstancedMesh(cone, mat(0x2f6b2e), trees.length), trm = new T.InstancedMesh(cyl6, mat(0x5a3d26), trees.length), cc = new T.Color();
+    trees.forEach(([x, y, z, s], i) => {
+      m4.compose(new T.Vector3(x, y + 2 * s + 5 * s, z), new T.Quaternion(), new T.Vector3(3.4 * s, 10 * s, 3.4 * s)); tm.setMatrixAt(i, m4);
+      tm.setColorAt(i, cc.setHex([0x2f6b2e, 0x3c7d34, 0x285d28, 0x4b8a3a][i % 4]));
+      m4.compose(new T.Vector3(x, y + 1.2 * s, z), new T.Quaternion(), new T.Vector3(0.45 * s, 2.4 * s, 0.45 * s)); trm.setMatrixAt(i, m4);
+    });
+    tm.castShadow = trm.castShadow = true; addTo(tm); addTo(trm);
+  }
+
+  // ---- tree lines just beyond the hedges, so the lanes feel like proper country lanes ----
+  {
+    const tl = [];
+    for (let k = 0; k < N; k += Math.round(9 / SPACING)) {
+      if (IN_TOWN[k]) continue;
+      for (const s of [-1, 1]) {
+        if (rnd() < 0.35) continue;
+        const lim = s > 0 ? LIM_L[k] : LIM_R[k], p = trackPoint(k, s * (lim + 6 + rnd() * 8));
+        if (thTownD(p.x, p.z) < TW.r + 14 || thRiverDist(p.x, p.z) < TB.GORGE + 4 || drivable(p.x, p.z, 4) || !clear(p.x, p.z, 3)) continue;
+        const y = (() => { const cut = smooth01((TB.GORGE + 8 - thRiverDist(p.x, p.z)) / 12); return P[k].y * (1 - cut) - 14 * cut; })();
+        tl.push([p.x, y, p.z, 0.9 + rnd() * 0.5, rnd()]);
+      }
+    }
+    const crown = new T.InstancedMesh(new T.SphereGeometry(1, 9, 7), mat(0x3d7a32), tl.length), trunk = new T.InstancedMesh(cyl6, mat(0x5a3d26), tl.length), m4 = new T.Matrix4(), cc = new T.Color();
+    tl.forEach(([x, y, z, s, r], i) => {
+      m4.compose(new T.Vector3(x, y + 7 * s, z), new T.Quaternion(), new T.Vector3(4.2 * s, 4.6 * s, 4.2 * s)); crown.setMatrixAt(i, m4);
+      crown.setColorAt(i, cc.setHex([0x3d7a32, 0x4f8a35, 0x5d9a3c, 0x356b2b][Math.floor(r * 4)]));
+      m4.compose(new T.Vector3(x, y + 2 * s, z), new T.Quaternion(), new T.Vector3(0.5 * s, 4 * s, 0.5 * s)); trunk.setMatrixAt(i, m4);
+    });
+    crown.castShadow = trunk.castShadow = true; addTo(crown); addTo(trunk);
+  }
+  // ---- things to smash (src/28-thistle.js): hay bales out in the fields, log stacks on Windmill Hill,
+  // barrels, crates and pumpkin carts on the courtyard cobbles. They never block you: they burst. ----
+  {
+    const KINDS = {
+      hay:    { geo: cyl, col: 0xe2c26a, sc: [1.3, 1.7, 1.3], rx: Math.PI / 2, y: 1.3, burst: [0xf2d27a, 0xc9a24a], slow: 0.95 },
+      logs:   { geo: cyl, col: 0x8a5a32, sc: [0.6, 6, 0.6], rx: Math.PI / 2, y: 0.6, burst: [0x8d5a32, 0xd7b98a], slow: 0.9 },
+      barrel: { geo: cyl, col: 0x7a4a26, sc: [0.75, 1.5, 0.75], rx: 0, y: 0.75, burst: [0x7a4a26, 0x3b2a1e], slow: 0.96 },
+      crate:  { geo: boxGeo, col: 0xb98a52, sc: [1.4, 1.4, 1.4], rx: 0, y: 0.7, burst: [0xb98a52, 0xe3c48f], slow: 0.96 },
+      pumpkin:{ geo: new T.SphereGeometry(1, 10, 7), col: 0xf08a1e, sc: [0.9, 0.7, 0.9], rx: 0, y: 0.6, burst: [0xf08a1e, 0xffc46b], slow: 0.97 },
+    };
+    const items = [], add = (kind, x, y, z, ry) => { if (!clear(x, z, 1.2)) return; placed.push([x, z, 1.2]); items.push({ kind, x, y, z, ry }); };
+    // hay bales in little groups out in the fields, both sides, every 70 m or so
+    for (let k = 0, j = 0; k < N; k += Math.round(70 / SPACING), j++) {
+      if (IN_TOWN[k] || Math.abs(sdK(k, kBridge)) < 60) continue;
+      const s = j % 2 ? 1 : -1, lim = s > 0 ? LIM_L[k] : LIM_R[k]; if (lim < 20) continue;
+      const lat = s * (TB.HALF + 6 + rnd() * (lim - TB.HALF - 12)), n = 2 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) { const p = trackPoint(k + Math.round((i - n / 2) * 3 / SPACING), lat + (rnd() - 0.5) * 3); add(Math.abs(sdK(k, K(def.crestF))) < 260 && rnd() < 0.5 ? 'logs' : 'hay', p.x, p.y, p.z, Math.atan2(TAN[k].x, TAN[k].z) + (rnd() - 0.5) * 0.6); }
+    }
+    // barrels, crates and pumpkins dotted round the courtyard cobbles (off the lane)
+    for (let n = 0; n < 60; n++) {
+      const a = rnd() * 6.283, r = TB.ISLE + 6 + rnd() * (TB.CY - TB.ISLE - 10), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
+      if (nearLane(x, z, 2)) continue;
+      const kind = ['barrel', 'crate', 'pumpkin'][n % 3];
+      for (let i = 0; i < 3; i++) add(kind, x + (rnd() - 0.5) * 4, 0, z + (rnd() - 0.5) * 4, rnd() * 3);
+    }
+    TB.smash = [];
+    for (const [kind, K2] of Object.entries(KINDS)) {
+      const list = items.filter(o => o.kind === kind); if (!list.length) continue;
+      const im = new T.InstancedMesh(K2.geo, mat(K2.col), list.length); im.userData.dynamic = true; im.castShadow = true; addTo(im);
+      list.forEach((o, i) => { o.im = im; o.i = i; o.K = K2; o.alive = true; o.t = 0; TB.smash.push(o); });
+    }
+    TB.smashKinds = KINDS;
+    if (typeof thSmashPose === 'function') for (const o of TB.smash) thSmashPose(o);
+  }
+  // ---- the townsfolk: one instanced crowd, moved by src/28-thistle.js (they jump and wave as cars go by) ----
+  {
+    const body = new T.InstancedMesh(boxGeo, new T.MeshStandardMaterial({ roughness: 0.8 }), crowd.length);
+    const head = new T.InstancedMesh(boxGeo, mat(0xe0b48a), crowd.length);
+    const CLOTH = [0xc8371e, 0x2f6db5, 0x2f8a3e, 0x8f4fd0, 0xe08a1e, 0x6b4a2a, 0xf0e6d0, 0x1f3b5a];
+    const cc = new T.Color();
+    crowd.forEach((c, i) => body.setColorAt(i, cc.setHex(CLOTH[i % CLOTH.length])));
+    body.userData.dynamic = head.userData.dynamic = true; body.castShadow = true;
+    body.frustumCulled = head.frustumCulled = false;
+    addTo(body); addTo(head);
+    TB.crowd = { list: crowd.map(([x, z, face, y0]) => ({ x, z, face, y0: y0 || 0, ph: rnd() * 6, cheer: 0 })), body, head };
+  }
+  if (typeof thistleBuilt === 'function') thistleBuilt(def);
+  themeTick = (dt, t) => { if (typeof thistleTick === 'function') thistleTick(dt, t); };
+};

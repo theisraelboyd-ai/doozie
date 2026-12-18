@@ -1,0 +1,135 @@
+// Thistlebridge test: the castle-town track's bones. Soft walls keep cars on (hedges, the castle wall, the
+// garden in the middle of the courtyard), the courtyard cobbles are drivable, a car that misses the Big
+// Bridge falls in the river but one on the deck is held by the parapet, the inn doors smash, hay bales
+// burst, the bell rings on the last lap, and computer cars get round a full lap without falling off.
+//   node tests/thistle.mjs
+import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
+
+const site = await startSite(), browser = await launch();
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
+const start = async (mode = 'knockout', weapons = false) => {
+  await page.evaluate(([mode, weapons]) => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'thistle'; s.settings.mode = mode; s.settings.weapons = weapons; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch(); }, [mode, weapons]);
+  await waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'race never started on Thistlebridge');
+};
+const helpers = () => {
+  const s = window.__shunt, TB = window.__thistle.TB;
+  if (!window.__hGuard) { window.__hGuard = true; const guard = () => { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); requestAnimationFrame(guard); }; guard(); }
+  window.__h = {
+    frame: () => new Promise(r => requestAnimationFrame(r)),
+    async ready() { const t0 = performance.now(); while (s.state !== 'race' && performance.now() - t0 < 90000) await this.frame(); },
+    async wait(sec, each) { const t0 = s.raceT; while (s.raceT - t0 < sec && s.state === 'race') { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); if (each && each() === false) break; await this.frame(); } },
+    nearest(x, z) { let bi = 0, bd = 1e18; for (let k = 0; k < 1300; k++) { const p = window.__tsuP(k), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = k; } } return bi; },
+    place(c, x, z, h, speed) { c.alive = true; c.falling = false; c.lost = false; c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * speed, Math.cos(h) * speed); c.y = 0; c.vy = 0; c.air = false; c.idx = this.nearest(x, z); c.gyTick = null; c.thDeck = false; c.mesh.group.visible = true; },
+    leader() { return s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog)[0] || s.cars.find(c => c.active) || s.cars[0]; },
+    // a point lat metres left of the road near (x, z), with the road's heading there
+    at(x, z, lat) { const k = this.nearest(x, z), p = window.__tsuP(k), q = window.__tsuP((k + 3) % 1300), tx = q.x - p.x, tz = q.z - p.z, l = Math.hypot(tx, tz); return { x: p.x - tz / l * lat, z: p.z + tx / l * lat, h: Math.atan2(tx, tz), tx: tx / l, tz: tz / l, nx: -tz / l, nz: tx / l }; },
+    TB,
+  };
+};
+try {
+  await page.goto(site.url);
+  await waitFor(page, () => window.__shunt && window.__thistle && window.__tsuP, null, 30000, 'game never loaded');
+  await start();
+  await page.evaluate(helpers);
+  const info = await page.evaluate(() => ({ len: Math.round(window.__thistle.TB.LIM_L.length), gates: window.__thistle.TB.gates.length, smash: window.__thistle.TB.smash.length }));
+  pass(`A four-computer race starts on Thistlebridge (${info.gates} gates through the castle walls, ${info.smash} things to smash)`);
+
+  // drive flat out sideways into the hedge on the Country Lanes: held on the fields
+  const hedge = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), a = H.at(-10, -220, 20);
+    H.place(c, a.x, a.z, Math.atan2(a.nx, a.nz), 30);
+    let maxLat = 0; await H.wait(2.5, () => { const lat = (c.pos.x - a.x) * a.nx + (c.pos.z - a.z) * a.nz + 20; maxLat = Math.max(maxLat, lat); });
+    return { ok: c.alive && !c.falling && maxLat < H.TB.HALF + H.TB.FIELD + 3, maxLat: Math.round(maxLat) };
+  });
+  if (hedge.ok) pass(`A car driven flat out into the hedge stays on the fields (got ${hedge.maxLat} m from the lane)`); else fail('Hedge: ' + JSON.stringify(hedge));
+
+  // the courtyard: drive across the cobbles towards the garden: drivable, then held by the garden wall
+  const court = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), TW = H.TB.TOWN;
+    const x = TW.x - 140, z = TW.z; H.place(c, x, z, Math.atan2(TW.x - x, TW.z - z), 28);
+    let minR = 1e9, maxV = 0; await H.wait(4, () => { c.h = Math.atan2(TW.x - c.pos.x, TW.z - c.pos.z); const r = Math.hypot(c.pos.x - TW.x, c.pos.z - TW.z); minR = Math.min(minR, r); maxV = Math.max(maxV, Math.hypot(c.vel.x, c.vel.y)); });
+    return { ok: c.alive && !c.falling && minR > H.TB.ISLE - 3 && minR < H.TB.ISLE + 10, minR: Math.round(minR) };
+  });
+  if (court.ok) pass(`The courtyard cobbles are drivable right up to the garden wall, which holds you (closest ${court.minR} m from the middle)`); else fail('Courtyard: ' + JSON.stringify(court));
+
+  // the castle wall: drive out of the courtyard away from the gates: held inside
+  const wall = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), TW = H.TB.TOWN, a = 2.0; // well away from both gates
+    const x = TW.x + Math.cos(a) * 160, z = TW.z + Math.sin(a) * 160; H.place(c, x, z, Math.atan2(Math.cos(a), Math.sin(a)), 30);
+    let maxR = 0; await H.wait(4, () => { c.h = Math.atan2(c.pos.x - TW.x, c.pos.z - TW.z); maxR = Math.max(maxR, Math.hypot(c.pos.x - TW.x, c.pos.z - TW.z)); });
+    return { ok: c.alive && !c.falling && maxR < H.TB.CY + 2, maxR: Math.round(maxR) };
+  });
+  if (wall.ok) pass(`The crowd fence round the courtyard holds a car (furthest ${wall.maxR} m from the middle, fence at 188 m)`); else fail('Castle wall: ' + JSON.stringify(wall));
+
+  // the Big Bridge: on the deck you're safe (even steering into the parapet); off it you fall in the river
+  const bridge = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), B = H.TB.BRIDGE;
+    const a = H.at(B.x - 60, B.z, 0); H.place(c, a.x, a.z, a.h, 26);
+    await H.wait(1.2); const steer = H.at(B.x, B.z, 0); c.h = steer.h + 0.5; // aim at the parapet mid-bridge
+    let fell = false; await H.wait(2, () => { if (c.falling) fell = true; c.h = steer.h + 0.5; });
+    const deckOk = !fell && c.alive;
+    const b = H.at(B.x - 60, B.z, 26); H.place(c, b.x, b.z, b.h, 26); // up the field beside the bridge
+    const toast = document.getElementById('toast'); let said = '';
+    await H.wait(4, () => { said = toast.textContent; if (c.falling) return false; c.h = b.h; });
+    return { ok: deckOk && c.falling, deckOk, fellOff: c.falling, said };
+  });
+  if (bridge.ok) pass(`The bridge parapet holds a car on the deck, and a car that misses the bridge falls in the river ("${bridge.said}")`); else fail('Bridge: ' + JSON.stringify(bridge));
+
+  // the inn: smash the carriage doors and drive through the passage
+  const inn = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), C = H.TB.INNCUT, TH = window.__thistle.TH;
+    window.__thistle.stand();
+    const x = C[0][0] + (C[1][0] - C[0][0]) * 0.35, z = C[0][1] + (C[1][1] - C[0][1]) * 0.35, h = Math.atan2(C[1][0] - C[0][0], C[1][1] - C[0][1]);
+    H.place(c, x, z, h, 24);
+    let smashed = false, maxD = 0, v = 0;
+    await H.wait(6, () => { v = Math.max(v, Math.hypot(c.vel.x, c.vel.y)); if (!TH.door.up) smashed = true; c.h = Math.atan2(C[1][0] - c.pos.x, C[1][1] - c.pos.z); maxD = Math.max(maxD, window.__thistle.inn(c.pos.x, c.pos.z).d); if (Math.hypot(c.pos.x - C[1][0], c.pos.z - C[1][1]) < 6) return false; });
+    return { ok: smashed && c.alive && Math.hypot(c.pos.x - C[1][0], c.pos.z - C[1][1]) < 12, smashed, v: Math.round(v), ghost: !!c.ghost, maxD: +maxD.toFixed(1), left: Math.round(Math.hypot(c.pos.x - C[1][0], c.pos.z - C[1][1])) };
+  });
+  if (inn.ok) pass('A car smashes the inn doors and drives through the carriage passage'); else fail('Inn: ' + JSON.stringify(inn));
+
+  // hay bales burst
+  const hay = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), o = H.TB.smash.find(o => o.kind === 'hay' && o.alive);
+    const a = H.at(o.x, o.z, 0), back = 25; H.place(c, o.x - a.tx * back, o.z - a.tz * back, a.h, 22);
+    await H.wait(3, () => { c.h = Math.atan2(o.x - c.pos.x, o.z - c.pos.z); if (!o.alive) return false; });
+    return { ok: !o.alive };
+  });
+  if (hay.ok) pass('Driving into a hay bale bursts it'); else fail('Hay: ' + JSON.stringify(hay));
+
+  // a hay cart hides a good weapon: smash it and it's yours
+  const cart = await page.evaluate(async () => {
+    await window.__h.ready(); const s = window.__shunt; s.settings.weapons = true; const H = window.__h, c = H.leader(), o = H.TB.smash.find(o => o.kind === 'cart' && o.alive);
+    if (!o) return { ok: false, why: 'no hay carts' };
+    const hidden = !o.crate.m.visible;
+    c.item = null; const a = H.at(o.x, o.z, 0); H.place(c, o.x - a.tx * 25, o.z - a.tz * 25, a.h, 20);
+    await H.wait(3, () => { c.h = Math.atan2(o.x - c.pos.x, o.z - c.pos.z); if (c.item) return false; });
+    return { ok: hidden && !o.alive && !!c.item, hidden, smashed: !o.alive, item: c.item };
+  });
+  if (cart.ok) pass(`A hay cart hides a good weapon: smash it and you get it (${cart.item})`); else fail('Hay cart weapon: ' + JSON.stringify(cart));
+
+  // a full lap: computer cars get round without falling off (fresh laps race)
+  await start('laps', true);
+  const lap = await page.evaluate(async () => {
+    const s = window.__shunt, H = window.__h; let falls = 0, rung = false, minLap = 99;
+    const seen = new Set();
+    await new Promise(async r => {
+      const t0 = s.raceT;
+      while (s.state === 'race' && s.raceT - t0 < 260) {
+        for (const c of s.cars) if (c.active && c.falling && !seen.has(c)) { seen.add(c); falls++; } else if (!c.falling) seen.delete(c);
+        if (window.__thistle.TH.bell.ring) rung = true;
+        const lead = H.leader(); if (lead.lapShown >= 3 && s.raceT - t0 > 20) { await H.wait(4, () => { if (window.__thistle.TH.bell.ring) rung = true; }); break; }
+        await H.frame();
+      }
+      r();
+    });
+    const lead = H.leader();
+    return { lap: lead.lapShown, falls, rung, t: Math.round(s.raceT) };
+  });
+  if (lap.lap >= 3 && lap.falls <= 1) pass(`Computer cars race two full laps (to lap ${lap.lap} in ${lap.t} s) with ${lap.falls} falls`); else fail('Laps: ' + JSON.stringify(lap));
+  if (lap.rung) pass('The bell tower rings on the last lap'); else fail('The bell never rang on the last lap');
+
+  if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors');
+} catch (e) { fail(e.message); }
+await browser.close(); site.close();
+done('Thistlebridge test');

@@ -1,7 +1,7 @@
 // ---------- Track ----------
 // Builds the road, verges, kerbs and edges from a track definition (03-a-tracks-data.js),
 // then hands the scenery to the theme kit. buildTrack() can be called again to switch tracks.
-const ROAD_W = 8;           // half width of tarmac
+let ROAD_W = 8;             // half width of tarmac (a track can ask for another: def.roadW, e.g. Thistlebridge's 26 m lane)
 const SHOULDER = 6;         // normal verge width
 let N = 900;                // samples along the centre line (a track can ask for more: def.samples)
 const P = [], TAN = [], NRM = [], SH = [], MUD = [], NARROW = [];
@@ -96,7 +96,7 @@ function buildTrack(id) {
   trackGroup = new T.Group(); scene.add(trackGroup);
   curTrack = def; waterNormal = null; bobbers = []; themeTick = null; trackGroundHook = null; seed = 7;
   P.length = TAN.length = NRM.length = SH.length = MUD.length = NARROW.length = HGT.length = GRADE.length = 0;
-  N = def.samples || 900;
+  N = def.samples || 900; ROAD_W = def.roadW || 8;
   if (def.path || def.expand) {
     // turtle path (or a track's own layout builder): resample the dense centre line evenly by distance along the ground
     const ex = def.expand ? def.expand(def) : expandPath(def.path), pts = ex.pts, L = ex.length;
