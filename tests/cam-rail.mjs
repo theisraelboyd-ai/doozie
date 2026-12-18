@@ -107,7 +107,7 @@ try {
   await page.evaluate(() => window.__padSet(10, 0)); await page.waitForTimeout(400);
   const u0 = await page.evaluate(() => window.__camRail.ed.u);
   await page.evaluate(() => window.__padAxis(0, 1)); await page.waitForTimeout(1200); await page.evaluate(() => window.__padAxis(0, 0));
-  const pad = await page.evaluate(() => ({ u: window.__camRail.ed.u, n: window.__camRail.ed.keys.length }));
+  const pad = await page.evaluate(() => { const e = window.__camRail.ed; return { u: e.u, n: e.keys.length, onKey: e.keys.some(k => Math.abs(k.f - e.u) <= 15 / 1870) }; }); // (A on top of an existing key selects it instead of adding one)
   // (a press is held until the game has seen it: software graphics can take a while over a frame)
   await page.evaluate(() => window.__padSet(0, 1));
   await waitFor(page, n => window.__camRail.ed.keys.length > n, pad.n, 8000, 'A did not add a key').catch(() => {});
@@ -117,7 +117,7 @@ try {
   await waitFor(page, () => !window.__camRail.ed.open && window.__shunt.state === 'race', null, 8000, 'B did not close the editor');
   await page.evaluate(() => window.__padSet(1, 0));
   const moved = Math.round((((pad.u - u0) % 1) + 1) % 1 * 1870);
-  if (moved > 20 && n2 === pad.n + 1) pass(`On a controller: L3 opens, the stick slides ${moved} m along, A adds a key, B carries on racing`); else fail('Controller: ' + JSON.stringify({ u0, pad, n2 }));
+  if (moved > 20 && n2 === pad.n + (pad.onKey ? 0 : 1)) pass(`On a controller: L3 opens, the stick slides ${moved} m along, A ${pad.onKey ? 'picks the key that is already there' : 'adds a key'}, B carries on racing`); else fail('Controller: ' + JSON.stringify({ u0, pad, n2 }));
 
   // race on it: the leader always stays on screen
   const run = await page.evaluate(async () => {
