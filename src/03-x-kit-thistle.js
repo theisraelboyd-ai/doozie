@@ -31,6 +31,8 @@ const THISTLE = {
   POND: [372, -222, 30],
   HILLC: [180, -545],
   WINDMILL: [175, -535],
+  DRAGON: [281, -531],  // where the dragon lands, on the gorge's edge above the Big Bridge approach (lap 2 on)
+  ARMY: [[-40, -255], [32, -255], [32, -315], [-40, -315]], // the army's march, out of the North Gate then back and forth across the Country Lanes
   BELL: [-38, 92], FOUNTAIN: [28, 150],
   SECTIONS: [ // [name, x, z]: each starts at the road nearest that spot (Quentin calls shots by these numbers)
     ['Castle Courtyard', -158, 130], ['North Gate', -12, -100], ['Country Lanes', -10, -200], ['Coaching Inn', -4, -370],
@@ -261,6 +263,34 @@ KITS.thistle = function (def) {
     if (rnd() < 0.6) blk(0x7a6a5a, w * 0.25, h, -d * 0.15, 1.2, h * 0.4 + 2.5, 1.2, 0, g);
     return g;
   }
+  // a building that can catch fire and burn out (the lap-by-lap story, src/28-thistle.js): baked into one
+  // vertex-coloured mesh so it can turn to charcoal in one go, with flames ready on its roof
+  TB.burn = [];
+  const houseMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const charMat = new T.MeshStandardMaterial({ color: 0x2e2826, roughness: 1 });
+  const flameMat = [new T.MeshBasicMaterial({ color: 0xff6a10, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }),
+    new T.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })];
+  function burnable(g, top, size, set) {
+    g.updateMatrixWorld(true);
+    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), m4 = new T.Matrix4(), pos = [], nor = [], col = [];
+    g.traverse(o => {
+      if (!o.isMesh) return;
+      let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      geo.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+      const c = o.material.color, P2 = geo.attributes.position, N2 = geo.attributes.normal;
+      for (let i = 0; i < P2.count; i++) { pos.push(P2.getX(i), P2.getY(i), P2.getZ(i)); nor.push(N2.getX(i), N2.getY(i), N2.getZ(i)); col.push(c.r, c.g, c.b); }
+      geo.dispose();
+    });
+    while (g.children.length) g.remove(g.children[0]);
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    const mesh = new T.Mesh(geo, houseMat); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); g.userData.dynamic = true;
+    const fire = new T.Group(); fire.visible = false; fire.position.set(0, top, 0); g.add(fire);
+    for (let i = 0; i < 3; i++) { const f = new T.Mesh(cone, flameMat[i % 2]); f.position.set((i - 1) * size * 0.3, size * 0.4, (rnd() - 0.5) * 2); f.scale.set(size * 0.22, size * 0.8, size * 0.22); f.userData.ph = rnd() * 6; fire.add(f); }
+    const wp = new T.Vector3(); g.getWorldPosition(wp);
+    TB.burn.push({ g, mesh, fire, x: wp.x, z: wp.z, y: wp.y + top, size, set, state: 0 });
+  }
+  TB.houseMat = houseMat; TB.charMat = charMat;
 
   // ---- the courtyard: a huge ring of cobbles round a central garden ----
   {
@@ -280,7 +310,7 @@ KITS.thistle = function (def) {
     { const g = new T.Group(); g.position.set(TW.x, 0.8, TW.z); g.rotation.y = 0.5; addTo(g);
       for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) blk(0x4a3424, sx * 11, 0, sz * 6, 0.9, 6, 0.9, 0, g);
       blk(0xf0e3c6, 0, 6, 0, 24, 6, 13, 0, g); for (const sx of [-1, 1]) blk(0x4a3424, sx * 11.9, 6, 6.6, 0.4, 6, 0.3, 0, g);
-      put(prism, 0x8e3b2a, 0, 12, 0, 15, 7, 26, Math.PI / 2, g); }
+      put(prism, 0x8e3b2a, 0, 12, 0, 15, 7, 26, Math.PI / 2, g); burnable(g, 14, 16, 'town2'); }
   }
   // the bell tower (it rings on the last lap: src/28-thistle.js swings TB.bell)
   {
@@ -348,9 +378,11 @@ KITS.thistle = function (def) {
       crowd.push([x, z, Math.atan2(x - TW.x, z - TW.z), 0.8]);
     }
     // houses: a row of tall ones against the castle wall (their roofs peep over it from outside)
+    let hn = 0;
     for (let a = 0; a < 6.283; a += 16 / (TB.CY + 15)) {
       const rr = TB.CY + 15.5, x = TW.x + Math.cos(a) * rr, z = TW.z + Math.sin(a) * rr; if (nearLane(x, z, 9)) continue;
-      house(x, z, Math.atan2(TW.x - x, TW.z - z), 14 + rnd() * 2, 9.5, 13 + rnd() * 8);
+      const h = 13 + rnd() * 8, g = house(x, z, Math.atan2(TW.x - x, TW.z - z), 14 + rnd() * 2, 9.5, h);
+      if (hn++ % 3 === 0) burnable(g, h + 2, 12, hn % 2 ? 'town1' : 'town2'); // a third of them catch fire, in two waves
     }
   }
   // ---- the castle walls: a ring with round towers, and a gatehouse wherever the lane goes through ----
@@ -501,7 +533,8 @@ KITS.thistle = function (def) {
       if (thTownD(x, z) < TW.r + 30 || thRiverDist(x, z) < TB.GORGE + 20 || !clear(x, z, 16) || drivable(x, z, 22)) continue;
       placed.push([x, z, 16]); made++;
       const y = thHill0(x, z) * smooth01((thTownD(x, z) - TW.r - 5) / 45), ry = rnd() * 3;
-      const g = house(x, z, ry, 12 + rnd() * 4, 9, 7 + rnd() * 3); g.position.y = y - 0.5;
+      const fh = 7 + rnd() * 3, g = house(x, z, ry, 12 + rnd() * 4, 9, fh); g.position.y = y - 0.5;
+      if (Math.hypot(x - TB.DRAGON[0], z - TB.DRAGON[1]) < 330 || made % 4 === 0) burnable(g, fh + 1.5, 10, 'farm');
       if (rnd() < 0.5) { const [bx, bz] = loc(x, z, ry, 0, 16); if (!drivable(bx, bz, 12)) { const b = new T.Group(); b.position.set(bx, y - 0.5, bz); b.rotation.y = ry; addTo(b); blk(0xa0392a, 0, 0, 0, 12, 8, 16, 0, b); const r = put(prism, 0x4a4a4a, 0, 8, 0, 13, 5, 17, 0, b); void r; } }
     }
     const bales = [];
@@ -520,6 +553,7 @@ KITS.thistle = function (def) {
       const wood = (Math.hypot(x - 250, z + 560) < 120) || (thRiverDist(x, z) < 70);
       if (!wood && rnd() < 0.55) continue;
       if (thTownD(x, z) < TW.r + 14 || thRiverDist(x, z) < TB.GORGE + 4 || !clear(x, z, 3) || drivable(x, z, 6)) continue;
+      if (thSegDist(x, z, TB.DRAGON[0], TB.DRAGON[1], TB.BRIDGE.x - 60, TB.BRIDGE.z) < 32) continue; // keep the dragon's perch in view from the road
       const y = thHill0(x, z) * smooth01((thTownD(x, z) - TW.r - 5) / 45);
       // the gorge sides sink below the fields
       const cut = smooth01((TB.GORGE + 8 - thRiverDist(x, z)) / 12);
@@ -532,6 +566,8 @@ KITS.thistle = function (def) {
       m4.compose(new T.Vector3(x, y + 1.2 * s, z), new T.Quaternion(), new T.Vector3(0.45 * s, 2.4 * s, 0.45 * s)); trm.setMatrixAt(i, m4);
     });
     tm.castShadow = trm.castShadow = true; addTo(tm); addTo(trm);
+    tm.userData.dynamic = true; tm.frustumCulled = false; // (kept whole: the story burns some of them)
+    TB.treeSets = [{ im: tm, pts: trees.map(t => [t[0], t[2]]) }];
   }
 
   // ---- tree lines just beyond the hedges, so the lanes feel like proper country lanes ----
@@ -543,6 +579,7 @@ KITS.thistle = function (def) {
         if (rnd() < 0.35) continue;
         const lim = s > 0 ? LIM_L[k] : LIM_R[k], p = trackPoint(k, s * (lim + 6 + rnd() * 8));
         if (thTownD(p.x, p.z) < TW.r + 14 || thRiverDist(p.x, p.z) < TB.GORGE + 4 || drivable(p.x, p.z, 4) || !clear(p.x, p.z, 3)) continue;
+        if (thSegDist(p.x, p.z, TB.DRAGON[0], TB.DRAGON[1], TB.BRIDGE.x - 60, TB.BRIDGE.z) < 32) continue;
         const y = (() => { const cut = smooth01((TB.GORGE + 8 - thRiverDist(p.x, p.z)) / 12); return P[k].y * (1 - cut) - 14 * cut; })();
         tl.push([p.x, y, p.z, 0.9 + rnd() * 0.5, rnd()]);
       }
@@ -554,6 +591,8 @@ KITS.thistle = function (def) {
       m4.compose(new T.Vector3(x, y + 2 * s, z), new T.Quaternion(), new T.Vector3(0.5 * s, 4 * s, 0.5 * s)); trunk.setMatrixAt(i, m4);
     });
     crown.castShadow = trunk.castShadow = true; addTo(crown); addTo(trunk);
+    crown.userData.dynamic = true; crown.frustumCulled = false;
+    TB.treeSets.push({ im: crown, pts: tl.map(t => [t[0], t[2]]) });
   }
   // ---- things to smash (src/28-thistle.js): hay bales out in the fields, log stacks on Windmill Hill,
   // barrels, crates and pumpkin carts on the courtyard cobbles. They never block you: they burst. ----
@@ -600,6 +639,105 @@ KITS.thistle = function (def) {
     body.frustumCulled = head.frustumCulled = false;
     addTo(body); addTo(head);
     TB.crowd = { list: crowd.map(([x, z, face, y0]) => ({ x, z, face, y0: y0 || 0, ph: rnd() * 6, cheer: 0 })), body, head };
+  }
+  // ================= the lap-by-lap story (Quentin, 12-18): cheering crowds, then fires in the town, then the
+  // army marches out across the lanes and a dragon lands on the gorge's edge breathing fire across the road,
+  // then burnt trees and houses, the army running away, the portcullis closing and an empty, damaged square.
+  // Built here, hidden; src/28-thistle.js plays it. =================
+  const terrainY = (x, z) => {
+    const o = nearestOnTrack(x, z), k = o.i, lat = (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, lim = lat > 0 ? LIM_L[k] : LIM_R[k], td = thTownD(x, z);
+    let y = td < TW.r + 5 ? 0 : P[k].y - 0.2 + (thHill0(x, z) * smooth01((td - TW.r - 5) / 45) - P[k].y + 0.2) * smooth01((o.d - lim - 3) / 40);
+    const cut = smooth01((TB.GORGE + 8 - thRiverDist(x, z)) / 12); if (cut > 0) y = y * (1 - cut) + (Math.min(y, 0) - 14) * cut;
+    return y;
+  };
+  TB.terrainY = terrainY;
+  // the army: soldiers in red tabards with shields and spears (one instanced set per part)
+  {
+    const n = 26, mk = (geo, c) => { const im = new T.InstancedMesh(geo, typeof c === 'number' ? mat(c) : c, n); im.userData.dynamic = true; im.frustumCulled = false; im.castShadow = true; im.visible = false; addTo(im); return im; };
+    TB.army = {
+      n, legs: mk(boxGeo, 0x2b2b2b), body: mk(boxGeo, 0xb71c1c), head: mk(new T.SphereGeometry(1, 8, 6), 0x9e9e9e), shield: mk(cyl, 0x1e4fa0), spear: mk(cyl6, 0x6b4a2a),
+      men: Array.from({ length: n }, (_, i) => ({ i, x: 0, z: 0, y: 0, h: 0, s: 0, down: 0, flee: 0, vx: 0, vz: 0, gone: false, ph: rnd() * 6 })),
+    };
+    // the march loop's length
+    const A = TB.ARMY; let L = 0; for (let i = 0; i < A.length; i++) { const a = A[i], b = A[(i + 1) % A.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); } TB.army.loopLen = L;
+  }
+  // the dragon: a big red one, built from simple shapes so it reads from the chase camera
+  {
+    const D = new T.Group(); D.visible = false; D.userData.dynamic = true; D.scale.setScalar(1.5); addTo(D);
+    const red = mat(0x9a1c1c), dark = mat(0x5c0f0f), belly = mat(0xd9a441), horn = mat(0xeee6cf), wingM = new T.MeshStandardMaterial({ color: 0x6e1414, roughness: 0.8, side: T.DoubleSide });
+    const m = (geo, mt, x, y, z, sx, sy, sz, parent = D) => { const o = new T.Mesh(geo, mt); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; parent.add(o); return o; };
+    const sph = new T.SphereGeometry(1, 12, 9);
+    m(sph, red, 0, 7, 0, 4.2, 3.6, 8); m(sph, belly, 0, 6, 1, 3.2, 2.8, 6.6);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m(boxGeo, dark, sx * 2.8, 2.6, sz * 4, 1.4, 5.2, 1.6); // legs
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m(cone, horn, sx * 2.8, 0.3, sz * 4 + 0.9, 0.35, 0.8, 0.35).rotation.x = Math.PI / 2; // claws
+    // neck and head (the head group aims the fire)
+    const neck = new T.Group(); neck.position.set(0, 9, 6); D.add(neck);
+    for (let i = 0; i < 4; i++) m(sph, red, 0, 1.4 * i, 1.2 * i, 1.9 - i * 0.15, 1.9 - i * 0.15, 2.0, neck);
+    const head = new T.Group(); head.position.set(0, 6, 5); neck.add(head);
+    m(boxGeo, red, 0, 0, 1.5, 2.8, 2.2, 4.4, head); m(boxGeo, dark, 0, -1.1, 2.4, 2.4, 0.8, 3.6, head); // head and jaw
+    for (const sx of [-1, 1]) { m(cone, horn, sx * 1, 1.7, -0.6, 0.35, 2.4, 0.35, head).rotation.x = -0.7; const e = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xffd54a })); e.position.set(sx * 1.2, 0.6, 2.7); e.scale.setScalar(0.35); head.add(e); }
+    const glow = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false })); glow.position.set(0, -0.3, 3.9); glow.scale.setScalar(0.01); head.add(glow);
+    // tail
+    const tail = new T.Group(); tail.position.set(0, 6.5, -7); D.add(tail);
+    let tp = tail; const tails = [];
+    for (let i = 0; i < 6; i++) { const seg = new T.Group(); seg.position.set(0, 0, i ? -2.6 : 0); tp.add(seg); m(sph, red, 0, 0, -1.3, 1.6 - i * 0.22, 1.4 - i * 0.2, 1.8, seg); tails.push(seg); tp = seg; }
+    m(cone, dark, 0, 0, -2.4, 1, 2, 0.4, tp).rotation.x = -Math.PI / 2;
+    // spines along the back
+    for (let i = 0; i < 6; i++) m(cone, dark, 0, 10.4 - Math.abs(i - 2) * 0.3, 4 - i * 2, 0.6, 1.6, 0.6);
+    // wings: two big membranes on hinges
+    const wings = [];
+    for (const sx of [-1, 1]) {
+      const hinge = new T.Group(); hinge.position.set(sx * 3, 9.5, 1.5); D.add(hinge);
+      const shape = new T.Shape(); shape.moveTo(0, 0); shape.lineTo(sx * 20, 6); shape.lineTo(sx * 22, -2); shape.lineTo(sx * 16, -6); shape.lineTo(sx * 9, -4); shape.lineTo(sx * 4, -7); shape.lineTo(0, -3);
+      const w = new T.Mesh(new T.ShapeGeometry(shape), wingM); w.rotation.x = -Math.PI / 2; w.castShadow = true; hinge.add(w);
+      m(cyl6, dark, sx * 10, 0, -3, 0.35, 21, 0.35, hinge).rotation.set(0, 0, Math.PI / 2 - sx * 0.3);
+      wings.push({ hinge, sx });
+    }
+    // the fire breath: two cones (outer orange, inner yellow) pointing out of the mouth, scaled to the target
+    const breath = new T.Group(); breath.visible = false; breath.userData.dynamic = true; addTo(breath);
+    const bo = new T.Mesh(new T.ConeGeometry(1, 1, 14, 1, true), new T.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+    const bi = new T.Mesh(new T.ConeGeometry(1, 1, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+    for (const c of [bo, bi]) { c.geometry.translate(0, -0.5, 0); c.rotation.x = -Math.PI / 2; breath.add(c); } // apex at the mouth, opening along +z
+    const [dx, dz] = TB.DRAGON, kB = nearestOnTrack(dx, dz).i;
+    TB.dragon = { g: D, neck, head, glow, tails, wings, breath, bo, bi, x: dx, z: dz, y: terrainY(dx, dz), face: Math.atan2(P[kB].x - dx, P[kB].z - dz) };
+    // where the breath sweeps: across the approach to the bridge (lane samples kA..kC)
+    TB.dragon.kA = (kBridge - Math.round(95 / SPACING) + N) % N; TB.dragon.kC = (kBridge - Math.round(40 / SPACING) + N) % N;
+  }
+  // a portcullis in each gatehouse, hanging up inside the arch until the last lap
+  TB.ports = [];
+  for (const g of TB.gates || []) {
+    const a = g.ang, wr = TW.r + 3, x = TW.x + Math.cos(a) * wr, z = TW.z + Math.sin(a) * wr, W = (TB.HALF + 5.5) * 2;
+    const pg = new T.Group(); pg.position.set(x, 0, z); pg.rotation.y = -a; pg.userData.dynamic = true; pg.visible = false; addTo(pg);
+    const bars = new T.Group(); pg.add(bars);
+    const iron = mat(0x2b2622, { metalness: 0.5, roughness: 0.6 });
+    for (let i = -6; i <= 6; i++) { const b = new T.Mesh(boxGeo, iron); b.position.set(0, -7, i * W / 13); b.scale.set(0.5, 14, 0.5); bars.add(b); const t = new T.Mesh(cone4, iron); t.position.set(0, -14.6, i * W / 13); t.scale.set(0.5, 1.2, 0.5); t.rotation.x = Math.PI; bars.add(t); }
+    for (let j = 0; j < 4; j++) { const b = new T.Mesh(boxGeo, iron); b.position.set(0, -2 - j * 3.6, 0); b.scale.set(0.45, 0.45, W); bars.add(b); }
+    bars.position.y = 22 + 13; // fully up: hidden in the gatehouse
+    TB.ports.push({ g: pg, bars, gate: g, east: Math.cos(a) > 0.3 });
+  }
+  // the wrecked courtyard (last lap): rubble, scorch marks, overturned carts, small fires; the crowd has gone
+  {
+    const W2 = new T.Group(); W2.visible = false; W2.userData.dynamic = true; addTo(W2);
+    const scorch = new T.MeshBasicMaterial({ color: 0x1a1512, transparent: true, opacity: 0.55, depthWrite: false });
+    const rub = [mat(0x8f8676), mat(0x6f665a), mat(0x4a3424)], fires = [];
+    for (let n = 0; n < 34; n++) {
+      const a = rnd() * 6.283, r = TB.ISLE + 8 + rnd() * (TB.CY - TB.ISLE - 14), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
+      if (nearLane(x, z, 1)) continue;
+      const sc = new T.Mesh(new T.CircleGeometry(4 + rnd() * 5, 14), scorch); sc.rotation.x = -Math.PI / 2; sc.position.set(x, 0.06, z); W2.add(sc);
+      for (let i = 0; i < 5; i++) { const b = new T.Mesh(boxGeo, rub[i % 3]); b.position.set(x + (rnd() - 0.5) * 6, 0.4, z + (rnd() - 0.5) * 6); b.scale.set(1 + rnd() * 2, 0.6 + rnd() * 1.2, 1 + rnd() * 2); b.rotation.set(rnd(), rnd() * 3, rnd()); b.castShadow = true; W2.add(b); }
+      if (n % 3 === 0) { const f = new T.Mesh(cone, flameMat[n % 2]); f.position.set(x, 1.5, z); f.scale.set(1.2, 3, 1.2); f.userData.ph = rnd() * 6; W2.add(f); fires.push(f); }
+    }
+    // an overturned cart by each gate
+    for (const g of TB.gates || []) { const a = g.ang, x = TW.x + Math.cos(a) * 170, z = TW.z + Math.sin(a) * 170; for (const s of [-1, 1]) { const cx = x - Math.sin(a) * s * 24, cz = z + Math.cos(a) * s * 24; const c = new T.Mesh(boxGeo, rub[2]); c.position.set(cx, 1, cz); c.scale.set(3, 1.6, 5.4); c.rotation.set(0, a, 1.3); c.castShadow = true; W2.add(c); } }
+    TB.wreck = { g: W2, fires };
+  }
+  // smoke: a small pool of soft grey puffs that rise from whatever's burning near the camera
+  {
+    const S = new T.Group(); S.userData.dynamic = true; addTo(S);
+    const sm = new T.MeshBasicMaterial({ color: 0x4a4644, transparent: true, opacity: 0.35, depthWrite: false });
+    const geo = new T.SphereGeometry(1, 8, 6), puffs = [];
+    for (let i = 0; i < 70; i++) { const p = new T.Mesh(geo, sm.clone()); p.visible = false; S.add(p); puffs.push({ m: p, t: 0, life: 1, vy: 0 }); }
+    TB.smoke = puffs;
   }
   if (typeof thistleBuilt === 'function') thistleBuilt(def);
   themeTick = (dt, t) => { if (typeof thistleTick === 'function') thistleTick(dt, t); };

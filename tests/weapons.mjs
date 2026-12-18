@@ -185,7 +185,7 @@ try {
   if (mt2.models >= 11) pass(`Every weapon has its own model (${mt2.models})`); else fail('Missing weapon models: ' + mt2.models);
 
   // 12) smart pickups: a road pickup offers the leader its everyday weapon, but turns into a super
-  //     weapon for a car far behind; the good weapons sit on raised mounds out on the verge
+  //     weapon for a car far behind; mounds only where a track asks for them
   const sm = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
     const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
@@ -210,7 +210,7 @@ try {
   else fail('Catch-up weapons wrong: ' + JSON.stringify(sm));
   if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
   else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
-  if (sm.mounds >= 1 && Math.abs(sm.top - sm.h) < 0.05) pass(`Good weapons sit on ${sm.mounds} raised mounds ${sm.h} m high`); else fail('No mounds: ' + JSON.stringify(sm));
+  if (sm.mounds === 0) pass('No raised mounds (good weapons hide inside props beside the road now; see scenery-weapons)'); else fail('Mounds still built: ' + JSON.stringify(sm));
   // 13) the nuke: a big red target round the leader, then a very big bang
   const nk = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
@@ -259,9 +259,12 @@ try {
     const noArc = !W.arcs.includes(c.i);
     c.human = wasHuman;
     // it lands and goes off
-    let landed = false; const t0 = s.raceT;
-    for (let q = 0; q < 400 && s.state === 'race' && s.raceT - t0 < 3; q++) { for (const o of s.cars) o.off = Math.min(o.off, -60); await fr(); if (!W.lobs.some(l => l.tx === lob.tx && l.tz === lob.tz)) { landed = true; break; } }
-    return { behind, arc, ahead, noArc, landed, item: c.item };
+    // keep every car still and full-handed while it flies, so nobody grabs a pickup, rams the thrower
+    // or ends the round (a car with a weapon drives through pickups)
+    let landed = false; const t0 = s.raceT, held = s.cars.map(o => ({ o, x: o.pos.x, z: o.pos.z }));
+    const hold = () => { for (const { o, x, z } of held) { o.off = Math.min(o.off, -60); o.pos.x = x; o.pos.z = z; o.vel.set(0, 0); if (!o.item) o.item = 'gun'; o.holdT = 99; } };
+    for (let q = 0; q < 600 && s.state === 'race' && s.raceT - t0 < 4; q++) { hold(); await fr(); if (!W.lobs.some(l => l.tx === lob.tx && l.tz === lob.tz)) { landed = true; break; } }
+    return { behind, arc, ahead, noArc, landed, item: c.item, state: s.state, flew: +(s.raceT - t0).toFixed(2) };
   });
   if (th.behind != null && th.behind < -1) pass('A quick tap with mines still drops them behind'); else fail('Tap did not drop behind: ' + JSON.stringify(th));
   if (th.arc && th.noArc) pass('Holding fire with a bomb shows an aiming arc, which goes when you let go'); else fail('Aim arc wrong: ' + JSON.stringify(th));
