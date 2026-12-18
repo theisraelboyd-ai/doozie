@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B120 · 2026-12-18 · Gaston's lines play up the friendly French vs English rivalry
 - B119 · 2026-12-18 · Sound studio: boost, missile, explosion, crash and splash effects are longer, and each effect has a seconds box
 - B118 · 2026-12-18 · Gaston, a dim, relaxed Frenchman, replaces Brody the surfer
 - B117 · 2026-12-18 · Brody the surfer rewritten as a dim, sleepy beach guy with new lines
