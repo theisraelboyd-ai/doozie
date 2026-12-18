@@ -1,3 +1,504 @@
 {
-  "sounds": {}
+ "sounds": {
+  "voice.chase.fire": [
+   "voices/chase-fire-1.mp3",
+   "voices/chase-fire-2.mp3",
+   "voices/chase-fire-3.mp3"
+  ],
+  "voice.chase.hurt": [
+   "voices/chase-hurt-1.mp3",
+   "voices/chase-hurt-2.mp3",
+   "voices/chase-hurt-3.mp3"
+  ],
+  "voice.chase.ko": [
+   "voices/chase-ko-1.mp3",
+   "voices/chase-ko-2.mp3",
+   "voices/chase-ko-3.mp3"
+  ],
+  "voice.chase.pickup": [
+   "voices/chase-pickup-1.mp3",
+   "voices/chase-pickup-2.mp3",
+   "voices/chase-pickup-3.mp3"
+  ],
+  "voice.chase.reply": [
+   "voices/chase-reply-1.mp3",
+   "voices/chase-reply-2.mp3",
+   "voices/chase-reply-3.mp3"
+  ],
+  "voice.chase.start": [
+   "voices/chase-start-1.mp3",
+   "voices/chase-start-2.mp3",
+   "voices/chase-start-3.mp3"
+  ],
+  "voice.chase.taunt": [
+   "voices/chase-taunt-1.mp3",
+   "voices/chase-taunt-2.mp3",
+   "voices/chase-taunt-3.mp3"
+  ],
+  "voice.chase.win": [
+   "voices/chase-win-1.mp3",
+   "voices/chase-win-2.mp3",
+   "voices/chase-win-3.mp3"
+  ],
+  "voice.crumb.fire": [
+   "voices/crumb-fire-1.mp3",
+   "voices/crumb-fire-2.mp3",
+   "voices/crumb-fire-3.mp3"
+  ],
+  "voice.crumb.hurt": [
+   "voices/crumb-hurt-1.mp3",
+   "voices/crumb-hurt-2.mp3",
+   "voices/crumb-hurt-3.mp3"
+  ],
+  "voice.crumb.ko": [
+   "voices/crumb-ko-1.mp3",
+   "voices/crumb-ko-2.mp3",
+   "voices/crumb-ko-3.mp3"
+  ],
+  "voice.crumb.pickup": [
+   "voices/crumb-pickup-1.mp3",
+   "voices/crumb-pickup-2.mp3",
+   "voices/crumb-pickup-3.mp3"
+  ],
+  "voice.crumb.reply": [
+   "voices/crumb-reply-1.mp3",
+   "voices/crumb-reply-2.mp3",
+   "voices/crumb-reply-3.mp3"
+  ],
+  "voice.crumb.start": [
+   "voices/crumb-start-1.mp3",
+   "voices/crumb-start-2.mp3",
+   "voices/crumb-start-3.mp3"
+  ],
+  "voice.crumb.taunt": [
+   "voices/crumb-taunt-1.mp3",
+   "voices/crumb-taunt-2.mp3",
+   "voices/crumb-taunt-3.mp3"
+  ],
+  "voice.crumb.win": [
+   "voices/crumb-win-1.mp3",
+   "voices/crumb-win-2.mp3",
+   "voices/crumb-win-3.mp3"
+  ],
+  "voice.doug.fire": [
+   "voices/doug-fire-1.mp3",
+   "voices/doug-fire-2.mp3",
+   "voices/doug-fire-3.mp3"
+  ],
+  "voice.doug.hurt": [
+   "voices/doug-hurt-1.mp3",
+   "voices/doug-hurt-2.mp3",
+   "voices/doug-hurt-3.mp3"
+  ],
+  "voice.doug.ko": [
+   "voices/doug-ko-1.mp3",
+   "voices/doug-ko-2.mp3",
+   "voices/doug-ko-3.mp3"
+  ],
+  "voice.doug.pickup": [
+   "voices/doug-pickup-1.mp3",
+   "voices/doug-pickup-2.mp3",
+   "voices/doug-pickup-3.mp3"
+  ],
+  "voice.doug.reply": [
+   "voices/doug-reply-1.mp3",
+   "voices/doug-reply-2.mp3",
+   "voices/doug-reply-3.mp3"
+  ],
+  "voice.doug.start": [
+   "voices/doug-start-1.mp3",
+   "voices/doug-start-2.mp3",
+   "voices/doug-start-3.mp3"
+  ],
+  "voice.doug.taunt": [
+   "voices/doug-taunt-1.mp3",
+   "voices/doug-taunt-2.mp3",
+   "voices/doug-taunt-3.mp3"
+  ],
+  "voice.doug.win": [
+   "voices/doug-win-1.mp3",
+   "voices/doug-win-2.mp3",
+   "voices/doug-win-3.mp3"
+  ],
+  "voice.fizz.fire": [
+   "voices/fizz-fire-1.mp3",
+   "voices/fizz-fire-2.mp3",
+   "voices/fizz-fire-3.mp3"
+  ],
+  "voice.fizz.hurt": [
+   "voices/fizz-hurt-1.mp3",
+   "voices/fizz-hurt-2.mp3",
+   "voices/fizz-hurt-3.mp3"
+  ],
+  "voice.fizz.ko": [
+   "voices/fizz-ko-1.mp3",
+   "voices/fizz-ko-2.mp3",
+   "voices/fizz-ko-3.mp3"
+  ],
+  "voice.fizz.pickup": [
+   "voices/fizz-pickup-1.mp3",
+   "voices/fizz-pickup-2.mp3",
+   "voices/fizz-pickup-3.mp3"
+  ],
+  "voice.fizz.reply": [
+   "voices/fizz-reply-1.mp3",
+   "voices/fizz-reply-2.mp3",
+   "voices/fizz-reply-3.mp3"
+  ],
+  "voice.fizz.start": [
+   "voices/fizz-start-1.mp3",
+   "voices/fizz-start-2.mp3",
+   "voices/fizz-start-3.mp3"
+  ],
+  "voice.fizz.taunt": [
+   "voices/fizz-taunt-1.mp3",
+   "voices/fizz-taunt-2.mp3",
+   "voices/fizz-taunt-3.mp3"
+  ],
+  "voice.fizz.win": [
+   "voices/fizz-win-1.mp3",
+   "voices/fizz-win-2.mp3",
+   "voices/fizz-win-3.mp3"
+  ],
+  "voice.gaston.fire": [
+   "voices/gaston-fire-1.mp3",
+   "voices/gaston-fire-2.mp3",
+   "voices/gaston-fire-3.mp3"
+  ],
+  "voice.gaston.hurt": [
+   "voices/gaston-hurt-1.mp3",
+   "voices/gaston-hurt-2.mp3",
+   "voices/gaston-hurt-3.mp3"
+  ],
+  "voice.gaston.ko": [
+   "voices/gaston-ko-1.mp3",
+   "voices/gaston-ko-2.mp3",
+   "voices/gaston-ko-3.mp3"
+  ],
+  "voice.gaston.pickup": [
+   "voices/gaston-pickup-1.mp3",
+   "voices/gaston-pickup-2.mp3",
+   "voices/gaston-pickup-3.mp3"
+  ],
+  "voice.gaston.reply": [
+   "voices/gaston-reply-1.mp3",
+   "voices/gaston-reply-2.mp3",
+   "voices/gaston-reply-3.mp3"
+  ],
+  "voice.gaston.start": [
+   "voices/gaston-start-1.mp3",
+   "voices/gaston-start-2.mp3",
+   "voices/gaston-start-3.mp3"
+  ],
+  "voice.gaston.taunt": [
+   "voices/gaston-taunt-1.mp3",
+   "voices/gaston-taunt-2.mp3",
+   "voices/gaston-taunt-3.mp3"
+  ],
+  "voice.gaston.win": [
+   "voices/gaston-win-1.mp3",
+   "voices/gaston-win-2.mp3",
+   "voices/gaston-win-3.mp3"
+  ],
+  "voice.gus.fire": [
+   "voices/gus-fire-1.mp3",
+   "voices/gus-fire-2.mp3",
+   "voices/gus-fire-3.mp3"
+  ],
+  "voice.gus.hurt": [
+   "voices/gus-hurt-1.mp3",
+   "voices/gus-hurt-2.mp3",
+   "voices/gus-hurt-3.mp3"
+  ],
+  "voice.gus.ko": [
+   "voices/gus-ko-1.mp3",
+   "voices/gus-ko-2.mp3",
+   "voices/gus-ko-3.mp3"
+  ],
+  "voice.gus.pickup": [
+   "voices/gus-pickup-1.mp3",
+   "voices/gus-pickup-2.mp3",
+   "voices/gus-pickup-3.mp3"
+  ],
+  "voice.gus.reply": [
+   "voices/gus-reply-1.mp3",
+   "voices/gus-reply-2.mp3",
+   "voices/gus-reply-3.mp3"
+  ],
+  "voice.gus.start": [
+   "voices/gus-start-1.mp3",
+   "voices/gus-start-2.mp3",
+   "voices/gus-start-3.mp3"
+  ],
+  "voice.gus.taunt": [
+   "voices/gus-taunt-1.mp3",
+   "voices/gus-taunt-2.mp3",
+   "voices/gus-taunt-3.mp3"
+  ],
+  "voice.gus.win": [
+   "voices/gus-win-1.mp3",
+   "voices/gus-win-2.mp3",
+   "voices/gus-win-3.mp3"
+  ],
+  "voice.maureen.fire": [
+   "voices/maureen-fire-1.mp3",
+   "voices/maureen-fire-2.mp3",
+   "voices/maureen-fire-3.mp3"
+  ],
+  "voice.maureen.hurt": [
+   "voices/maureen-hurt-1.mp3",
+   "voices/maureen-hurt-2.mp3",
+   "voices/maureen-hurt-3.mp3"
+  ],
+  "voice.maureen.ko": [
+   "voices/maureen-ko-1.mp3",
+   "voices/maureen-ko-2.mp3",
+   "voices/maureen-ko-3.mp3"
+  ],
+  "voice.maureen.pickup": [
+   "voices/maureen-pickup-1.mp3",
+   "voices/maureen-pickup-2.mp3",
+   "voices/maureen-pickup-3.mp3"
+  ],
+  "voice.maureen.reply": [
+   "voices/maureen-reply-1.mp3",
+   "voices/maureen-reply-2.mp3",
+   "voices/maureen-reply-3.mp3"
+  ],
+  "voice.maureen.start": [
+   "voices/maureen-start-1.mp3",
+   "voices/maureen-start-2.mp3",
+   "voices/maureen-start-3.mp3"
+  ],
+  "voice.maureen.taunt": [
+   "voices/maureen-taunt-1.mp3",
+   "voices/maureen-taunt-2.mp3",
+   "voices/maureen-taunt-3.mp3"
+  ],
+  "voice.maureen.win": [
+   "voices/maureen-win-1.mp3",
+   "voices/maureen-win-2.mp3",
+   "voices/maureen-win-3.mp3"
+  ],
+  "voice.pip.fire": [
+   "voices/pip-fire-1.mp3",
+   "voices/pip-fire-2.mp3",
+   "voices/pip-fire-3.mp3"
+  ],
+  "voice.pip.hurt": [
+   "voices/pip-hurt-1.mp3",
+   "voices/pip-hurt-2.mp3",
+   "voices/pip-hurt-3.mp3"
+  ],
+  "voice.pip.ko": [
+   "voices/pip-ko-1.mp3",
+   "voices/pip-ko-2.mp3",
+   "voices/pip-ko-3.mp3"
+  ],
+  "voice.pip.pickup": [
+   "voices/pip-pickup-1.mp3",
+   "voices/pip-pickup-2.mp3",
+   "voices/pip-pickup-3.mp3"
+  ],
+  "voice.pip.reply": [
+   "voices/pip-reply-1.mp3",
+   "voices/pip-reply-2.mp3",
+   "voices/pip-reply-3.mp3"
+  ],
+  "voice.pip.start": [
+   "voices/pip-start-1.mp3",
+   "voices/pip-start-2.mp3",
+   "voices/pip-start-3.mp3"
+  ],
+  "voice.pip.taunt": [
+   "voices/pip-taunt-1.mp3",
+   "voices/pip-taunt-2.mp3",
+   "voices/pip-taunt-3.mp3"
+  ],
+  "voice.pip.win": [
+   "voices/pip-win-1.mp3",
+   "voices/pip-win-2.mp3",
+   "voices/pip-win-3.mp3"
+  ],
+  "voice.purrsula.fire": [
+   "voices/purrsula-fire-1.mp3",
+   "voices/purrsula-fire-2.mp3",
+   "voices/purrsula-fire-3.mp3"
+  ],
+  "voice.purrsula.hurt": [
+   "voices/purrsula-hurt-1.mp3",
+   "voices/purrsula-hurt-2.mp3",
+   "voices/purrsula-hurt-3.mp3"
+  ],
+  "voice.purrsula.ko": [
+   "voices/purrsula-ko-1.mp3",
+   "voices/purrsula-ko-2.mp3",
+   "voices/purrsula-ko-3.mp3"
+  ],
+  "voice.purrsula.pickup": [
+   "voices/purrsula-pickup-1.mp3",
+   "voices/purrsula-pickup-2.mp3",
+   "voices/purrsula-pickup-3.mp3"
+  ],
+  "voice.purrsula.reply": [
+   "voices/purrsula-reply-1.mp3",
+   "voices/purrsula-reply-2.mp3",
+   "voices/purrsula-reply-3.mp3"
+  ],
+  "voice.purrsula.start": [
+   "voices/purrsula-start-1.mp3",
+   "voices/purrsula-start-2.mp3",
+   "voices/purrsula-start-3.mp3"
+  ],
+  "voice.purrsula.taunt": [
+   "voices/purrsula-taunt-1.mp3",
+   "voices/purrsula-taunt-2.mp3",
+   "voices/purrsula-taunt-3.mp3"
+  ],
+  "voice.purrsula.win": [
+   "voices/purrsula-win-1.mp3",
+   "voices/purrsula-win-2.mp3",
+   "voices/purrsula-win-3.mp3"
+  ],
+  "voice.reg.fire": [
+   "voices/reg-fire-1.mp3",
+   "voices/reg-fire-2.mp3",
+   "voices/reg-fire-3.mp3"
+  ],
+  "voice.reg.hurt": [
+   "voices/reg-hurt-1.mp3",
+   "voices/reg-hurt-2.mp3",
+   "voices/reg-hurt-3.mp3"
+  ],
+  "voice.reg.ko": [
+   "voices/reg-ko-1.mp3",
+   "voices/reg-ko-2.mp3",
+   "voices/reg-ko-3.mp3"
+  ],
+  "voice.reg.pickup": [
+   "voices/reg-pickup-1.mp3",
+   "voices/reg-pickup-2.mp3",
+   "voices/reg-pickup-3.mp3"
+  ],
+  "voice.reg.reply": [
+   "voices/reg-reply-1.mp3",
+   "voices/reg-reply-2.mp3",
+   "voices/reg-reply-3.mp3"
+  ],
+  "voice.reg.start": [
+   "voices/reg-start-1.mp3",
+   "voices/reg-start-2.mp3",
+   "voices/reg-start-3.mp3"
+  ],
+  "voice.reg.taunt": [
+   "voices/reg-taunt-1.mp3",
+   "voices/reg-taunt-2.mp3",
+   "voices/reg-taunt-3.mp3"
+  ],
+  "voice.reg.win": [
+   "voices/reg-win-1.mp3",
+   "voices/reg-win-2.mp3",
+   "voices/reg-win-3.mp3"
+  ],
+  "voice.sarge.fire": [
+   "voices/sarge-fire-1.mp3",
+   "voices/sarge-fire-2.mp3",
+   "voices/sarge-fire-3.mp3"
+  ],
+  "voice.sarge.hurt": [
+   "voices/sarge-hurt-1.mp3",
+   "voices/sarge-hurt-2.mp3",
+   "voices/sarge-hurt-3.mp3"
+  ],
+  "voice.sarge.ko": [
+   "voices/sarge-ko-1.mp3",
+   "voices/sarge-ko-2.mp3",
+   "voices/sarge-ko-3.mp3"
+  ],
+  "voice.sarge.pickup": [
+   "voices/sarge-pickup-1.mp3",
+   "voices/sarge-pickup-2.mp3",
+   "voices/sarge-pickup-3.mp3"
+  ],
+  "voice.sarge.reply": [
+   "voices/sarge-reply-1.mp3",
+   "voices/sarge-reply-2.mp3",
+   "voices/sarge-reply-3.mp3"
+  ],
+  "voice.sarge.start": [
+   "voices/sarge-start-1.mp3",
+   "voices/sarge-start-2.mp3",
+   "voices/sarge-start-3.mp3"
+  ],
+  "voice.sarge.taunt": [
+   "voices/sarge-taunt-1.mp3",
+   "voices/sarge-taunt-2.mp3",
+   "voices/sarge-taunt-3.mp3"
+  ],
+  "voice.sarge.win": [
+   "voices/sarge-win-1.mp3",
+   "voices/sarge-win-2.mp3",
+   "voices/sarge-win-3.mp3"
+  ],
+  "boost": [
+   "fx/boost-1.mp3",
+   "fx/boost-2.mp3",
+   "fx/boost-3.mp3"
+  ],
+  "cheer": [
+   "fx/cheer-1.mp3",
+   "fx/cheer-2.mp3",
+   "fx/cheer-3.mp3"
+  ],
+  "explode": [
+   "fx/explode-1.mp3",
+   "fx/explode-2.mp3",
+   "fx/explode-3.mp3"
+  ],
+  "explode.big": [
+   "fx/explode.big-1.mp3",
+   "fx/explode.big-2.mp3",
+   "fx/explode.big-3.mp3"
+  ],
+  "fire.missile": [
+   "fx/fire.missile-1.mp3",
+   "fx/fire.missile-2.mp3",
+   "fx/fire.missile-3.mp3"
+  ],
+  "ko.fall": [
+   "fx/ko.fall-1.mp3",
+   "fx/ko.fall-2.mp3",
+   "fx/ko.fall-3.mp3"
+  ],
+  "ko.smash": [
+   "fx/ko.smash-1.mp3",
+   "fx/ko.smash-2.mp3",
+   "fx/ko.smash-3.mp3"
+  ],
+  "ko.splash": [
+   "fx/ko.splash-1.mp3",
+   "fx/ko.splash-2.mp3",
+   "fx/ko.splash-3.mp3"
+  ],
+  "pickup": [
+   "fx/pickup-1.mp3",
+   "fx/pickup-2.mp3",
+   "fx/pickup-3.mp3"
+  ],
+  "ship.flyby": [
+   "fx/ship.flyby-1.mp3",
+   "fx/ship.flyby-2.mp3",
+   "fx/ship.flyby-3.mp3"
+  ],
+  "tsunami.hit": [
+   "fx/tsunami.hit-1.mp3",
+   "fx/tsunami.hit-2.mp3",
+   "fx/tsunami.hit-3.mp3"
+  ],
+  "volcano.erupt": [
+   "fx/volcano.erupt-1.mp3",
+   "fx/volcano.erupt-2.mp3",
+   "fx/volcano.erupt-3.mp3"
+  ]
+ }
 }
