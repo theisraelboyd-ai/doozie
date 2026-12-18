@@ -46,24 +46,25 @@ function voteCarPics() {
   return pics;
 }
 function voteTrackSvg(t) {
-  // at most ~60 points a map: every track map goes to the phone in one message, which drops past ~16 KB
-  const every = Math.ceil(t.points.length / 60), pts = t.points.filter((p, i) => i % every === 0), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  // at most ~40 points a map, whole-pixel numbers: every track map goes to the phone in one message,
+  // which drops past ~16 KB (6 tracks at 60 points with decimals was ~20 KB and the track question never came)
+  const every = Math.ceil(t.points.length / 40), pts = t.points.filter((p, i) => i % every === 0), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
   const W = 120, H = 80, pad = 10, s = Math.min((W - pad * 2) / (maxX - minX || 1), (H - pad * 2) / (maxZ - minZ || 1));
   const ox = (W - (maxX - minX) * s) / 2, oz = (H - (maxZ - minZ) * s) / 2;
   const P = pts.map(p => [ox + (p[0] - minX) * s, oz + (p[1] - minZ) * s]);
   // smooth closed curve through the points (Catmull-Rom as cubic Béziers)
-  let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+  let d = `M${P[0][0].toFixed(0)},${P[0][1].toFixed(0)}`;
   for (let i = 0; i < P.length; i++) {
     const p0 = P[(i - 1 + P.length) % P.length], p1 = P[i], p2 = P[(i + 1) % P.length], p3 = P[(i + 2) % P.length];
     const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += `C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    d += `C${c1[0].toFixed(0)},${c1[1].toFixed(0)} ${c2[0].toFixed(0)},${c2[1].toFixed(0)} ${p2[0].toFixed(0)},${p2[1].toFixed(0)}`;
   }
   const [bg, fg] = VOTE_THEME[t.theme] || ['#20303f', '#ffe082'];
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" rx="8" fill="${bg}"/>` +
     `<path d="${d}Z" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/>` +
     `<path d="${d}Z" fill="none" stroke="${fg}" stroke-width="5" stroke-linejoin="round"/>` +
-    `<circle cx="${P[0][0].toFixed(1)}" cy="${P[0][1].toFixed(1)}" r="4.5" fill="#fff" stroke="#e53935" stroke-width="2"/></svg>`;
+    `<circle cx="${P[0][0].toFixed(0)}" cy="${P[0][1].toFixed(0)}" r="4.5" fill="#fff" stroke="#e53935" stroke-width="2"/></svg>`;
 }
 function voteOptions(q) {
   if (q.id === 'weaponFav' || q.id === 'weaponLeast') return Object.entries(ITEMS).map(([k, w]) => ({ a: k, label: w.name, emoji: w.icon }));
