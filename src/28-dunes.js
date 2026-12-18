@@ -22,6 +22,12 @@ TUNING.dunes = {
   herdNear: 42,      // the camel herd scatters when a car comes this close (m)
   herdBack: 7,       // ... and wanders back this long after the last car has gone (s)
   cutAi: 0.35,       // share of computer cars that take the camel short cut
+  pyrCam: 1,         // 1 = a very high shot over the pyramid so all three roads are in view (the one break from the chase cam)
+  pyrCamUp: 90,      // ... its height above the plateau (m)
+  pyrCamBack: 70,    // ... how far behind the middle of the pack it sits (m)
+  pyrCamFov: 55,     // ... its lens
+  pyrCamIn: 1.2,     // ... how fast it swings up and back down (1/s)
+  stuckGap: 140,     // a car this far behind the leader loses its short cut / pyramid knock-out protection (m)
 };
 TUNING_RANGES.dunes = {
   sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
@@ -31,6 +37,9 @@ TUNING_RANGES.dunes = {
   dayPerLap: [0, 4, 0.05, 'Dunes: quarter-days per lap'], storm: [0, 1, 1, 'Dunes: sandstorm at sunset'],
   herdNear: [10, 90, 1, 'Dunes: camels scatter within (m)'], herdBack: [1, 30, 1, 'Dunes: camels come back after (s)'],
   cutAi: [0, 1, 0.05, 'Dunes: computer cars on the camel short cut'],
+  pyrCam: [0, 1, 1, 'Dunes: high pyramid shot'], pyrCamUp: [30, 200, 1, 'Dunes: pyramid shot height (m)'],
+  pyrCamBack: [0, 120, 1, 'Dunes: pyramid shot behind the pack (m)'], pyrCamFov: [30, 80, 1, 'Dunes: pyramid shot lens'],
+  pyrCamIn: [0.2, 4, 0.1, 'Dunes: pyramid shot swing speed'], stuckGap: [40, 400, 5, 'Dunes: stuck car protection ends (m behind)'],
 };
 const dunesOn = () => !!(curTrack && curTrack.id === 'dunes' && DUNES.L);
 // where a car is: metres into a section (or -1)
@@ -274,15 +283,20 @@ function dunesTick(dt, t) {
     H.kk = Math.max(0, Math.min(1, H.kk + (want ? dt * 1.4 : -dt * 0.25)));
     const moving = Math.abs(H.kk - prev) > 1e-4, e = H.kk * H.kk * (3 - 2 * H.kk);
     for (const a of H.list) {
-      const x = a.hx + (a.ax - a.hx) * e, z = a.hz + (a.az - a.hz) * e;
+      a.bx = (a.bx || 0) * Math.max(0, 1 - dt * 0.5); a.bz = (a.bz || 0) * Math.max(0, 1 - dt * 0.5);
+      const x = a.hx + (a.ax - a.hx) * e + a.bx, z = a.hz + (a.az - a.hz) * e + a.bz;
       a.g.position.set(x, D.gH(x, z), z);
       if (moving) a.g.rotation.y = Math.atan2((a.ax - a.hx) * (want ? 1 : -1), (a.az - a.hz) * (want ? 1 : -1)); else a.g.rotation.y = a.face + Math.sin(t * 0.4 + a.ph) * 0.3;
       a.legs.forEach((l, k) => l.rotation.x = moving ? Math.sin(t * 20 + k * 1.6) * 0.6 : 0);
-      // a car that hits a camel that hasn't moved out of the way bounces off it
+      // a car that hits a camel shoves it aside and loses a little speed: a camel never walls a car in
       if (state === 'race') for (const c of cars) {
         if (!c.active || !c.alive || c.falling || c.air) continue;
-        const dx = c.pos.x - x, dz = c.pos.z - z, dd = Math.hypot(dx, dz), R = a.r + 1.5;
-        if (dd < R && dd > 0.01) { c.pos.x = x + dx / dd * R; c.pos.z = z + dz / dd * R; const vn = (c.vel.x * dx + c.vel.y * dz) / dd; if (vn < 0) { c.vel.x -= dx / dd * vn * 1.5; c.vel.y -= dz / dd * vn * 1.5; c.vel.multiplyScalar(0.8); } }
+        const dx = x - c.pos.x, dz = z - c.pos.z, dd = Math.hypot(dx, dz), R = a.r + 1.5;
+        if (dd < R) {
+          const sp = Math.hypot(c.vel.x, c.vel.y), nx = dd > 0.01 ? dx / dd : (sp > 0.1 ? c.vel.x / sp : 1), nz = dd > 0.01 ? dz / dd : (sp > 0.1 ? c.vel.y / sp : 0);
+          a.bx += nx * (R - dd + 0.5); a.bz += nz * (R - dd + 0.5); // the camel stumbles out of the way
+          if (!a.hitT || t - a.hitT > 0.6) { c.vel.multiplyScalar(0.85); a.hitT = t; if (typeof sfx === 'function') sfx('bump', { x, z }, 0.4); }
+        }
       }
     }
   }
@@ -290,8 +304,11 @@ function dunesTick(dt, t) {
   if (D.water) D.water.material.opacity = 0.86 + Math.sin(t * 1.3) * 0.04;
   // the pyramid's side roads and the camel short cut run far out of the chase camera's view: no off-screen
   // knock-outs there (all three roads land back together), wearing off a second after
+  // (only while the car keeps up: one stuck a long way behind the leader drops out like anywhere else)
+  const lead = Math.max(0, ...cars.filter(c => c.active && c.alive).map(c => c.prog));
   if (state === 'race') for (const c of cars) {
     if (!c.active || !c.alive) continue;
+    if ((lead - c.prog) * SPACING > C.stuckGap) continue;
     const u = dunesPyrU(c.idx), x = dunesIn(c.idx, 'Camel corner');
     if ((u >= 0 && u < 1) || (x >= 0 && dunesCarLat(c) > DUNES.verge - 2)) c.off = Math.min(c.off || 0, -1);
   }
@@ -312,4 +329,32 @@ function dunesCamGuard() {
   dunesLook.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
   camera.position.y = want; camera.lookAt(dunesLook); camera.updateMatrixWorld();
 }
-window.__dunesPlay = { clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
+// Over the pyramid the pack splits three ways, 100 m across: the chase cam swings up to a very high shot
+// behind the pack, with all three roads in view, and back down behind the cars once they're over.
+const dunesHigh = { w: 0, look: new T.Vector3(), pos: new T.Vector3(), want: new T.Vector3(), aim: new T.Vector3() };
+function dunesHighCam(dt) {
+  const C = TUNING.dunes, Y = DUNES.pyr, H = dunesHigh;
+  let on = false, sum = 0, n = 0;
+  if (dunesOn() && Y && C.pyrCam > 0 && state === 'race') for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const u = dunesPyrU(c.idx); if (u < -0.5) { const d = c.idx * SPACING - Y.from; if (d > -60 && d < 0) { on = true; sum += d; n++; } continue; }
+    on = on || u < 0.97; sum += u * Y.len; n++;
+  }
+  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.pyrCamIn));
+  if (n) { const along = Math.max(0, Math.min(Y.len, sum / n)) - Y.len / 2; H.aim.set(Y.x + Y.tx * along, Y.y + 10, Y.z + Y.tz * along); }
+  if (H.w <= 0) return;
+  const e = H.w * H.w * (3 - 2 * H.w);
+  H.want.set(H.aim.x - Y.tx * C.pyrCamBack, Y.y + C.pyrCamUp, H.aim.z - Y.tz * C.pyrCamBack);
+  camera.getWorldDirection(dunesDir);
+  H.look.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
+  H.look.lerp(H.aim, e);
+  camera.position.lerp(H.want, e); camera.lookAt(H.look);
+  const fov = camera.fov + (C.pyrCamFov - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  // everyone is in this shot: nobody is knocked out as off screen while it's up
+  if (e > 0.5 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0);
+}
+const dunesBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) { dunesBaseUpdateCamera(dt); dunesHighCam(dt); };
+window.__dunesPlay = { high: dunesHigh, clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };

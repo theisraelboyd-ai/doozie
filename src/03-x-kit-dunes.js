@@ -432,7 +432,7 @@ KITS.dunes = function (def) {
   // pad(d metres round the lap, lat, length, big): a strip of glowing chevrons
   const pad = (d, lat, len = 12, big = false, y) => {
     const k = kAt(d), p = P[k], w = big ? 7 : 5.5, hy = y != null ? y : p.y;
-    const m = new T.Mesh(new T.PlaneGeometry(w, len), D.padMat); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + Math.atan(GRADE[k] || 0), Math.atan2(TAN[k].x, TAN[k].z), 0);
+    const m = new T.Mesh(new T.PlaneGeometry(w, len), D.padMat); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + Math.atan(GRADE[k] || 0), Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
     m.position.set(p.x + NRM[k].x * lat, hy + 0.16, p.z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
     D.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, big, y: hy });
   };
