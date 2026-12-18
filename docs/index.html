@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":143,"date":"2026-12-18","name":"Tsunami Beach sign stands on the sea-side edge at the end of the cliff-top straight; shoot it and it falls out over the cliff onto the rocks as a sloping bridge to jump from; also fixes Jo's vote screen, where the track question stopped appearing once there were 6 track maps"};
+const BUILD = {"n":144,"date":"2026-12-18","name":"Thistlebridge: the good weapons hide in hay carts out in the fields and market stalls in the courtyard (no empty crate stacks)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -17848,10 +17848,10 @@ function thDoorStand() {
 }
 
 // weapons: spread the rows across the wide lane. The good ones (Quentin, 12-18: "weapons hidden in items that
-// match the scenery... you can crash into, destroy, and inside there will be a weapon") sit hidden inside hay
-// carts out on the fields and market stalls on the courtyard cobbles: smash one and its weapon is yours.
-function thLootProp(x, y, z, ry, town) {
-  const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; trackGroup.add(g);
+// match the scenery... you can crash into, destroy, and inside there will be a weapon") use the weapons lane's
+// hideouts (18-weapons.js): here a hay cart out on the fields, or a market stall on the courtyard cobbles.
+function thLootProp(town) {
+  const g = new T.Group();
   const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const b = (c, px, py, pz, sx, sy, sz) => { const m = new T.Mesh(boxGeo, M(c)); m.position.set(px, py + sy / 2, pz); m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
   if (town) { // a market stall piled with crates
@@ -17863,48 +17863,51 @@ function thLootProp(x, y, z, ry, town) {
     b(0x7a5232, 0, 0.9, 0, 3.2, 1.2, 5.6);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, 0.35, 12), M(0x4a3424)); w.rotation.z = Math.PI / 2; w.position.set(sx * 1.75, 0.9, sz * 1.8); g.add(w); }
     b(0xe6c36a, 0, 2.1, 0, 3.0, 1.8, 5.2); b(0xf0d27f, 0, 3.9, 0.3, 2.4, 0.9, 3.6);
-    const shaft = b(0x6b4a2a, 0, 1.1, 3.8, 0.25, 0.25, 2.4); void shaft;
+    b(0x6b4a2a, 0, 1.1, 3.8, 0.25, 0.25, 2.4);
   }
   return g;
 }
+if (typeof HIDEOUT_PROPS !== 'undefined') HIDEOUT_PROPS.thistle = () => thLootProp(false);
 const thBaseSetupCrates = setupCrates;
 setupCrates = function () {
   thBaseSetupCrates();
-  const TB = THISTLE;
-  if (TB.smash) TB.smash = TB.smash.filter(o => { if (o.lootProp && o.group.parent) o.group.parent.remove(o.group); return !o.lootProp; });
   if (!thOn()) return;
-  const def = curTrack, rnd = seededRand('thistle-extra:' + N);
-  // no raised mounds on this track: the good weapons hide inside the scenery instead
-  for (const m of moundMeshes) scene.remove(m); moundMeshes = []; mounds = [];
-  const loot = (c, x, z) => {
-    const k = nearestOnTrack(x, z).i, town = thTownD(x, z) < TB.TOWN.r;
-    c.x = x; c.z = z; c.k = k; c.lat = (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z; c.loot = true; c.gone = 1e9; c.m.visible = false;
-    const y = groundYAt(x, z, k), g = thLootProp(x, y, z, Math.atan2(TAN[k].x, TAN[k].z) + (rnd() - 0.5) * 0.5, town);
-    TB.smash.push({ kind: town ? 'stall' : 'cart', lootProp: true, group: g, crate: c, x, y, z, alive: true, t: 0, K: { burst: town ? [0xb98a52, 0xc62828] : [0xf2d27a, 0x7a5232], slow: 0.9 } });
-  };
+  const TB = THISTLE, rnd = seededRand('thistle-extra:' + N);
+  for (const m of moundMeshes) scene.remove(m); moundMeshes = []; mounds = []; // (no raised mounds on this track)
   for (const c of crates.slice()) {
     if (!c.gold) { c.lat *= 2; const p = trackPoint(c.k, c.lat); c.x = p.x; c.z = p.z; continue; }
-    // a row's good weapon: into a hay cart (or market stall) out on the verge
+    // a row's good weapon: its hideout goes out on the fields (a hay cart), or the cobbles in town (a market stall)
     const s = Math.sign(c.lat) || 1, town = TB.IN_TOWN[c.k], lim = s > 0 ? TB.LIM_L[c.k] : TB.LIM_R[c.k];
-    const p = trackPoint(c.k, s * (town ? TB.HALF + 14 : Math.min(lim - 6, TB.HALF + 10)));
-    loot(c, p.x, p.z);
-  }
-  for (const [f, side] of def.goldF || []) {
-    const k = Math.round(f * N) % N, p = trackPoint(k, side * (TB.HALF + 17)), item = PICKUPS.good[Math.floor(rnd() * PICKUPS.good.length)];
-    const c = { m: makePickup(item, true), x: p.x, z: p.z, y: 0, k, lat: 0, gold: true, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true };
-    crates.push(c); loot(c, p.x, p.z);
+    c.lat = s * (town ? TB.HALF + 14 : Math.min(lim - 6, TB.HALF + 10)); const p = trackPoint(c.k, c.lat); c.x = p.x; c.z = p.z;
+    if (c.hide && typeof hideIn === 'function') { scene.remove(c.hide.g); hideIn(c, thLootProp(town), 3.6); c.hide.g.position.y = groundAt(c.x, c.z, c.k); scene.add(c.hide.g); }
   }
   { // one everyday weapon in the inn's dark carriage passage (the shortcut)
     const C = TB.INNCUT, x = (C[1][0] + C[2][0]) / 2, z = (C[1][1] + C[2][1]) / 2, k = nearestOnTrack(x, z).i, item = PICKUPS.plain[Math.floor(rnd() * PICKUPS.plain.length)];
     crates.push({ m: makePickup(item, false), x, z, y: 0, k, lat: (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z, gold: false, base: item, item, gone: 0, grow: 1, ph: rnd() * 6, th: true });
   }
-  for (const c of crates) { c.y = groundAt(c.x, c.z, c.k) + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); if (!c.m.parent) scene.add(c.m); if (c.loot) c.m.visible = false; }
+  for (const c of crates) { const gy = groundAt(c.x, c.z, c.k); c.y = gy + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); if (!c.m.parent) scene.add(c.m); if (c.hide) c.hide.g.position.set(c.x, gy, c.z); }
 };
+// more good weapons out in the fields, each in its own hay cart (the weapons lane clears these "extra"
+// hideouts every round, so they go back in after each reset)
+if (typeof resetWeapons === 'function') {
+  const thBaseResetWeapons = resetWeapons;
+  resetWeapons = function () {
+    const r = thBaseResetWeapons.apply(this, arguments);
+    if (thOn() && typeof addHideout === 'function') {
+      const TB = THISTLE, rnd = seededRand('thistle-gold:' + N);
+      for (const [f, side] of curTrack.goldF || []) {
+        const k = Math.round(f * N) % N, p = trackPoint(k, side * (TB.HALF + 17));
+        const e = addHideout({ x: p.x, z: p.z, item: PICKUPS.good[Math.floor(rnd() * PICKUPS.good.length)], r: 3.6, prop: thLootProp(thTownD(p.x, p.z) < TB.TOWN.r) });
+        e.m.visible = e.hide.g.visible = settings.weapons;
+      }
+    }
+    return r;
+  };
+}
 
 // the things to smash (hay bales, log stacks, barrels, crates, pumpkins: built by the kit in THISTLE.smash)
 const thSmM4 = new T.Matrix4(), thSmQ = new T.Quaternion(), thSmE = new T.Euler();
 function thSmashPose(o) {
-  if (o.group) { o.group.visible = o.alive; if (o.crate) { if (o.alive) { const c = o.crate; c.gone = 1e9; c.m.visible = false; c.x = o.x; c.z = o.z; c.m.position.x = o.x; c.m.position.z = o.z; } else if (o.crate.gone > 100) { o.crate.gone = 0.001; } } return; }
   const K2 = o.K, s = o.alive ? 1 : 0.0001;
   thSmQ.setFromEuler(thSmE.set(K2.rx, o.ry, 0, 'YXZ'));
   thSmM4.compose(new T.Vector3(o.x, o.y + K2.y * (K2.rx ? K2.sc[0] / 1.3 : 1), o.z), thSmQ, new T.Vector3(K2.sc[0] * s, K2.sc[1] * s, K2.sc[2] * s));
@@ -17919,12 +17922,9 @@ function thSmashTick(dt, live) {
       continue;
     }
     if (state !== 'race') continue;
-    if (o.crate && o.crate.gone < 100) { o.crate.gone = 1e9; o.crate.m.visible = false; } // (the round reset shows every pickup: keep this one inside)
-    if (o.crate && Math.random() < dt * 0.8) burst(o.x + (Math.random() - 0.5) * 3, o.y + 3.5, o.z + (Math.random() - 0.5) * 3, 0xfff59d, 1, 1, 2, 0.6); // a glint: something good inside
-    const r = o.kind === 'logs' ? 3.4 : o.group ? 3.6 : 2.4;
+    const r = o.kind === 'logs' ? 3.4 : 2.4;
     for (const c of live) {
       if (Math.abs(c.pos.x - o.x) > r || Math.abs(c.pos.z - o.z) > r || (c.y || 0) > 2.5) continue;
-      if (o.crate) { o.crate.x = c.pos.x + c.vel.x * 0.12; o.crate.z = c.pos.z + c.vel.y * 0.12; o.crate.m.position.x = o.crate.x; o.crate.m.position.z = o.crate.z; } // it tumbles out in front of you
       o.alive = false; o.t = 0; thSmashPose(o);
       const sp = Math.hypot(c.vel.x, c.vel.y);
       burst(o.x, o.y + 1, o.z, o.K.burst[0], 14, 6 + sp * 0.15, 6, 0.9); burst(o.x, o.y + 1.2, o.z, o.K.burst[1], 8, 5, 8, 1);

@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B144 · 2026-12-18 · Thistlebridge: the good weapons hide in hay carts out in the fields and market stalls in the courtyard (no empty crate stacks)
 - B143 · 2026-12-18 · Tsunami Beach sign stands on the sea-side edge at the end of the cliff-top straight; shoot it and it falls out over the cliff onto the rocks as a sloping bridge to jump from; also fixes Jo's vote screen, where the track question stopped appearing once there were 6 track maps
 - B142 · 2026-12-18 · New track: Sunfall Dunes (?track=dunes), a 2.6 km desert run with a three-way split at the pyramid, a statue leap, an oasis jump, a camel short cut and a dawn-to-night day cycle
 - B141 · 2026-12-18 · Good weapons hide inside themed props beside the road (beach shanty, volcano ore cart, starport cargo pod, a crate stack elsewhere) instead of raised mounds: drive into one or blast it to get the weapon; it rebuilds when the weapon returns
