@@ -7,7 +7,9 @@
 // where it is on screen) or nothing (plays in the middle). k = 0..1 strength. Unknown names play a blip.
 TUNING.sound = {
   master: 1.6,   // overall level
-  music: 0.8,    // music level (x the mood's own level)
+  music: 0.65,   // music level (12-18: down twice, too much fighting)
+  swell: 1.35,   // music lift when the race goes quiet (last two cars, or no action)
+  swellQuiet: 8, // seconds with no weapons or chatter before the music lifts (x the mood's own level)
   sfx: 1,        // effects level
   engines: 1,    // engine level
   engineTone: 1600, // how bright the engines are (lower = softer, less buzzy)
@@ -19,7 +21,7 @@ TUNING.sound = {
 };
 TUNING_RANGES.sound = {
   master: [0.2, 3, 0.05, 'Sound: overall level'], music: [0, 2, 0.05, 'Sound: music level'], sfx: [0, 2, 0.05, 'Sound: effects level'],
-  engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'],
+  engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'], swell: [1, 2, 0.05, 'Sound: music lift when quiet'], swellQuiet: [2, 30, 1, 'Sound: quiet seconds before music lifts'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
 };
 let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null, dryBus = null;
@@ -382,7 +384,7 @@ function sfxFilesLoad() {
 }
 const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
 // recorded files that come out too hot next to the rest (Quentin 12-18: the boost 'scream' is way too loud)
-const SAMPLE_GAIN = { boost: 0.3, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7, explode: 0.55, 'explode.big': 0.6, 'ko.smash': 0.55, 'ko.fall': 0.45, 'ko.splash': 0.55, 'fire.nuke': 0.7 }; // Quentin 12-18: explosions and falls too loud
+const SAMPLE_GAIN = { boost: 0.15, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7, explode: 0.55, 'explode.big': 0.6, 'ko.smash': 0.55, 'ko.fall': 0.45, 'ko.splash': 0.55, 'fire.nuke': 0.7 }; // Quentin 12-18: explosions and falls too loud
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
@@ -394,10 +396,10 @@ function sfxSample(name, t, out, k) {
   return true;
 }
 // play a named sound. at = car | {x,z} | null, k = strength 0..1
-let sfxHeard = ''; // last sound asked for (tests)
+let sfxHeard = '', sfxBusyT = 0; // last sound asked for (tests); when the last loud moment was (music swell)
 function sfx(name, at, k = 1) {
   if (!actx || actx.state !== 'running' || settings.sound === 'off') return;
-  sfxHeard = name;
+  sfxHeard = name; if (!/^(ui\.|count\.|bump|scrape|land|backfire|boost)/.test(name)) sfxBusyT = actx.currentTime;
   const s = SFX[name] || SFX['ui.toggle'], now = actx.currentTime;
   const gap = s.gap || 0, last = sfxLast.get(name) || -1;
   if (gap && now - last < gap) return;

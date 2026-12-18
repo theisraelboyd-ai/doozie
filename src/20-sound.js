@@ -9,10 +9,18 @@ function applySoundSetting() {
   // paused: the music goes muffled, as if through a wall
   if (typeof musicMuffle === 'function') musicMuffle();
 }
-function musicLevel() { return state === 'paused' ? 0.3 : state === 'menu' ? 0.42 : 0.3; }
+function musicLevel() { return (state === 'paused' ? 0.3 : state === 'menu' ? 0.42 : 0.3) * musicSwell; }
+// the music swells when the race goes quiet: down to the last two cars, or a stretch with no weapons or chatter (Quentin 12-18)
+let musicSwell = 1;
+function musicSwellTick() {
+  const S = TUNING.sound, now = actx.currentTime, alive = state === 'race' ? cars.filter(c => c.active && c.alive).length : 0;
+  const quiet = now - sfxBusyT > S.swellQuiet, want = state === 'race' && (alive === 2 || quiet) ? S.swell : 1;
+  musicSwell += (want - musicSwell) * Math.min(1, 0.02 * (want > musicSwell ? 0.6 : 3)); // slow to rise, quicker to fall back
+}
 let sndMixKey = '';
 function sndMixTick() { // keeps the mixer in step with the sliders (Feel Lab / dev menu)
-  const S = TUNING.sound, key = [S.master, S.music, S.reverb, S.sfx].join();
+  musicSwellTick();
+  const S = TUNING.sound, key = [S.master, S.music, S.reverb, S.sfx, musicSwell.toFixed(2)].join();
   if (key === sndMixKey) return; sndMixKey = key;
   const t = actx.currentTime; masterBus.gain.setTargetAtTime(S.master, t, 0.05); verbSend.gain.setTargetAtTime(S.reverb, t, 0.05); applySoundSetting();
 }
@@ -169,7 +177,7 @@ function engineRender(types, secs = 5, cruise = 1) {
     for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(secs);
   }));
 }
-function boostSound(car) { if (actx) sfx('boost', car, car.human ? 1 : 0.55); }
+function boostSound(car) { if (actx) sfx('boost', car, car.human ? 0.6 : 0.3); }
 
 // crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {

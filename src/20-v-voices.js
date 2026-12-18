@@ -34,7 +34,7 @@ function carSays(car, ev, force) {
     if (Math.random() > S.voiceChat * (car.human ? 1 : 0.45)) return;
     if (now - (voice_.evLast.get(car.i + ev) || -99) < 12) return; // the same car doesn't repeat the same kind of line within 12 s
   } else if (now < voice_.busyTill - 0.6) return; // let a knock-out line finish before the next
-  voice_.last = now; voice_.carLast.set(car, now); voice_.evLast.set(car.i + ev, now);
+  voice_.last = now; sfxBusyT = now; voice_.carLast.set(car, now); voice_.evLast.set(car.i + ev, now);
   // never the same line twice running: a shuffled bag per character and event
   let bag = voice_.bags.get(name); if (!bag || !bag.length) { bag = list.map((_, i) => i).sort(() => Math.random() - 0.5); if (bag.length > 1 && bag[0] === voice_.lastIdx.get(name)) bag.push(bag.shift()); voice_.bags.set(name, bag); }
   const bi = bag.shift(); voice_.lastIdx.set(name, bi); const b = list[bi];
