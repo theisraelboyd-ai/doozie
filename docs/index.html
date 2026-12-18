@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":140,"date":"2026-12-18","name":"Tsunami Beach sign: sits on the grass inside the corner with a safe run-in to its ramp; bigger hit area, missiles with no car to chase curl onto it, and the flamethrower burns it"};
+const BUILD = {"n":141,"date":"2026-12-18","name":"Good weapons hide inside themed props beside the road (beach shanty, volcano ore cart, starport cargo pod, a crate stack elsewhere) instead of raised mounds: drive into one or blast it to get the weapon; it rebuilds when the weapon returns"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -12242,8 +12242,86 @@ function makePickup(id, good) {
   const halo = new T.Mesh(haloGeo, good ? haloMat.good : haloMat.plain); halo.position.y = -1.3; halo.renderOrder = 2; g.add(halo); g.userData.halo = halo;
   return g;
 }
+// ----- hideouts: good weapons hidden inside things that match the track (a beach shanty, an ore cart,
+// a cargo pod...). Drive into it or hit it with a weapon and it bursts open; the weapon inside shows.
+// It's built again when the weapon comes back. Other lanes: set HIDEOUT_PROPS.<theme> = rnd => Group,
+// or call addHideout({ x, z, item, r, prop }) for a hideout anywhere on your track.
+const HP = {
+  wood: new T.MeshStandardMaterial({ color: 0xa1887f, roughness: 0.85, flatShading: true }),
+  darkWood: new T.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.9, flatShading: true }),
+  tin: new T.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.4, metalness: 0.7, flatShading: true }),
+  rust: new T.MeshStandardMaterial({ color: 0x8d4e2a, roughness: 0.7, metalness: 0.5, flatShading: true }),
+  rock: new T.MeshStandardMaterial({ color: 0x4e342e, roughness: 1, flatShading: true }),
+  ore: new T.MeshStandardMaterial({ color: 0xffb300, emissive: 0xff6f00, emissiveIntensity: 0.6, flatShading: true }),
+  pod: new T.MeshStandardMaterial({ color: 0xeceff1, roughness: 0.3, metalness: 0.6 }),
+  podGlow: new T.MeshStandardMaterial({ color: 0x40c4ff, emissive: 0x00b0ff, emissiveIntensity: 1.8 }),
+  stripe: new T.MeshStandardMaterial({ color: 0xffd600, roughness: 0.5 }),
+  sail: new T.MeshStandardMaterial({ color: 0xff7043, roughness: 0.8, side: T.DoubleSide }),
+};
+function hpBox(g, w, h, d, mat, x, y, z, ry = 0) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; g.add(m); return m; }
+const HIDEOUT_PROPS = {
+  beach(rnd) { // a little beach shanty: plank walls, a tin roof, a surfboard leaning on it
+    const g = new T.Group(), c = [0xff8a80, 0x80deea, 0xfff59d, 0xa5d6a7][Math.floor(rnd() * 4)];
+    const paint = new T.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true });
+    hpBox(g, 3.2, 2.2, 2.6, paint, 0, 1.1, 0);
+    for (let q = -1; q <= 1; q++) hpBox(g, 0.06, 2.1, 2.62, HP.darkWood, q * 1, 1.1, 0);
+    const roof = hpBox(g, 3.8, 0.12, 3.2, HP.tin, 0, 2.45, 0); roof.rotation.x = 0.18;
+    hpBox(g, 0.9, 1.5, 0.08, HP.darkWood, 0, 0.8, 1.31); // door
+    const board = new T.Mesh(new T.CapsuleGeometry(0.28, 1.8, 4, 8), new T.MeshStandardMaterial({ color: 0xffeb3b, roughness: 0.4 })); board.scale.z = 0.25; board.position.set(1.75, 1.1, 0.6); board.rotation.z = -0.25; g.add(board);
+    return g;
+  },
+  volcano(rnd) { // an old ore cart heaped with glowing rock
+    const g = new T.Group();
+    const tub = new T.Mesh(new T.CylinderGeometry(1.5, 1.1, 1.3, 4, 1, true).rotateY(Math.PI / 4), HP.rust); tub.position.y = 1.3; tub.scale.set(1.2, 1, 0.9); g.add(tub);
+    hpBox(g, 2.2, 0.15, 1.6, HP.rust, 0, 0.7, 0);
+    for (const x of [-0.8, 0.8]) for (const z of [-0.8, 0.8]) { const w = new T.Mesh(new T.CylinderGeometry(0.4, 0.4, 0.2, 10).rotateX(Math.PI / 2), HP.tin); w.position.set(x, 0.4, z); g.add(w); }
+    for (let q = 0; q < 6; q++) { const r = new T.Mesh(new T.IcosahedronGeometry(0.35 + rnd() * 0.25, 0), q % 2 ? HP.ore : HP.rock); r.position.set((rnd() - 0.5) * 1.6, 1.9 + rnd() * 0.3, (rnd() - 0.5) * 1); g.add(r); }
+    return g;
+  },
+  starport(rnd) { // a sealed cargo pod with glowing seams
+    const g = new T.Group();
+    const body = new T.Mesh(new T.CapsuleGeometry(1.1, 1.8, 4, 12).rotateZ(Math.PI / 2), HP.pod); body.position.y = 1.2; body.castShadow = true; g.add(body);
+    for (const x of [-0.6, 0, 0.6]) { const b = new T.Mesh(new T.TorusGeometry(1.12, 0.06, 6, 20).rotateY(Math.PI / 2), HP.podGlow); b.position.set(x, 1.2, 0); g.add(b); }
+    hpBox(g, 0.5, 0.5, 0.05, HP.stripe, 0, 1.4, 1.12);
+    return g;
+  },
+  default(rnd) { // a stack of wooden crates
+    const g = new T.Group();
+    hpBox(g, 1.6, 1.6, 1.6, HP.wood, -0.6, 0.8, 0, 0.2); hpBox(g, 1.4, 1.4, 1.4, HP.wood, 0.9, 0.7, 0.2, -0.3); hpBox(g, 1.2, 1.2, 1.2, HP.darkWood, 0.1, 2.2, 0, 0.6);
+    return g;
+  },
+};
+HIDEOUT_PROPS.test = HIDEOUT_PROPS.default;
+function hideIn(e, prop, r) {
+  prop.position.set(e.x, 0, e.z); prop.rotation.y = Math.atan2(TAN[e.k].x, TAN[e.k].z) + Math.PI / 2 * Math.sign(e.lat || 1);
+  e.hide = { g: prop, r: r || 3, broken: false, colors: [] };
+  prop.traverse(o => { if (o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
+  return e;
+}
+function addHideout({ x, z, item, r, prop } = {}) {
+  const k = nearestOnTrack(x, z).i, id = item || PICKUPS.good[Math.floor(Math.random() * PICKUPS.good.length)];
+  const e = { m: makePickup(id, true), x, z, y: groundAt(x, z, k) + 1.7, k, lat: 0, gold: true, base: id, item: id, gone: 0, grow: 1, ph: Math.random() * 6, extra: true };
+  e.m.position.set(x, e.y, z); scene.add(e.m); crates.push(e);
+  hideIn(e, prop || (HIDEOUT_PROPS[curTrack.theme] || HIDEOUT_PROPS.default)(Math.random), r);
+  e.hide.g.position.y = groundAt(x, z, k); scene.add(e.hide.g);
+  return e;
+}
+// smash a hideout open (host and joined laptops: the visual part; the host decides when)
+function breakHideout(e, car) {
+  const h = e.hide; if (!h || h.broken) return;
+  h.broken = true; h.g.visible = false;
+  const y = h.g.position.y + 1.2, cols = h.colors.length ? h.colors : [0x8d6e63];
+  for (let q = 0; q < 4; q++) burst(e.x, y, e.z, cols[q % cols.length], 10, 8, 8, 0.9);
+  burst(e.x, y + 1, e.z, 0xffd740, 12, 5, 7, 0.6);
+  if (e.m.visible !== false) e.grow = 0; // the weapon pops out
+  if (car) { car.vel.multiplyScalar(0.55); rumble(car, 0.6, 0.8, 250); if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.25); }
+  wsfx('smash', { x: e.x, z: e.z }, 0.8, () => { noise(0.35, 0.35, 1500); tone(160, 0.2, 'square', 0.06, -80); });
+}
+function mendHideout(e) { const h = e.hide; if (!h || !h.broken) return; h.broken = false; h.g.visible = settings.weapons; }
+function hideoutsHit(x, z, R) { for (const e of crates) if (e.hide && !e.hide.broken && e.gone <= 0 && Math.hypot(e.x - x, e.z - z) < R * 0.8 + e.hide.r) breakHideout(e, null); }
+if (typeof explode === 'function') { const hoBaseExplode = explode; explode = function (x, z, byGun, y) { const r = hoBaseExplode.apply(this, arguments); if (!netClient && state === 'race') hideoutsHit(x, z, BLAST_R); return r; }; }
 function setupCrates() {
-  for (const c of crates) scene.remove(c.m);
+  for (const c of crates) { scene.remove(c.m); if (c.hide) scene.remove(c.hide.g); }
   crates = [];
   for (const m of moundMeshes) scene.remove(m); moundMeshes = []; mounds = [];
   const MD = [];
@@ -12272,12 +12350,15 @@ function setupCrates() {
       const gold = kind === 'gold', m = makePickup(item, gold);
       const p = trackPoint(i, lat, 0);
       // a good weapon out on a proper verge sits on a raised mound: a detour that costs you speed
-      if (gold && roomy && Math.abs(lat) > ROAD_W && TUNING.pickups.mound > 0) {
+      if (gold && curTrack.pickupMounds && roomy && Math.abs(lat) > ROAD_W && TUNING.pickups.mound > 0) { // mounds only where a track asks for them
         const md = { x: p.x, z: p.z, k, r: TUNING.pickups.moundR, top: 2.2, h: TUNING.pickups.mound };
         // keep the mound off the far side of the road and off other bits of track
         if (!MD.some(o => Math.hypot(o.x - md.x, o.z - md.z) < 30)) MD.push(md);
       }
-      crates.push({ m, x: p.x, z: p.z, y: 0, k, lat, gold, smart: kind === 'smart', base: item, item, gone: 0, grow: 1, ph: rnd() * 6 });
+      const e = { m, x: p.x, z: p.z, y: 0, k, lat, gold, smart: kind === 'smart', base: item, item, gone: 0, grow: 1, ph: rnd() * 6 };
+      crates.push(e);
+      // the good weapon is hidden inside a themed prop beside the road: smash it to get at it
+      if (gold && !curTrack.pickupMounds) hideIn(e, (HIDEOUT_PROPS[curTrack.theme] || HIDEOUT_PROPS.default)(rnd), 3);
     }
   });
   // Starport Loop: a good weapon at the outer edge of every swinging wing crossing (out over space).
@@ -12292,7 +12373,10 @@ function setupCrates() {
   // build the mounds, then sit every pickup on the ground (mounds included)
   mounds = MD;
   for (const md of MD) { const base = baseGroundYAtSafe(md.x, md.z, md.k); const mesh = makeMoundMesh(md, base); scene.add(mesh); moundMeshes.push(mesh); }
-  for (const c of crates) { c.y = groundAt(c.x, c.z, c.k) + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); scene.add(c.m); }
+  for (const c of crates) {
+    const gy = groundAt(c.x, c.z, c.k); c.y = gy + (c.gold ? 1.7 : 1.4); c.m.position.set(c.x, c.y, c.z); scene.add(c.m);
+    if (c.hide) { c.hide.g.position.y = gy; scene.add(c.hide.g); }
+  }
   crateTrack = curTrack.id;
 }
 // What a road pickup offers the car coming up to it. Leaders get the everyday weapon on that spot;
@@ -12336,6 +12420,8 @@ function smartPickups() {
 }
 function resetWeapons() {
   if (crateTrack !== curTrack.id) setupCrates();
+  for (let i = crates.length - 1; i >= 0; i--) if (crates[i].extra) { scene.remove(crates[i].m); if (crates[i].hide) scene.remove(crates[i].hide.g); crates.splice(i, 1); } // addHideout ones belong to the track: it adds them again
+  for (const c of crates) { mendHideout(c); if (c.hide) c.hide.g.visible = settings.weapons; }
   for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; if (c.base && c.item !== c.base) morphPickup(crates.indexOf(c), c.base); }
   superT = 0;
   for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
@@ -12418,6 +12504,7 @@ function shove(car, nx, nz, power, up = 0, spin = 0) {
 let blastBy = null; // the car whose weapon made the current blast (for "BLUE smashed the beach hut!")
 function blast(x, z, R, power, color = 0xff6f00, y) {
   if (y == null) y = groundAt(x, z);
+  if (!netClient && state === 'race') hideoutsHit(x, z, R);
   boomFx(x, y, z, R, color);
   burst(x, y + 1, z, color, 22, 11, 11, 0.8); burst(x, y + 1, z, 0xffeb3b, 12, 8, 9, 0.5); burst(x, y + 1, z, 0x616161, 8, 4, 5, 1.1);
   wsfx(R >= 9 ? 'explode.big' : 'explode', { x, z }, Math.min(1, R / 10), () => { noise(0.45, 0.4, 500); tone(110, 0.35, 'square', 0.09, -70); tone(55, 0.6, 'sine', 0.22, -20); });
@@ -12716,6 +12803,7 @@ function breakTargets() {
   const out = [];
   if (typeof smashTargets === 'function' && typeof smash !== 'undefined' && smash.on)
     for (const t of smashTargets()) out.push({ name: t.kind, x: t.x, z: t.z, base: t.y != null ? t.y : groundAt(t.x, t.z), aimY: t.aimY || 1, r: t.aimR || t.r || 3 });
+  for (const e of crates) if (e.hide && !e.hide.broken && e.gone <= 0) out.push({ name: 'hideout', x: e.x, z: e.z, base: e.hide.g.position.y, aimY: 1.2, r: e.hide.r });
   if (typeof bsign !== 'undefined' && bsign.on && bsign.st === 0 && bsign.L) out.push({ name: 'sign', x: bsign.L.x, z: bsign.L.z, base: groundAt(bsign.L.x, bsign.L.z), aimY: 3, r: 4 });
   return out;
 }
@@ -12917,7 +13005,16 @@ function updateWeapons(dt, now) {
   if (state === 'race') smartPickups();
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
-    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; } continue; }
+    if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; mendHideout(c); } continue; }
+    if (c.hide && !c.hide.broken) { // still shut away inside its prop: drive into it to smash it open
+      c.m.visible = false;
+      if (state === 'race' && !netClient) for (const car of cars) {
+        if (!car.active || !car.alive || car.falling) continue;
+        if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < c.hide.r + 1.2 && sameLevel(car, c.hide.g.position.y + 0.5, 4)) { breakHideout(c, car); c.m.visible = true; c.hideGrace = 0.35; break; }
+      }
+      continue;
+    }
+    if (c.hideGrace > 0) { c.hideGrace -= dt; c.m.visible = true; } // the car that smashed it can grab it on the way through
     c.ph += dt; c.m.rotation.y += dt * (c.gold ? 2.6 : 1.6); c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
     if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 3); const u = c.grow; c.m.scale.setScalar(Math.max(0.01, 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) - (1 - u) * (1 - u))); } // pops back in with a bounce
     else if (c.m.scale.x !== 1) c.m.scale.setScalar(1);
@@ -13140,6 +13237,7 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
   get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
   blastAs(i, x, z, R, P) { blastBy = cars[i]; try { blast(x, z, R, P); } finally { blastBy = null; } },
+  get hideouts() { return crates.filter(c => c.hide).map(c => ({ ci: crates.indexOf(c), k: c.k, on: c.m.visible, propOn: c.hide.g.visible && !!c.hide.g.parent, x: c.x, z: c.z, item: c.item, broken: c.hide.broken, gone: c.gone, theme: curTrack.theme })); }, addHideout,
   breakTargets, breakAhead: i => { const t = breakAhead(cars[i]); return t && { name: t.name, x: t.pos.x, z: t.pos.z, d: t.d }; }, get btLocks() { return cars.filter(c => c.btLock).map(c => c.i); },
   fireInput, throwSpot, get arcs() { return cars.filter(c => c.arc).map(c => c.i); }, get lobs() { return shots.filter(q => q.kind === 'lob').map(q => ({ item: q.item, tx: q.tx, tz: q.tz })); },
   hazardsAt: () => hazards.map(h => ({ kind: h.kind, x: h.x, z: h.z })),
@@ -14232,7 +14330,7 @@ function netHostTick() {
   const snap = {
     t: 'snap', s: state, rn: roundNo, lw: lastWinner ? lastWinner.i : -1, fh: flag.holder ? flag.holder.i : -1,
     cam: [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z), Math.round(cq.x * 1e4) / 1e4, Math.round(cq.y * 1e4) / 1e4, Math.round(cq.z * 1e4) / 1e4, Math.round(cq.w * 1e4) / 1e4, r2(camera.fov), r2(camTarget.x), r2(camTarget.y), r2(camTarget.z), r2(camDist), camFocus ? 1 : 0],
-    cars: cars.map(carSnap), dyn, crates: crates.map(c => c.m.visible ? 1 : 0), ev: netEvents,
+    cars: cars.map(carSnap), dyn, crates: crates.map(c => c.m.visible ? 1 : 0), hides: crates.map(c => c.hide && c.hide.broken ? 1 : 0), ev: netEvents,
   };
   netEvents = [];
   for (const p of ps) phoneSend(p, snap);
@@ -14428,6 +14526,7 @@ function onSnap(m) {
   });
   // crates
   if (m.crates) crates.forEach((c, k) => { c.m.visible = !!m.crates[k]; });
+  if (m.hides) crates.forEach((c, k) => { if (!c.hide) return; if (m.hides[k] && !c.hide.broken) breakHideout(c, null); else if (!m.hides[k] && c.hide.broken) mendHideout(c); }); // weapon hideouts (18-weapons.js)
   // projectiles, creatures, the flag
   const seen = new Set();
   for (const d of m.dyn) {

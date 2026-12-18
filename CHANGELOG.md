@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B141 · 2026-12-18 · Good weapons hide inside themed props beside the road (beach shanty, volcano ore cart, starport cargo pod, a crate stack elsewhere) instead of raised mounds: drive into one or blast it to get the weapon; it rebuilds when the weapon returns
 - B140 · 2026-12-18 · Tsunami Beach sign: sits on the grass inside the corner with a safe run-in to its ramp; bigger hit area, missiles with no car to chase curl onto it, and the flamethrower burns it
 - B139 · 2026-12-18 · Thistlebridge tells a story lap by lap: lap 1 cheering crowds then the first houses catch fire; lap 2 the army marches across the lanes and a dragon breathes fire across the bridge approach (slows you, never knocks you out); lap 3 the army runs, the town is burnt out and the portcullis comes down
 - B138 · 2026-12-18 · Thistlebridge, the castle town (?track=thistle): a huge courtyard start, out through the North Gate onto wide country lanes, smash through the Coaching Inn doors, jump the crest by the windmill, cross the Big Bridge (miss it and you're in the river), back in through the East Gate; good weapons hide in hay carts and market stalls; the bell rings on the last lap
