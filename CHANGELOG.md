@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B161 · 2026-12-18 · Tsunami Beach: the sign is easy to shoot (weapons lock on, a missile row on the straight), landing short between the mansions is safe, a longer S-bend and wider last bend with JUMP boards and roof arrows, and a calmer flood with less wave spin
 - B160 · 2026-12-18 · Starport Loop: the corkscrew keeps the plain chase cam (no more Tunnel cam), drawn in so it never sits outside or through the twisting deck
 - B159 · 2026-12-18 · Starport Loop: the U-bend jumps fly one smooth arc (no mid-air hop and drop), nobody gets knocked out round the turn, and the wide shot circles the leading cars
 - B158 · 2026-12-18 · Pad: the end-of-match screen works from the controller (highlight on Play again, D-pad to Menu, A to press; START plays again, B goes to menu), and A, B or START skips the music loading screen

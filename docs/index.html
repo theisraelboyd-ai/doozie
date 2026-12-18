@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":160,"date":"2026-12-18","name":"Starport Loop: the corkscrew keeps the plain chase cam (no more Tunnel cam), drawn in so it never sits outside or through the twisting deck"};
+const BUILD = {"n":161,"date":"2026-12-18","name":"Tsunami Beach: the sign is easy to shoot (weapons lock on, a missile row on the straight), landing short between the mansions is safe, a longer S-bend and wider last bend with JUMP boards and roof arrows, and a calmer flood with less wave spin"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4786,9 +4786,11 @@ TRACKS.push({
     // (Quentin 12-18 16:33, his drawing: "the road following the red line") the cliff top swings inland
     // round the beach mansions in an S, then a second S drops down off the cliff; no more hairpins. The
     // old straight line is now the mansion roof-jump routes (src/29-d-beach-roofs.js).
-    ['S', 100, { y: 24, name: 'Cliff top' }], ['S', 80],
-    ['L', 58, 53, { name: 'Mansion row' }], ['R', 116, 53, { y: 23 }], ['L', 58, 53, { y: 22 }],
-    ['S', 28, { y: 20, name: 'Cliff bends' }], ['L', 60, 60, { y: 17 }], ['R', 120, 55, { y: 12 }], ['L', 150, 18, { y: 9 }], ['S', 1, { y: 8 }],
+    // (18:50: "make that S-bend slightly longer and slightly more fun... there's still a really tight hairpin
+    // at the end") a longer, sweeping S round the mansions, and the last bend opened out (radius 18 -> 34 m)
+    ['S', 100, { y: 24, name: 'Cliff top' }],
+    ['L', 45.9, 90.5, { name: 'Mansion row' }], ['R', 91.8, 90.5, { y: 23 }], ['L', 45.9, 90.5, { y: 22 }],
+    ['L', 60, 70, { y: 18, name: 'Cliff bends' }], ['R', 132, 45, { y: 13 }], ['L', 162, 34, { y: 9 }], ['S', 3.1, { y: 8 }],
     ['S', 160, { y: 0, name: 'Down to the beach' }], ['L', 90, 40], ['S', 40],
   ],
 });
@@ -16525,7 +16527,8 @@ TUNING.tsunami = {
   safeHeight: 6,   // road higher than this (the cliffs) is safe
   floodY: 0.35,    // after the wave the low beach road stays under this much water for the rest of the match
   floodTop: 0.72,  // top speed in the flood (x normal)
-  floodGrip: 0.4,  // tyre grip in the flood (x normal): it slides
+  hitSpin: 0.25,   // how much the wave spins a car it hits on the road (was 0.7: cars spun out)
+  floodGrip: 0.75, // tyre grip in the flood (x normal): a little slidey (0.4 spun cars out: Quentin 12-18 18:50)
   seabedTop: 1.1,  // top speed on the open seabed (x normal road top speed): hard wet sand, the shortcut has to pay
   devRepeat: 30,   // dev builds only (Quentin tests on his phone, no keyboard): the wave comes 20-40 s into a match and again this long after each wreck; 0 = off
   holdMax: 70,     // longest the clues wait for the pack to come down to the beach, seconds
@@ -16537,7 +16540,7 @@ TUNING_RANGES.tsunami = {
   drainTime: [1, 15, 0.5, 'Wave: seconds to drain the bay'], cutLead: [0.5, 4, 0.1, 'Wave: hard cut lead (s)'],
   cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], hardCut: [0, 1, 1, 'Wave: silent hard cut (1 = on)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
   height: [6, 30, 0.5, 'Wave: height'], seabedTop: [0.6, 1.4, 0.01, 'Seabed: top speed (x normal)'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
-  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
+  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], hitSpin: [0, 1, 0.05, 'Wave: spin when it hits you'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
 };
 const tsu = {
   on: false, mt: 0, at: 0, rel: -1e9, round: 0, wrecked: false, cut: false, clued: false, told: false, roared: false,
@@ -16775,7 +16778,7 @@ function tsunamiTick(dt) {
         knockOut(c, 'was swept out to sea');
       } else {
         c.vel.x += tsu.dir.x * C.shove; c.vel.y += tsu.dir.z * C.shove;
-        c.spin = Math.max(c.spin || 0, 0.7); c.vy = Math.max(c.vy || 0, 5); c.y = Math.max(c.y || 0, 0.3); c.air = true;
+        c.spin = Math.max(c.spin || 0, TUNING.tsunami.hitSpin); c.vy = Math.max(c.vy || 0, 5); c.y = Math.max(c.y || 0, 0.3); c.air = true;
         rumble(c, 1, 1, 700);
       }
       if (state !== 'race') break;
@@ -19079,18 +19082,20 @@ TUNING.roofs = {
   roofH: 6,       // how high the mansion roofs stand above their gardens (m)
   half: 7,        // half the width of the drivable roof / route (m)
   lip: 0.8,       // the kick at the end of each roof that throws you to the next (m)
+  safe: 9,        // (Quentin 18:50: "if you land short... you die") metres of garden either side of a route that are safe to land on
   aiShare: 0.35,  // share of computer cars that go for a roof route each lap
 };
 TUNING_RANGES.roofs = {
   roofH: [3, 10, 0.5, 'Mansions: roof height'], half: [5, 10, 0.5, 'Mansions: roof half width'],
-  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
+  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], safe: [0, 15, 0.5, 'Mansions: safe garden either side (m)'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
 };
 // Each route: a straight line from road sample kA to kB (section name + metres in), mansions at [from, to]
 // metres along it, how you get onto the first roof ('sign' = only once the sign is down, 'drive' = a ramp).
 const ROOF_ROUTES = [
-  { name: 'Mansion row', a: ['Mansion row', 0], b: ['Cliff bends', 0], start: 'sign', mans: [[60, 77], [89, 106], [118, 133]] },
-  { name: 'Cliff bends', a: ['Cliff bends', 10], b: ['Cliff bends', 212], start: 'drive', ramp: 12, mans: [[78, 98], [110, 130]] },
-  { name: 'Big drop', a: ['Cliff bends', 154], b: ['Down to the beach', 50], start: 'drive', ramp: 12, mans: [[40, 58]] },
+  // (18:50: the S-bend is longer now, so the first route has four mansions)
+  { name: 'Mansion row', a: ['Mansion row', 0], b: ['Cliff bends', 0], start: 'sign', mans: [[75, 93], [107, 125], [139, 157], [171, 190]] },
+  { name: 'Cliff bends', a: ['Cliff bends', 0], b: ['Cliff bends', 215], start: 'drive', ramp: 12, mans: [[60, 80], [94, 114], [126, 140]] },
+  { name: 'Big drop', a: ['Cliff bends', 120], b: ['Down to the beach', 45], start: 'drive', ramp: 12, mans: [[45, 65]] },
 ];
 const mansions = { routes: [], greedy: new Map() };
 
@@ -19108,12 +19113,17 @@ function roofsPlace() {
     const A = P[kA], B = P[kB], len = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / len, uz = (B.z - A.z) / len;
     const r = { name: d.name, kA, kB, A: { x: A.x, z: A.z }, ux, uz, len, start: d.start, ramp: d.ramp || 0, mans: [] };
     // the garden ground along it, sampled once (1 m along, 1 m across)
-    const W = C.half + 3, ns = Math.ceil(len) + 11, nl = 2 * W + 1;
-    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = W;
+    // (18:50) the whole stretch between the route and the road is safe too, so a car that lands short can
+    // drive back to the road: the grid reaches across to the road on the road's side
+    const mid = roofRoadNear(A.x + ux * len / 2, A.z + uz * len / 2), mx = A.x + ux * len / 2, mz = A.z + uz * len / 2;
+    const roadSide = Math.sign(-(P[mid.k].x - mx) * uz + (P[mid.k].z - mz) * ux) || 1, reach = Math.ceil(Math.hypot(P[mid.k].x - mx, P[mid.k].z - mz) + 4);
+    const W = Math.ceil(C.half + C.safe + 2), lo = roadSide > 0 ? -W : -Math.max(W, reach), hi = roadSide > 0 ? Math.max(W, reach) : W;
+    const ns = Math.ceil(len) + 11, nl = hi - lo + 1;
+    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = -lo; r.lo = lo; r.hi = hi; r.roadSide = roadSide;
     // the garden, eased up to the road surface over the last few metres before the road edge, so driving
     // on or off the route never meets a step (any step, even 0.7 m, throws a car into the sky)
     for (let i = 0; i < ns; i++) for (let j = 0; j < nl; j++) {
-      const s = i - 5, l = j - W, x = A.x + ux * s - uz * l, z = A.z + uz * s + ux * l, rd = roofRoadNear(x, z), t = smooth01(1 - rd.e / 6);
+      const s = i - 5, l = j + lo, x = A.x + ux * s - uz * l, z = A.z + uz * s + ux * l, rd = roofRoadNear(x, z), t = smooth01(1 - rd.e / 6);
       r.terr[i * nl + j] = rd.e <= 0 ? rd.y : BEACH.groundH(x, z) * (1 - t) + rd.y * t; r.edge[i * nl + j] = rd.e;
     }
     for (const [a, b] of d.mans) {
@@ -19133,7 +19143,7 @@ function roofRoadNear(x, z) {
 }
 // garden height at (s along, l across) a route
 function roofTerr(r, s, l, grid) {
-  const fi = Math.max(0, Math.min(r.ns - 1.001, s + 5)), fj = Math.max(0, Math.min(r.nl - 1.001, l + r.W)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, n = r.nl, t = r.terr;
+  const fi = Math.max(0, Math.min(r.ns - 1.001, s + 5)), fj = Math.max(0, Math.min(r.nl - 1.001, l - r.lo)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, n = r.nl, t = r.terr;
   if (grid) { const g = grid; return (g[i * n + j] * (1 - u) + g[(i + 1) * n + j] * u) * (1 - v) + (g[i * n + j + 1] * (1 - u) + g[(i + 1) * n + j + 1] * u) * v; }
   return (t[i * n + j] * (1 - u) + t[(i + 1) * n + j] * u) * (1 - v) + (t[i * n + j + 1] * (1 - u) + t[(i + 1) * n + j + 1] * u) * v;
 }
@@ -19141,10 +19151,10 @@ function roofLocal(r, x, z) { const rx = x - r.A.x, rz = z - r.A.z; return [rx *
 function roofOpen(r) { return r.start !== 'sign' || (typeof bsign !== 'undefined' && bsign.st === 2); }
 // the route a point is on (open ones only), with s and l, or null
 function roofAt(x, z) {
-  const W = TUNING.roofs.half;
+  const W = TUNING.roofs.half + TUNING.roofs.safe; // the roofs and the gardens either side
   for (const r of mansions.routes) {
     const [s, l] = roofLocal(r, x, z);
-    if (s > -2 && s < r.len + 2 && Math.abs(l) < W && roofOpen(r)) return { r, s, l };
+    if (s > -2 && s < r.len + 2 && roofOpen(r) && (Math.abs(l) < W || (l * r.roadSide > 0 && Math.abs(l) < Math.abs(r.roadSide > 0 ? r.hi : r.lo) - 1))) return { r, s, l };
   }
   return null;
 }
@@ -19153,6 +19163,7 @@ function roofAt(x, z) {
 // built height at s along a route (roofs, their awnings and kicks, the drive-up ramp), -1e9 where nothing is built
 function roofBuilt(r, s, l) {
   const C = TUNING.roofs; let h = -1e9;
+  const side = Math.abs(l) - C.half; if (side > 1.6) return h; // off the side of the roofs: the garden (steep edge, never a sheer step)
   r.mans.forEach((m, n) => {
     if (s >= m.a && s <= m.b) h = Math.max(h, m.Y + C.lip * smooth01((s - (m.b - 4)) / 4)); // the roof, kicking up at its far end
     else if (s > m.b && s < m.b + 8) h = Math.max(h, m.Y + C.lip - (s - m.b) * 4); // its far edge (steep, but never a sheer step)
@@ -19161,26 +19172,51 @@ function roofBuilt(r, s, l) {
       else if (n > 0 && s > m.a - 20) h = Math.max(h, m.Y - (m.a - s) * 0.95); // a canvas awning up from the garden
     }
   });
-  return h;
+  return side > 0 ? h - side * 5 : h;
 }
 // ground on a route: the built height or the garden, whichever is higher; null on the road itself
 function roofGround(x, z, k) {
   if (!mansions.routes.length) return null;
   const at = roofAt(x, z); if (!at) return null;
-  return Math.max(roofBuilt(at.r, at.s, at.l), roofTerr(at.r, at.s, at.l)); // (on the road part of a route the garden grid is the road)
+  const b = roofBuilt(at.r, at.s, at.l);
+  if (b < -1e8 && roofTerr(at.r, at.s, at.l, at.r.edge) <= 0) return null; // on the road itself: the road
+  return Math.max(b, roofTerr(at.r, at.s, at.l)); // (the garden eases up to the road surface at the road edge)
 }
 
 // ----- the mansions themselves -----
+// (18:50: "make it more obvious with the mansions where the jumps are") yellow-and-black arrow boards
+// at every way in, bright yellow ramps, and big arrows painted along every roof
+let roofTex = null;
+function roofTextures() {
+  if (roofTex) return roofTex;
+  const mk = (bg, w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); if (bg) { c.fillStyle = bg; c.fillRect(0, 0, w, h); } return [cv, c]; };
+  const [b, bc] = mk('#111', 512, 256); // the board: JUMP and chevrons
+  for (let i = 0; i < 512; i += 64) { bc.fillStyle = '#ffd23f'; bc.beginPath(); bc.moveTo(i, 0); bc.lineTo(i + 32, 0); bc.lineTo(i, 32); bc.fill(); bc.beginPath(); bc.moveTo(i, 256); bc.lineTo(i + 32, 256); bc.lineTo(i, 224); bc.fill(); }
+  bc.fillStyle = '#ffd23f'; bc.font = 'bold 120px Arial Black, Arial'; bc.textAlign = 'center'; bc.fillText('JUMP', 256, 160); bc.font = 'bold 60px Arial Black, Arial'; bc.fillText('>>>', 256, 218);
+  const [f, fc] = mk(null, 256, 512); // the roof arrow: points up the texture (along the route)
+  fc.fillStyle = 'rgba(255,210,63,0.95)';
+  for (const y0 of [40, 200, 360]) { fc.beginPath(); fc.moveTo(128, y0); fc.lineTo(236, y0 + 110); fc.lineTo(196, y0 + 140); fc.lineTo(128, y0 + 72); fc.lineTo(60, y0 + 140); fc.lineTo(20, y0 + 110); fc.closePath(); fc.fill(); }
+  const t = cv => { const x = new T.CanvasTexture(cv); x.colorSpace = T.SRGBColorSpace; return x; };
+  return (roofTex = { board: t(b), arrow: t(f) });
+}
 function roofsBuild() {
   roofsPlace();
   const C = TUNING.roofs, pastel = [0xfafafa, 0xfff3e0, 0xe0f7fa, 0xfce4ec, 0xfffde7];
   const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const roofM = M(0xd8d2c4), glassM = new T.MeshStandardMaterial({ color: 0x2b5d8a, roughness: 0.2, metalness: 0.4 }), poolM = new T.MeshStandardMaterial({ color: 0x29b6f6, roughness: 0.1 });
-  const rampM = M(0xb0a99a), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
+  const rampM = M(0xffc400), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
   let n = 0;
   for (const r of mansions.routes) {
     const yaw = Math.atan2(r.ux, r.uz), at = (s, l) => ({ x: r.A.x + r.ux * s - r.uz * l, z: r.A.z + r.uz * s + r.ux * l });
     const box = (m, s, l, y, w, h, d, rx = 0) => { const p = at(s, l), o = new T.Mesh(boxGeo, m); o.position.set(p.x, y, p.z); o.rotation.order = 'YXZ'; o.rotation.set(rx, yaw, 0); o.scale.set(w, h, d); o.castShadow = o.receiveShadow = true; trackGroup.add(o); return o; };
+    // arrow boards either side of the way in
+    { const m0 = r.mans[0], s0 = m0.a - (r.start === 'drive' ? r.ramp : 16) - 4, bm = new T.MeshStandardMaterial({ map: roofTextures().board, roughness: 0.6 }), poleM = M(0x333333);
+      for (const sd of [-1, 1]) {
+        const l = sd * (C.half + 2.5), p = at(s0, l), gy = roofTerr(r, s0, l);
+        const pole = new T.Mesh(boxGeo, poleM); pole.scale.set(0.3, 7, 0.3); pole.position.set(p.x, gy + 3.5, p.z); trackGroup.add(pole);
+        const bd = new T.Mesh(new T.PlaneGeometry(5, 2.5), bm); bd.position.set(p.x, gy + 6.2, p.z); bd.rotation.y = yaw + Math.PI; trackGroup.add(bd);
+        const back = new T.Mesh(boxGeo, poleM); back.scale.set(5.1, 2.6, 0.12); back.rotation.y = yaw; back.position.set(p.x + r.ux * 0.1, gy + 6.2, p.z + r.uz * 0.1); trackGroup.add(back);
+      } }
     r.mans.forEach((m, i) => {
       const mid = (m.a + m.b) / 2, L = m.b - m.a, W = C.half * 2 + 2, base = Math.min(roofTerr(r, m.a, 0), roofTerr(r, m.b, 0), roofTerr(r, mid, C.half), roofTerr(r, mid, -C.half)) - 2;
       const wall = M(pastel[n++ % pastel.length]), hgt = m.Y - 0.3 - base;
@@ -19191,6 +19227,8 @@ function roofsBuild() {
       box(poolM, mid - L * 0.15, C.half * 0.55, m.Y + 0.02, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
       const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, m.Y + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); // the kick
       if (i === 0 && r.start === 'drive') { const rise = C.roofH + 0.7, ang = Math.atan(rise / r.ramp); box(rampM, m.a - r.ramp / 2, 0, m.Y - rise / 2 - 0.2, W - 2, 0.5, r.ramp / Math.cos(ang), -ang); }
+      // a big arrow painted along the roof
+      { const tx = roofTextures(), pl = new T.Mesh(new T.PlaneGeometry(C.half * 1.1, L * 0.8), new T.MeshBasicMaterial({ map: tx.arrow, transparent: true, depthWrite: false })); const p = at(mid, 0); pl.position.set(p.x, m.Y + 0.06, p.z); pl.rotation.order = 'YXZ'; pl.rotation.set(-Math.PI / 2, yaw + Math.PI, 0); trackGroup.add(pl); }
       if (i > 0) for (let st = 0; st < 6; st++) { const ang = Math.atan(0.95), wd = (W - 2) / 6; box(st % 2 ? awnA : awnB, m.a - 3.5, -(W - 2) / 2 + wd * (st + 0.5), m.Y - 3.4, wd, 0.2, 7 / Math.cos(ang), -ang); } // striped awning
     });
   }
@@ -19786,7 +19824,7 @@ function bsignFly(car, dt) {
 function bsignNearSign(x, z, r) {
   if (!bsign.on || bsign.st !== 0 || !bsign.L) return false;
   const rx = x - bsign.L.x, rz = z - bsign.L.z, s = rx * bsign.u.x + rz * bsign.u.z, l = -rx * bsign.u.z + rz * bsign.u.x;
-  return Math.abs(s) < 4 + r && Math.abs(l) < TUNING.beachSign.half + 3 + r; // generous: it's a big target
+  return Math.abs(s) < 7 + r && Math.abs(l) < TUNING.beachSign.half + 3 + r; // generous: it's a big target
 }
 function bsignLhHit(x, z, r) {
   if (typeof smash === 'undefined' || !smash.on || smash.lh.st >= 2 || !BEACH.lighthouse) return false;
@@ -19817,16 +19855,39 @@ function bsignShots(dt) {
     // auto-aim at breakables can take this over; it reads breakables())
     if (!hitSign && s.kind !== 'bullet' && bsign.on && bsign.st === 0 && !(s.target && s.target.alive)) {
       const dx = bsign.L.x - x, dz = bsign.L.z - z, d = Math.hypot(dx, dz) || 1;
-      if (d < 160 && (dx * s.vx + dz * s.vz) / d > 0.85) { const turn = Math.min(1, dt * 3); s.life = Math.max(s.life, s.t + d / Math.max(20, Math.abs(s.speed || 70)) + 0.3); /* and it flies on until it gets there */ s.vx += (dx / d - s.vx) * turn; s.vz += (dz / d - s.vz) * turn; const l = Math.hypot(s.vx, s.vz) || 1; s.vx /= l; s.vz /= l; }
+      if (d < 170 && (dx * s.vx + dz * s.vz) / d > 0.6) { const turn = Math.min(1, dt * 3); s.life = Math.max(s.life, s.t + d / Math.max(20, Math.abs(s.speed || 70)) + 0.3); /* and it flies on until it gets there */ s.vx += (dx / d - s.vx) * turn; s.vz += (dz / d - s.vz) * turn; const l = Math.hypot(s.vx, s.vz) || 1; s.vx /= l; s.vz /= l; }
     }
     const L = BEACH.lighthouse, hitLh = typeof smash !== 'undefined' && smash.on && smash.lh.st < 2 && L && Math.hypot(L.x - x, L.z - z) < 4;
     if (!hitSign && !hitLh) continue;
     s.life = 0; // gone next tick
-    if (s.kind === 'bullet') { burst(x, s.m.position.y, z, 0xffeb3b, 3, 4, 3, 0.2); if (hitSign) bsignHit(0.12); else if (Math.random() < 0.15) bsignLhHit(x, z, 1); }
+    if (s.kind === 'bullet') { burst(x, s.m.position.y, z, 0xffeb3b, 3, 4, 3, 0.2); if (hitSign) bsignHit(0.25); else if (Math.random() < 0.15) bsignLhHit(x, z, 1); }
     else blast(x, z, s.small ? 5 : 7, s.small ? 14 : 18, undefined, s.m.position.y - (s.lift || 1)); // the blast does the damage
   }
 }
 
+// (Quentin 18:50: "the weapons need to be moved, adjusted so that we can actually shoot down the sign")
+// On the cliff top the standing sign is what your weapon locks on to, even with rivals ahead (it sits
+// straight on along the straight, where the road bends away), and a row of missiles waits on the straight.
+const bsBaseBreakAhead = breakAhead;
+breakAhead = function (car, range) {
+  if (bsign.on && bsign.st === 0 && bsign.L && car && car.alive) {
+    const f = fwd(car), dx = bsign.L.x - car.pos.x, dz = bsign.L.z - car.pos.z, d = Math.hypot(dx, dz);
+    if (d > 6 && d < 170 && (dx * f.x + dz * f.z) / d > 0.5)
+      return { bt: true, name: 'sign', pos: { x: bsign.L.x, z: bsign.L.z }, vel: { x: 0, y: 0 }, alive: true, falling: false, gy: bsign.baseY, y: 4, i: -1, prog: 0, r: TUNING.beachSign.half, d };
+  }
+  return bsBaseBreakAhead(car, range);
+};
+const bsBaseSetupCrates = setupCrates;
+setupCrates = function () {
+  bsBaseSetupCrates();
+  if (!curTrack || curTrack.theme !== 'beach') return;
+  const sec = (curTrack.sections || []).find(x => x.name === 'Cliff top'); if (!sec) return;
+  const k = (Math.round(sec.from * N) + Math.round(35 / SPACING)) % N;
+  for (const lat of [-4.2, 0, 4.2]) {
+    const p = trackPoint(k, lat, 0), e = { m: makePickup('missile', false), x: p.x, z: p.z, y: 0, k, lat, gold: false, smart: false, base: 'missile', item: 'missile', gone: 0, grow: 1, ph: Math.random() * 6, signRow: true };
+    e.y = groundAt(e.x, e.z, k) + 1.4; e.m.position.set(e.x, e.y, e.z); scene.add(e.m); crates.push(e);
+  }
+};
 // the flamethrower: a car blowing fire at the sign from close in front of it burns it down
 function bsignFlames(dt) {
   if (bsign.st !== 0) return;
@@ -19909,7 +19970,7 @@ lhTick = function (dt, host) {
 // sign and the lighthouse back up; nothing else does (dev builds repeat the wave every 30 s, and each
 // wave used to stand them both back up)
 const bsBaseStartMatch = startMatch;
-startMatch = function (...a) { bsign.newMatch = true; return bsBaseStartMatch(...a); };
+startMatch = function (...a) { bsign.newMatch = true; if (typeof tsu !== 'undefined') tsu.round = 1e9; return bsBaseStartMatch(...a); }; // (tsu.round: a one-round match never reset the beach for the next match)
 bsign.newMatch = true;
 const bsBaseTsuReset = tsunamiReset;
 tsunamiReset = function () {
@@ -20052,7 +20113,7 @@ KITS.beach = function (def) {
   BEACH.houses = spots.length;
 };
 
-window.__bsign = { bsign, breakables, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18) }; // for tests
+window.__bsign = { bsign, breakables, newMatch: () => { bsign.newMatch = true; tsunamiReset(); }, signRow: () => crates.filter(c => c.signRow).length, lockOn: i => { const t = breakAhead(cars[i]); return t ? t.name : null; }, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18) }; // for tests
 // the first track was built before this file loaded (03-z-first-track.js): build the beach again so it has its houses
 if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
 
