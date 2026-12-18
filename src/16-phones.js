@@ -20,7 +20,7 @@ function seatPhone(p) {
   settings.slots[s] = p.net ? 'net' : 'phone'; settings.padOf[s] = null; p.slot = s; p.role = 'player';
   sayHello(p);
   audio(); sfx('ui.join'); setJoinPanelCount();
-  toast(`${p.net ? (p.name ? '<b>' + p.name + '</b>' : 'A player') + ' joined –' : 'A phone is'} driving <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
+  toast(`${p.net ? (p.name ? '<b>' + p.name + '</b>' : 'A player') + ' joined –' : p.name ? '<b>' + p.name + '</b> is' : 'A phone is'} driving <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
   buildMenu();
 }
 function sayHello(p) {
@@ -46,6 +46,7 @@ function onPhoneMessage(p, m) {
   p.heard = performance.now();
   if (m.t === 'join' || m.t === 'role') {
     if (m.net) { p.net = true; p.name = String(m.name || '').replace(/[^\w '\-]/g, '').slice(0, 12); p.chopper = !!m.chopper && m.role === 'viewer'; }
+    else if (m.name) p.name = String(m.name).replace(/[^\w '\-]/g, '').slice(0, 12); // a QR phone's name shows on the TV
     if (m.role === 'viewer') { makeViewer(p); return; }
     if (p.slot >= 0 && remoteSlot(settings.slots[p.slot])) { p.role = 'player'; sayHello(p); return; }
     p.role = 'player';
@@ -67,6 +68,7 @@ function onPhoneMessage(p, m) {
   else if (m.t === 'power' && p.role === 'viewer') viewerPower(p, m.k);
   else if (m.t === 'drop' && p.chopper) chopperDrop(p, m); // chopper riders (src/26-chopper.js)
   else if (m.t === 'heliNext' && p.chopper) chopperNext(p);
+  else if (m.t === 'chase' && p.chopper) chopperChase(p, m);
   else if (m.t === 'bye' && p.chopper) p.heard = 0;
 }
 

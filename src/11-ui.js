@@ -15,7 +15,7 @@ function buildHud() {
     d.className = 'card'; d.id = 'card' + c.i;
     d.style.borderColor = c.color.css;
     if (settings.mode === 'teams') d.style.background = TEAMS[teamOf(c)].bg;
-    d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>PHONE</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : (hudNames[c.i] || 'ONLINE').toUpperCase()) + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
+    d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>' + (hudNames[c.i] || 'PHONE').toUpperCase() + '</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : (hudNames[c.i] || 'ONLINE').toUpperCase()) + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
       <div class="pts"></div><div class="pips"></div><div class="md"></div><div class="bst"><i></i></div><div class="itm"></div><div class="out">OUT</div>`;
     hud.appendChild(d);
   }

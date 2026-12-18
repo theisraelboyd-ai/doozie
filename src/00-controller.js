@@ -78,13 +78,14 @@ function runController() {
       <div style="display:flex;gap:10px"><button id="pc-notesend" class="pc-small" style="flex:1">Send note</button><button id="pc-noteno" class="pc-small" style="background:#556;color:#fff">Cancel</button></div>
     </div>
     <div id="pc-choose" class="pc-panel">
-      <div class="pc-q">Room <b>${JOIN_CODE}</b> – how do you want to join?</div>
+      <div class="pc-q">Room <b>${JOIN_CODE}</b> – what's your name?</div>
+      <input id="pc-name" maxlength="12" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Type your name">
       <div class="pc-choices">
-        <button class="pc-choice" data-role="player"><span>🏎️</span>Player<small>drive a car</small></button>
-        <button class="pc-choice" data-role="viewer"><span>👻</span>Viewer<small>watch &amp; cause chaos</small></button>
-        <button class="pc-choice" data-role="chopper"><span>🚁</span>Chopper<small>ride along &amp; drop bombs</small></button>
+        <button class="pc-choice" data-role="player"><span>🏎️</span>Drive a car<small>race on the TV</small></button>
+        <button class="pc-choice" data-role="chopper"><span>🚁</span>Fly &amp; bomb<small>tap the cars to drop bombs</small></button>
       </div>
       <div class="pc-free" id="pc-free"></div>
+      <button class="pc-link" id="pc-justwatch" data-role="viewer">👀 Just watch &amp; cheer</button>
     </div>
     <div id="pc-pad"></div>
     <div id="pc-view" class="pc-panel">
@@ -123,20 +124,36 @@ function runController() {
   const pad = makeTouchPad($('pc-pad'), () => sendInput(), { tap: grabScreen });
   function send(m) { try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false; }
   function sendInput() { if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
-  function sendJoin() { if (role) send({ t: 'join', role, cid }); }
+  function sendJoin() { if (role) send({ t: 'join', role, cid, name: myName() }); }
+  // the name everyone sees on the TV (kept on this phone for next time)
+  const nameBox = $('pc-name');
+  try { nameBox.value = localStorage.getItem('doozie-name') || ''; } catch (e) {}
+  function myName() { const n = nameBox.value.replace(/[^\w '\-]/g, '').trim().slice(0, 12); try { localStorage.setItem('doozie-name', n); } catch (e) {} return n; }
+  nameBox.addEventListener('keydown', e => { if (e.key === 'Enter') nameBox.blur(); });
+  const pcCss = document.createElement('style');
+  pcCss.textContent = `#pc-name { font: 900 24px system-ui; text-align: center; width: min(70vw, 360px); padding: 10px 14px; border-radius: 14px; border: 3px solid #ffca28; background: #fff; color: #13233a; }
+    #pc-name.want { animation: pcwant .5s 2; } @keyframes pcwant { 50% { transform: scale(1.08); box-shadow: 0 0 24px #ffca28; } }
+    #pc-justwatch { font-size: 14px; opacity: .8; }`;
+  document.head.appendChild(pcCss);
+  let askedName = false;
+  // the first tap with no name asks for one (a second tap goes ahead as "Guest")
+  function needName() {
+    if (myName() || askedName) return false;
+    askedName = true; nameBox.classList.remove('want'); void nameBox.offsetWidth; nameBox.classList.add('want'); nameBox.focus();
+    status('Type your name so everyone knows it\'s you!'); return true;
+  }
   setInterval(sendInput, 100); // heartbeat so a lost packet never leaves a button stuck
 
   // Chopper: open the full game page as a rider (src/26-chopper.js), in this same tab
   function toChopper() {
-    const q = new URLSearchParams({ room: JOIN_CODE, chopper: '1' });
+    const q = new URLSearchParams({ room: JOIN_CODE, chopper: '1', name: myName() || 'Guest' });
     if (URLQ.get('peerhost')) { q.set('peerhost', URLQ.get('peerhost')); q.set('peerport', URLQ.get('peerport') || '9000'); }
     try { if (conn) conn.close(); } catch (e) {}
     location.href = location.pathname + '?' + q.toString();
   }
-  document.querySelectorAll('.pc-choice').forEach(b => b.style.width = 'min(29vw, 220px)');
   $('pc-tochopper').onclick = toChopper;
-  document.querySelectorAll('.pc-choice').forEach(b => b.onclick = () => { if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
-  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); status('Joining as a player…'); send({ t: 'role', role, cid }); };
+  document.querySelectorAll('.pc-choice, #pc-justwatch').forEach(b => b.onclick = () => { if (b.dataset.role !== 'viewer' && needName()) return; if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
+  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
   document.querySelectorAll('.pc-cheer').forEach(b => b.onclick = () => { send({ t: 'cheer', e: b.dataset.e }); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); });
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
   $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
@@ -186,7 +203,7 @@ function runController() {
     lastTry = Date.now();
     try { if (conn) conn.close(); } catch (e) {}
     conn = peer.connect('doozie-' + JOIN_CODE, { serialization: 'json', reliable: true });
-    conn.on('open', () => { lastHeard = Date.now(); send({ t: 'ping', cid }); if (!role) status('Connected – choose Player or Viewer'); sendJoin(); });
+    conn.on('open', () => { lastHeard = Date.now(); send({ t: 'ping', cid }); if (!role) status('Connected – choose how to play'); sendJoin(); });
     conn.on('data', onData);
     conn.on('close', () => { if (Date.now() - lastTry > 1500) connect(); });
     conn.on('error', () => {});

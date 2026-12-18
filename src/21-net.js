@@ -87,7 +87,7 @@ function joinGame(code, chopper) {
   code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code.length !== 4) { joinStatus('Room codes are 4 letters'); return; }
   if (code === roomCode) { joinStatus("That's this screen's own room – type the code from the other screen"); return; }
-  let name = ''; if (!chopper) try { name = (document.getElementById('joinName').value || localStorage.getItem('doozie-name') || '').trim().slice(0, 12); localStorage.setItem('doozie-name', name); } catch (e) {}
+  let name = chopper ? String(URLQ.get('name') || '').trim().slice(0, 12) : ''; if (!chopper) try { name = (document.getElementById('joinName').value || localStorage.getItem('doozie-name') || '').trim().slice(0, 12); localStorage.setItem('doozie-name', name); } catch (e) {}
   let cid; try { cid = sessionStorage.getItem('doozie-net-cid'); } catch (e) {}
   if (!cid) { cid = 'net-' + Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('doozie-net-cid', cid); } catch (e) {} }
   cancelJoin();
@@ -215,7 +215,7 @@ function makeNetObj(r) {
   if (kind === 'ghost') return makeGhostMesh();
   if (kind === 'flag') return makeFlagMesh();
   // chopper riders (src/26-chopper.js)
-  if (kind === 'heli') return makeChopperMesh(Number(a) || 0);
+  if (kind === 'heli') return makeGuestCraft(Number(a) || 0, b === 'ship');
   if (kind === 'hshadow') return makeHeliShadow();
   if (kind === 'tgt' || kind === 'tgtfill') return makeTargetMesh(kind === 'tgtfill');
   if (kind === 'bomb') return makeBombMesh();

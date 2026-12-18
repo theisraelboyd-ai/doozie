@@ -63,9 +63,12 @@ try {
   await phone.goto(url + q + '&join=' + code);
   await waitFor(phone, () => document.querySelector('.pc-choice'), null, 20000, 'phone page did not load');
   await waitFor(phone, () => /choose|Connected/i.test(document.getElementById('pc-status').textContent), null, 30000, 'phone never connected');
+  await phone.fill('#pc-name', 'Jo');
   await phone.click('.pc-choice[data-role="player"]');
   await waitFor(host, () => [...window.__phones.values()].some(p => p.conn && p.role === 'player'), null, 20000, 'the TV never saw the phone');
   pass('Phone joins by QR link (guest path still works)');
+  const pname = await host.evaluate(() => [...window.__phones.values()].find(p => p.role === 'player').name);
+  if (pname === 'Jo') pass('The TV knows the phone player\'s name'); else fail('Phone player name on the TV: ' + pname);
 
   await host.evaluate(() => { window.__dev.setQuestions(['feel', 'car', 'track']); window.__vote.start(); });
   try {

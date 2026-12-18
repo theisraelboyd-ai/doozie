@@ -22,13 +22,19 @@ try {
   await phone.goto(`${site.url}?join=${code}&${q}`);
   await waitFor(phone, () => document.querySelector('.pc-choice[data-role="chopper"]') && /choose/i.test(document.getElementById('pc-status').textContent), null, 30000, 'controller never connected');
   await phone.click('.pc-choice[data-role="chopper"]');
+  const asked = await phone.evaluate(() => document.activeElement && document.activeElement.id === 'pc-name' && /name/i.test(document.getElementById('pc-status').textContent));
+  if (asked) pass('Tapping with no name asks for a name first'); else fail('No name prompt');
+  await phone.fill('#pc-name', 'Jo');
+  await phone.click('.pc-choice[data-role="chopper"]');
   await phone.waitForURL(/chopper=1/, { timeout: 10000 });
-  pass('Phone controller offers Chopper and opens the chopper page');
+  pass('Phone controller offers Fly & bomb and opens the chopper page');
   try {
     await waitFor(host, () => window.__chopper.choppers.length === 1 && window.__chopper.riders().length === 1, null, 40000, 'TV never got a chopper rider');
     await waitFor(phone, () => window.__chopper.view.name, null, 15000, 'phone was never put in a chopper');
     const name = await phone.evaluate(() => window.__chopper.view.name);
     pass(`Rider boards the ${name} chopper, one chopper in the air on the TV`);
+    const tvName = await host.evaluate(() => window.__chopper.riders()[0].name);
+    if (tvName === 'Jo') pass('The TV knows the guest is Jo'); else fail('Guest name on the TV: ' + tvName);
   } catch (e) { fail(e.message); throw e; }
 
   await host.evaluate(() => { const s = window.__shunt.settings; s.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.skill = 1; s.weapons = true; window.__shunt.startMatch(); });
@@ -40,30 +46,42 @@ try {
     const c = window.__shunt.camera, h = [...window.__net.client.objs.values()].find(o => o.userData.r === 'heli:' + window.__chopper.view.k);
     return h ? { d: c.position.distanceTo(h.position), up: c.position.y } : null;
   });
-  if (cam && cam.d < 4) pass(`Camera rides in the door (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
+  if (cam && cam.d < 4) pass(`Camera rides in the chopper (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
   const hasTouchPad = await phone.evaluate(() => document.body.classList.contains('touchplay'));
   if (!hasTouchPad) pass('No driving buttons on the rider\'s screen'); else fail('Driving buttons show on the rider\'s screen');
 
-  // drag to look around
-  const before = await phone.evaluate(() => window.__chopper.view.yaw);
-  await phone.mouse.move(300, 180); await phone.mouse.down(); await phone.mouse.move(380, 190, { steps: 5 }); await phone.mouse.up();
-  const after = await phone.evaluate(() => window.__chopper.view.yaw);
-  if (Math.abs(after - before) > 0.1) pass('Dragging looks around'); else fail(`Drag did not turn the view (${before} → ${after})`);
+  // the chopper chases a car, and Jo's name is on its tag on the TV
+  await waitFor(host, () => window.__chopper.choppers[0].car >= 0, null, 10000, 'chopper never picked a car to chase');
+  const tag = await host.evaluate(() => window.__chopper.choppers[0].tagSaid);
+  if (/JO/.test(tag)) pass(`TV tag over the chopper says "${tag}"`); else fail('Chopper tag: ' + tag);
+  await waitFor(phone, () => window.__chopper.view.car >= 0 && document.querySelectorAll('.hl-chip').length >= 2, null, 10000, 'phone never showed the cars to chase');
+  pass('Phone shows the cars to chase');
+  // the chopper keeps up with its car
+  await phone.waitForTimeout(4000);
+  const gap = await host.evaluate(() => { const h = window.__chopper.choppers[0], c = window.__shunt.cars[h.car]; return Math.hypot(h.pos.x - c.pos.x, h.pos.z - c.pos.z); });
+  if (gap < 70) pass(`Chopper stays close to its car (${gap.toFixed(0)} m)`); else fail(`Chopper fell behind its car (${gap.toFixed(0)} m)`);
+  // pick another car to chase
+  const other = await phone.evaluate(() => { const b = [...document.querySelectorAll('.hl-chip')].find(x => Number(x.dataset.i) !== window.__chopper.view.car); return b ? Number(b.dataset.i) : -1; });
+  await phone.locator(`.hl-chip[data-i="${other}"]`).dispatchEvent('pointerdown');
+  try { await waitFor(host, (i) => window.__chopper.choppers[0].car === i, other, 5000, 'chase pick never reached the TV'); pass('Tapping a car chip chases that car'); } catch (e) { fail(e.message); }
 
-  // aim straight down at the road and drop
-  await phone.evaluate(() => { window.__chopper.view.yaw = 0; window.__chopper.view.pitch = -1.2; window.__chopper.view.idle = 0; });
-  await waitFor(phone, () => window.__chopper.view.aim, null, 10000, 'crosshair never found the ground');
-  await phone.evaluate(() => { window.__chopper.view.idle = 0; document.getElementById('heli-drop').click(); });
+  // tap right on the chased car: a bomb aimed where it's going
+  await phone.waitForTimeout(1000);
+  const spot = await phone.evaluate(() => { const c = window.__shunt.cars[window.__chopper.view.car], v = c.mesh.group.position.clone().project(window.__shunt.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, on: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; });
+  if (spot.on) pass('The chased car is on the phone screen'); else fail('Chased car is off screen: ' + JSON.stringify(spot));
+  await phone.evaluate(s => window.__chopper.tap(s.x, s.y), spot);
   try {
     await waitFor(host, () => window.__chopper.drops.length === 1, null, 10000, 'TV never showed the bomb target');
     pass('Bomb target appears on the TV');
     await waitFor(phone, () => [...window.__net.client.objs.values()].some(o => o.userData.r === 'tgt'), null, 5000, 'rider never saw the target');
     pass('Rider sees the same target');
     await waitFor(host, () => window.__chopper.drops.length === 0, null, 10000, 'bomb never went off');
-    await waitFor(phone, () => /GOT|Missed/.test(document.getElementById('heli-hit').textContent), null, 5000, 'rider was never told hit or miss');
+    await waitFor(phone, () => /GOT|close/.test(document.getElementById('heli-hit').textContent), null, 5000, 'rider was never told hit or miss');
     pass('Bomb goes off and the rider is told: ' + await phone.evaluate(() => document.getElementById('heli-hit').textContent));
     const cool = await phone.evaluate(() => window.__chopper.view.cool > performance.now());
-    if (cool) pass('DROP button reloads'); else fail('No cooldown after dropping');
+    if (cool) pass('Bomb reloads'); else fail('No cooldown after dropping');
+    const said = await phone.evaluate(() => document.getElementById('heli-say').textContent);
+    if (said) pass('Pilot says: ' + said); else fail('The pilot never spoke');
   } catch (e) { fail(e.message); }
 
   // leaving: the chopper lands when nobody rides it
