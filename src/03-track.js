@@ -74,7 +74,7 @@ function startLine() {
   const tex = new T.CanvasTexture(cv); tex.magFilter = T.NearestFilter;
   const m = new T.Mesh(new T.PlaneGeometry(ROAD_W * 2, 4), new T.MeshBasicMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2;
-  m.rotation.z = Math.atan2(TAN[0].x, TAN[0].z) + Math.PI / 2;
+  m.rotation.z = Math.atan2(TAN[0].x, TAN[0].z); // the chequers run across the road (Quentin, 12-18)
   m.position.set(P[0].x, P[0].y + 0.07, P[0].z);
   addTo(m);
 }
