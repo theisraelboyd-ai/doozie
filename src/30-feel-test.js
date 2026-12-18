@@ -192,7 +192,7 @@ const FEEL_METRICS = [
   { k: 'frameMs', name: 'Frame time while the test replays', unit: 'ms', d: 1, info: true },
 ];
 // The last build Quentin approved. `node tests/feel.mjs --approve` rewrites this line.
-const FEEL_BASELINE = {"build":2,"date":"2026-12-15","values":{"topSpeed":34.15717,"timeToTop":1.38333,"time0to20":0.825,"brakeDist":11.87123,"brakeTime":0.70833,"steerResponse":0.00833,"turnRadius":7.43875,"stepSlide":0,"slalomSlide":0,"slalomMinSpeed":24.81279,"repeatGap":0,"fpsGap":0,"fpsGapOld":0.24522,"wobbleGap":0,"physicsMsPerFrame":0.00533}};
+const FEEL_BASELINE = {"build":138,"date":"2026-12-18","values":{"topSpeed":34.15717,"timeToTop":1.38333,"time0to20":0.825,"brakeDist":11.87123,"brakeTime":0.70833,"steerResponse":0.11667,"turnRadius":10.61542,"stepSlide":7.45577,"slalomSlide":4.66238,"slalomMinSpeed":24.82045,"repeatGap":0,"fpsGap":0,"fpsGapOld":1.22087,"wobbleGap":0,"physicsMsPerFrame":0.01767}};
 
 // compare with the approved build: returns { lines: [{ok, flag, hard, text}], failed, flagged }
 function feelCompare(r, base = FEEL_BASELINE) {

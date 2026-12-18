@@ -68,7 +68,8 @@ const feelLab = {
   sel: 0, preset: 0, ghostOn: true, lapT: 0, lapStart: 0, valid: true, rec: [], ghost: null, ghostT: 0,
   lastLap: null, bestLap: null, padPrev: {}, rep: 0, repKey: '', note: '', noteT: 0, ghostMesh: null, el: null, offT: 0, marks: [],
 };
-function feelRows() {
+function feelRows() { return []; } // driving is signed off: the lab shows no physics sliders (Track fun has the game ones)
+function feelRowsDetailed() {
   const rows = [];
   const secs = Object.keys(TUNING_RANGES).sort((a, b) => (a === 'feel' ? -1 : b === 'feel' ? 1 : 0));
   for (const s of secs) for (const k of Object.keys(TUNING_RANGES[s])) if (TUNING[s] && typeof TUNING[s][k] === 'number') rows.push({ s, k, r: TUNING_RANGES[s][k] });
@@ -95,8 +96,7 @@ function feelPanel(full) {
     let html = `<div class="fl-head"><b>FEEL LAB</b> <span>B${BUILD.n}</span></div>
       <div class="fl-live" id="flLive"></div>
       <div class="fl-sub">Preset: <b>${(FEEL_PRESETS[feelLab.preset] || { name: 'My setup' }).name}</b> · ${nCh ? `<b style="color:#ffd54f">${nCh} value${nCh > 1 ? 's' : ''} changed</b>` : 'build values'}</div>
-      <div class="fl-btns">${FEEL_PRESETS.map((p, i) => `<button data-p="${i}" class="${feelLab.preset === i ? 'on' : ''}">${i + 1} ${p.name.replace('Build default', 'Default')}</button>`).join('')}<button data-p="${FEEL_PRESETS.length}" class="${feelLab.preset === FEEL_PRESETS.length ? 'on' : ''}">5 Mine</button></div>
-      <div class="fl-btns">${'model' in TUNING.feel ? `<button data-a="model">Y / X key ${TUNING.feel.model ? 'New tyres' : 'Old model'}</button>` : ''}<button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="save">⇧S Save mine</button><button data-a="copy">K Copy</button><button data-a="reset">0 Reset</button></div>
+      <div class="fl-btns"><button data-a="ghost">G Ghost ${feelLab.ghostOn ? 'on' : 'off'}</button><button data-a="fun">🎚 Track fun</button></div>
       <div class="fl-rows">`;
     let sec = '';
     rows.forEach((row, i) => {
@@ -105,7 +105,7 @@ function feelPanel(full) {
       html += `<div class="fl-row${i === feelLab.sel ? ' sel' : ''}${v !== d ? ' ch' : ''}" data-i="${i}"><span class="fl-l">${label}</span><span class="fl-v">${feelFmt(v, st)}</span>
         <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-i="${i}"></div>`;
     });
-    html += `</div><div class="fl-help">RT gas · LT brake · X boost · ▲▼ pick · ◀▶ change · RB preset · Y model · stick click restart · START pause (B there to leave)<br>Keys: WASD drive · Q boost · arrows · 1-5 presets · R restart</div>`;
+    html += `</div><div class="fl-help">RT gas · LT brake · X boost · stick click restart · LB+RB+B Track fun · START pause (B there to leave)<br>Keys: WASD drive · Q boost · R restart · G ghost · F8 Track fun</div>`;
     el.innerHTML = html;
     el.querySelectorAll('input[type=range]').forEach(inp => {
       inp.oninput = () => { const row = rows[+inp.dataset.i]; TUNING[row.s][row.k] = +inp.value; feelLab.sel = +inp.dataset.i; feelSaveTweaks(); feelPanel(true); };
@@ -117,6 +117,7 @@ function feelPanel(full) {
 }
 function feelAction(a) {
   if (a === 'model' && 'model' in TUNING.feel) { TUNING.feel.model = TUNING.feel.model ? 0 : 1; feelSaveTweaks(); feelPanel(true); feelLabNote(TUNING.feel.model ? 'New tyre grip and steering' : 'Old driving model'); }
+  else if (a === 'fun' && typeof funOpen === 'function') funOpen();
   else if (a === 'ghost') { feelLab.ghostOn = !feelLab.ghostOn; feelPanel(true); }
   else if (a === 'save') feelSaveMine();
   else if (a === 'reset') { feelResetAll(); feelLab.preset = 0; feelSaveTweaks(); feelPanel(true); feelLabNote("Back to this build's own values"); }
@@ -226,8 +227,6 @@ function feelLabInput(dt) {
     // hold ◀ or ▶ to keep changing
     const held = now[14] ? -1 : now[15] ? 1 : 0;
     if (held && (prev[14] || prev[15])) { feelLab.rep += dt; if (feelLab.rep > 0.35) { feelLab.rep -= 0.07; feelNudge(held); } } else feelLab.rep = 0;
-    if (hit(5)) feelApplyPreset((feelLab.preset + 1) % (FEEL_PRESETS.length + (feelMinePreset() ? 1 : 0)));
-    if (hit(3)) feelAction('model');
     if (hit(10) || hit(11)) feelLabRestart(feelSolo.car);
   }
   thr += (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -242,13 +241,8 @@ window.addEventListener('keydown', e => {
   else if (c === 'ArrowDown') { feelLab.sel++; feelPanel(true); }
   else if (c === 'ArrowLeft') feelNudge(-1);
   else if (c === 'ArrowRight') feelNudge(1);
-  else if (/^Digit[1-5]$/.test(c)) feelApplyPreset(+c.slice(5) - 1);
-  else if (c === 'Digit0') feelAction('reset');
-  else if (c === 'KeyX') feelAction('model');
   else if (c === 'KeyG') feelAction('ghost');
-  else if (c === 'KeyK') feelAction('copy');
   else if (c === 'KeyR') feelLabRestart(feelSolo.car);
-  else if (c === 'KeyS' && e.shiftKey) feelSaveMine();
   else return;
   e.preventDefault();
 });
@@ -325,7 +319,7 @@ window.addEventListener('beforeunload', () => {
   if (feelSolo.on && feelSolo.frame === feelLabFrame) { const c = feelSolo.car; try { sessionStorage.setItem(FEEL_RESUME_KEY, JSON.stringify({ at: Date.now(), x: c.pos.x, z: c.pos.z, h: c.h })); } catch (e) {} }
 });
 setTimeout(() => {
-  feelSnapshotDefaults(); feelLoadTweaks();
+  feelSnapshotDefaults(); // old saved driving tweaks are no longer applied: the driving is signed off
   let res = null; try { res = JSON.parse(sessionStorage.getItem(FEEL_RESUME_KEY)); sessionStorage.removeItem(FEEL_RESUME_KEY); } catch (e) {}
   if (res && Date.now() - res.at < 60000 && state === 'menu') feelOpenLab(res);
   else if (URLQ.has('lab') && state === 'menu') feelOpenLab();
