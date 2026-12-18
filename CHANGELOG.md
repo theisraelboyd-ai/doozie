@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B158 · 2026-12-18 · Pad: the end-of-match screen works from the controller (highlight on Play again, D-pad to Menu, A to press; START plays again, B goes to menu), and A, B or START skips the music loading screen
 - B157 · 2026-12-18 · Tsunami Beach: the cliff top follows Quentin's drawing, with S-bends instead of hairpins and three jump routes over 6 beach mansion roofs; shoot down the BEACH THIS WAY sign and it falls onto the first roof as a bridge
 - B156 · 2026-12-18 · Starport Loop: jumps stop blowing cars up (cars hit over a gap still reach the far side), lap-race respawns wait until the halo jump is over, and the U-bend jumps get a big wide shot with cars on autopilot and weapons off
 - B155 · 2026-12-18 · Volcano Run: the eruption is back on screen; when it blows the camera swings up to a wide shot of the whole mountain for about 5 s, with a bigger fireball, lava blobs and an ash cloud

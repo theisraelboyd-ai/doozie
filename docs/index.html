@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":157,"date":"2026-12-18","name":"Tsunami Beach: the cliff top follows Quentin's drawing, with S-bends instead of hairpins and three jump routes over 6 beach mansion roofs; shoot down the BEACH THIS WAY sign and it falls onto the first roof as a bridge"};
+const BUILD = {"n":158,"date":"2026-12-18","name":"Pad: the end-of-match screen works from the controller (highlight on Play again, D-pad to Menu, A to press; START plays again, B goes to menu), and A, B or START skips the music loading screen"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -9333,6 +9333,7 @@ function pollPads() {
     padPrev[i] = now;
     if (fbOpenNow) { fbPad(i, hit); continue; } // the flag's tag picker has the pads
     if (hit(8) && fbCanFlag()) { fbOpen(padSlot(i), 'pad ' + (i + 1)); continue; } // Back = flag this moment
+    if (padOverlays(hit)) continue; // music loading screen, Join a game box
     if (state === 'menu') {
       // moving round the lobby, A to press, LB/RB to change things: src/11b-pad-menu.js
       if (padMenu(i, p, now, hit)) continue;
@@ -9341,8 +9342,12 @@ function pollPads() {
     } else if (state === 'matchEnd') {
       // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
       // A only restarts after a 2 s grace; START works straight away
-      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); }
-      if ((hit(0) && performance.now() - padEndAt > 2000) || hit(9)) { startMatch(); }
+      // A only works after a short grace; then a highlight sits on Play again, the D-pad / stick moves it
+      // to Menu, and A presses it. START plays again and B goes to the menu straight away.
+      if (padEndSeen !== state) { padEndSeen = state; padEndAt = performance.now(); padNav.key = null; }
+      if (performance.now() - padEndAt > 1200) { padNav.on = true; padMenu(i, p, now, hit); }
+      if (state !== 'matchEnd') continue; // A just pressed Play again or Menu
+      if (hit(9)) { startMatch(); continue; }
       if (hit(1) || hit(8)) toMenu();
     } else if (state === 'paused') {
       padMenu(i, p, now, hit);
@@ -10442,7 +10447,7 @@ function endMatch(champ) {
   const order = activeCars().slice().sort((a, b) => b.points - a.points);
   bigMsg(`<span style="color:${champ.color.css}">${champ.color.name}</span> is the CHAMPION!`,
     order.map((c, k) => `<span style="color:${c.color.css}">${k + 1}. ${c.color.name} ${c.points}</span>`).join(' &nbsp; ') +
-    '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
+    '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');
   cheer(1.6);
 }
@@ -10646,6 +10651,7 @@ function onKey(code) {
 
 // ===== src/11b-pad-menu.js =====
 // ---------- Pad menus: drive the lobby, the settings drawer and the pause screen from a controller ----------
+// Also the end-of-match screen (Play again / Menu).
 // Any connected pad: D-pad or left stick moves a yellow highlight, A presses the highlighted thing
 // (on a player card it cycles Controller -> Computer -> Empty -> Keyboard, like a click),
 // LB / RB change the highlighted card's car, or step the highlighted track / mode / setting back and forth.
@@ -10656,6 +10662,7 @@ const padNav = { key: null, held: {}, rep: {}, on: false }; // key = what's high
 function padNavItems() {
   const vis = el => el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
   const dr = document.getElementById('drawer');
+  if (state === 'matchEnd') return [...document.querySelectorAll('#big .bigbtns button')].filter(vis).map(el => ({ key: 'end:' + el.dataset.act, el }));
   if (state === 'paused') return [...document.querySelectorAll('#pause .bigbtns button')].filter(vis).map(el => ({ key: 'pause:' + el.dataset.act, el }));
   if (dr.classList.contains('open')) return [...dr.querySelectorAll('button.opt, #drClose, details.dr-help > summary')].filter(vis).map(el => ({ key: el.id ? '#' + el.id : 'help', el }));
   const items = [...document.querySelectorAll('#slots > .slot')].map((el, i) => ({ key: 'slot:' + i, el }));
@@ -10708,6 +10715,16 @@ function padNavPress() {
   if (k.startsWith('pause:')) { audio(); sfx('ui.select'); const a = k.slice(6); padNav.key = null; if (a === 'menu') { toMenu(); padNav.key = '#go'; } else togglePause(); return; }
   cur.el.click();
   padNavShow();
+}
+// screens in front of everything that the pad must be able to get past. Returns true when one was up.
+function padOverlays(hit) {
+  // the "Loading the music…" screen before a race: A, B or START skips it (it used to need a mouse)
+  const ml = document.getElementById('musicLoad');
+  if (ml && ml.style.display !== 'none') { if (hit(0) || hit(1) || hit(9)) { const s = ml.querySelector('[data-s]'); if (s) s.click(); } return true; }
+  // the Join a game box needs a keyboard to type the code; B (or A) closes it again
+  const jd = document.getElementById('joinDlg');
+  if (jd && jd.style.display === 'flex') { if (hit(1) || hit(0)) { const c = document.getElementById('joinCancel'); if (c) c.click(); else jd.style.display = 'none'; } return true; }
+  return false;
 }
 // called by pollPads for each pad while the lobby or pause screen is up. Returns true when it used B.
 function padMenu(i, p, now, hit) {
@@ -14111,7 +14128,7 @@ function endTeamMatch(champ) {
   const w = teamOf(champ), names = activeCars().filter(c => teamOf(c) === w).map(c => `<span style="color:${c.color.css}">${c.color.name}</span>`).join(' &amp; ');
   bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> are the CHAMPIONS!`,
     `${names} · ${teamPts[w]} to ${teamPts[1 - w]}` +
-    '<br><small>ENTER or A to play again · M or B for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
+    '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');
   cheer(1.6);
 }
