@@ -259,9 +259,12 @@ try {
     const noArc = !W.arcs.includes(c.i);
     c.human = wasHuman;
     // it lands and goes off
-    let landed = false; const t0 = s.raceT;
-    for (let q = 0; q < 400 && s.state === 'race' && s.raceT - t0 < 3; q++) { for (const o of s.cars) o.off = Math.min(o.off, -60); await fr(); if (!W.lobs.some(l => l.tx === lob.tx && l.tz === lob.tz)) { landed = true; break; } }
-    return { behind, arc, ahead, noArc, landed, item: c.item };
+    // keep every car still and full-handed while it flies, so nobody grabs a pickup, rams the thrower
+    // or ends the round (a car with a weapon drives through pickups)
+    let landed = false; const t0 = s.raceT, held = s.cars.map(o => ({ o, x: o.pos.x, z: o.pos.z }));
+    const hold = () => { for (const { o, x, z } of held) { o.off = Math.min(o.off, -60); o.pos.x = x; o.pos.z = z; o.vel.set(0, 0); if (!o.item) o.item = 'gun'; o.holdT = 99; } };
+    for (let q = 0; q < 600 && s.state === 'race' && s.raceT - t0 < 4; q++) { hold(); await fr(); if (!W.lobs.some(l => l.tx === lob.tx && l.tz === lob.tz)) { landed = true; break; } }
+    return { behind, arc, ahead, noArc, landed, item: c.item, state: s.state, flew: +(s.raceT - t0).toFixed(2) };
   });
   if (th.behind != null && th.behind < -1) pass('A quick tap with mines still drops them behind'); else fail('Tap did not drop behind: ' + JSON.stringify(th));
   if (th.arc && th.noArc) pass('Holding fire with a bomb shows an aiming arc, which goes when you let go'); else fail('Aim arc wrong: ' + JSON.stringify(th));
