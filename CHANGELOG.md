@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B159 · 2026-12-18 · Starport Loop: the U-bend jumps fly one smooth arc (no mid-air hop and drop), nobody gets knocked out round the turn, and the wide shot circles the leading cars
 - B158 · 2026-12-18 · Pad: the end-of-match screen works from the controller (highlight on Play again, D-pad to Menu, A to press; START plays again, B goes to menu), and A, B or START skips the music loading screen
 - B157 · 2026-12-18 · Tsunami Beach: the cliff top follows Quentin's drawing, with S-bends instead of hairpins and three jump routes over 6 beach mansion roofs; shoot down the BEACH THIS WAY sign and it falls onto the first roof as a bridge
 - B156 · 2026-12-18 · Starport Loop: jumps stop blowing cars up (cars hit over a gap still reach the far side), lap-race respawns wait until the halo jump is over, and the U-bend jumps get a big wide shot with cars on autopilot and weapons off
