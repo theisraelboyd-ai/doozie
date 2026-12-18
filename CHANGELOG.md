@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B134 · 2026-12-18 · Dev builds: a 👁 Final view button (or D-pad up in a race, or F9) hides every dev label and button so you see the game as players will; the faint 👁 brings them back. A 🗺 button jumps straight into a race on the next track
 - B133 · 2026-12-18 · Tsunami Beach camera follows Quentin's plan section by section: chase behind, a sweep over the huts out to sea, a crest reveal round the bay, a shot over the jump opening to a wide side view, a sweep round the lighthouse, and a high wide view from inland on the way down
 - B132 · 2026-12-18 · Starport Loop: the cargo hauler's deck has no sheer edge any more, so it can't drop a car through the first gap as it slides in
 - B131 · 2026-12-18 · Camera pass: Test Hill sits behind the cars with swoops over the hilltop hairpin, the steep descent and the crest; Starport's cameras sit right behind and closer on the runs (plus steadier sound and Starport tests)
