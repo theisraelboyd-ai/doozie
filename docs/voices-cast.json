@@ -471,49 +471,49 @@
         ]
       }
     },
-    "brody": {
-      "name": "Brody",
-      "voice": "Adult voice actor doing a cartoon voice: a very relaxed, very dim Californian beach guy, slow sleepy drawl, totally calm about everything, sounds like he just woke up and has no idea he is in a race. Clear studio recording.",
+    "gaston": {
+      "name": "Gaston",
+      "voice": "Adult voice actor doing a cartoon voice: a very relaxed, very dim Frenchman with a strong, silly French accent, slow and dreamy, totally calm, easily distracted, has no idea he is in a race. Clear studio recording.",
       "lines": {
         "start": [
-          "Does green mean go?",
-          "Wait, we're going?",
-          "[yawns] Okay, sure."
+          "Zee green, it means go?",
+          "Ah, we are going?",
+          "[yawns] Oui, okay."
         ],
         "pickup": [
-          "Ooh. A thing.",
-          "Is this mine now?",
-          "Free stuff? Nice."
+          "Ooh, a present!",
+          "Is it cheese?",
+          "Merci, box!"
         ],
         "fire": [
-          "Which button's the radio?",
-          "Oops. Was that me?",
-          "Uh... sorry?"
+          "Which one is zee radio?",
+          "Oops. Pardon!",
+          "Oh là là!"
         ],
         "hurt": [
-          "What's this light mean?",
-          "Was that a bump?",
-          "Huh. Rude."
+          "What is zis light?",
+          "Sacré bleu!",
+          "Non non non!"
         ],
         "ko": [
-          "Where'd the road go?",
-          "Is this the beach?",
-          "[calm] Oh. Okay."
+          "Where is zee road?",
+          "Au revoir!",
+          "[sighs] C'est la vie."
         ],
         "win": [
-          "Wait, I won?",
-          "Is there snacks?",
-          "Cool. Where am I?"
+          "I have won? Magnifique!",
+          "Where are we?",
+          "Zee croissants are on me!"
         ],
         "taunt": [
-          "Hey, are we racing? Nobody told me. Anyway, bye.",
-          "I think my handbrake's on. Still winning though.",
-          "Is it bad if my car's on fire? Asking for me."
+          "We are racing? Nobody tells Gaston anything. Bye bye!",
+          "I think my handbrake is on. Still, I am winning.",
+          "You drive like my grandmère. She has no car."
         ],
         "reply": [
-          "Sorry, I was looking at a seagull. What?",
-          "Yeah. That's fair. I'm a bit lost.",
-          "Huh. Is this the way to the sandwich shop?"
+          "Pardon, I was looking at a pigeon. What?",
+          "Oui, oui, zat is fair. I am a bit lost.",
+          "Is zis the way to zee bakery?"
         ]
       }
     }
