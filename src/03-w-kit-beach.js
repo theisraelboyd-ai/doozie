@@ -84,7 +84,7 @@ KITS.beach = function (def) {
   };
   const sec = name => (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
   const bayTo = sec('Harbour corner').to;
-  const dtb = sec('Down to the beach'), landFrom = sec('Cliff hairpins').from, landTo = dtb.from + 0.7 * (dtb.to - dtb.from);
+  const dtb = sec('Down to the beach'), landFrom = sec('Cliff bends').from, landTo = dtb.from + 0.7 * (dtb.to - dtb.from);
   const edgeW = k => ROAD_W + SH[k];
 
   // ---- the road ----
@@ -148,12 +148,22 @@ KITS.beach = function (def) {
   // sand slope: it fades over 12 samples either side, so the ground has no steps where samples change
   const bankW = new Float32Array(N);
   for (let k = 0; k < N; k++) { const r = smooth01((HGT[k] - 0.3) / 1.5); if (r > 0) for (let o = -12; o <= 12; o++) { const j = (k + o + N) % N; bankW[j] = Math.max(bankW[j], r * (1 - Math.abs(o) / 12)); } }
+  const mansFrom = sec('Mansion row').from, mansK = Math.round(mansFrom * N) % N;
+  const mansA = { x: P[mansK].x, z: P[mansK].z }, mansN = { x: -NRM[mansK].x, z: -NRM[mansK].z }; // the old straight line, and out to sea from it
+  BEACH.mansLine = { a: mansA, n: mansN, t: { x: TAN[mansK].x, z: TAN[mansK].z }, k: mansK };
   let lastSea = false; // set by groundH: the point is on the sea side of the road
   const groundH = (x, z) => {
     const { i, d, lat } = near(x, z), f = i / N, e = d - edgeW(i), ry = HGT[i];
     lastSea = false;
     if (e < 0) return ry - 0.7; // under the road and verge
     const seaSide = lat < 0 && !(f >= landFrom && f < landTo);
+    // the mansion plateau: where the road swings inland round the mansions, the cliff top stays out at the
+    // old straight line (plus a garden strip), so the mansions and their roof jumps stand on land
+    if (seaSide && f >= mansFrom && f < landFrom) {
+      const o = (x - mansA.x) * mansN.x + (z - mansA.z) * mansN.z - 16;
+      if (o < 0) return ry - 0.7 - 1.4 * smooth01(e / 10);
+      lastSea = true; return ry - 0.7 + (-11 - ry + 0.7) * smooth01(o / 8);
+    }
     if (seaSide) {
       lastSea = true;
       const inBay = f >= BEACH.cut.k0 / N - 0.02 && f <= bayTo;
@@ -459,7 +469,7 @@ KITS.beach = function (def) {
 
   // up on the cliffs: a white fence on the sea side, rocks and bushes on the land side
   const fenceM = mat(0xffffff), rockM = mat(0x9e9384, { flatShading: true }), bushM = mat(0x3f9142, { flatShading: true });
-  const cliffA = Math.round(sec('Cliff road').from * N), cliffB = Math.round(sec('Cliff hairpins').from * N);
+  const cliffA = Math.round(sec('Cliff road').from * N), cliffB = Math.round(sec('Mansion row').from * N);
   for (let k = cliffA; k < cliffB; k += Math.round(5 / SPACING)) {
     if (HGT[k] < 5) continue;
     const q = trackPoint(k, -(edgeW(k) + 0.3));
