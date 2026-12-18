@@ -1,0 +1,340 @@
+// ---------- Tsunami Beach: the "BEACH THIS WAY >>>" sign, and more houses ----------
+// (Quentin, 12-18) "On the Cliff Hairpins, there needs to be a big wooden sign that we can destroy at
+// the top that falls towards us and makes a ramp over the whole cliff and we skip the hairpins."
+//   The sign stands at the far end of the cliff-top straight, right in the line of fire on the long
+//   run up. Hit it (a car's missile, gun, mortar, drum or mine blast, or a spectator's rocket or bomb)
+//   and it topples towards the pack: its board lands on the road and its posts hold the far end up, so
+//   it's a ramp. Drive up it and you fly off the cliff edge, over both hairpins, and land on the road
+//   down to the beach. The flight is aimed (a set arc to a set landing spot), so every car that goes up
+//   it at speed lands on the road. It stays down for the rest of the match.
+//   Car weapons can also crack and topple the lighthouse now (Quentin: a chase view on the Harbour
+//   corner "would allow users to target the lighthouse"), on top of the spectators' rockets and bombs.
+//   Houses: more of the island is lived in, a row along the beach front and a scatter inland.
+// Host runs it; viewers get the state in a 'bsign' snapshot event. All hooks are wraps, from this file.
+TUNING.beachSign = {
+  len: 15.5,      // the sign board: how tall it stands, and how long a ramp it makes lying down (m)
+  rampH: 4,       // its posts: how high the far end of the ramp is (m)
+  half: 7,        // half the board's width (m)
+  flight: 2.4,    // seconds in the air from the lip to the landing
+  minSpeed: 12,   // slower than this up the ramp and you don't fly, you roll off the cliff
+  aiShare: 0.5,   // share of computer cars that take the ramp once it's down
+  fall: 1.3,      // seconds it takes to topple
+};
+TUNING_RANGES.beachSign = {
+  len: [8, 24, 0.5, 'Sign: board height / ramp length'], rampH: [1.5, 8, 0.25, 'Sign: ramp lip height'], half: [4, 10, 0.5, 'Sign: half width'],
+  flight: [1.5, 4, 0.1, 'Sign: seconds in the air'], minSpeed: [0, 30, 1, 'Sign: speed needed to fly'], aiShare: [0, 1, 0.05, 'Sign: computer cars that take it'],
+  fall: [0.4, 3, 0.1, 'Sign: seconds to topple'],
+};
+const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F: null, u: null, G: null, kL: 0, baseY: 0, h0: 0, h1: 0, greedy: new Set(), syncT: 0, sent: '' };
+
+// where it goes: posts at the cliff edge past the end of the cliff-top straight, the ramp pointing at
+// the road down to the beach (the board lies back along that line towards the straight)
+function bsignPlace() {
+  const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
+  const ct = sec('Cliff top'), dtb = sec('Down to the beach');
+  const kC = (Math.round(ct.from * N) + Math.round(442 / SPACING)) % N; // where the straight ends and the corner starts
+  const kL = (Math.round(dtb.from * N) + Math.round(28 / SPACING)) % N; // the landing spot
+  const tC = TAN[kC], horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
+  // the foot of the ramp on the outside lanes at the end of the straight; posts out along the line to the landing
+  const F = trackPoint(kC - Math.round(4 / SPACING), -(ROAD_W - 3.5));
+  let ux = P[kL].x - F.x, uz = P[kL].z - F.z; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+  // aim half-way between straight on and the landing, so you take it without a sharp turn
+  ux = ux * 0.55 + tC.x * 0.45; uz = uz * 0.55 + tC.z * 0.45; const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
+  bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
+  bsign.L = { x: F.x + ux * horiz, z: F.z + uz * horiz };
+  bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
+  bsign.baseY = P[kC].y; bsign.kC = kC;
+  bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
+}
+// height the lying sign adds at (x, z), 0 off it (and 0 while it's standing)
+function bsignRampAt(x, z) {
+  if (bsign.st !== 2 || !bsign.F) return 0;
+  const C = TUNING.beachSign, rx = x - bsign.F.x, rz = z - bsign.F.z, s = rx * bsign.u.x + rz * bsign.u.z, l = Math.abs(-rx * bsign.u.z + rz * bsign.u.x);
+  if (s < 0 || s > bsign.horiz || l > C.half + 1.2) return 0;
+  const side = Math.min(1, (C.half + 1.2 - l) / 1.2); // its edges slope down, so there's no step to hit from the side
+  return C.rampH * s / bsign.horiz * side;
+}
+// along / across the ramp line for a point
+function bsignLocal(x, z) { const rx = x - bsign.F.x, rz = z - bsign.F.z; return [rx * bsign.u.x + rz * bsign.u.z, -rx * bsign.u.z + rz * bsign.u.x]; }
+
+// ----- the sign itself -----
+let bsignTex = null;
+function bsignTexture() {
+  if (bsignTex) return bsignTex;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#c8955a'; c.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) { c.fillStyle = y % 128 ? '#b9864d' : '#d29f63'; c.fillRect(0, y, 512, 62); c.fillStyle = '#7b5230'; c.fillRect(0, y + 62, 512, 2); } // planks
+  c.strokeStyle = '#5d3b1e'; c.lineWidth = 18; c.strokeRect(9, 9, 494, 494);
+  c.fillStyle = '#fffbe6'; c.strokeStyle = '#3b2412'; c.lineWidth = 10; c.textAlign = 'center'; c.font = 'bold 118px Arial Black, Arial';
+  for (const [t, y] of [['BEACH', 150], ['THIS', 280], ['WAY', 410]]) { c.strokeText(t, 256, y); c.fillText(t, 256, y); }
+  c.fillStyle = '#ffd23f'; c.font = 'bold 84px Arial Black, Arial'; c.strokeText('>>>', 256, 492); c.fillText('>>>', 256, 492);
+  bsignTex = new T.CanvasTexture(cv); bsignTex.colorSpace = T.SRGBColorSpace;
+  // the back reads the right way up once the board has fallen towards you
+  bsignTex.back = bsignTex.clone(); bsignTex.back.center.set(0.5, 0.5); bsignTex.back.rotation = Math.PI; bsignTex.back.needsUpdate = true;
+  return bsignTex;
+}
+function bsignBuild() {
+  const C = TUNING.beachSign;
+  if (bsign.g && bsign.g.parent) bsign.g.parent.remove(bsign.g);
+  bsignPlace();
+  const g = new T.Group(); g.position.set(bsign.L.x, bsign.baseY, bsign.L.z); g.rotation.y = Math.atan2(bsign.u.x, bsign.u.z); // local +z: away from the cars
+  g.userData.dynamic = true; trackGroup.add(g); bsign.g = g;
+  const wood = new T.MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 }), face = new T.MeshStandardMaterial({ map: bsignTexture(), roughness: 0.85 }), back = new T.MeshStandardMaterial({ map: bsignTexture().back, roughness: 0.85 });
+  for (const sx of [-1, 1]) { const p = new T.Mesh(boxGeo, wood); p.scale.set(0.9, C.rampH + 1, 0.9); p.position.set(sx * C.half * 0.7, (C.rampH + 1) / 2 - 1, 0); p.castShadow = true; g.add(p); }
+  // the board hangs from a hinge at the top of the posts; it topples towards the cars
+  const pivot = new T.Group(); pivot.position.set(0, C.rampH, 0); g.add(pivot); bsign.board = pivot;
+  // (one material per mesh: the track teardown can't take material arrays) a plain board, a painted face each side
+  const board = new T.Mesh(boxGeo, wood); board.scale.set(C.half * 2, C.len, 0.6); board.position.set(0, C.len / 2, 0); board.castShadow = board.receiveShadow = true; pivot.add(board);
+  for (const [m, z, ry] of [[face, -0.31, Math.PI], [back, 0.31, 0]]) { const pl = new T.Mesh(new T.PlaneGeometry(C.half * 2, C.len), m); pl.position.set(0, C.len / 2, z); pl.rotation.y = ry; pivot.add(pl); }
+  for (const sx of [-1, 1]) { const b = new T.Mesh(boxGeo, wood); b.scale.set(0.5, C.len, 0.5); b.position.set(sx * C.half * 0.7, C.len / 2, 0.5); pivot.add(b); } // battens behind
+}
+function bsignUp() {
+  bsign.st = 0; bsign.t = 0; bsign.hp = 1; bsign.greedy.clear();
+  if (bsign.board) bsign.board.rotation.set(0, 0, 0);
+}
+// a hit: dmg 1 = a missile or blast, less for a bullet
+function bsignHit(dmg, host = true) {
+  if (!bsign.on || bsign.st !== 0) return false;
+  bsign.hp -= dmg;
+  const L = bsign.L, y = bsign.baseY + TUNING.beachSign.rampH + 4;
+  burst(L.x, y, L.z, 0xc8955a, 8, 6, 6, 0.8);
+  if (bsign.hp > 0) return true;
+  bsign.st = 1; bsign.t = 0;
+  if (host) {
+    noise(0.9, 0.3, 300); tone(80, 1, 'sawtooth', 0.07, -40);
+    toast('🪧 <b>BEACH THIS WAY</b>… the sign is coming down! Ride it off the cliff!');
+    for (const c of activeCars()) if (!c.human && Math.random() < TUNING.beachSign.aiShare) bsign.greedy.add(c);
+    bsignSend();
+  }
+  return true;
+}
+function bsignTick(dt, host) {
+  const C = TUNING.beachSign;
+  if (bsign.st !== 1) return;
+  bsign.t += dt;
+  const u = Math.min(1, bsign.t / C.fall), e = u * u, end = -(Math.PI / 2 + Math.asin(Math.min(0.95, C.rampH / C.len)));
+  bsign.board.rotation.x = end * e;
+  if (u < 1) return;
+  bsign.st = 2;
+  const F = bsign.F, L = bsign.L;
+  for (let s = 0; s <= 1; s += 0.25) burst(F.x + (L.x - F.x) * s, bsign.baseY + 1, F.z + (L.z - F.z) * s, 0xd7b98a, 8, 7, 6, 1.2);
+  if (!host) return;
+  wsfx('explode.big', { x: F.x, z: F.z }, 0.8, () => { noise(1.2, 0.5, 250); tone(45, 1.2, 'sine', 0.25, -15); });
+  if (typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * 1.4);
+  // anyone it lands on is shoved clear (not knocked out)
+  for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    const [s, l] = bsignLocal(c.pos.x, c.pos.z);
+    if (s < -1 || s > bsign.horiz + 1 || Math.abs(l) > C.half + 1.5) continue;
+    const sg = l >= 0 ? 1 : -1; shove(c, -bsign.u.z * sg, bsign.u.x * sg, 14, 6, 0.4);
+  }
+  toast('🪧 <b>RAMP!</b> Hit it flat out to skip the hairpins!');
+  bsignSend();
+}
+
+// ----- flying off it -----
+function bsignLaunch(car) {
+  const C = TUNING.beachSign, gr = TUNING.feel.gravity, T_ = C.flight;
+  const x0 = car.pos.x, z0 = car.pos.z, H = carGround(car) + (car.y || 0), G = bsign.G;
+  const vx = (G.x - x0) / T_, vz = (G.z - z0) / T_, vy = (G.y - H + 0.5 * gr * T_ * T_) / T_;
+  let d = bsign.kL - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
+  car.prog += d; car.idx = bsign.kL; // the skipped road counts as driven
+  car.bsFly = { t: 0, x0, z0, H, vx, vz, vy, h0: car.h };
+  bsign.greedy.delete(car);
+  burst(x0, H, z0, 0xc8955a, 10, 8, 6, 0.6); rumble(car, 0.5, 0.6, 200);
+  if (car.human) noise(0.6, 0.2, 900);
+}
+function bsignFly(car, dt) {
+  const f = car.bsFly, gr = TUNING.feel.gravity, T_ = TUNING.beachSign.flight;
+  f.t = Math.min(T_, f.t + dt);
+  const t = f.t, x = f.x0 + f.vx * t, z = f.z0 + f.vz * t, Y = f.H + f.vy * t - 0.5 * gr * t * t;
+  car.pos.x = x; car.pos.z = z; car.vel.set(f.vx, f.vz);
+  const k = smooth01(t / T_); car.h = f.h0 + wrapAng(bsign.h1 - f.h0) * k;
+  const gy = groundYAt(x, z, car.idx);
+  car.y = Math.max(0, Y - gy); car.vy = f.vy - gr * t; car.air = true; car.gyTick = gy; car.load = 0;
+  if (t < T_) return;
+  // touchdown on the road down to the beach, pointing down it
+  car.bsFly = null; car.y = 0; car.vy = 0; car.air = false; car.load = 1; car.gyTick = gy; car.h = bsign.h1;
+  const sp = Math.min(Math.hypot(f.vx, f.vz), TUNING.feel.topSpeed), k2 = bsign.kL;
+  car.vel.set(TAN[k2].x * sp, TAN[k2].z * sp);
+  burst(x, gy + 0.5, z, 0xd7b98a, 14, 8, 6, 0.7); rumble(car, 0.7, 0.7, 250);
+  if (car.alive) noise(0.12, 0.25, 400);
+}
+
+// ----- car weapons and spectators break it (and car weapons break the lighthouse) -----
+function bsignNearSign(x, z, r) {
+  if (!bsign.on || bsign.st !== 0 || !bsign.L) return false;
+  const rx = x - bsign.L.x, rz = z - bsign.L.z, s = rx * bsign.u.x + rz * bsign.u.z, l = -rx * bsign.u.z + rz * bsign.u.x;
+  return Math.abs(s) < 2 + r && Math.abs(l) < TUNING.beachSign.half + r;
+}
+function bsignLhHit(x, z, r) {
+  if (typeof smash === 'undefined' || !smash.on || smash.lh.st >= 2 || !BEACH.lighthouse) return false;
+  const L = BEACH.lighthouse; if (Math.hypot(L.x - x, L.z - z) > 5 + r) return false;
+  const now = performance.now() / 1000; if (now - smash.lh.last <= 1) return true;
+  smash.lh.last = now; smash.lh.hits++; smashLhHit(true); smashSend();
+  return true;
+}
+const bsBaseBlast = blast;
+blast = function (x, z, R, power, color, y) {
+  bsBaseBlast(x, z, R, power, color, y);
+  if (netClient || state !== 'race' || !bsign.on) return;
+  if (bsignNearSign(x, z, R * 0.7)) bsignHit(1);
+  bsignLhHit(x, z, R * 0.7);
+};
+const bsBaseSmashAt = smashAt;
+smashAt = function (x, z, R, who = {}) {
+  const hits = bsBaseSmashAt(x, z, R, who);
+  if (!netClient && state === 'race' && bsignNearSign(x, z, R * 0.7) && bsignHit(1)) hits.push('the beach sign');
+  return hits;
+};
+// missiles and bullets fly straight on: they stop on the sign or the lighthouse instead of passing through
+function bsignShots() {
+  for (const s of shots) {
+    if (s.kind !== 'missile' && s.kind !== 'homing' && s.kind !== 'bullet') continue;
+    const x = s.m.position.x, z = s.m.position.z, hitSign = bsignNearSign(x, z, 0.5);
+    const L = BEACH.lighthouse, hitLh = typeof smash !== 'undefined' && smash.on && smash.lh.st < 2 && L && Math.hypot(L.x - x, L.z - z) < 4;
+    if (!hitSign && !hitLh) continue;
+    s.life = 0; // gone next tick
+    if (s.kind === 'bullet') { burst(x, s.m.position.y, z, 0xffeb3b, 3, 4, 3, 0.2); if (hitSign) bsignHit(0.12); else if (Math.random() < 0.15) bsignLhHit(x, z, 1); }
+    else blast(x, z, s.small ? 5 : 7, s.small ? 14 : 18, undefined, s.m.position.y - (s.lift || 1)); // the blast does the damage
+  }
+}
+
+// ----- hooks -----
+// set up with every new match / wave reset (and rebuilt if the track was)
+const bsBaseTsuReset = tsunamiReset;
+tsunamiReset = function () {
+  bsBaseTsuReset();
+  bsign.on = !!(tsu.on && curTrack && curTrack.theme === 'beach');
+  for (const c of cars) c.bsFly = null;
+  if (!bsign.on) return;
+  if (!bsign.g || bsign.g.parent !== trackGroup) bsignBuild();
+  bsignUp();
+};
+// the ramp is ground
+const bsBaseGround = tsunamiGround;
+tsunamiGround = function (x, z, k) {
+  const g = bsBaseGround(x, z, k); if (g !== null) return g;
+  const h = bsignRampAt(x, z); return h > 0 ? bsign.baseY + h : null;
+};
+// on the ramp or flying off it: not off the road
+const bsBaseEdgeCheck = edgeCheck;
+edgeCheck = function (car, dt) {
+  if (car.bsFly) return;
+  if (bsign.st === 2) { const [s, l] = bsignLocal(car.pos.x, car.pos.z); if (s > -2 && s < bsign.horiz + 2.5 && Math.abs(l) < TUNING.beachSign.half + 1.5) return; }
+  bsBaseEdgeCheck(car, dt);
+};
+// the flight, and the launch at the lip
+const bsBaseDriveCar = driveCar;
+driveCar = function (car, inp, dt) {
+  if (car.bsFly) return bsignFly(car, dt);
+  bsBaseDriveCar(car, inp, dt);
+  if (bsign.st !== 2 || netClient || !car.alive || car.falling) return;
+  const [s, l] = bsignLocal(car.pos.x, car.pos.z), sp = Math.hypot(car.vel.x, car.vel.y);
+  const along = (car.vel.x * bsign.u.x + car.vel.y * bsign.u.z) / (sp || 1);
+  if (s > bsign.horiz - 2 && s < bsign.horiz + 2.5 && Math.abs(l) < TUNING.beachSign.half && sp > TUNING.beachSign.minSpeed && along > 0.5) bsignLaunch(car);
+};
+// mid-air the car keeps the landing spot as its place on the track
+const bsBaseNearestIdx = nearestIdx;
+nearestIdx = function (car, full) { return car && car.bsFly ? car.idx : bsBaseNearestIdx(car, full); };
+// computer cars that fancy it line up and floor it
+const bsBaseAiTarget = modeAiTarget;
+modeAiTarget = function (car) {
+  car.bsLine = false;
+  if (bsign.st === 2 && bsign.greedy.has(car) && !car.bsFly) {
+    const [s, l] = bsignLocal(car.pos.x, car.pos.z);
+    if (s > -130 && s < bsign.horiz && Math.abs(l) < 40) {
+      car.bsLine = true; const t = Math.min(bsign.horiz + 6, Math.max(s, -60) + 25);
+      return { x: bsign.F.x + bsign.u.x * t, y: 0, z: bsign.F.z + bsign.u.z * t };
+    }
+  }
+  return bsBaseAiTarget(car);
+};
+const bsBaseAiInput = aiInput;
+aiInput = function (car, dt) { const o = bsBaseAiInput(car, dt); if (car.bsLine && o.thr < 1) o.thr = 1; return o; };
+// flying cars and cars on the ramp are never knocked out as left behind (they're the ones in front)
+const bsBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) {
+  bsBaseUpdateCamera(dt);
+  if (!netClient) for (const c of cars) if (c.alive && c.bsFly) c.off = Math.min(c.off || 0, -0.3);
+};
+// every frame
+const bsBaseBeachTick = beachTick;
+beachTick = function (dt, t) {
+  bsBaseBeachTick(dt, t);
+  if (!bsign.on) return;
+  const host = !netClient;
+  bsignTick(dt, host);
+  if (!host) return;
+  if (state === 'race') bsignShots();
+  bsign.syncT -= dt; if (bsign.syncT <= 0) { bsign.syncT = 1; bsignSend(true); }
+};
+// viewers
+function bsignSend(quiet) {
+  if (netClient || typeof netPlayers !== 'function' || !netPlayers().length) return;
+  const key = String(bsign.st);
+  if (quiet && key === bsign.sent && Math.random() < 0.8) return;
+  bsign.sent = key; netEvents.push(['bsign', [bsign.st]]);
+}
+function bsignSync(st) {
+  if (!bsign.on) return;
+  if (st === 0 && bsign.st !== 0) bsignUp();
+  else if (st >= 1 && bsign.st === 0) { bsign.st = 1; bsign.t = 0; }
+}
+const bsBaseOnSnap = onSnap;
+onSnap = function (m) {
+  bsBaseOnSnap(m);
+  for (const [name, a] of (m && m.ev) || []) if (name === 'bsign') { try { bsignSync(...a); } catch (e) {} }
+};
+
+// ----- houses: a beach-front row and a scatter inland (Quentin: "so the island looks inhabited") -----
+const bsBaseKit = KITS.beach;
+KITS.beach = function (def) {
+  bsBaseKit(def);
+  const B = BEACH; if (!B.groundH) return;
+  try { bsignPlace(); } catch (e) {} // where the sign goes, so no house stands there
+  let seed = 4242; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pastel = [0xff8fb1, 0x8fe3c4, 0xffe27a, 0x8cc8ff, 0xc9a4ff, 0xffb37a, 0xfafafa];
+  const spots = [], clear = (x, z) => { const n = nearestOnTrack(x, z), d = Math.hypot(x - P[n.i].x, z - P[n.i].z); return d > ROAD_W + SH[n.i] + 9; };
+  const free = (x, z) => spots.every(s => Math.hypot(s.x - x, s.z - z) > 9);
+  const flat = (x, z, h) => [[3, 3], [-3, 3], [3, -3], [-3, -3]].every(([a, b]) => Math.abs(B.groundH(x + a, z + b) - h) < 1.6);
+  const tryAt = (x, z) => {
+    const h = B.groundH(x, z);
+    if (h < B.seaY + 2 || !clear(x, z) || !free(x, z) || !flat(x, z, h)) return;
+    if (B.cut && Math.abs(-(x - B.cut.a.x) * B.cut.dz + (z - B.cut.a.z) * B.cut.dx) < 20 && h < 0) return;
+    if (B.lighthouse && Math.hypot(x - B.lighthouse.x, z - B.lighthouse.z) < 18) return;
+    if (bsign.L && Math.hypot(x - bsign.L.x, z - bsign.L.z) < 30) return;
+    spots.push({ x, z, h });
+  };
+  // the beach front: a row along the land side of the promenade, the hut alley and the road down to the beach
+  const sec = name => (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
+  for (const [name, a, b] of [['Seafront promenade', 0, 1], ['Beach-hut alley', 0, 1], ['Down to the beach', 0.35, 1]]) {
+    const s = sec(name);
+    for (let f = s.from + (s.to - s.from) * a; f < s.from + (s.to - s.from) * b; f += 11 / (N * SPACING)) {
+      const k = Math.round(f * N) % N;
+      for (const side of [1, -1]) { const p = trackPoint(k, side * (ROAD_W + SH[k] + 13 + r() * 4)); tryAt(p.x, p.z); }
+    }
+  }
+  // inland: the land inside the loop and behind the town
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (const p of P) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+  for (let n = 0; n < 500 && spots.length < 150; n++) tryAt(minX + r() * (maxX - minX), minZ + r() * (maxZ - minZ));
+  if (!spots.length) return;
+  // two instanced meshes (walls, roofs) and one for doors: cheap however many there are
+  const wallM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), roofM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true });
+  const roofG = new T.ConeGeometry(3.6, 2.4, 4); roofG.rotateY(Math.PI / 4);
+  const walls = new T.InstancedMesh(boxGeo, wallM, spots.length), roofs = new T.InstancedMesh(roofG, roofM, spots.length), doors = new T.InstancedMesh(boxGeo, new T.MeshStandardMaterial({ color: 0x5d4037 }), spots.length);
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
+  spots.forEach((s, i) => {
+    const tall = 3.5 + r() * 3, ry = r() * 6.28; e.set(0, ry, 0); q.setFromEuler(e);
+    m4.compose(new T.Vector3(s.x, s.h + tall / 2 - 0.3, s.z), q, new T.Vector3(5, tall, 5)); walls.setMatrixAt(i, m4); walls.setColorAt(i, c.setHex(pastel[Math.floor(r() * pastel.length)]));
+    m4.compose(new T.Vector3(s.x, s.h + tall + 0.9, s.z), q, new T.Vector3(1, 1, 1)); roofs.setMatrixAt(i, m4); roofs.setColorAt(i, c.setHex(r() < 0.5 ? 0xc0573a : 0x3d6f9e));
+    m4.compose(new T.Vector3(s.x + Math.sin(ry) * 2.52, s.h + 0.8, s.z + Math.cos(ry) * 2.52), q, new T.Vector3(1.1, 2, 0.1)); doors.setMatrixAt(i, m4);
+  });
+  for (const im of [walls, roofs, doors]) { im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; trackGroup.add(im); } // instanced already: keep them out of the scenery bake
+  BEACH.houses = spots.length;
+};
+
+window.__bsign = { bsign, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18) }; // for tests
+// the first track was built before this file loaded (03-z-first-track.js): build the beach again so it has its houses
+if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
