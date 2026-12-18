@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":136,"date":"2026-12-18","name":"Camera: plain steady chase cam right behind the cars for the whole race on every track (no camera track, cues or cuts; saved camera settings ignored; R3 can't switch it). Starport's corkscrew keeps its tunnel cam"};
+const BUILD = {"n":137,"date":"2026-12-18","name":"Hold fire with oil, mines or a drum bomb to aim (dotted arc and landing ring) and let go to throw it ahead; a tap still drops it behind. Car weapons smash beach huts, the boat ramp, the sign and the lighthouse, and lock on to the breakable thing ahead when nobody is in front"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -10713,7 +10713,7 @@ function frame(now) {
       if (state === 'race') inp = c.human ? humanInput(c) : aiInput(c, dt);
       else if (racing) inp = { thr: 0, st: 0, boost: false };
       driveCar(c, inp, dt);
-      if (state === 'race') { if (inp.fire && !c.firePrev) useItem(c); c.firePrev = !!inp.fire; }
+      if (state === 'race') fireInput(c, !!inp.fire, dt); // tap to fire; hold a bomb to aim a throw (18-weapons.js)
       // jump height (c.y above the road), crests and landings are worked out inside driveCar (09-physics.js)
       const ni = nearestIdx(c, false);
       let d = ni - c.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N;
@@ -11251,6 +11251,15 @@ TUNING_RANGES.pickups = {
   mound: [0, 5, 0.1, 'Detour mound height (m)'],
   moundR: [4, 14, 0.5, 'Detour mound size (m)'],
 };
+// Throwing bombs ahead: hold FIRE with oil, mines or a drum bomb to aim (an arc shows where it lands), let go to throw.
+// A quick tap still drops it behind you.
+TUNING.throw = { tap: 0.22, near: 14, far: 46, charge: 0.9, flight: 0.75 };
+TUNING_RANGES.throw = {
+  tap: [0.05, 0.6, 0.01, 'Throw: a tap shorter than this drops behind (s)'],
+  near: [5, 40, 1, 'Throw: shortest throw (m)'], far: [15, 90, 1, 'Throw: longest throw (m)'],
+  charge: [0.2, 2.5, 0.05, 'Throw: hold this long for the longest (s)'], flight: [0.3, 2, 0.05, 'Throw: time in the air (s)'],
+};
+const THROWABLE = { oil: 1, mine: 1, drum: 1 };
 // Sound: the sound lane's sfx(name, at, strength) when it's there, else the old beeps
 function wsfx(name, at, k, fallback) {
   if (typeof sfx === 'function') { try { sfx(name, at, k); return; } catch (e) {} }
@@ -11588,7 +11597,7 @@ function resetWeapons() {
   shots.length = 0; hazards.length = 0; clearWeaponFx();
   for (const p of pops) scene.remove(p.sp); pops.length = 0;
   for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); attach(c, 'gloveL', false); attach(c, 'gloveR', false); c.bumpT = 0; c.punchT = 0; }
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.chargeT = -1; showArc(c, null); showBtLock(c, null); c.btT = null; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
@@ -11660,6 +11669,7 @@ function shove(car, nx, nz, power, up = 0, spin = 0) {
   if (spin) car.spin = Math.max(car.spin, spin);
   rumble(car, Math.min(1, power / 25), 0.8, 250);
 }
+let blastBy = null; // the car whose weapon made the current blast (for "BLUE smashed the beach hut!")
 function blast(x, z, R, power, color = 0xff6f00, y) {
   if (y == null) y = groundAt(x, z);
   boomFx(x, y, z, R, color);
@@ -11944,29 +11954,144 @@ function makeHazardMesh(kind) {
 }
 function dropHazard(kind, car) {
   const f = fwd(car), x = car.pos.x - f.x * 3.2, z = car.pos.z - f.z * 3.2;
+  placeHazard(kind, car, x, z, groundAt(x, z, car.idx), kind === 'oil' ? 0 : 1.0);
+}
+function placeHazard(kind, car, x, z, gy, armed) {
   const m = netMark(makeHazardMesh(kind), 'haz:' + kind);
-  m.position.set(x, groundAt(x, z, car.idx) + (kind === 'oil' ? 0.08 : 0.18), z);
+  m.position.set(x, gy + (kind === 'oil' ? 0.08 : 0.18), z);
   scene.add(m);
-  hazards.push({ kind, m, x, z, t: 0, owner: car, life: kind === 'oil' ? 22 : 30, armed: kind === 'oil' ? 0 : 1.0 });
+  hazards.push({ kind, m, x, z, t: 0, owner: car, life: kind === 'oil' ? 22 : 30, armed });
 }
 
+// ----- scenery lock-on: with nobody ahead of you, your weapon aims at the nearest thing ahead that can
+// be smashed (beach huts, the boat ramp, the lighthouse, the Beach sign), and a yellow target shows it -----
+const BT_WEAPONS = { missile: 1, homing: 1, gun: 1, mortar: 1, nuke: 1, swarm: 1, drum: 1, mine: 1, oil: 1 };
+function breakTargets() {
+  const out = [];
+  if (typeof smashTargets === 'function' && typeof smash !== 'undefined' && smash.on)
+    for (const t of smashTargets()) out.push({ name: t.kind, x: t.x, z: t.z, base: t.y != null ? t.y : groundAt(t.x, t.z), aimY: t.aimY || 1, r: t.aimR || t.r || 3 });
+  if (typeof bsign !== 'undefined' && bsign.on && bsign.st === 0 && bsign.L) out.push({ name: 'sign', x: bsign.L.x, z: bsign.L.z, base: groundAt(bsign.L.x, bsign.L.z), aimY: 3, r: 4 });
+  return out;
+}
+// the breakable thing to aim at, as a stand-in target (shaped like a car where weapons need one), or null
+function breakAhead(car, range = 110) {
+  if (rivalInCone(car, 1, range, 0.5)) return null; // a player ahead comes first
+  const f = fwd(car); let best = null, bd = range;
+  for (const t of breakTargets()) {
+    const dx = t.x - car.pos.x, dz = t.z - car.pos.z, d = Math.hypot(dx, dz);
+    if (d > bd || d < 3 || (dx * f.x + dz * f.z) / d < 0.6) continue;
+    best = t; bd = d;
+  }
+  if (!best) return null;
+  return { bt: true, name: best.name, pos: { x: best.x, z: best.z }, vel: { x: 0, y: 0 }, alive: true, falling: false, gy: best.base, y: best.aimY, i: -1, prog: 0, r: best.r, d: bd };
+}
+const btMat = new T.MeshBasicMaterial({ color: 0xffd600, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide });
+function makeBtLock() {
+  const g = new T.Group(), ret = new T.Group();
+  for (const p of reticleGeo.parts) ret.add(new T.Mesh(p, btMat));
+  ret.rotation.x = -Math.PI / 2; g.add(ret); g.userData.ret = ret;
+  const pole = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 1, 6).translate(0, 0.5, 0), btMat); g.add(pole); g.userData.pole = pole;
+  const tip = new T.Mesh(new T.ConeGeometry(0.9, 1.4, 4).rotateX(Math.PI), btMat); g.add(tip); g.userData.tip = tip; // a big arrow pointing down at it
+  g.traverse(o => { o.renderOrder = 8; });
+  return g;
+}
+function showBtLock(car, t, dt) {
+  if (!t) { if (car.btLock) { scene.remove(car.btLock); car.btLock = null; } return; }
+  if (!car.btLock) { car.btLock = netMark(makeBtLock(), 'btlock'); scene.add(car.btLock); wsfx('homing.lock', car, 0.5, () => tone(1300, 0.06, 'square', 0.04)); }
+  const g = car.btLock, u = g.userData, now = performance.now() / 1000, k = Math.max(1, t.r / 2.9);
+  g.position.set(t.pos.x, t.gy + 0.3, t.pos.z);
+  u.ret.rotation.z = now * 2; u.ret.scale.setScalar(k * (1 + 0.12 * Math.sin(now * 10)));
+  u.pole.scale.y = t.y + 3; u.tip.position.y = t.y + 4.5 + Math.sin(now * 6) * 0.6;
+}
+// ----- fire button: tap to use; with a bomb, hold to aim a throw ahead -----
+// Called once a tick per car in a race (15-main-loop.js), instead of firing on the press.
+function fireInput(car, fire, dt) {
+  const T2 = TUNING.throw;
+  if (!car.item || !THROWABLE[car.item] || !settings.weapons) {
+    if (fire && !car.firePrev) useItem(car);
+    car.firePrev = fire; car.chargeT = -1; showArc(car, null); return;
+  }
+  if (!car.human) { // computer drivers: aiWantsFire says whether to throw (rival ahead) or drop (rival behind)
+    if (fire && !car.firePrev) useItem(car, car.aiThrowK != null ? { throwK: car.aiThrowK } : undefined);
+    car.firePrev = fire; return;
+  }
+  if (fire) {
+    car.chargeT = car.firePrev && car.chargeT >= 0 ? car.chargeT + dt : 0;
+    showArc(car, car.chargeT > T2.tap ? throwSpot(car, throwK(car)) : null);
+  } else if (car.firePrev) {
+    const held = car.chargeT;
+    showArc(car, null); car.chargeT = -1;
+    useItem(car, held > T2.tap ? { throwK: throwK(car, held) } : undefined);
+  }
+  car.firePrev = fire;
+}
+function throwK(car, held = car.chargeT) { const T2 = TUNING.throw; return Math.max(0, Math.min(1, (held - T2.tap) / Math.max(0.05, T2.charge - T2.tap))); }
+// where a throw of strength k lands: ahead of the car, allowing for how fast it's going
+function throwSpot(car, k) {
+  const T2 = TUNING.throw, f = fwd(car);
+  const bt = car.btT; // locked on to scenery within reach: it lands right on it
+  if (bt && bt.d <= T2.far + 6) { const d = bt.d, fl = T2.flight + d / 120; return { x: bt.pos.x, z: bt.pos.z, y: bt.gy, d, fl, bt: true }; }
+  const d = T2.near + (T2.far - T2.near) * k, fl = T2.flight + d / 120;
+  const x = car.pos.x + f.x * d + car.vel.x * fl * 0.6, z = car.pos.z + f.z * d + car.vel.y * fl * 0.6;
+  return { x, z, y: groundAt(x, z, undefined, carY(car) + 4), d, fl };
+}
+// the aim arc: a row of dots from the car to a ring where it will land (net objects, so laptop players see it)
+const arcDotGeo = new T.SphereGeometry(0.42, 8, 6), arcDotMat = new T.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.9, depthWrite: false });
+const arcRingMat = new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.9, depthWrite: false, side: T.DoubleSide });
+function makeArcDot() { const m = new T.Mesh(arcDotGeo, arcDotMat); m.renderOrder = 7; return m; }
+function makeArcRing() { const m = new T.Mesh(new T.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2), arcRingMat); m.renderOrder = 7; return m; }
+const ARC_DOTS = 12;
+function showArc(car, spot) {
+  if (!spot) { if (car.arc) { for (const m of car.arc) scene.remove(m); car.arc = null; } return; }
+  if (!car.arc) { car.arc = []; for (let q = 0; q < ARC_DOTS; q++) { const m = netMark(makeArcDot(), 'arcdot'); scene.add(m); car.arc.push(m); } const r = netMark(makeArcRing(), 'arcring'); scene.add(r); car.arc.push(r); }
+  const sy = carY(car) + 1.4, apex = 3 + spot.d * 0.22, t = performance.now() / 1000;
+  for (let q = 0; q < ARC_DOTS; q++) {
+    const u = ((q + (t * 2.5) % 1) / ARC_DOTS); // dots march along the arc
+    car.arc[q].position.set(car.pos.x + (spot.x - car.pos.x) * u, sy + (spot.y - sy) * u + Math.sin(u * Math.PI) * apex, car.pos.z + (spot.z - car.pos.z) * u);
+    car.arc[q].scale.setScalar(0.7 + 0.5 * u);
+  }
+  const ring = car.arc[ARC_DOTS]; ring.position.set(spot.x, spot.y + 0.15, spot.z);
+  ring.scale.setScalar((car.item === 'drum' ? 5 : car.item === 'oil' ? 3.2 : 2.2) * (1 + 0.08 * Math.sin(t * 12)));
+}
+// throw a bomb: it flies in an arc and does its thing where it lands
+function lobItem(car, id, k) {
+  const sp = throwSpot(car, k), f = fwd(car);
+  const m = netMark(makeWeaponModel(id), 'lobm:' + id); m.scale.setScalar(1.3);
+  const sx = car.pos.x + f.x * 1.5, sz = car.pos.z + f.z * 1.5, sy = carY(car) + 1.8;
+  m.position.set(sx, sy, sz); scene.add(m);
+  shots.push({ kind: 'lob', item: id, m, owner: car, t: 0, life: 99, sx, sy, sz, tx: sp.x, ty: sp.y, tz: sp.z, dur: sp.fl, apex: 3 + sp.d * 0.22, lift: 0, idx: car.idx, pos: m.position, vx: 0, vz: 0, speed: 0 });
+  wsfx('throw', car, 0.6 + 0.4 * k, () => tone(420, 0.25, 'triangle', 0.06, 300));
+}
+function stepLob(s, dt) {
+  const u = Math.min(1, s.t / s.dur);
+  s.m.position.set(s.sx + (s.tx - s.sx) * u, s.sy + (s.ty + 0.4 - s.sy) * u + Math.sin(u * Math.PI) * s.apex, s.sz + (s.tz - s.sz) * u);
+  s.m.rotation.x += dt * 7; s.m.rotation.z += dt * 3;
+  if (u < 1) return false;
+  const x = s.tx, z = s.tz;
+  if (s.item === 'drum') blast(x, z, 10, 22, undefined, s.ty); // a drum bomb goes off where it lands
+  else placeHazard(s.item, s.owner, x, z, s.ty, s.item === 'mine' ? 0.5 : 0); // oil splats, a mine beds in
+  burst(x, s.ty + 0.5, z, s.item === 'oil' ? 0x212121 : 0xbdbdbd, 8, 5, 3, 0.4);
+  return true;
+}
 // ----- using items -----
-function useItem(car) {
+function useItem(car, opts) {
   if (!car.item || !settings.weapons) return;
   const id = car.item, f = fwd(car);
+  const bt = car.btT || null; // scenery to aim at (nobody ahead)
+  if (opts && opts.throwK != null && THROWABLE[id]) { lobItem(car, id, opts.throwK); car.ammo--; if (car.ammo <= 0) car.item = null; phoneItem(car); return; }
   switch (id) {
     case 'oil': dropHazard('oil', car); noise(0.3, 0.15, 900); break;
     case 'mine': dropHazard('mine', car); tone(500, 0.08, 'square', 0.05); break;
-    case 'missile': addShot('missile', car, { speed: 70, life: 2.2 }); tone(700, 0.4, 'sawtooth', 0.06, -300); break;
+    case 'missile': { const sh = addShot('missile', car, { speed: 70, life: 2.2, bt }); if (bt) { const dx = bt.pos.x - car.pos.x, dz = bt.pos.z - car.pos.z, d = Math.hypot(dx, dz) || 1; sh.vx = dx / d; sh.vz = dz / d; } } tone(700, 0.4, 'sawtooth', 0.06, -300); break;
     case 'homing': {
-      const target = car.lockTgt || rivalInCone(car, 1, 90, 0.2) || aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
+      const target = car.lockTgt || bt || rivalInCone(car, 1, 90, 0.2) || aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
       const sh = addShot('homing', car, { speed: 55, life: 3.5, target });
-      if (target) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); rumble(target, 0.3, 0.6, 300); }
+      if (target && !target.bt) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); rumble(target, 0.3, 0.6, 300); }
       lockOn(car, null);
       wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500)); break;
     }
     case 'nuke': { // lobbed high at the leader: a huge red target, a long whistle, then a very big bang
-      const tgt = aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
+      const tgt = bt || aliveOthers(car).sort((a, b) => b.prog - a.prog)[0];
       const tx = tgt ? tgt.pos.x + tgt.vel.x * 2.2 : car.pos.x + f.x * 60, tz = tgt ? tgt.pos.z + tgt.vel.y * 2.2 : car.pos.z + f.z * 60;
       const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 2.6, life: 2.6, yRef: carY(tgt || car) + 3, R: 17, power: 34, apex: 45, nuke: true });
       sh.m.scale.setScalar(2.4);
@@ -11976,18 +12101,18 @@ function useItem(car) {
         for (const m of [sh.ring, sh.fill]) { m.position.set(tx, ty, tz); scene.add(m); }
         sh.ring.scale.setScalar(17); sh.fill.scale.setScalar(0.01);
       }
-      if (tgt) rumble(tgt, 0.4, 0.8, 600);
+      if (tgt && !tgt.bt) rumble(tgt, 0.4, 0.8, 600);
       toast('☢️ NUKE INCOMING!');
       wsfx('fire.nuke', car, 1, () => tone(1200, 2.4, 'sine', 0.08, -1000)); break;
     }
     case 'swarm': { // four little homing missiles, one at each rival ahead (or several at the leader)
       const ahead = aliveOthers(car).filter(o => o.prog > car.prog).sort((a, b) => b.prog - a.prog);
-      const targets = ahead.length ? ahead : aliveOthers(car);
+      const targets = bt ? [bt] : ahead.length ? ahead : aliveOthers(car);
       for (let q = 0; q < 4; q++) {
         const target = targets[q % Math.max(1, targets.length)] || null, a = (q - 1.5) * 0.35;
         const sh = addShot('homing', car, { speed: 50 + q * 3, life: 4, target, vx: Math.sin(car.h + a), vz: Math.cos(car.h + a), small: true });
         sh.m.scale.setScalar(0.6);
-        if (target && q < targets.length) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); }
+        if (target && !target.bt && q < targets.length) { const r = 'lock:' + target.i; sh.lock = netMark(makeLaserObj(r), r); scene.add(sh.lock); }
       }
       wsfx('fire.swarm', car, 1, () => { for (let q = 0; q < 4; q++) setTimeout(() => tone(900 + q * 120, 0.3, 'sawtooth', 0.05, -500), q * 70); }); break;
     }
@@ -12011,7 +12136,7 @@ function useItem(car) {
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = 1.4; break;
     case 'mortar': {
-      const tgt = rivalInCone(car, 1, 70, 0.3);
+      const tgt = bt || rivalInCone(car, 1, 70, 0.3);
       const tx = tgt ? tgt.pos.x + tgt.vel.x * 0.8 : car.pos.x + f.x * 35, tz = tgt ? tgt.pos.z + tgt.vel.y * 0.8 : car.pos.z + f.z * 35;
       const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.3, life: 1.3, yRef: carY(tgt || car) + 3 });
       // a red target where it will land, filling up as the shell comes down (same look as the chopper bombs)
@@ -12099,7 +12224,12 @@ function updateWeapons(dt, now) {
     attach(car, 'gloveR', car.punchT > 0 && car.punchSide < 0 && car.alive && !car.falling);
     if (car.burn > 0) { car.burn -= dt; if (Math.random() < 0.7) burst(car.pos.x, cy + 1.4, car.pos.z, Math.random() < 0.5 ? 0xff6d00 : 0x424242, 1, 1.5, 3, 0.6); }
     attach(car, 'flame', car.flameT > 0 && car.alive && !car.falling);
+    if (car.arc && (!car.alive || car.falling || state !== 'race' || !THROWABLE[car.item])) { showArc(car, null); car.chargeT = -1; }
+    if (car.btLock && (!car.alive || car.falling || state !== 'race')) { showBtLock(car, null); car.btT = null; }
     if (!car.alive || car.falling) { car.gunT = car.flameT = 0; if (car.laser) lockOn(car, null); continue; }
+    // scenery lock-on, for players holding a weapon that can reach it
+    car.btT = car.human && car.item && BT_WEAPONS[car.item] && state === 'race' ? breakAhead(car) : null;
+    showBtLock(car, car.btT, dt);
     if (car.item === 'homing') { // lock on to a rival ahead; keep the lock a bit wider than it takes, so it doesn't flicker
       const keep = car.lockTgt && car.lockTgt.alive && !car.lockTgt.falling && inCone(car, car.lockTgt, 110, 0) ? car.lockTgt : null;
       lockOn(car, keep || rivalInCone(car, 1, 90, 0.35));
@@ -12109,7 +12239,7 @@ function updateWeapons(dt, now) {
     if (car.gunT > 0) { // machine gun: a stream of tracer rounds
       car.gunT -= dt; car.gunAcc = (car.gunAcc || 0) + dt;
       // aim assist: rounds bend up to ~12 degrees towards the nearest rival ahead, so a burst actually lands
-      const tg = rivalInCone(car, 1, 40, 0.9);
+      const tg = rivalInCone(car, 1, 40, 0.9) || (car.btT && car.btT.d < 60 ? car.btT : null);
       let ax = f.x, az = f.z;
       if (tg) {
         const ang = Math.max(-0.21, Math.min(0.21, wrapAng(Math.atan2(tg.pos.x - car.pos.x, tg.pos.z - car.pos.z) - car.h)));
@@ -12137,7 +12267,9 @@ function updateWeapons(dt, now) {
   for (let k = shots.length - 1; k >= 0; k--) {
     const s = shots[k]; s.t += dt;
     let done = s.t > s.life, hitCar = null;
+    blastBy = s.owner || null;
     if (s.kind === 'lava') done = stepLava(s, dt);
+    else if (s.kind === 'lob') done = stepLob(s, dt);
     else if (s.kind === 'shell') { // lobbed: arc to the target spot
       const f2 = Math.min(1, s.t / s.dur);
       if (s.sy == null) { s.sy = groundAt(s.sx, s.sz, s.idx); s.ty = groundAt(s.tx, s.tz, undefined, s.yRef); }
@@ -12154,7 +12286,7 @@ function updateWeapons(dt, now) {
         }
       }
     } else {
-      if (s.kind === 'homing' && s.target && s.target.alive && !s.target.falling) {
+      if (s.kind === 'homing' && s.target && (s.target.bt || (s.target.alive && !s.target.falling))) {
         const dx = s.target.pos.x - s.m.position.x, dz = s.target.pos.z - s.m.position.z, d = Math.hypot(dx, dz) || 1;
         const turn = Math.min(1, dt * 3.2); s.vx += (dx / d - s.vx) * turn; s.vz += (dz / d - s.vz) * turn;
         const l = Math.hypot(s.vx, s.vz) || 1; s.vx /= l; s.vz /= l;
@@ -12179,6 +12311,11 @@ function updateWeapons(dt, now) {
         const u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((o.pos.x - px0) * sx + (o.pos.z - pz0) * sz) / L2)) : 1;
         if (Math.hypot(o.pos.x - (px0 + sx * u), o.pos.z - (pz0 + sz * u)) < (s.kind === 'drum' ? 2.4 : 2.0)) { hitCar = o; s.m.position.x = px0 + sx * u; s.m.position.z = pz0 + sz * u; break; }
       }
+      // aimed at scenery: it blows up when it gets there
+      const goal = s.bt || (s.target && s.target.bt ? s.target : null);
+      if (!hitCar && goal && Math.hypot(goal.pos.x - s.m.position.x, goal.pos.z - s.m.position.z) < Math.max(2.5, goal.r)) {
+        blast(s.m.position.x, s.m.position.z, s.small ? 5 : 7, s.small ? 14 : 18, undefined, goal.gy); done = true;
+      }
       if (hitCar) {
         done = true;
         if (s.kind === 'bullet') {
@@ -12196,6 +12333,7 @@ function updateWeapons(dt, now) {
     if (s.kind === 'homing' && s.lock && s.target && (!s.target.alive || s.target.falling)) { scene.remove(s.lock); s.lock = null; }
     if (done) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); shots.splice(k, 1); }
   }
+  blastBy = null;
   // ground hazards
   for (let k = hazards.length - 1; k >= 0; k--) {
     const h = hazards[k]; h.t += dt;
@@ -12206,7 +12344,7 @@ function updateWeapons(dt, now) {
       const d = Math.hypot(o.pos.x - h.x, o.pos.z - h.z);
       if (d < 4 && !sameLevel(o, h.m.position.y)) continue; // oil and mines on the road above or below
       if (h.kind === 'oil' && d < 3.2 && o.slip <= 0 && !(o === h.owner && h.t < 1.5)) { o.slip = 1.4; o.spin = Math.max(o.spin, 0.35); rumble(o, 0.3, 0.6, 250); }
-      if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blast(h.x, h.z, 8, 22, undefined, h.m.position.y - 0.18); done = true; }
+      if (h.kind === 'mine' && d < 2.1 && h.t > h.armed) { blastBy = h.owner || null; blast(h.x, h.z, 8, 22, undefined, h.m.position.y - 0.18); done = true; blastBy = null; }
     }
     if (h.kind === 'oil') h.m.material.opacity = Math.min(0.85, (h.life - h.t) / 3);
     if (done) { scene.remove(h.m); hazards.splice(k, 1); }
@@ -12220,6 +12358,11 @@ function aiWantsFire(car) {
   if (id === 'shield' || id === 'ram') return Math.random() < 0.01;
   if (id === 'shock') return aliveOthers(car).some(o => Math.hypot(o.pos.x - car.pos.x, o.pos.z - car.pos.z) < 9);
   if (id === 'flame') return !!rivalInCone(car, -1, 10, 0.7);
+  car.aiThrowK = null;
+  if (id === 'mine' || id === 'drum') { // a rival a fair way ahead: lob it onto them
+    const a = rivalInCone(car, 1, TUNING.throw.far, 0.9), d = a && Math.hypot(a.pos.x - car.pos.x, a.pos.z - car.pos.z);
+    if (a && d > TUNING.throw.near + 4 && Math.random() < 0.05) { car.aiThrowK = Math.max(0, Math.min(1, (d - TUNING.throw.near) / (TUNING.throw.far - TUNING.throw.near))); return true; }
+  }
   if (id === 'oil' || id === 'mine' || id === 'drum') { // only on a rival a few lengths back, who has a chance to see it
     const r = rivalInCone(car, -1, 22, 0.7);
     return !!r && Math.hypot(r.pos.x - car.pos.x, r.pos.z - car.pos.z) > 7;
@@ -12250,6 +12393,10 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
   get pickups() { return crates.filter(c => c.item).map(c => ({ item: c.item, base: c.base, smart: !!c.smart, wing: !!c.wing, good: !!c.gold, x: c.x, z: c.z, y: c.y, on: c.m.visible })); },
   get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
+  blastAs(i, x, z, R, P) { blastBy = cars[i]; try { blast(x, z, R, P); } finally { blastBy = null; } },
+  breakTargets, breakAhead: i => { const t = breakAhead(cars[i]); return t && { name: t.name, x: t.pos.x, z: t.pos.z, d: t.d }; }, get btLocks() { return cars.filter(c => c.btLock).map(c => c.i); },
+  fireInput, throwSpot, get arcs() { return cars.filter(c => c.arc).map(c => c.i); }, get lobs() { return shots.filter(q => q.kind === 'lob').map(q => ({ item: q.item, tx: q.tx, tz: q.tz })); },
+  hazardsAt: () => hazards.map(h => ({ kind: h.kind, x: h.x, z: h.z })),
   get attached() { return cars.filter(c => c.att_flame || c.att_ram || c.att_gloveL || c.att_gloveR).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram, glove: !!(c.att_gloveL || c.att_gloveR) })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
@@ -13492,6 +13639,8 @@ function makeNetObj(r) {
   if (kind === 'bomb') return makeBombMesh();
   if (kind === 'wave') return makeWaveMesh();
   if (kind === 'att') return makeAttObj(a); // flamethrower jet / ram plough (src/18-weapons.js)
+  if (kind === 'btlock') return makeBtLock(); // scenery lock-on (18-weapons.js)
+  if (kind === 'arcdot') return makeArcDot(); if (kind === 'arcring') return makeArcRing(); if (kind === 'lobm') return makeWeaponModel(a); // bomb throw aim + thrown bomb (18-weapons.js)
   if (kind === 'pop') return makePopSprite(a); // item reveal over a car (src/18-weapons.js)
   if (kind === 'laser' || kind === 'lock') return makeLaserObj(r); // homing missile lock (src/18-weapons.js)
   return new T.Object3D();
@@ -16401,7 +16550,7 @@ function smashAt(x, z, R, who = {}) {
     else if (t.kind === 'lh' && now - smash.lh.last > 1) { smash.lh.last = now; smash.lh.hits++; hits.push(smashLhHit(true)); }
   }
   if (hits.length) {
-    const by = who.heli != null && typeof HELI_NAMES !== 'undefined' ? `🚁 <b>${HELI_NAMES[who.heli % HELI_NAMES.length]} chopper</b>` : '🖱️ <b>The gunner</b>';
+    const by = who.car && who.car.color ? `<b style="color:${who.car.color.css}">${who.car.color.name}</b>` : who.heli != null && typeof HELI_NAMES !== 'undefined' ? `🚁 <b>${HELI_NAMES[who.heli % HELI_NAMES.length]} chopper</b>` : '🖱️ <b>The gunner</b>';
     const uniq = [...new Set(hits)], crate = hits.includes('a beach hut') && settings.weapons;
     toast(`${by} smashed ${uniq.join(' + ')}!${crate ? ' Weapons inside!' : ''}`);
     if (who.p) phoneSend(who.p, { t: 'msg', text: `💥 You smashed ${uniq.join(' + ')}!` });
@@ -16618,6 +16767,7 @@ const smBaseBlast = blast;
 blast = function (x, z, R, power, color, y) {
   smBaseBlast(x, z, R, power, color, y);
   if (smash.inDrops) { const d = drops.find(o => o.x === x && o.z === z); smashAt(x, z, R, d ? { p: d.p, heli: d.k } : {}); }
+  else if (typeof blastBy !== 'undefined' && blastBy) smashAt(x, z, R, { car: blastBy }); // car weapons break things too (Quentin, 12-18)
 };
 // a new round: hut crates from last round go
 const smBaseResetWeapons = resetWeapons;
@@ -16822,7 +16972,7 @@ blast = function (x, z, R, power, color, y) {
 const bsBaseSmashAt = smashAt;
 smashAt = function (x, z, R, who = {}) {
   const hits = bsBaseSmashAt(x, z, R, who);
-  if (!netClient && state === 'race' && bsignNearSign(x, z, R * 0.7) && bsignHit(1)) hits.push('the beach sign');
+  if (!netClient && state === 'race' && !who.car && bsignNearSign(x, z, R * 0.7) && bsignHit(1)) hits.push('the beach sign'); // car blasts hit the sign in blast() above
   return hits;
 };
 // missiles and bullets fly straight on: they stop on the sign or the lighthouse instead of passing through
