@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":146,"date":"2026-12-18","name":"Thistlebridge: the story (fires, army, dragon, burnt town) carries on from round to round so short knock-out rounds still get there; hay bales thud, soldiers get a punch, the dragon's fire roars, the crowd cheers at the gates, and recorded music replaces the synth tune"};
+const BUILD = {"n":147,"date":"2026-12-18","name":"Sunfall Dunes: the pyramid middle goes up a steep ramp and over a 26 m summit (one weapon on top, lands in time with the side roads); the camel short cut gets a path, sign, torches and arch; more huts, stalls, palm groves and ruins, and warmer, smoother sand"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6560,9 +6560,9 @@ function bakeColours(root, cell) {
 //   4 Dune climb     a long steady climb onto the high plateau, sand piles to burst
 //   5 The pyramid    the road splits three ways round a giant stepped pyramid: two wide side roads
 //                    peel off at about 15 degrees (boosters + weapons: rockets on the right, mines on the
-//                    left); the middle climbs a stone causeway into a slot through the pyramid with a
-//                    super booster and one good weapon, then launches off the far face down a sand
-//                    landing hill. Every route lands back together on the far side.
+//                    left); the middle climbs steeply up the pyramid's face and over its flat summit
+//                    (one good weapon on top), then launches off the far face down a sand landing hill
+//                    (Quentin 12-18 15:30: up and over, not through a passage). Every route lands back together on the far side.
 //   6 Temple bend
 //   7 Statue leap    up the arm of a toppled stone giant, off its open hand, over its head, down
 //                    onto the sand far below (a ski-jump landing hill so nobody lands flat)
@@ -6580,11 +6580,10 @@ const DUNES = {
   side: 50,           // how far out the two side roads run, metres from the middle
   sideW: 8,           // half width of a side road
   midW: 6.5,          // half width of the middle causeway
-  pyrH: 16,           // the slot through the pyramid sits this high above the plateau
-  pyrPeak: 40,        // the pyramid's tip, above the plateau
+  pyrH: 26,           // the middle road runs up and over the pyramid's flat summit, this high above the plateau
   splitTo: 0.33,      // side roads reach full spread by this share of the section ...
   joinFrom: 0.67,     // ... and start back in here
-  rampFrom: 0.18, rampTo: 0.42, slotTo: 0.58, landTo: 0.86, lipLen: 12, lipH: 2.5, // middle: climb, slot, launch, landing hill
+  rampFrom: 0.27, rampTo: 0.44, slotTo: 0.52, landTo: 0.86, lipLen: 8, lipH: 1.5, sidePads: [0.2, 0.42, 0.62, 0.8], // middle: steep climb up the face, summit, lip, landing hill
   // the statue: metres into its section
   armFrom: 30, armTo: 90, armH: 10, armW: 6,
   // the oasis: metres into its section
@@ -6670,14 +6669,14 @@ function dunesSideOff(u) { // how far out the side roads are at u
 }
 function dunesMidH(u) { // the middle road's height above the plateau at u
   const D = DUNES; if (u < D.rampFrom || u > D.landTo) return 0;
-  if (u < D.rampTo) return D.pyrH * dsm(D.rampFrom, D.rampTo, u);
+  if (u < D.rampTo) { const t = (u - D.rampFrom) / (D.rampTo - D.rampFrom); return D.pyrH * (t - Math.sin(2 * Math.PI * t) / (2 * Math.PI)); } // steep up the face (about 60% at its steepest)
   const L = DUNES.S['The pyramid'].to - DUNES.S['The pyramid'].from, s = (u - D.slotTo) * L; // metres past the far face
   if (s < -D.lipLen) return D.pyrH;
-  if (s < 0) return D.pyrH + D.lipH * Math.pow((s + D.lipLen) / D.lipLen, 1.5); // a kicker lip at the end of the slot
+  if (s < 0) return D.pyrH + D.lipH * Math.pow((s + D.lipLen) / D.lipLen, 1.5); // a kicker lip at the far edge of the summit
   const top = D.pyrH + D.lipH;
-  if (s < 10) return top - s * 1.2; // the far face, steep under the lip
-  const h0 = top - 12, len = (D.landTo - D.slotTo) * L - 10;
-  return s - 10 < len ? h0 * (0.5 + 0.5 * Math.cos(Math.PI * (s - 10) / len)) : 0;
+  if (s < 14) return top - s * 1.2; // the far face, steep under the lip
+  const h0 = top - 16.8, len = (D.landTo - D.slotTo) * L - 14;
+  return s - 14 < len ? h0 * (0.5 + 0.5 * Math.cos(Math.PI * (s - 14) / len)) : 0;
 }
 // the walls between the three roads stand where the roads are far enough apart
 function dunesSplit(u) { const D = DUNES; return u >= 0 && dunesSideOff(u) > D.midW + D.sideW + 1; }
@@ -6739,10 +6738,11 @@ KITS.dunes = function (def) {
   const sandM = std(0xe9b46f), stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
   D.nightMats = []; D.flames = []; D.fires = []; D.lants = []; D.anim = [];
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  // soft wind ripples, faint: (a busy speckle read as grain on the TV, Quentin 12-18)
   const sandTex = cvTex(256, 256, (g, w, h) => {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 14; i++) { g.strokeStyle = `rgba(160,110,60,${0.12 + rnd2() * 0.1})`; g.lineWidth = 2 + rnd2() * 3; g.beginPath(); const y = i * 18 + rnd2() * 6; for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * 0.05 + i) * 5); g.stroke(); }
-    for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${rnd2() < 0.5 ? '255,255,255' : '120,80,40'},${rnd2() * 0.25})`; g.fillRect(rnd2() * w, rnd2() * h, 1.5, 1.5); }
+    for (let i = 0; i < 10; i++) { g.strokeStyle = `rgba(170,115,60,${0.05 + rnd2() * 0.05})`; g.lineWidth = 4 + rnd2() * 4; g.beginPath(); const y = i * 25.6 + rnd2() * 6; for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * 0.0245 * 2 + i) * 6); g.stroke(); }
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${rnd2() < 0.5 ? '255,255,255' : '140,90,40'},${rnd2() * 0.08})`; g.fillRect(rnd2() * w, rnd2() * h, 2, 2); }
   });
   sandTex.wrapS = sandTex.wrapT = T.RepeatWrapping;
   const roadTex = cvTex(128, 256, (g, w, h) => {
@@ -6781,7 +6781,7 @@ KITS.dunes = function (def) {
   const axis = (lo, hi, step, far) => { const a = []; for (let v = lo - far, st = 160; v < lo; ) { a.push(v); v += st; st = Math.max(step, st * 0.8); } for (let v = lo; v <= hi; v += step) a.push(v); for (let v = hi, st = step; v < hi + far; ) { st = Math.min(160, st * 1.25); v += st; a.push(v); } return a; };
   const XS = axis(x0 - 90, x1 + 90, 5, 1800), ZS = axis(z0 - 90, z1 + 90, 5, 1800);
   const nx = XS.length, nz = ZS.length, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
-  const cS = new T.Color(0xe9b46f), cL = new T.Color(0xf6cf92), cD = new T.Color(0xb98450), cG = new T.Color(0x7d9a3c), cW = new T.Color(0x8c6a43), c = new T.Color();
+  const cS = new T.Color(0xe3a359), cL = new T.Color(0xf4c47e), cT = new T.Color(0xc27a3c), cR = new T.Color(0xd9894f), cD = new T.Color(0xb98450), cG = new T.Color(0x7d9a3c), cW = new T.Color(0x8c6a43), c = new T.Color();
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = XS[i], z = ZS[j], r0 = Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2);
     const dn = duneN(x, z), wild = dn * (3 + Math.max(0, Math.min(40, (r0 - 520) * 0.05)));
@@ -6802,8 +6802,8 @@ KITS.dunes = function (def) {
     // the oasis pool: a hollow of water and green round it
     const dp = Math.hypot(x - pool.x, z - pool.z);
     if (dp < pool.r + 10) { const k3 = dsm(pool.r + 10, pool.r - 4, dp); h = h * (1 - k3) + (D.poolY - 1.6) * k3; }
-    const n = j * nx + i; pos.set([x, h, z], n * 3); uv.set([x / 18, z / 18], n * 2);
-    c.copy(cS).lerp(cL, Math.max(0, Math.min(1, dn)) * 0.6);
+    const n = j * nx + i; pos.set([x, h, z], n * 3); uv.set([x / 34, z / 34], n * 2);
+    c.copy(cS).lerp(cL, Math.max(0, Math.min(1, dn)) * 0.7).lerp(cT, Math.max(0, Math.min(1, -dn * 2.2)) * 0.75).lerp(cR, 0.25 + 0.25 * Math.sin(x * 0.004 + z * 0.006)); // crests catch the light, troughs and big swathes go deep orange
     c.lerp(cG, dsm(pool.r + 26, pool.r + 4, dp) * (0.6 + 0.4 * Math.sin(x * 0.4) * Math.sin(z * 0.3))); c.lerp(cW, dsm(pool.r, pool.r - 8, dp));
     c.lerp(cD, road * 0.22 + dsm(0, 6, edgeOut) * dsm(14, 4, edgeOut) * 0.2);
     col.set([c.r, c.g, c.b], n * 3);
@@ -6879,6 +6879,29 @@ KITS.dunes = function (def) {
     const lanes = dunesLanes(k), side = (k / 24) % 2 ? 1 : -1, e = side > 0 ? lanes[lanes.length - 1][1] + 2.4 : lanes[0][0] - 2.4;
     const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e;
     torch(x, z, isArm(k) ? P[k].y : undefined);
+  }
+  // ---------- the camel short cut: a rutted track across the inside of Camel corner, signed and torch-lit ----------
+  {
+    const cutLen = cc.to - cc.from, cutU = k => (k * SPACING - cc.from) / cutLen, cutLat = k => 40 * Math.sin(Math.PI * cutU(k)) * 0.85;
+    const cutTex = cvTex(128, 256, (g, w, h) => {
+      g.fillStyle = '#efcf97'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(150,100,50,.35)'; [0.3, 0.7].forEach(u => g.fillRect(u * w - 7, 0, 14, h));
+      for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(120,80,40,.35)'; const x = w * (0.4 + rnd2() * 0.2), y = rnd2() * h; g.beginPath(); g.ellipse(x, y, 3, 4, 0, 0, 7); g.fill(); } // hoof prints
+      g.fillStyle = '#a8743f'; g.fillRect(0, 0, w * 0.05, h); g.fillRect(w * 0.95, 0, w * 0.05, h);
+    });
+    cutTex.wrapS = cutTex.wrapT = T.RepeatWrapping;
+    const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0.05 && u < 0.95) ks.push(k); }
+    strip(ks, cutLat, () => 5.5, k => P[k].y + 0.02, cutTex);
+    // torches both sides of the track (they come on at night with the rest)
+    ks.forEach((k, n) => { if (n % 7) return; for (const sd of [-1, 1]) { const e = cutLat(k) + sd * 7.5; torch(P[k].x + NRM[k].x * e, P[k].z + NRM[k].z * e); } });
+    // a big signpost at the way in, and a pennant arch over it
+    const k0 = ks[4], e0 = cutLat(k0) + 1, sx = P[k0].x + NRM[k0].x * (e0 + 9), sz = P[k0].z + NRM[k0].z * (e0 + 9), sy = gH(sx, sz);
+    const post = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 7, 6), darkWood); post.position.set(sx, sy + 3.5, sz); post.castShadow = true; addTo(post);
+    const sign = new T.Mesh(new T.PlaneGeometry(6, 3.8), new T.MeshStandardMaterial({ map: signTexture(['CAMEL', 'SHORT CUT'], '#ffc93c', '#2b1a0a'), side: T.DoubleSide, roughness: 0.7 }));
+    sign.position.set(sx, sy + 6, sz); sign.rotation.y = Math.atan2(TAN[k0].x, TAN[k0].z) + Math.PI; sign.castShadow = true; addTo(sign);
+    const k1 = ks[Math.round(ks.length * 0.12)];
+    for (const sd of [-1, 1]) { const e = cutLat(k1) + sd * 6.5, x = P[k1].x + NRM[k1].x * e, z = P[k1].z + NRM[k1].z * e, m = new T.Mesh(new T.CylinderGeometry(0.25, 0.25, 8, 6), darkWood); m.position.set(x, gH(x, z) + 4, z); addTo(m); }
+    { const a = cutLat(k1) - 6.5, b = cutLat(k1) + 6.5, y0 = gH(P[k1].x, P[k1].z) + 7.6; for (let i = 0; i <= 10; i++) { const t = i / 10, e = a + (b - a) * t, f = new T.Mesh(new T.ConeGeometry(0.5, 1.2, 3), std([0xc0301c, 0xffc93c, 0x2f6f8f][i % 3], { side: T.DoubleSide })); f.position.set(P[k1].x + NRM[k1].x * e, y0 - Math.sin(t * Math.PI) * 1.2 - 0.6, P[k1].z + NRM[k1].z * e); f.rotation.x = Math.PI; addTo(f); } }
   }
   for (let k = 0; k < N; k += 10) if (isMid(k)) for (const sgn of [-1, 1]) { const e = sgn * (D.midW + 0.6), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; torch(x, z, P[k].y + dunesMidH(dunesPyrU(k))); }
   {
@@ -6982,22 +7005,23 @@ KITS.dunes = function (def) {
   // ---------- 5 The pyramid ----------
   {
     const s = sec('The pyramid'), len = s.to - s.from, ku = u => kAt(s.from + u * len);
-    const kc = ku((D.rampTo + D.slotTo) / 2), p = P[kc], ang = Math.atan2(TAN[kc].x, TAN[kc].z);
-    const half = D.side - D.sideW - 2, steps = 8, pk = D.pyrPeak, slot = D.midW + 0.5, alongHalf = (D.slotTo - D.rampTo) * len / 2 + 6;
+    const kc = ku((D.rampTo + D.slotTo) / 2), p = P[kc], ang = Math.atan2(TAN[kc].x, TAN[kc].z), uc = (D.rampTo + D.slotTo) / 2;
+    const half = D.side - D.sideW - 2, steps = 10, top = D.midW + 2.5;
     const g = new T.Group(); g.position.set(p.x, p.y - 0.4, p.z); g.rotation.y = ang; addTo(g);
-    const sandA = std(0xf3d79a), sandB = std(0xd9b27a);
+    const sandA = std(0xf3d79a), sandB = std(0xd9b27a), layers = [];
+    // each step ends where the road over it gets up to (or comes back down from) its top, so the road always runs on it
     for (let i = 0; i < steps; i++) {
-      const hh = (pk + 0.4) / steps, w = half * (1 - i / steps * 0.86), ln = Math.max(alongHalf, half) * (1 - i / steps * 0.86), y = hh * (i + 0.5), m = i % 2 ? sandB : sandA;
-      if (y < D.pyrH + 2) {
-        // below the slot height the step is split in two, either side of the slot the causeway runs through
-        for (const sd of [-1, 1]) { const ww = w - slot; if (ww <= 0) continue; const o = new T.Mesh(boxGeo, m); o.scale.set(ww, hh, ln * 2); o.position.set(sd * (slot + ww / 2), y, 0); o.castShadow = o.receiveShadow = true; g.add(o); }
-      } else { const o = new T.Mesh(boxGeo, m); o.scale.set(w * 2, hh, ln * 2); o.position.set(0, y, 0); o.castShadow = o.receiveShadow = true; g.add(o); }
+      const hh = D.pyrH / steps, yt = hh * (i + 1) - 0.25;
+      let a0 = null, a1 = null;
+      for (let u = D.rampFrom; u < D.landTo; u += 0.0005) if (dunesMidH(u) >= yt) { if (a0 == null) a0 = u; a1 = u; }
+      if (a0 == null) continue;
+      a0 = (a0 - uc) * len; a1 = Math.min((a1 - uc) * len, -a0); // (the far side mirrors the near one, cut back to the far face)
+      const w = half + (top - half) * i / (steps - 1);
+      const o = new T.Mesh(boxGeo, i % 2 ? sandB : sandA); o.scale.set(w * 2, hh, a1 - a0); o.position.set(0, hh * (i + 0.5), (a0 + a1) / 2); o.castShadow = o.receiveShadow = true; g.add(o);
+      layers.push({ a0, a1, w, y: p.y - 0.4 + hh * (i + 1) });
     }
-    // the slot's lintel: a carved stone beam over the road with a sun disc
-    const lin = new T.Mesh(boxGeo, stoneD); lin.scale.set(slot * 2 + 2, 2.4, 6); lin.position.set(0, D.pyrH + 8.2, alongHalf - 1); g.add(lin);
-    const disc = new T.Mesh(new T.CircleGeometry(2.4, 24), std(0xffc93c, { emissive: 0xffa020, emissiveIntensity: 0.4, metalness: 0.5, roughness: 0.4 })); disc.position.set(0, D.pyrH + 8.2, alongHalf + 2.05); disc.material.userData.keep = true; D.nightMats.push(disc.material); g.add(disc);
-    // the gold capstone catches the sun
-    const cap = new T.Mesh(new T.ConeGeometry(half * 0.14 * 1.4, 5, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); cap.position.y = pk + 2.5; cap.rotation.y = Math.PI / 4; g.add(cap);
+    // gold corner stones on the summit catch the sun
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L0 = layers[layers.length - 1]; const c = new T.Mesh(new T.ConeGeometry(1.4, 4, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); c.position.set(sx * (L0.w - 1), D.pyrH + 1.6, sz > 0 ? L0.a1 - 1 : L0.a0 + 1); c.rotation.y = Math.PI / 4; g.add(c); }
     // the causeway's landing hill is sand: a dune slope off the far face
     // sand piles at the split; obelisks marking the three roads
     for (const u of [0.08, 0.93]) for (const lat of [-26, 0, 26]) { if (lat === 0 && u < 0.5) continue; const k = ku(u), q = { x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; }
@@ -7006,10 +7030,10 @@ KITS.dunes = function (def) {
       if (lat === 0) continue;
       const ob = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 12, 4), stoneM); ob.position.set(x, y + 6, z); ob.castShadow = true; addTo(ob);
     }
-    // boost pads: two on each side road, the super booster on the slot (before the launch)
-    for (const sgn of [-1, 1]) for (const u of [0.24, 0.74]) pad(s.from + u * len, sgn * dunesSideOff(u), 12);
-    pad(s.from + (D.slotTo - 0.05) * len, 0, 14, true, P[ku(D.slotTo - 0.05)].y + D.pyrH);
-    D.pyr = { from: s.from, len, x: p.x, z: p.z, y: p.y, tx: TAN[kc].x, tz: TAN[kc].z, half, ln: Math.max(alongHalf, half), pk, slot };
+    // boost pads: the side roads get several (the middle is shorter, so the sides need the speed), one at the foot of the climb
+    for (const sgn of [-1, 1]) for (const u of D.sidePads) pad(s.from + u * len, sgn * dunesSideOff(u), 12);
+    pad(s.from + (D.rampFrom - 0.03) * len, 0, 12);
+    D.pyr = { from: s.from, len, x: p.x, z: p.z, y: p.y, tx: TAN[kc].x, tz: TAN[kc].z, layers };
   }
 
   // ---------- 7 Statue leap: a toppled stone giant ----------
@@ -7057,6 +7081,48 @@ KITS.dunes = function (def) {
     D.palm = palm;
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.28 + rnd2() * 0.2, r = pool.r + 6 + rnd2() * 14, x = pool.x + Math.cos(a) * r, z = pool.z + Math.sin(a) * r, kk = nearestOnTrack(x, z); if (Math.abs(dunesLat(x, z, kk.i)) < D.verge + 3 && kk.d < 40) continue; palm(x, z, 0.9 + rnd2() * 0.5); }
     D.oasis = { k0, k1 };
+  }
+  // ---------- life along the whole road: mud-brick huts, market stalls, palm groves, ruins (Quentin 12-18: more like the mock-up) ----------
+  {
+    const brick = [std(0xd9a066), std(0xe8b27a), std(0xc98f58)], roofM = std(0xb07a45), domeM = std(0xf4ecdc);
+    const winM = std(0x3a2414, { emissive: 0xffb050, emissiveIntensity: 0 }); winM.userData.keep = true; D.nightMats.push(winM);
+    const awnCols = [0xc0301c, 0xffc93c, 0x2f6f8f, 0x3f9a4a, 0xe0892c, 0x8e3fa0], rugCols = [0x9a2a2a, 0x2a4a8a, 0xb8862a];
+    const put = (geo, m, x, y, z, sx, sy, sz, ry = 0) => { const o = new T.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; addTo(o); return o; };
+    const hut = (x, z, ry) => {
+      const y = gH(x, z), w = 5 + rnd2() * 3, d = 5 + rnd2() * 3, h = 3.5 + rnd2() * 2.5, m = brick[Math.floor(rnd2() * 3)];
+      put(boxGeo, m, x, y + h / 2, z, w, h, d, ry);
+      put(boxGeo, roofM, x, y + h + 0.25, z, w + 0.6, 0.5, d + 0.6, ry);
+      const fx = Math.sin(ry), fz = Math.cos(ry);
+      put(boxGeo, winM, x + fx * (d / 2 + 0.05), y + 1.1, z + fz * (d / 2 + 0.05), 1.4, 2.2, 0.15, ry);
+      put(boxGeo, winM, x + fx * (d / 2 + 0.05) + fz * w * 0.3, y + h * 0.65, z + fz * (d / 2 + 0.05) - fx * w * 0.3, 0.9, 0.9, 0.15, ry);
+      if (rnd2() < 0.4) { const o = new T.Mesh(new T.SphereGeometry(Math.min(w, d) * 0.38, 12, 8, 0, 6.3, 0, 1.6), domeM); o.position.set(x, y + h + 0.4, z); o.castShadow = true; addTo(o); }
+    };
+    const stall = (x, z, ry) => {
+      const y = gH(x, z), c = awnCols[Math.floor(rnd2() * awnCols.length)];
+      for (const [a, b] of [[-1.8, -1.3], [1.8, -1.3], [-1.8, 1.3], [1.8, 1.3]]) put(new T.CylinderGeometry(0.1, 0.1, 3.4, 5), darkWood, x + a * Math.cos(ry) + b * Math.sin(ry), y + 1.7, z - a * Math.sin(ry) + b * Math.cos(ry), 1, 1, 1);
+      put(boxGeo, std(c), x, y + 3.5, z, 4.4, 0.18, 3.4, ry);
+      put(boxGeo, woodM, x, y + 0.6, z, 3.4, 1.2, 1.6, ry);
+      put(boxGeo, std(rugCols[Math.floor(rnd2() * 3)]), x + Math.sin(ry) * 3, y + 0.04, z + Math.cos(ry) * 3, 3, 0.06, 2, ry);
+      for (let i = 0; i < 3; i++) put(new T.SphereGeometry(0.4, 8, 6), std(i % 2 ? 0xc8703a : 0xe0a060), x + (i - 1) * 0.9 * Math.cos(ry), y + 1.55, z - (i - 1) * 0.9 * Math.sin(ry), 1, 1.2, 1);
+    };
+    const grove = (x, z) => { const n = 2 + Math.floor(rnd2() * 3); for (let i = 0; i < n; i++) D.palm(x + (rnd2() - 0.5) * 12, z + (rnd2() - 0.5) * 12, 0.85 + rnd2() * 0.5); };
+    const ruin = (x, z, ry) => { const y = gH(x, z); for (let i = 0; i < 3 + Math.floor(rnd2() * 3); i++) { const h = 3 + rnd2() * 9; put(new T.CylinderGeometry(1, 1.15, 1, 10), stoneM, x + (i - 2) * 4 * Math.cos(ry), y + h / 2, z - (i - 2) * 4 * Math.sin(ry), 1, h, 1); } put(boxGeo, stoneD, x, y + 0.6, z, 16, 1.2, 4, ry); };
+    const kinds = { 'Caravan camp': ['stall', 'grove', 'hut'], 'Caravan camp ': ['stall', 'hut', 'grove'], 'Dune whoops': ['hut', 'grove', 'stall'], 'Camel corner': ['grove', 'hut'], 'Dune climb': ['hut', 'grove', 'ruin'],
+      'High plateau': ['ruin', 'grove'], 'The pyramid': ['ruin', 'grove'], 'Temple bend': ['ruin', 'hut'], 'Statue leap': ['ruin'], 'Oasis bend': ['grove', 'hut', 'stall'], 'Oasis jump': ['grove', 'stall'], 'Camp return': ['hut', 'stall', 'grove'] };
+    const secOf = d => { for (const n in D.S) if (d >= D.S[n].from && d < D.S[n].to) return n; return 'Caravan camp'; };
+    let placed = 0;
+    for (let d = 10; d < D.L; d += 26) for (const sd of [-1, 1]) {
+      if (rnd2() < 0.25) continue;
+      const k = kAt(d), name = secOf(d), list = kinds[name] || ['grove'], kind = list[Math.floor(rnd2() * list.length)];
+      const lanes = dunesLanes(k), e = sd > 0 ? lanes[lanes.length - 1][1] + 9 + rnd2() * 26 : lanes[0][0] - 9 - rnd2() * 26;
+      const x = P[k].x + NRM[k].x * e + TAN[k].x * (rnd2() - 0.5) * 16, z = P[k].z + NRM[k].z * e + TAN[k].z * (rnd2() - 0.5) * 16;
+      const nk = nearestOnTrack(x, z), lat = dunesLat(x, z, nk.i); if (dunesLanes(nk.i).some(([lo, hi]) => lat > lo - 8 && lat < hi + 8)) continue;
+      if (Math.hypot(x - pool.x, z - pool.z) < pool.r + 8) continue;
+      if (D.pyr && Math.hypot(x - D.pyr.x, z - D.pyr.z) < 95 && kind !== 'grove') continue;
+      const ry = Math.atan2(P[k].x - x, P[k].z - z); // facing the road
+      ({ hut, stall, grove: () => grove(x, z), ruin })[kind](x, z, ry); placed++;
+    }
+    D.scenery = placed;
   }
   // palms dotted round the inside of the loop, little night camps out in the dunes
   for (let i = 0; i < 26; i++) { const x = x0 + rnd2() * (x1 - x0), z = z0 + rnd2() * (z1 - z0), kk = nearestOnTrack(x, z); if (kk.d < 70) continue; D.palm(x, z, 1 + rnd2() * 0.4); }
@@ -16925,7 +16991,7 @@ addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW'
 //   driveCar       sand verges and the camel short cut are only a little slower, boost pads, the oasis water
 //   respawnPoint   never back on the pyramid's roads, the statue's arm or the oasis kicker
 //   modeAiTarget   computer cars pick a pyramid road, hit the boosters, sometimes take the camel short cut
-//   setupCrates    the pyramid's own weapons, the floating oasis weapon, weapons hidden in sand piles and pots
+//   setupCrates    the pyramid's own weapons (one good one on the summit), the floating oasis weapon, weapons hidden in sand piles and pots
 // and dunesTick (the kit's themeTick) runs the day: dawn -> hot midday -> sunset (sandstorm) -> night,
 // one quarter of the day per lap of the leader, carried on from round to round through a match.
 TUNING.dunes = {
@@ -16933,7 +16999,7 @@ TUNING.dunes = {
   cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
   padBoost: 1.4,     // boost pads: up to this much of top speed ...
   padTime: 1.3,      // ... for this long (s)
-  superBoost: 1.75,  // the super booster in the pyramid's slot
+  superBoost: 1.75,  // big boost pads (the oasis)
   superTime: 1.8,
   waterTop: 12,      // top speed splashing through the oasis pool
   bounce: 0.45,      // how hard the dune banks bat you back
@@ -17094,8 +17160,8 @@ setupCrates = function () {
   const pt = (d, lat) => { const k = kd(d); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; };
   // side roads: missiles on the right, mines on the left (Quentin's mock-up: rockets right, bombs left)
   for (const [sgn, item] of [[-1, 'missile'], [1, 'mine']]) for (const o of [-3.6, 0, 3.6]) { const q = pt(py.from + 0.5 * len, sgn * dunesSideOff(0.5) + o); dunesPickup(q.x, q.z, q.k, item, false); }
-  // the slot on top: one good weapon, high up on the causeway
-  { const q = pt(py.from + 0.5 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
+  // the summit: one good weapon on top
+  { const q = pt(py.from + 0.48 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
   // the oasis: a good weapon floating over the pool, right on a boosted car's flight line
   { const o = S['Oasis jump'], q = pt(o.from + D.kickTo + 26, 0); dunesPickup(q.x, q.z, q.k, 'mortar', true, D.kickH + 3.6); }
   // (until the weapons lane's hideouts are in the build: plain gold pickups on those spots)
@@ -17136,7 +17202,7 @@ function dunesApplyDay(x, st) {
   const sI = L('sunI') * (1 - 0.75 * st), hI = L('hI') * (1 - 0.3 * st);
   sun.color.copy(a.sunC).lerp(b.sunC, f); sun.intensity = fancy ? sI : sI * 0.62;
   hemi.color.copy(a.hs).lerp(b.hs, f); hemi.groundColor.copy(a.hg).lerp(b.hg, f); hemi.intensity = fancy ? hI : hI * 1.4;
-  if (fancy) renderer.toneMappingExposure = L('exp');
+  if (fancy) { renderer.toneMappingExposure = L('exp') * 0.92; scene.environment = null; } // (the shared sky reflection washed the sand out pale)
   const U = D.skyU;
   if (U) {
     U.sun.value.copy(dtv); U.top.value.copy(a.top).lerp(b.top, f); U.mid.value.copy(a.mid).lerp(b.mid, f); U.hor.value.copy(a.hor).lerp(b.hor, f);
@@ -17217,19 +17283,17 @@ function dunesTick(dt, t) {
   }
 }
 // The camera frames every car; with the pack split round the pyramid it can end up inside it. Lift it clear
-// (over the pyramid's slope, keeping its aim), unless it is riding through the slot behind the middle car.
+// (over the pyramid's steps, keeping its aim).
 const dunesLook = new T.Vector3(), dunesDir = new T.Vector3();
 function dunesPyrHeight(x, z) {
-  const Y = DUNES.pyr; if (!Y) return -1e9;
+  const Y = DUNES.pyr; if (!Y || !Y.layers) return -1e9;
   const dx = x - Y.x, dz = z - Y.z, b = dx * Y.tx + dz * Y.tz, a = dx * -Y.tz + dz * Y.tx;
-  const m = Math.max(Math.abs(a) / Y.half, Math.abs(b) / Y.ln); if (m >= 1) return -1e9;
-  return { y: Y.y + Y.pk * Math.min(1, (1 - m) / 0.86), a };
+  let y = -1e9; for (const L of Y.layers) if (Math.abs(a) < L.w && b > L.a0 && b < L.a1) y = L.y;
+  return y;
 }
 function dunesCamGuard() {
   const h = dunesPyrHeight(camera.position.x, camera.position.z); if (h === -1e9) return;
-  const Y = DUNES.pyr, want = h.y + 5, cy = camera.position.y;
-  if (Math.abs(h.a) < Y.slot - 1 && cy > Y.y + DUNES.pyrH && cy < Y.y + DUNES.pyrH + 6) return;
-  if (cy >= want) return;
+  const want = h + 4; if (camera.position.y >= want) return;
   camera.getWorldDirection(dunesDir);
   dunesLook.copy(camera.position).addScaledVector(dunesDir, Math.max(10, camera.position.distanceTo(camTarget)));
   camera.position.y = want; camera.lookAt(dunesLook); camera.updateMatrixWorld();
