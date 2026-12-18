@@ -1031,6 +1031,17 @@ function camCycle() {
   else settings.cam = CAM_STYLES[(CAM_STYLES.indexOf(settings.cam) + 1) % CAM_STYLES.length];
   if (typeof toast === 'function') toast(`Camera: <b>${CAM_NAMES[settings.cam] || settings.cam}</b>`);
 }
+let camFinal = (() => { try { return localStorage.getItem('doozie-final-view') === '1'; } catch (e) { return false; } })(), camFinalPadWas = false;
+function camFinalSet(on) {
+  camFinal = on; document.body.classList.toggle('finalView', on);
+  const fb = document.getElementById('camFinalBtn'); if (fb) fb.textContent = on ? '👁' : '👁 Final view';
+  try { localStorage.setItem('doozie-final-view', on ? '1' : '0'); } catch (e) {}
+}
+addEventListener('keydown', e => { if (e.code === 'F9' && typeof IS_DEV !== 'undefined' && IS_DEV && !(e.target && e.target.closest && e.target.closest('input,textarea')) && document.getElementById('camFinalBtn')) camFinalSet(!camFinal); });
+function camNextTrack() {
+  const ids = TRACKS.map(t => t.id), cur = (curTrack && curTrack.id) || settings.track, next = ids[(ids.indexOf(cur) + 1) % ids.length];
+  const u = new URL(location.href); u.searchParams.set('track', next); location.href = u.toString();
+}
 function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   let down = false;
@@ -1053,6 +1064,26 @@ function camInputTick() {
     tg.style.cssText = 'font:700 16px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:5px 12px;touch-action:manipulation';
     tg.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camPick.open = !camPick.open; camPickPaint(); });
     row.appendChild(tg); row.appendChild(camBtn);
+    row.id = 'camRow';
+    // 🗺 the next track (Quentin couldn't type ?track= on the TV): reloads straight into a race there
+    const tb = document.createElement('button'); tb.id = 'camTrackBtn'; tb.style.cssText = tg.style.cssText + ';white-space:nowrap;font-size:14px';
+    tb.textContent = '🗺 ' + ((curTrack && curTrack.name) || 'Track'); tb.title = 'Next track';
+    tb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camNextTrack(); });
+    // 👁 Final view: hides every dev label and button, so the screen looks as players will see it (pad D-pad up, key F9)
+    const fb = document.createElement('button'); fb.id = 'camFinalBtn'; fb.style.cssText = tg.style.cssText + ';white-space:nowrap;font-size:14px'; fb.textContent = '👁 Final view'; fb.title = 'Final view: hide the dev labels (D-pad up / F9)';
+    fb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camFinalSet(!camFinal); });
+    row.appendChild(tb); row.appendChild(fb);
+    const st = document.createElement('style');
+    st.textContent = 'body.finalView #devTag,body.finalView #devUpdate,body.finalView #devFull,body.finalView #camPickBar,body.finalView #camRow>*:not(#camFinalBtn){display:none!important}' +
+      'body.finalView #camFinalBtn{opacity:.18;font-size:12px!important;padding:3px 8px!important}';
+    document.head.appendChild(st);
+    camFinalSet(camFinal);
+  }
+  // final view toggle on a controller (D-pad up, in a race) and F9
+  if (camBtn && ['race', 'countdown', 'roundEnd'].includes(state)) {
+    let up = false; for (const p of ps || []) if (p && p.connected && p.buttons[12] && p.buttons[12].pressed) up = true;
+    if (up && !camFinalPadWas) camFinalSet(!camFinal);
+    camFinalPadWas = up;
   }
   if (camBtn) {
     // dev builds: show the style, and in Director the shot it's on, so you can say which one you liked
