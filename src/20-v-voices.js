@@ -7,7 +7,7 @@
 // Events: start, pickup, fire, hurt, ko, win. Kept sparse: one voice at a time, a gap between lines, and the
 // everyday ones (pickup, fire, hurt) only some of the time. Your own car talks more than the computer's.
 TUNING.sound.voices = 1.2;     // voice level
-TUNING.sound.voiceGap = 2.5;   // least seconds between any two lines
+TUNING.sound.voiceGap = 1.5;   // least seconds between any two lines (lines are one-second barks)
 TUNING.sound.voiceChat = 0.5;  // how chatty: chance an everyday moment gets a line (knock-outs and wins always do)
 TUNING_RANGES.sound.voices = [0, 3, 0.05, 'Sound: character voices level'];
 TUNING_RANGES.sound.voiceGap = [0.5, 10, 0.5, 'Sound: least gap between voice lines (s)'];
@@ -22,20 +22,48 @@ function voiceAssign(car) { // a character nobody else in this match has, if the
   const taken = new Set(cars.filter(c => c !== car && c.active).map(c => c.voiceId)), all = voiceCast(), free = all.filter(id => !taken.has(id));
   const pool = free.length ? free : all; car.voiceId = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
 }
-function carSays(car, ev) {
+function carSays(car, ev, force) {
   if (!actx || actx.state !== 'running' || !car || settings.sound === 'off' || netClient) return;
   if (!car.voiceId || !sfxFiles.bufs.has(`voice.${car.voiceId}.ko`) && !voiceCast().includes(car.voiceId)) voiceAssign(car);
   const name = `voice.${car.voiceId}.${ev}`, list = typeof sfxFiles !== 'undefined' && sfxFiles.bufs.get(name);
   if (!list || !list.length) return;
-  const now = actx.currentTime, S = TUNING.sound, must = VOICE_MUST[ev];
+  const now = actx.currentTime, S = TUNING.sound, must = VOICE_MUST[ev] || force;
   if (!must) {
     if (now < voice_.busyTill || now - voice_.last < S.voiceGap) return;
     if (now - (voice_.carLast.get(car) || -99) < S.voiceGap * 2.5) return;
     if (Math.random() > S.voiceChat * (car.human ? 1 : 0.45)) return;
   } else if (now < voice_.busyTill - 0.6) return; // let a knock-out line finish before the next
   voice_.last = now; voice_.carLast.set(car, now);
-  voice_.busyTill = now + Math.max(...list.map(b => b.duration));
-  sfx(name, car, 1);
+  const b = list[Math.floor(Math.random() * list.length)];
+  voice_.busyTill = now + b.duration;
+  sfxSay(name, b, car);
+  return b.duration;
+}
+function sfxSay(name, buf, car) { // like sfx(), but a chosen clip so we know how long it runs
+  const s = actx.createBufferSource(); s.buffer = buf;
+  const g = sndOut(car, 1), o = aG(g, TUNING.sound.voices); s.connect(o); s.start(actx.currentTime + 0.005);
+  duckMusic(0.35, buf.duration * 0.8, 0.6);
+}
+// one on one on a long straight (Quentin 12-18): the time for a few seconds of call and response.
+// The car in front teases, the other answers. TUNING.sound.duelGap seconds between exchanges.
+TUNING.sound.duelGap = 14; TUNING_RANGES.sound.duelGap = [4, 60, 1, 'Sound: seconds between one-on-one banter'];
+const duel = { last: -99 };
+function onStraight(c, metres = 45) {
+  const k = c.idx, j = (k + Math.round(metres / SPACING)) % N;
+  return TAN[k] && TAN[j] && TAN[k].x * TAN[j].x + TAN[k].z * TAN[j].z > 0.985 && !c.air && !(c.spin > 0); // under ~10 degrees of bend ahead
+}
+function duelTick() {
+  if (state !== 'race' || netClient || !actx || actx.state !== 'running') return;
+  const now = actx.currentTime;
+  if (now - duel.last < TUNING.sound.duelGap || now < voice_.busyTill + 0.5) return;
+  const alive = activeCars().filter(c => c.alive && !c.falling);
+  if (alive.length !== 2 || activeCars().length < 2 || !alive.every(c => onStraight(c))) return;
+  const [a, b] = alive[0].prog >= alive[1].prog ? alive : [alive[1], alive[0]]; // the leader teases
+  const has = (c, ev) => { if (!c.voiceId) voiceAssign(c); return sfxFiles.bufs.has(`voice.${c.voiceId}.${ev}`); };
+  if (!has(a, 'taunt') || !has(b, 'reply')) return;
+  duel.last = now;
+  const d = carSays(a, 'taunt', true);
+  if (d) setTimeout(() => { if (state === 'race' && b.alive) carSays(b, 'reply', true); }, (d + 0.3) * 1000);
 }
 // the hooks: wrap the shared functions from here so the other lanes' files stay untouched
 {
@@ -62,5 +90,6 @@ setInterval(() => { // GO!: one car (yours if you're playing) shouts as the race
     if (pool.length) carSays(pool[Math.floor(Math.random() * pool.length)], 'start');
   }
   voiceStateWas = state;
+  duelTick();
 }, 100);
-window.__voices = { say: (i, ev) => carSays(cars[i], ev), state: voice_, addClip(name, buf) { if (!sfxFiles.bufs.has(name)) sfxFiles.bufs.set(name, []); sfxFiles.bufs.get(name).push(buf); } }; // addClip: tests
+window.__voices = { say: (i, ev) => carSays(cars[i], ev), state: voice_, duel, addClip(name, buf) { if (!sfxFiles.bufs.has(name)) sfxFiles.bufs.set(name, []); sfxFiles.bufs.get(name).push(buf); } }; // addClip: tests

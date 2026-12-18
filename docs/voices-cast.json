@@ -1,12 +1,14 @@
 {
-  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are short barks; [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html.",
+  "_about": "Doozie! character voices (Sound lane, 12-17). Comedy first, family-friendly (kids play this). Each match every car gets a random character from this cast. Lines are one-second barks (Quentin 12-18: short and punchy, it is a fast game); [tags] are ElevenLabs v3 audio tags. Edit freely, then record in docs/voices.html.",
   "events": {
     "start": "the race starts (GO!)",
     "pickup": "grabs a weapon crate",
     "fire": "fires a weapon",
     "hurt": "gets blasted or shoved",
     "ko": "is knocked out",
-    "win": "wins the round"
+    "win": "wins the round",
+    "taunt": "one on one, on a long straight: teases the other car (a few seconds is fine)",
+    "reply": "answers the other car's tease (a few seconds is fine)"
   },
   "cast": {
     "reg": {
@@ -14,34 +16,44 @@
       "voice": "A very old, very posh British grandad, plummy and wobbly, easily flustered, keeps losing his train of thought. Warm and silly. Clear studio recording.",
       "lines": {
         "start": [
-          "[clears throat] Right. Mirror, signal... where's the mirror?",
-          "Is it Tuesday? Doesn't matter. CHARGE!",
-          "Has anyone seen my teeth? [pause] Never mind, GO!"
+          "Tally-ho!",
+          "Mind my hip!",
+          "CHARGE! Gently."
         ],
         "pickup": [
-          "Ooh, is it a biscuit? [disappointed] It's a bomb.",
-          "Oh lovely, a little present. For ME?",
-          "Back in my day, parcels didn't explode!"
+          "Ooh, a parcel!",
+          "Is it a biscuit?",
+          "For ME?"
         ],
         "fire": [
-          "Take THAT, you whippersnapper!",
-          "[gleeful] Bombs away! Ha-HA!",
-          "That's for parking in my space!"
+          "Take THAT!",
+          "Whippersnapper!",
+          "[gleeful] Bombs away!"
         ],
         "hurt": [
-          "Good heavens, my HIP!",
-          "[outraged] I shall be writing to the newspaper!",
-          "Oof! My tea's gone everywhere!"
+          "My HIP!",
+          "Good heavens!",
+          "Hooligan!"
         ],
         "ko": [
-          "[falling away] Tell my cat... she's... a good boy!",
-          "Not the bowling green! Not the bowling greeeen!",
-          "I've been driving since nineteen fifty-twooo!"
+          "Not again!",
+          "[falling] Oh, bother!",
+          "My teeeeeth!"
         ],
         "win": [
-          "[chuckles] Still got it! Where did I put it?",
-          "Victory! Now where's my slippers?",
-          "Experience, children! And a little nap."
+          "Still got it!",
+          "[chuckles] Nap time.",
+          "Tea's on me!"
+        ],
+        "taunt": [
+          "In my day, we raced properly! With horses!",
+          "I've got slippers faster than you, sonny!",
+          "Pull over, I need the loo!"
+        ],
+        "reply": [
+          "Cheeky! I'll tell your mother!",
+          "Pardon? Speak up, dear!",
+          "Oh, I've heard worse. From my wife."
         ]
       }
     },
@@ -50,34 +62,44 @@
       "voice": "A ridiculously smug young race-car show-off with a big American action-movie voice, totally in love with himself, overdramatic. Clear studio recording.",
       "lines": {
         "start": [
-          "[smug] Ladies and gentlemen... ME.",
-          "Try and keep up! [laughs] You can't.",
-          "Speed is my middle name. My first name is also Speed."
+          "Watch THIS!",
+          "Catch me!",
+          "[smug] Too easy."
         ],
         "pickup": [
-          "A weapon worthy of my face!",
-          "[gasps] It's shiny! Like me!",
-          "Ooh, someone's getting a booboo."
+          "Ooh, shiny!",
+          "Perfect. Like me.",
+          "Jackpot!"
         ],
         "fire": [
-          "Pew pew! You're welcome!",
-          "[laughs] Was that too much? No, it was PERFECT.",
-          "Say cheese! Say exploding cheese!"
+          "Pew pew!",
+          "You're welcome!",
+          "Bye bye!"
         ],
         "hurt": [
           "NOT THE HAIR!",
-          "Hey! I'm a celebrity!",
-          "[gasps] My beautiful paint! It cost ninety-nine pounds!"
+          "My paint job!",
+          "Rude!"
         ],
         "ko": [
-          "[screams] My fans! Who will look at me now?!",
-          "Tell the world I was GORGEOUS!",
-          "This is so embarrassiiiing!"
+          "My fans!",
+          "[screams] I'm too pretty!",
+          "Unfair!"
         ],
         "win": [
-          "[smug] Was there ever any doubt? Yes? Well, I win anyway.",
-          "Autographs! Form an orderly queue!",
-          "I'd like to thank... me. Just me."
+          "Obviously.",
+          "I'm amazing!",
+          "Autographs!"
+        ],
+        "taunt": [
+          "Admire me in your mirror, it's free!",
+          "You drive like my nan. My nan's a tortoise!",
+          "Hey, slowpoke! I'll save you an autograph!"
+        ],
+        "reply": [
+          "Whatever. My hair still looks great.",
+          "That's it, you're off my Christmas list!",
+          "Talk to my agent!"
         ]
       }
     },
@@ -86,34 +108,44 @@
       "voice": "A tiny hyperactive gremlin with a very high squeaky voice, giggles constantly, talks super fast, chaotic and naughty but sweet. Clear studio recording.",
       "lines": {
         "start": [
-          "[giggles] Wheeeeeee!",
-          "Go go go go go go GO!",
-          "Pip has had FIVE fizzy drinks!"
+          "Wheeeee!",
+          "Go go go!",
+          "ZOOMIES!"
         ],
         "pickup": [
-          "Mine mine mine mine mine!",
-          "[gasps] PRESENT! Is it a cake? It's not a cake!",
-          "What does this button do? [giggles]"
+          "Mine mine mine!",
+          "PRESENT!",
+          "[giggles] Ooh!"
         ],
         "fire": [
-          "[cackles] Boom boom! Boom BOOM!",
-          "Surpriiise!",
-          "Oopsie! Hehehe, not oopsie."
+          "Boom boom!",
+          "Surprise!",
+          "Oopsie!"
         ],
         "hurt": [
-          "Ow! Ow! Owie owie!",
-          "[squeaks] RUDE!",
-          "Pip's been squished!"
+          "Owie!",
+          "RUDE!",
+          "[squeaks] Hey!"
         ],
         "ko": [
-          "Weeeeeeee! [giggles] Again!",
-          "Pip go bye-byeeeee!",
-          "That was the BEST! I'm dead!"
+          "Weeeee!",
+          "Again! Again!",
+          "Bye-byeee!"
         ],
         "win": [
-          "Pip won? PIP WON! [giggles]",
-          "Pip is the BEST! Pip gets ALL the sweeties!",
-          "[squeals] Victory dance! Wiggle wiggle!"
+          "Pip WON!",
+          "[squeals] Yay!",
+          "Sweeties!"
+        ],
+        "taunt": [
+          "Na na na-na na! Can't catch Pip!",
+          "Pip is faster than a sneeze!",
+          "You're slow like a sleepy snail!"
+        ],
+        "reply": [
+          "Pip not listening! La la la!",
+          "Pip tell on you!",
+          "[blows raspberry]"
         ]
       }
     },
@@ -122,34 +154,44 @@
       "voice": "A giant, very slow, very deep-voiced gentle giant who tries to sound scary but is a big soft teddy bear, a bit dim and very kind. Clear studio recording.",
       "lines": {
         "start": [
-          "Doug... is... coming. [pause] Slowly.",
-          "[deep growl] Time to CRUSH. [softly] Gently.",
-          "Everyone please move. Doug is very big."
+          "Doug... go.",
+          "Crush time.",
+          "Move. Please."
         ],
         "pickup": [
-          "Ooh. Doug likes.",
-          "[happy hum] Present for Doug.",
-          "Doug will name it... Steve."
+          "Doug likes.",
+          "Ooh. Present.",
+          "Mine. Steve."
         ],
         "fire": [
-          "Doug SMASH! [softly] Sorry.",
-          "Here. Have. Is gift.",
-          "[booming] DOUG POWER!"
+          "Doug SMASH!",
+          "Have it.",
+          "Sorry!"
         ],
         "hurt": [
-          "Ow. Doug felt that. In Doug's feelings.",
-          "[confused] Why would you?",
-          "Doug is not angry. Doug is just disappointed."
+          "Ow.",
+          "Why?",
+          "Feelings!"
         ],
         "ko": [
-          "[sad] Doug... go... nap now.",
-          "Tell Mummy Doug was brave.",
-          "Dooooooug faaaalls dooooown."
+          "Doug... nap.",
+          "[sad] Ohhh no.",
+          "Dooooug!"
         ],
         "win": [
-          "Doug... is... CHAMPION!",
-          "[happy laugh] Doug did it! Doug hugs everybody now!",
-          "Big Doug. Big win. Big lunch."
+          "DOUG WINS!",
+          "[happy laugh] Hugs!",
+          "Big win!"
+        ],
+        "taunt": [
+          "Doug is coming. Doug is very big. Bye bye.",
+          "Little car. Doug could put you in pocket.",
+          "Doug is sorry for what happens next."
+        ],
+        "reply": [
+          "Doug's feelings are hurt. Doug will cry later.",
+          "Doug... does not understand. But Doug is cross.",
+          "Mean. Doug is telling Mum."
         ]
       }
     },
@@ -158,34 +200,44 @@
       "voice": "A tired, totally unimpressed northern English lady delivery driver, deadpan and dry, has been on shift forever, funny because nothing excites her. Clear studio recording.",
       "lines": {
         "start": [
-          "[sighs] Right. Let's get this over with.",
-          "I've got forty parcels and a cold cup of tea.",
-          "Here we go. Again. Lovely."
+          "[sighs] Here we go.",
+          "Right. Off we pop.",
+          "Shift starts."
         ],
         "pickup": [
-          "Is this signed for? Brilliant.",
-          "[flat] Oh look. Another parcel. Thrilling.",
-          "That's not my parcel. It is now."
+          "Signed for.",
+          "Another parcel.",
+          "Ta, love."
         ],
         "fire": [
           "Special delivery!",
-          "Return to sender, love!",
-          "[deadpan] Parcel for you. Mind your eyebrows."
+          "Return to sender!",
+          "Parcel for you!"
         ],
         "hurt": [
-          "Oi! I'm on a schedule!",
-          "That's coming out of your pocket money.",
-          "[sighs] Typical. Absolutely typical."
+          "Oi!",
+          "Typical.",
+          "My schedule!"
         ],
         "ko": [
-          "[flat] Brilliant. Just brilliant.",
-          "I'm going on my break.",
-          "Sorry I missed you. I'll leave a card."
+          "Brilliant.",
+          "I'm on my break.",
+          "Sod it."
         ],
         "win": [
-          "Delivered. On time. For once.",
-          "[mildly surprised] Oh. I won. Lovely. Can I go home now?",
-          "Right. I'm having a biscuit."
+          "Delivered.",
+          "[flat] Lovely.",
+          "Kettle on."
+        ],
+        "taunt": [
+          "You're holding up my parcels, love.",
+          "I've seen faster bin lorries.",
+          "Move over, I'm on double time."
+        ],
+        "reply": [
+          "Yeah, yeah. Heard it all before.",
+          "I'll pretend I didn't hear that.",
+          "That's going in my complaints book."
         ]
       }
     },
@@ -194,34 +246,44 @@
       "voice": "A loud, booming cartoon pirate captain who is secretly terrified of water and obsessed with snacks, very dramatic, rolls his R's. Clear studio recording.",
       "lines": {
         "start": [
-          "Arrr! Full speed ahead, me hearties!",
-          "Hoist the sails! [pause] We don't have sails. HOIST SOMETHING!",
-          "Arrr! To the treasure! And snacks!"
+          "Arrr! Go!",
+          "Full speed!",
+          "Hoist... something!"
         ],
         "pickup": [
-          "Treasure! [disappointed] Oh. It's a rocket. Still counts!",
-          "Arrr, booty! Not that sort of booty!",
-          "X marks the spot! I found the X!"
+          "Treasure!",
+          "Booty!",
+          "Ooh, snacks?"
         ],
         "fire": [
-          "Fire the cannons! FIRE THE CANNONS!",
-          "Walk the plank, ye scallywag!",
-          "Arrr! Have a cannonball, on the house!"
+          "FIRE!",
+          "Cannonball!",
+          "Walk the plank!"
         ],
         "hurt": [
-          "Shiver me timbers! And me knees!",
-          "[gasps] Me crisps! Ye've crushed me crisps!",
-          "Mutiny! MUTINYYY!"
+          "Me crisps!",
+          "Shiver me timbers!",
+          "Mutiny!"
         ],
         "ko": [
-          "Not the water! Anything but the wateeeer!",
-          "Abandon ship! [pause] I am the ship!",
-          "Davy Jones, save me a biscuiiit!"
+          "Not the water!",
+          "Abandon ship!",
+          "Arrrrgh!"
         ],
         "win": [
-          "Arrr! Captain Crumb wins! Snacks for everyone! Not really, they're mine.",
-          "Yo ho ho and a bottle of squash!",
-          "The treasure be MINE! Arrr!"
+          "Arrr, victory!",
+          "Yo ho ho!",
+          "Snacks for me!"
+        ],
+        "taunt": [
+          "Arrr! Ye drive like a soggy biscuit!",
+          "Surrender yer snacks, landlubber!",
+          "I've seen faster seaweed!"
+        ],
+        "reply": [
+          "Ye scurvy dog! Me mum'll hear about this!",
+          "Arrr, that be hurtful!",
+          "Ye'll walk the plank for that!"
         ]
       }
     },
@@ -230,34 +292,44 @@
       "voice": "A wildly excited mad scientist with a high, cracking voice, cackles a lot, treats everything as a brilliant experiment, very theatrical. Clear studio recording.",
       "lines": {
         "start": [
-          "Experiment number four hundred and twelve... BEGIN! [cackles]",
-          "Science waits for no one! Except traffic lights.",
-          "Let's see what happens when I press... EVERYTHING!"
+          "Experiment begins!",
+          "[cackles] Science!",
+          "Press everything!"
         ],
         "pickup": [
-          "Fascinating! Let's see if it explodes. It will.",
-          "[gasps] A new specimen!",
-          "Hypothesis: this will be hilarious."
+          "Fascinating!",
+          "A specimen!",
+          "Ooh, volatile!"
         ],
         "fire": [
-          "For SCIENCE! [cackles]",
-          "Experiment successful! Probably!",
-          "Behold, my latest invention! I found it in a box."
+          "For SCIENCE!",
+          "[cackles] Kaboom!",
+          "It works!"
         ],
         "hurt": [
-          "Ow! That was not in my calculations!",
-          "[coughs] My eyebrows! Again!",
-          "Note to self: ouch."
+          "My eyebrows!",
+          "Not in my notes!",
+          "Ouch-ium!"
         ],
         "ko": [
-          "The experiment... was a... SUCCESS! [fades]",
-          "Tell my lab rats... I loved theeem!",
-          "I'll be back! With a bigger magneeet!"
+          "Failed experiment!",
+          "[cackles] Worth it!",
+          "Recalculate!"
         ],
         "win": [
-          "It worked! IT ACTUALLY WORKED! [cackles]",
-          "Victory! Write that down! Somebody write that down!",
-          "Science! Wins! AGAIN!"
+          "IT WORKED!",
+          "Write that down!",
+          "Genius!"
+        ],
+        "taunt": [
+          "My calculations say you lose! Ha!",
+          "Hypothesis: you are slow. Confirmed!",
+          "I built a faster toaster than you!"
+        ],
+        "reply": [
+          "Insulting a genius? Bold!",
+          "I'll invent a comeback! Give me a week!",
+          "Noted! In my revenge book!"
         ]
       }
     },
@@ -266,34 +338,44 @@
       "voice": "A very shouty, very serious army drill sergeant who is actually a tiny hamster, small squeaky voice trying to sound tough, barking orders. Clear studio recording.",
       "lines": {
         "start": [
-          "MOVE MOVE MOVE! Little legs, MOVE!",
-          "Ten-HUT! Race face ON, soldiers!",
-          "This is not a drill! [pause] It is a race. But SERIOUSLY!"
+          "MOVE MOVE MOVE!",
+          "Race faces ON!",
+          "Go, soldier!"
         ],
         "pickup": [
-          "Supplies acquired! Storing in cheeks!",
-          "Requesting permission to blow things up. GRANTED!",
-          "Ammunition! And is that a sunflower seed? EXCELLENT!"
+          "In the cheeks!",
+          "Supplies!",
+          "Excellent!"
         ],
         "fire": [
-          "FIRE IN THE HOLE! The hole is you!",
-          "Drop and give me twenty! Twenty explosions!",
-          "Incoming! Outgoing! All the goings!"
+          "FIRE!",
+          "Incoming!",
+          "Fire in the hole!"
         ],
         "hurt": [
-          "Hamster down! HAMSTER DOWN!",
-          "That is NOT regulation!",
-          "[squeaks] I am NOT fluffy, I am DANGEROUS!"
+          "Hamster down!",
+          "Not regulation!",
+          "I'm not fluffy!"
         ],
         "ko": [
-          "Tell the wheel... I'll be back on it! [squeaks]",
-          "Retreat! RETREAAAT!",
-          "Sergeant Nibbles... out! [tiny sob]"
+          "Retreeeat!",
+          "Nibbles out!",
+          "[squeaks] Mayday!"
         ],
         "win": [
-          "Mission accomplished! Medals for ME!",
-          "Victory! Cheek pouches full of glory!",
-          "At ease, soldiers. I'm going for a run in my wheel."
+          "Mission complete!",
+          "Medals for me!",
+          "HOO-RAH!"
+        ],
+        "taunt": [
+          "Is that the best you got, cadet?!",
+          "My nan runs faster in her wheel!",
+          "Pick up the pace, soldier! Hut hut!"
+        ],
+        "reply": [
+          "Insubordination! Twenty laps!",
+          "I'll stuff that in my cheeks for later!",
+          "Permission to be offended: GRANTED!"
         ]
       }
     },
@@ -302,34 +384,44 @@
       "voice": "A giggly little toddler around two years old who somehow drives a car, babbles, uses baby words, laughs at everything. Clear studio recording.",
       "lines": {
         "start": [
-          "Vroom vroom! [giggles]",
-          "Bruno go FAST!",
-          "Uh-oh! [laughs] Bruno drive!"
+          "Vroom vroom!",
+          "Bruno go!",
+          "[giggles] Wheee!"
         ],
         "pickup": [
-          "Ooh! Toy! Bruno toy!",
-          "[babbles] Shiny shiny!",
-          "Mine! MINE!"
+          "Toy!",
+          "Mine!",
+          "Shiny!"
         ],
         "fire": [
-          "Boom! [laughs] Again!",
-          "Throw it! Wheee!",
-          "Uh-oh! Bruno do a boom!"
+          "Boom!",
+          "Uh-oh!",
+          "Throw it!"
         ],
         "hurt": [
-          "[sniffs] Owie.",
-          "Hey! No! Bruno's car!",
-          "Want my mummy!"
+          "Owie!",
+          "No!",
+          "Mummy!"
         ],
         "ko": [
-          "Weeeee! [giggles] Again! Again!",
-          "Uh-oh... [babbles] bye-bye!",
-          "Bruno sleepy now."
+          "Again!",
+          "[giggles] Bye-bye!",
+          "Uh-oh!"
         ],
         "win": [
-          "Bruno WIN! [squeals]",
-          "Bruno big boy! Bruno champion!",
-          "Yay! Cake? Bruno want cake!"
+          "Bruno win!",
+          "Yay! Cake!",
+          "[squeals] Me!"
+        ],
+        "taunt": [
+          "Bruno faster! Na-na!",
+          "You slow! [giggles]",
+          "Bye-bye, slow car!"
+        ],
+        "reply": [
+          "[blows raspberry]",
+          "No! Bruno faster!",
+          "Meanie!"
         ]
       }
     },
@@ -338,34 +430,44 @@
       "voice": "A cheerful little alien tourist visiting Earth for the first time, odd sing-song robotic voice, gets every Earth phrase slightly wrong, very polite. Clear studio recording.",
       "lines": {
         "start": [
-          "Greetings, Earth wheels! Let us go... vroomily!",
-          "Ziggy has read about racing! Is it with the feet?",
-          "Activate the go-fastness!"
+          "Activate go-fast!",
+          "Greetings! Go!",
+          "Zoom-zoom, Earth!"
         ],
         "pickup": [
-          "An Earth gift! I will cherish it. Then explode it.",
-          "[curious beeps] What is this box? It is a box!",
-          "Thank you, sky cube!"
+          "Sky cube!",
+          "Earth gift!",
+          "[beeps] A box!"
         ],
         "fire": [
-          "Take me to your leader! [pause] Oh, you are the leader. Boom!",
-          "Sending you a greeting! A loud one!",
-          "Zap zap, Earthling! With love!"
+          "Zap zap!",
+          "Hello! Boom!",
+          "With love!"
         ],
         "hurt": [
-          "Ow! Is this the Earth custom?",
-          "[beeps] Ziggy's antenna is wonky!",
-          "That was not friendly, Earth friend!"
+          "Rude Earthling!",
+          "My antenna!",
+          "[beeps] Ow!"
         ],
         "ko": [
-          "Beam me hoooome!",
-          "Ziggy will tell the mothership you are very rude!",
-          "Goodbye, Earth! You were... bumpy!"
+          "Beam me up!",
+          "Mothership!",
+          "Bye, Earth!"
         ],
         "win": [
-          "Ziggy is winner! Ziggy loves Earth!",
-          "On my planet, this means we must all dance!",
-          "I will tell everyone on Zorbulon!"
+          "Ziggy wins!",
+          "I love Earth!",
+          "Victory dance!"
+        ],
+        "taunt": [
+          "On my planet, you would be called... slow-zorp!",
+          "Ziggy has seen faster space potatoes!",
+          "Greetings, slow friend! Goodbye, slow friend!"
+        ],
+        "reply": [
+          "That is not polite in any galaxy!",
+          "Ziggy is reporting you to the mothership!",
+          "Earth words are confusing. But rude!"
         ]
       }
     },
@@ -374,34 +476,44 @@
       "voice": "An extremely posh, snooty, lazy cat who thinks she is royalty, long purring vowels, bored and dramatic, occasionally meows by accident. Clear studio recording.",
       "lines": {
         "start": [
-          "Ugh. Must I? [yawns] Very well.",
-          "Peasants, make way for the Duchess.",
-          "I'll race. But only because the sofa was taken."
+          "[yawns] Fine.",
+          "Make way.",
+          "Ugh, racing."
         ],
         "pickup": [
-          "Oh, a box. I shall sit in it. [pause] Oh, it's a rocket.",
-          "Is it tuna? [sniffs] It is not tuna.",
-          "Finally, a gift worthy of me."
+          "Is it tuna?",
+          "A box. Mine.",
+          "Acceptable."
         ],
         "fire": [
-          "How dreadfully common of you to be in my way.",
-          "Off the table it goes! [purrs]",
-          "[hisses] Shoo!"
+          "Shoo!",
+          "[hisses] Begone!",
+          "Off the table!"
         ],
         "hurt": [
-          "How DARE you. I am royalty!",
-          "[hisses] My fur! I've just licked it!",
-          "Meow! [embarrassed] I mean... how rude."
+          "How DARE you!",
+          "[hisses] My fur!",
+          "Meow! I mean... rude."
         ],
         "ko": [
-          "I meant to do that.",
-          "This is beneath me. Literally.",
-          "I have eight more lives. Ugh."
+          "Meant to do that.",
+          "Eight lives left.",
+          "How common."
         ],
         "win": [
-          "Naturally. Bring me a cushion.",
-          "[purrs] Bow, peasants. Bow.",
-          "Victory is mine. Now I shall nap for eleven hours."
+          "Naturally.",
+          "Bow, peasants.",
+          "[purrs] Nap time."
+        ],
+        "taunt": [
+          "How tragic. You're still behind me.",
+          "Even my nap was faster than you.",
+          "Do keep up, darling. Or don't."
+        ],
+        "reply": [
+          "I'm ignoring you. Majestically.",
+          "[hisses] How very common.",
+          "Was that meant to impress me? Adorable."
         ]
       }
     }

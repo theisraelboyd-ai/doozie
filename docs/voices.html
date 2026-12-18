@@ -28,7 +28,8 @@
 <div class="card">
   <b>1. Your ElevenLabs API key</b>
   <div class="dim">ElevenLabs → Developers → API keys. It stays in this browser and is only sent to ElevenLabs.</div>
-  <input id="key" type="password" placeholder="sk_..." autocomplete="off">
+  <input id="key" type="text" name="dz-el-key" placeholder="sk_..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" style="-webkit-text-security:disc">
+  <div class="row"><span id="keyHint" class="dim"></span><button class="alt" id="keyClear">Forget key</button></div>
   <label class="dim"><input type="checkbox" id="remember"> remember it on this device</label>
 </div>
 
@@ -55,12 +56,22 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem('dz-voi
 const clips = new Map(); // path -> Uint8Array
 let CAST = null;
 const log = t => { $('#log').textContent += t + '\n'; $('#log').scrollTop = 1e9; };
-$('#key').value = store.get('key') || ''; $('#remember').checked = !!store.get('key');
-$('#key').onchange = $('#remember').onchange = () => store.set('key', $('#remember').checked ? $('#key').value.trim() : null);
-const key = () => { const k = $('#key').value.trim(); if (!k) { alert('Paste your ElevenLabs API key first (step 1).'); throw new Error('no key'); } return k; };
+// the key: cleaned of spaces, quotes and line breaks a paste can bring along; saved only when "remember" is ticked
+const cleanKey = k => String(k || '').replace(/[\s"'`]/g, '');
+function keyHint() { const k = cleanKey($('#key').value); $('#keyHint').textContent = k ? `key ending …${k.slice(-4)} (${k.length} characters)${store.get('key') === k ? ', remembered' : ''}` : 'no key yet'; }
+$('#key').value = cleanKey(store.get('key')); $('#remember').checked = !!store.get('key');
+const saveKey = () => { $('#key').value = cleanKey($('#key').value); store.set('key', $('#remember').checked && $('#key').value ? $('#key').value : null); keyHint(); };
+$('#key').oninput = $('#key').onchange = $('#remember').onchange = saveKey;
+$('#keyClear').onclick = () => { $('#key').value = ''; $('#remember').checked = false; saveKey(); };
+keyHint();
+const key = () => { const k = cleanKey($('#key').value); if (!k) { alert('Paste your ElevenLabs API key first (step 1).'); throw new Error('no key'); } return k; };
 async function api(path, body, binary) {
   const r = await fetch(API + path, { method: 'POST', headers: { 'xi-api-key': key(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 200));
+  if (!r.ok) {
+    const t = (await r.text()).slice(0, 200);
+    if (r.status === 401) { $('#keyHint').innerHTML = '<span class="bad">ElevenLabs turned this key down (401): check it was copied whole, or make a new one with access to Voices, Text to Speech and Sound Effects</span>'; }
+    throw new Error(r.status + ' ' + t);
+  }
   return binary ? new Uint8Array(await r.arrayBuffer()) : r.json();
 }
 const b64ToUrl = b => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'audio/mpeg' }));
