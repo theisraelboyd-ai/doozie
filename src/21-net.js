@@ -68,7 +68,7 @@ function netHostTick() {
   const snap = {
     t: 'snap', s: state, rn: roundNo, lw: lastWinner ? lastWinner.i : -1, fh: flag.holder ? flag.holder.i : -1,
     cam: [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z), Math.round(cq.x * 1e4) / 1e4, Math.round(cq.y * 1e4) / 1e4, Math.round(cq.z * 1e4) / 1e4, Math.round(cq.w * 1e4) / 1e4, r2(camera.fov), r2(camTarget.x), r2(camTarget.y), r2(camTarget.z), r2(camDist), camFocus ? 1 : 0],
-    cars: cars.map(carSnap), dyn, crates: crates.map(c => c.m.visible ? 1 : 0), ev: netEvents,
+    cars: cars.map(carSnap), dyn, crates: crates.map(c => c.m.visible ? 1 : 0), hides: crates.map(c => c.hide && c.hide.broken ? 1 : 0), ev: netEvents,
   };
   netEvents = [];
   for (const p of ps) phoneSend(p, snap);
@@ -264,6 +264,7 @@ function onSnap(m) {
   });
   // crates
   if (m.crates) crates.forEach((c, k) => { c.m.visible = !!m.crates[k]; });
+  if (m.hides) crates.forEach((c, k) => { if (!c.hide) return; if (m.hides[k] && !c.hide.broken) breakHideout(c, null); else if (!m.hides[k] && c.hide.broken) mendHideout(c); }); // weapon hideouts (18-weapons.js)
   // projectiles, creatures, the flag
   const seen = new Set();
   for (const d of m.dyn) {

@@ -185,7 +185,7 @@ try {
   if (mt2.models >= 11) pass(`Every weapon has its own model (${mt2.models})`); else fail('Missing weapon models: ' + mt2.models);
 
   // 12) smart pickups: a road pickup offers the leader its everyday weapon, but turns into a super
-  //     weapon for a car far behind; the good weapons sit on raised mounds out on the verge
+  //     weapon for a car far behind; mounds only where a track asks for them
   const sm = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
     const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
@@ -210,7 +210,7 @@ try {
   else fail('Catch-up weapons wrong: ' + JSON.stringify(sm));
   if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
   else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
-  if (sm.mounds >= 1 && Math.abs(sm.top - sm.h) < 0.05) pass(`Good weapons sit on ${sm.mounds} raised mounds ${sm.h} m high`); else fail('No mounds: ' + JSON.stringify(sm));
+  if (sm.mounds === 0) pass('No raised mounds (good weapons hide inside props beside the road now; see scenery-weapons)'); else fail('Mounds still built: ' + JSON.stringify(sm));
   // 13) the nuke: a big red target round the leader, then a very big bang
   const nk = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);

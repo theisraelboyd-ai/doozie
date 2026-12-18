@@ -27,4 +27,44 @@ const r = await page.evaluate(async () => {
 });
 if (r.ba && r.ba.name === 'hut' && r.locks.includes(0)) pass(`With nobody ahead, a missile locks on to the beach hut ${r.ba.d.toFixed(0)} m ahead (yellow target shown)`); else fail('No scenery lock-on: ' + JSON.stringify(r));
 if (r.n1 < r.n0 && /smashed a beach hut/.test(r.toast)) pass('The missile flies to the hut and smashes it'); else fail('Hut not smashed by a car weapon: ' + JSON.stringify(r));
+
+// Hideouts (Quentin, 12-18): the good weapons sit inside themed props beside the road (beach shanty,
+// volcano ore cart, starport cargo pod), not on raised mounds. Drive into one or blast it to get the weapon.
+for (const track of ['beach', 'volcano', 'starport']) {
+  await page.evaluate(t => { const s = window.__shunt; s.settings.track = t; s.settings.slots = ['ai','ai','ai','ai']; s.startMatch(); }, track);
+  await waitFor(page, t => window.__shunt.state === 'race' && window.__weapons.hideouts.length && window.__weapons.hideouts[0].theme === t, track, 30000, 'race on ' + track);
+  await page.waitForTimeout(300);
+  const h = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const list0 = W.hideouts, mounds = W.mounds.length;
+    // a far-away hideout (no car near it yet)
+    const c = s.cars[0], far = list0.filter(o => !o.broken && Math.hypot(o.x - c.pos.x, o.z - c.pos.z) > 60);
+    const a = far[0], b = far[1];
+    const hidden = a && !a.on && a.propOn;
+    // drive car 0 into hideout a
+    s.cars.forEach(o => { o.off = Math.min(o.off, -60); });
+    c.item = null; c.holdT = 0;
+    let smashed = false, got = null, speedCut = null;
+    for (let f = 0; f < 40 && a; f++) {
+      const v0 = Math.hypot(c.vel.x, c.vel.y);
+      c.pos.x = a.x; c.pos.z = a.z; c.idx = a.k; c.vel.set(20, 0);
+      s.cars.forEach(o => { o.off = Math.min(o.off, -60); });
+      await fr();
+      const now = W.hideouts.find(o => o.ci === a.ci);
+      if (now.broken && !smashed) { smashed = true; speedCut = Math.hypot(c.vel.x, c.vel.y); }
+      if (c.item) { got = c.item; break; }
+    }
+    // blast hideout b with a car weapon
+    let blasted = false;
+    if (b) { W.blastAs(1, b.x + 1, b.z, 6, 10); await fr(); blasted = W.hideouts.find(o => o.ci === b.ci).broken; }
+    // the prop comes back with the weapon
+    let mended = false;
+    for (let f = 0; f < 900 && a; f++) { await fr(); s.cars.forEach(o => { o.off = Math.min(o.off, -60); }); const now = W.hideouts.find(o => o.ci === a.ci); if (now.gone <= 0 && !now.broken && now.propOn) { mended = true; break; } }
+    return { n: list0.length, mounds, hidden, smashed, speedCut, got, item: a && a.item, blasted, mended };
+  });
+  if (h.n >= 3 && h.mounds === 0 && h.hidden) pass(`${track}: ${h.n} good weapons hidden inside props beside the road, no mounds`); else fail(`${track}: hideouts missing: ` + JSON.stringify(h));
+  if (h.smashed && h.got === h.item) pass(`${track}: driving into one smashes it open and you get the ${h.got}`); else fail(`${track}: drive-in failed: ` + JSON.stringify(h));
+  if (h.blasted) pass(`${track}: a car weapon blast smashes one open too`); else fail(`${track}: blast did not open a hideout: ` + JSON.stringify(h));
+  if (h.mended && h.smashed) pass(`${track}: the prop is back when the weapon comes back`); else fail(`${track}: prop did not come back: ` + JSON.stringify(h));
+}
 await browser.close(); site.close(); done('scenery weapons');
