@@ -236,7 +236,19 @@ function soundTick() {
   waveRoarTick();
   haloLearn();
 }
-window.__sound = { start: () => audio(), haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
+// weapons that still beep the old way get their recorded sound (docs/sfx fire.<weapon>) when there is one
+const WEAPON_FIRE = { oil: 'fire.oil', mine: 'fire.mine', missile: 'fire.missile', drum: 'fire.drum', flame: 'fire.flame', shock: 'fire.shock', shield: 'fire.shield', ram: 'fire.ram' };
+if (typeof useItem === 'function') {
+  const baseUseSnd = useItem;
+  useItem = function (car) {
+    const name = car && WEAPON_FIRE[car.item], rec = name && typeof sfxFiles !== 'undefined' && sfxFiles.bufs.has(name);
+    if (!rec) return baseUseSnd.apply(this, arguments);
+    legacyQuiet = true; let r;
+    try { r = baseUseSnd.apply(this, arguments); } finally { legacyQuiet = false; }
+    sfx(name, car, 1); return r;
+  };
+}
+window.__sound = { start: () => audio(), useItem: c => useItem(c), get heard() { return sfxHeard; }, haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
 // phones: stop all sound the moment the page is hidden or closed, carry on when it comes back
 function pauseAudioForHidden() { if (actx && actx.state === 'running') actx.suspend().catch(() => {}); }
 document.addEventListener('visibilitychange', () => {

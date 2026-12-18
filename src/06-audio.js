@@ -116,13 +116,14 @@ function duckMusic(depth = 1, hold = 0.25, back = 0.9) {
 }
 
 // ----- the old simple calls, still used around the game (now click-free and cheaper) -----
+let legacyQuiet = false; // true while a recorded weapon sound stands in for the old beeps
 function tone(freq, dur, type = 'square', vol = 0.12, slide = 0) {
-  if (!actx) return;
+  if (!actx || legacyQuiet) return;
   const t = actx.currentTime, g = aEnv(aG(sfxBus), t, 0.004, vol * TUNING.sound.sfx, dur), o = aO(type, freq, t, dur, aF('lowpass', 5200, 0.5, g));
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
 }
 function noise(dur, vol = 0.2, freq = 800) {
-  if (!actx) return;
+  if (!actx || legacyQuiet) return;
   const t = actx.currentTime, g = aG(sfxBus, vol * TUNING.sound.sfx);
   g.gain.setValueAtTime(vol * TUNING.sound.sfx, t); g.gain.linearRampToValueAtTime(0, t + dur);
   aN(t, dur, aF('lowpass', freq, 0.7, g));
@@ -390,8 +391,10 @@ function sfxSample(name, t, out, k) {
   return true;
 }
 // play a named sound. at = car | {x,z} | null, k = strength 0..1
+let sfxHeard = ''; // last sound asked for (tests)
 function sfx(name, at, k = 1) {
   if (!actx || actx.state !== 'running' || settings.sound === 'off') return;
+  sfxHeard = name;
   const s = SFX[name] || SFX['ui.toggle'], now = actx.currentTime;
   const gap = s.gap || 0, last = sfxLast.get(name) || -1;
   if (gap && now - last < gap) return;

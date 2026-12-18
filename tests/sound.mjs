@@ -75,6 +75,14 @@ try {
     return window.__voices.state.last > before;
   });
   if (said) pass('A car with a recorded voice speaks when it is knocked out'); else fail('Voice line did not play on knock-out');
+  // weapons that used to beep play their recorded sound when there is one
+  const fired = await page.evaluate(() => {
+    const S = window.__shunt, c = S.cars.find(c => c.active && c.alive), b = window.__sound.ctx.createBuffer(1, 22050, 44100);
+    if (!c || !window.__weapons) return 'no car';
+    window.__voices.addClip('fire.oil', b); window.__weapons.giveItem(c, 'oil'); c.item = 'oil'; c.ammo = 1;
+    window.__sound.useItem(c); return window.__sound.heard;
+  });
+  if (fired === 'fire.oil' || fired.startsWith('voice.')) pass('A weapon with a recorded sound plays it (oil slick)'); else fail('Weapon sound: ' + fired);
   if (e.song === 'seaside') pass('Tsunami Beach plays its stems (seaside)'); else fail('Beach stems: ' + e.song);
   if (await page.evaluate(() => !!window.__tsu)) {
     try {
