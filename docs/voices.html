@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Doozie! sound studio</title>
 <style>
+  #stopBar { position: fixed; right: 12px; bottom: 12px; z-index: 9; display: flex; gap: 8px; }
+  #stopBar button { background: #e53935; color: #fff; box-shadow: 0 4px 14px #0008; }
   body { font: 16px/1.45 system-ui, sans-serif; background: #14161c; color: #eee; margin: 0; padding: 16px; max-width: 900px; margin: auto; }
   h1 { font-size: 26px; margin: 4px 0 2px; } h2 { margin: 0; font-size: 20px; } small, .dim { color: #9aa; }
   .card { background: #1f232c; border-radius: 12px; padding: 14px; margin: 14px 0; }
@@ -19,6 +21,7 @@
 </style>
 </head>
 <body>
+<div id="stopBar"><button id="stopPlay">■ Stop sound</button><button id="stopMake" style="display:none">■ Stop making</button></div>
 <h1>Doozie! sound studio</h1>
 <div class="dim">Makes the characters' voices and the game's sound effects on ElevenLabs with your own account, then gives you one zip to upload to the Sound thread.</div>
 
@@ -61,7 +64,9 @@ async function api(path, body, binary) {
   return binary ? new Uint8Array(await r.arrayBuffer()) : r.json();
 }
 const b64ToUrl = b => URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'audio/mpeg' }));
-const play = url => new Audio(url).play();
+let nowPlaying = null, stopAll = false;
+function stopSound() { if (nowPlaying) { nowPlaying.pause(); nowPlaying = null; } }
+const play = url => { stopSound(); nowPlaying = new Audio(url); nowPlaying.play(); }; // only one sound at a time
 
 function renderCast() {
   const box = $('#cast'); box.innerHTML = '';
@@ -83,7 +88,8 @@ function renderCast() {
       const prev = d.querySelector('[data-k=previews]'); prev.innerHTML = '';
       try {
         const desc = d.querySelector('[data-k=voice]').value.trim();
-        const sample = Object.values(c.lines).flat().map(l => l.replace(/\[[^\]]*\]\s*/g, '')).join(' ').slice(0, 400);
+        // a short preview: the first few lines only, just over the 100 characters the API needs
+        let sample = ''; for (const l of Object.values(c.lines).map(ls => ls[0].replace(/\[[^\]]*\]\s*/g, ''))) { if (sample.length >= 100) break; sample += (sample ? ' ' : '') + l; }
         const r = await api('/text-to-voice/design', { voice_description: desc, text: sample.length >= 100 ? sample : sample + ' '.repeat(100 - sample.length), model_id: 'eleven_ttv_v3' }).catch(() => api('/text-to-voice/design', { voice_description: desc, auto_generate_text: true }));
         r.previews.forEach((p, i) => {
           const url = b64ToUrl(p.audio_base_64), row = document.createElement('div'); row.className = 'row';
@@ -110,21 +116,24 @@ async function speak(vid, text) {
   try { return await api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text, model_id: 'eleven_v3' }, true); }
   catch (e) { return api(`/text-to-speech/${vid}?output_format=mp3_44100_64`, { text: text.replace(/\[[^\]]*\]\s*/g, ''), model_id: 'eleven_multilingual_v2' }, true); }
 }
+function making(on) { stopAll = false; $('#stopMake').style.display = on ? '' : 'none'; }
 $('#makeAll').onclick = async () => {
-  key(); const btn = $('#makeAll'); btn.disabled = true;
+  key(); const btn = $('#makeAll'); btn.disabled = true; making(true);
   let n = 0, total = 0, bad = 0;
   for (const c of Object.values(CAST.cast)) for (const ls of Object.values(c.lines)) total += ls.length;
   for (const [car, c] of Object.entries(CAST.cast)) {
     const vid = store.get('voice-' + car);
     if (!vid) { log(`${c.name}: no voice picked, skipped`); continue; }
     for (const [ev, ls] of Object.entries(c.lines)) for (let i = 0; i < ls.length; i++) {
+      if (stopAll) break;
       const name = `${car}-${ev}-${i + 1}`;
+      if (clips.has(`voices/${name}.mp3`)) { $('#count').textContent = `${++n} of ${total}`; continue; } // already made: carry on where you stopped
       try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
       catch (e) { bad++; log(`${name}: ${e.message}`); }
       $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;
     }
   }
-  log(`done: ${clips.size} clips`); btn.disabled = false; updateZip();
+  log(stopAll ? `stopped: ${clips.size} clips so far (press Make all lines again to carry on)` : `done: ${clips.size} clips`); btn.disabled = false; making(false); updateZip();
 };
 
 // a plain zip (stored, no compression: mp3 doesn't shrink anyway)
@@ -161,6 +170,7 @@ async function makeFx(id, d) {
   for (const k of [...fxTakes.keys()]) if (k.startsWith(id + '#')) fxTakes.delete(k);
   const out = [];
   for (let n = 1; n <= 3; n++) {
+    if (stopAll && n > 1) break;
     try {
       const data = await api('/sound-generation?output_format=mp3_44100_128', { text: e.prompt, duration_seconds: e.secs, prompt_influence: 0.45 }, true);
       fxTakes.set(id + '#' + n, { data, keep: true }); out.push(n);
@@ -178,8 +188,9 @@ async function makeFx(id, d) {
 }
 $('#makeFx').onclick = async () => {
   key(); const b = $('#makeFx'); b.disabled = true; let n = 0; const rows = [...$('#fx').children], ids = Object.keys(CAST.effects || {});
-  for (let i = 0; i < ids.length; i++) { await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
-  b.disabled = false;
+  making(true);
+  for (let i = 0; i < ids.length && !stopAll; i++) { if ([...fxTakes.keys()].some(k => k.startsWith(ids[i] + '#'))) { n++; continue; } await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
+  b.disabled = false; making(false);
 };
 function updateZip() { $('#zip').disabled = !clips.size && ![...fxTakes.values()].some(t => t.keep); }
 
@@ -192,6 +203,8 @@ $('#zip').onclick = () => {
 };
 
 fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); renderFx(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
+$('#stopPlay').onclick = stopSound;
+$('#stopMake').onclick = () => { stopAll = true; stopSound(); log('stopping after the one in progress…'); };
 </script>
 </body>
 </html>
