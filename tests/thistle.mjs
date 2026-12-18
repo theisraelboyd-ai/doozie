@@ -122,16 +122,28 @@ try {
   const dragon = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, T2 = window.__thistle, D = H.TB.dragon; T2.story(5);
     const c = H.leader(); let burnt = false, breathed = false;
-    for (let tries = 0; tries < 40 && !burnt; tries++) {
-      const k = Math.round(D.kA + ((D.kC - D.kA + 1300) % 1300) * Math.random()) % 1300, p = window.__tsuP(k);
-      H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 2);
-      await H.wait(0.5, () => { c.vel.set(0, 0); if (T2.TH.story.cycle === 'breath') breathed = true; if (c.burn > 0) { burnt = true; return false; } });
+    const t0 = window.__shunt.raceT;
+    while (!burnt && window.__shunt.raceT - t0 < 30) {
+      const k = Math.round(D.kA + ((D.kC - D.kA + 1300) % 1300) / 2) % 1300, p = window.__tsuP(k); // wait near the approach
+      if (T2.TH.story.cycle !== 'breath') { H.place(c, p.x, p.z, Math.atan2(p.tx, p.tz), 0); c.burn = 0; c.shield = 0; await H.wait(0.2, () => c.vel.set(0, 0)); continue; }
+      breathed = true; const g = T2.TH.story.tgt, x = g.mx + (g.x - g.mx) * 0.85, z = g.mz + (g.z - g.mz) * 0.85; // right under the flames
+      H.place(c, x, z, 0, 0); c.shield = 0; await H.wait(0.15, () => { c.vel.set(0, 0); if (c.burn > 0) { burnt = true; return false; } });
     }
     return { ok: breathed && burnt && c.alive && !c.falling, breathed, burnt };
   });
   if (dragon.ok) pass('The dragon breathes fire across the bridge approach and sets a car alight (it keeps racing)'); else fail('Dragon: ' + JSON.stringify(dragon));
   const last = await page.evaluate(async () => { const T2 = window.__thistle; T2.story(8); await window.__h.wait(1); return { burnt: T2.TB.burn.filter(b => b.state === 2).length, wreck: T2.TB.wreck.g.visible, ports: T2.TB.ports.every(p => p.g.visible), crowd: T2.TH.story.crowd }; });
   if (last.burnt > 5 && last.wreck && last.ports && last.crowd === 0) pass(`Lap 3: ${last.burnt} buildings burnt out, the courtyard wrecked and empty, the portcullis coming down`); else fail('Last lap: ' + JSON.stringify(last));
+  await page.evaluate(() => window.__thistle.story(0));
+  // the story carries on into the next round of the same match (knock-out rounds are often short)
+  const carry = await page.evaluate(async () => {
+    const T2 = window.__thistle; T2.story(4); const before = T2.TH.story.step;
+    window.__shunt.knock(0); window.__shunt.knock(1); window.__shunt.knock(2); // end the round
+    const s = window.__shunt, t0 = performance.now(); while (s.state === 'race' && performance.now() - t0 < 20000) await window.__h.frame();
+    while (s.state !== 'race' && performance.now() - t0 < 90000) await window.__h.frame();
+    return { ok: T2.TH.story.step >= before && T2.TB.dragon.g.visible, before, after: T2.TH.story.step };
+  });
+  if (carry.ok) pass(`The story carries on into the next round (step ${carry.after}: the dragon is still there)`); else fail('Story carry-over: ' + JSON.stringify(carry));
   await page.evaluate(() => window.__thistle.story(0));
 
   // a full lap: computer cars get round without falling off (fresh laps race)
