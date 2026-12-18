@@ -200,6 +200,27 @@ try {
   });
   if (laps.best >= 0.85) pass(`Computer cars race round on their own: the leader did ${laps.best} laps in 100 s of game time, ${laps.said} fell off the halo ${JSON.stringify(laps.lost)}`);
   else fail('Computer cars: ' + JSON.stringify(laps));
+  // Quentin, 12-18: in a lap race a knocked-out car must not reappear on the far side while the pack is in the
+  // halo jump; round the bend the camera takes its wide shot; and a car thrown up over the edge doesn't die mid-air
+  await start(false, 'laps');
+  await waitFor(page, () => window.__shunt.state === 'race', null, 20000, 'lap race never started');
+  const sw = await page.evaluate(async () => {
+    const s = window.__shunt, frame = () => new Promise(r => requestAnimationFrame(r)), J = window.__starport.jumps[0], N = s.N;
+    s.cars.forEach((c, i) => { if (!c.active) return; const k = (J.k0 - Math.round((60 + i * 12) / s.spacing) + N) % N, p = s.trackPoint(k, (i - 1.5) * 3), t = window.__tsuP(k), q = window.__tsuP((k + 1) % N); c.prog += k - c.idx; c.idx = k; c.pos.set(p.x, 0, p.z); c.h = Math.atan2(q.x - t.x, q.z - t.z); c.vel.set(Math.sin(c.h) * 50, Math.cos(c.h) * 50); c.gyTick = null; c.y = 0; c.vy = 0; });
+    const t00 = s.raceT; while (!s.cars.some(c => c.active && window.__sp.jumpU(c.idx) >= 0) && s.raceT - t00 < 10) await frame();
+    s.knock(3); let back = null, lastIn = null, wMax = 0; const t0 = s.raceT;
+    while (s.raceT - t0 < 25 && s.state === 'race') { await frame(); wMax = Math.max(wMax, window.__sp.sweep.w);
+      if (s.cars.some(c => c.active && c.alive && window.__sp.jumpU(c.idx) >= 0)) lastIn = s.raceT - t0;
+      if (back == null && s.cars[3].alive) { back = s.raceT - t0; break; } }
+    // air rail: throw car 0 up and sideways past the edge on a straight
+    const c = s.cars[0], k = Math.round(N * 0.03), p = s.trackPoint(k, 8);
+    c.idx = k; c.pos.set(p.x, 0, p.z); c.gyTick = null; c.vy = 9; c.y = 0.5; c.air = true; c.vel.set(window.__tsuP(k).x * 0, 0);
+    const nx = s.trackPoint(k, 1).x - s.trackPoint(k, 0).x, nz = s.trackPoint(k, 1).z - s.trackPoint(k, 0).z; c.vel.set(nx * 14, nz * 14);
+    const t1 = s.raceT; while (s.raceT - t1 < 2) await frame();
+    return { back: back && +back.toFixed(1), lastIn: lastIn && +lastIn.toFixed(1), wMax: +wMax.toFixed(2), railOk: c.alive && !c.falling };
+  });
+  if (sw.back != null && sw.lastIn != null && sw.back > sw.lastIn && sw.wMax > 0.9 && sw.railOk) pass(`Lap race: the halo jump gets its wide shot, a car knocked out as the pack went in comes back only after everyone has landed (${sw.back} s, last landing ${sw.lastIn} s), and a car thrown sideways over the edge comes down on the road`);
+  else fail('Sweep/respawn hold/air rail: ' + JSON.stringify(sw));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();

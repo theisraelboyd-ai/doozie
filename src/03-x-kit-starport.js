@@ -152,7 +152,7 @@ KITS.starport = function (def) {
   // the ring arcs up kilometres overhead: see much further than usual on this track (28-starport.js puts it back elsewhere)
   camera.far = 5200; camera.updateProjectionMatrix();
   const S = STARPORT;
-  S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null;
+  S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null; S.sweepShip = null;
   const edgeW = k => ROAD_W + SH[k];
   const secAt = (name, m) => { const s = (def.sections || []).find(x => x.name === name) || { from: 0 }; return s.from * def.length + m; };
   const kOf = d => ((Math.round(d / SPACING) % N) + N) % N;
@@ -618,6 +618,7 @@ KITS.starport = function (def) {
     add(freighter(160), { side: -1, off: 300, v: -6, y: -10, out: 110 });
     add(freighter(110), { side: 1, off: -500, v: 9, y: 25, out: 140 });
     add(freighter(220), { side: -1, off: -1200, v: 4, y: 60, out: 320 });
+    { const sg = freighter(280); sg.userData.dynamic = true; sg.visible = false; addTo(sg); S.sweepShip = { g: sg }; } // the ship alongside in the U-bend wide shot (28-starport.js)
     for (let i = 0; i < 6; i++) add(fighter(), { side: i % 2 ? 1 : -1, off: -800 + i * 330, v: 30 + i * 6, y: -20 + i * 9, out: 50 + i * 25, swoop: i % 3 === 0 });
   }
   // a sign on the launch pad
