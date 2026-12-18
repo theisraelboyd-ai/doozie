@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B154 · 2026-12-18 · Sunfall Dunes: the high pyramid shot glides instead of jumping, the time of day moves on every half lap, respawns on the pyramid ramp, statue or oasis land somewhere safe with 3 s grace, and the camel short cut is a red Persian rug
 - B153 · 2026-12-18 · Starport Loop: jumps work at any Track fun Speed/Jumps setting, so fast cars fly the gaps instead of dropping out (take-offs capped, Jumps tops out at 2x floatiness here)
 - B152 · 2026-12-18 · Every track: the chequered start/finish line runs straight across the road, and roadside signs face oncoming cars (Thistlebridge gate signs now hang on the arch where you can see them)
 - B151 · 2026-12-18 · Sunfall Dunes: cars can't get stuck on camels, a car stuck far behind loses its short-cut protection, the camera rises high over the pyramid to show all three roads, and the boost-pad arrows point forward
