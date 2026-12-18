@@ -34,20 +34,21 @@ const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F:
 // on a rock stack, a sloping bridge pointing at the road down to the beach. Its lip is bsign.lip.
 function bsignPlace() {
   const C = TUNING.beachSign, sec = name => (curTrack.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
-  const ct = sec('Cliff top'), dtb = sec('Down to the beach');
+  const ct = sec('Cliff top'), dtb = sec('Down to the beach'), hp = sec('Cliff hairpins');
   const kC = (Math.round(ct.from * N) + Math.round(442 / SPACING)) % N; // where the straight ends and the corner starts
   const kL = (Math.round(dtb.from * N) + Math.round(28 / SPACING)) % N; // the landing spot
   const tC = TAN[kC], horiz = Math.sqrt(Math.max(1, C.len * C.len - C.rampH * C.rampH));
-  // the sign stands on the outer verge; when it falls its foot stays there, half on the outside lane
-  const kF = (kC - Math.round(8 / SPACING) + N) % N, F = trackPoint(kF, -(ROAD_W + SH[kF] - 1.5)); // on the outer edge, the far side over the drop
+  // (Quentin 15:30: "further to the hairpin") at the top of the cliff hairpins, on the outer edge (the
+  // drop down to the lower bends); when it falls its foot stays there, the far side over the drop
+  const kF = (Math.round(hp.from * N) + Math.round(10 / SPACING)) % N, F = trackPoint(kF, -(ROAD_W + SH[kF] - 1.5)), tF = TAN[kF];
   let ux = P[kL].x - F.x, uz = P[kL].z - F.z; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
   // nearly straight on along the straight (the road turns away inland from it, so it stays out over the cliff)
-  ux = ux * 0.2 + tC.x * 0.8 - NRM[kC].x * 0.12; uz = uz * 0.2 + tC.z * 0.8 - NRM[kC].z * 0.12; // a touch outwards const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
+  ux = ux * 0.5 + tF.x * 0.5 - NRM[kF].x * 0.15; uz = uz * 0.5 + tF.z * 0.5 - NRM[kF].z * 0.15; // half way between on down the road and the landing, a touch outwards const l2 = Math.hypot(ux, uz); ux /= l2; uz /= l2;
   bsign.F = { x: F.x, z: F.z }; bsign.u = { x: ux, z: uz }; bsign.horiz = horiz;
   bsign.lip = { x: F.x + ux * horiz, z: F.z + uz * horiz };
   bsign.L = { x: F.x, z: F.z }; // where the sign stands (what weapons aim at)
   bsign.kL = kL; bsign.G = { x: P[kL].x, y: P[kL].y, z: P[kL].z };
-  bsign.baseY = P[kC].y; bsign.kC = kC;
+  bsign.baseY = P[kF].y; bsign.kC = kC; bsign.kF = kF;
   bsign.h1 = Math.atan2(TAN[kL].x, TAN[kL].z);
 }
 // height the lying sign adds at (x, z), 0 off it (and 0 while it's standing)
@@ -232,16 +233,83 @@ function breakables() {
   return out;
 }
 
+// ----- the fallen lighthouse (Quentin 15:30: "needs to cover more of the track... make another jump") -----
+// It falls straight across the road (not at an angle along it), long enough to reach past the far
+// side, and lies as a jump: rubble ramps up to it on the side you come from, and it drops away sharp
+// on the far side, so at speed you fly off it. Slow, you just bump over.
+TUNING.smash.humpH = 2.4;
+function lhCover() { const L = BEACH.lighthouse, k = L.k, d = Math.hypot(P[k].x - L.x, P[k].z - L.z); return d + ROAD_W + SH[k] + 3; } // foot to past the far verge
+const bsBaseLhUp = smashLhUp;
+smashLhUp = function () {
+  bsBaseLhUp();
+  const L = BEACH.lighthouse; if (!L) return;
+  const k = L.k, nx = P[k].x - L.x, nz = P[k].z - L.z, nl = Math.hypot(nx, nz) || 1;
+  smash.dir = { x: nx / nl, z: nz / nl }; smash.len = lhCover();
+  smQ.down.setFromUnitVectors(Y_UP, new T.Vector3(smash.dir.x, 0, smash.dir.z));
+  smQ.crack.setFromUnitVectors(Y_UP, new T.Vector3(smash.dir.x * 0.08, 1, smash.dir.z * 0.08).normalize());
+  if (smash.lhRamp) smash.lhRamp.visible = false;
+};
+// lying down: stretched to reach across, sunk so its top is the jump's lip, with its rubble ramp
+function lhLieDown() {
+  const L = BEACH.lighthouse; if (!L) return;
+  smash.lh.st = 3; smash.lh.hits = TUNING.smash.lhHits;
+  L.g.quaternion.copy(smQ.down);
+  const sq = 0.7, roadY = P[L.k].y, H = TUNING.smash.humpH;
+  L.g.scale.set(sq, smash.len / 22.4, sq); L.g.position.set(L.x, roadY + H - 2.6 * sq, L.z);
+  if (BEACH.beam) BEACH.beam.visible = false;
+  // the rubble ramp up to it, on the side the cars come from
+  if (!smash.lhRamp || smash.lhRamp.parent !== trackGroup) {
+    const g = new T.Group(); g.userData.dynamic = true; trackGroup.add(g); smash.lhRamp = g;
+    const m = new T.MeshStandardMaterial({ color: 0xbcaaa4, roughness: 1, flatShading: true }), w = new T.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.9, flatShading: true });
+    const slab = new T.Mesh(boxGeo, m); slab.scale.set(1, 0.5, LH_RUN / Math.cos(Math.atan(H / LH_RUN))); slab.position.set(0, H / 2 - 0.2, -LH_RUN / 2); slab.rotation.x = -Math.atan(H / LH_RUN); g.add(slab); smash.lhSlab = slab;
+    for (let i = 0; i < 10; i++) { const r = new T.Mesh(new T.DodecahedronGeometry(0.7 + (i % 3) * 0.3), i % 2 ? m : w); r.position.set(0, 0.3, -LH_RUN * (0.2 + 0.08 * i)); r.userData.u = i / 9; g.add(r); }
+  }
+  const g = smash.lhRamp, t = TAN[L.k], d = smash.dir;
+  g.visible = true; g.position.set(L.x + d.x * smash.len / 2, roadY, L.z + d.z * smash.len / 2);
+  g.rotation.y = Math.atan2(t.x, t.z); // local +z = along the road, -z = the side you come from
+  smash.lhSlab.scale.x = smash.len;
+  g.children.forEach(o => { if (o.userData.u != null) o.position.x = (o.userData.u - 0.5) * smash.len * 0.9; });
+}
+const LH_RUN = 7; // metres of rubble ramp before the lip
+lhHump = function (x, z) {
+  if (smash.lh.st !== 3) return 0;
+  const L = BEACH.lighthouse, d = smash.dir, rx = x - L.x, rz = z - L.z, s = rx * d.x + rz * d.z, H = TUNING.smash.humpH;
+  if (s < 0 || s > smash.len) return 0;
+  const t = TAN[L.k], side = Math.sign(-t.x * d.z + t.z * d.x) || 1, w = (-rx * d.z + rz * d.x) * side; // along the road, + = the way cars go
+  let h;
+  if (w < -LH_RUN || w > 1.6) return 0;
+  if (w <= 0) h = H * (w + LH_RUN) / LH_RUN; // up the rubble
+  else h = H * (1 - w / 1.6); // off the far side (under 2 m a tick, so it launches, never swallows)
+  return h * Math.min(1, (smash.len - s) / 1.5, s / 1.5 + 0.2);
+};
+const bsBaseLhTick = lhTick;
+lhTick = function (dt, host) {
+  const was = smash.lh.st;
+  bsBaseLhTick(dt, host);
+  if (was === 2 && smash.lh.st === 3) lhLieDown();
+};
+
 // ----- hooks -----
 // set up with every new match / wave reset (and rebuilt if the track was)
+// (Quentin 15:30: "once it's shot down, it stays down, same as the lighthouse") a new match puts the
+// sign and the lighthouse back up; nothing else does (dev builds repeat the wave every 30 s, and each
+// wave used to stand them both back up)
+const bsBaseStartMatch = startMatch;
+startMatch = function (...a) { bsign.newMatch = true; return bsBaseStartMatch(...a); };
+bsign.newMatch = true;
 const bsBaseTsuReset = tsunamiReset;
 tsunamiReset = function () {
+  const keep = !bsign.newMatch && !netClient, signWas = bsign.st, lhWas = typeof smash !== 'undefined' && smash.lh ? smash.lh.st : 0;
+  bsign.newMatch = false;
   bsBaseTsuReset();
+  if (keep && lhWas >= 2 && typeof smash !== 'undefined' && smash.on) lhLieDown();
   bsign.on = !!(tsu.on && curTrack && curTrack.theme === 'beach');
   for (const c of cars) c.bsFly = null;
   if (!bsign.on) return;
-  if (!bsign.g || bsign.g.parent !== trackGroup) bsignBuild();
+  const rebuilt = !bsign.g || bsign.g.parent !== trackGroup;
+  if (rebuilt) bsignBuild();
   bsignUp();
+  if (keep && !rebuilt && signWas >= 1) { bsign.st = 2; bsign.board.rotation.x = Math.PI / 2 - Math.asin(Math.min(0.95, TUNING.beachSign.rampH / TUNING.beachSign.len)); }
 };
 // the ramp is ground
 const bsBaseGround = tsunamiGround;

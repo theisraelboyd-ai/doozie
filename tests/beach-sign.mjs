@@ -16,7 +16,7 @@ try {
   const st = await page.evaluate(() => { const b = window.__bsign.bsign, P = window.__tsuP; let bd = 1e9; for (let k = 0; k < 900; k++) { const p = P(k); bd = Math.min(bd, Math.hypot(p.x - b.L.x, p.z - b.L.z)); }
     return { on: b.on, st: b.st, houses: window.__beach.houses || 0, off: +bd.toFixed(1), br: window.__bsign.breakables().map(o => o.id) }; });
   if (st.br.includes('beachSign') && st.br.includes('lighthouse')) pass('breakables() lists the sign and the lighthouse for weapons to aim at'); else fail('breakables(): ' + JSON.stringify(st.br));
-  if (st.on && st.st === 0 && st.off > ROAD) pass(`The BEACH THIS WAY sign stands on the outer cliff edge at the end of the cliff-top straight (${st.off} m from the road's middle)`); else fail('Sign: ' + JSON.stringify(st));
+  if (st.on && st.st === 0 && st.off > ROAD) pass(`The BEACH THIS WAY sign stands on the outer edge at the top of the cliff hairpins (${st.off} m from the road's middle)`); else fail('Sign: ' + JSON.stringify(st));
   if (st.houses >= 60) pass(`${st.houses} more houses on the beach front and inland`); else fail(`Only ${st.houses} houses placed`);
 
   const r = await page.evaluate(async () => {
@@ -29,7 +29,7 @@ try {
     };
     // a missile fired down the straight at the sign
     // from the middle of the road, 100 m back: it curls onto the sign, which stands on the grass beside the corner
-    const k = b.kC - Math.round(100 / B.spacing), p = P(k), c0 = s.cars[0];
+    const k = b.kF - Math.round(45 / B.spacing), p = P(k), c0 = s.cars[0];
     place(c0, p.x, p.z, Math.atan2(p.tx, p.tz), 0);
     B.missile(0);
     const t0 = performance.now(); while (performance.now() - t0 < 5000 && b.st !== 2) await new Promise(r => setTimeout(r, 50));
@@ -44,16 +44,25 @@ try {
     }
     await new Promise(r => setTimeout(r, 600));
     const landK = c.idx, ok = c.alive && !c.falling;
-    // the lighthouse: two missile blasts beside it
+    // the lighthouse: two missile blasts beside it; it falls across the road as a jump
     const L = window.__beach.lighthouse, sm = window.__smash.smash;
     B.blast(L.x, L.z); await new Promise(r => setTimeout(r, 1300)); B.blast(L.x, L.z);
-    await new Promise(r => setTimeout(r, 300));
-    return { down, flew, top: +top.toFixed(1), landK, kL: b.kL, ok, gained: c.prog - p0, lh: sm.lh.st, state: s.state };
+    const t2 = performance.now(); while (performance.now() - t2 < 4000 && sm.lh.st !== 3) await new Promise(r => setTimeout(r, 50));
+    // a car at speed down the road at it: it goes up the rubble and takes off
+    const kk = (L.k - Math.round(30 / B.spacing) + 900) % 900, q = P(kk), c2 = s.cars[2];
+    place(c2, q.x, q.z, Math.atan2(q.tx, q.tz), 30);
+    let lhAir = 0; const t3 = performance.now();
+    while (performance.now() - t3 < 2500) { await new Promise(r => setTimeout(r, 30)); if (c2.air) lhAir = Math.max(lhAir, c2.y || 0); }
+    // the next wave (dev builds repeat it) leaves them both down
+    window.__tsu.reset(); await new Promise(r => setTimeout(r, 200));
+    return { down, flew, top: +top.toFixed(1), landK, kL: b.kL, ok, gained: c.prog - p0, lh: sm.lh.st, cover: +sm.len.toFixed(1), lhAir: +lhAir.toFixed(1), after: [b.st, sm.lh.st], state: s.state };
   });
-  if (r.down === 2) pass('A missile fired down the cliff-top straight knocks the sign down into a ramp'); else fail('Sign after a missile: ' + JSON.stringify(r));
+  if (r.down === 2) pass('A missile fired at it on the way into the hairpins knocks the sign down into a ramp'); else fail('Sign after a missile: ' + JSON.stringify(r));
   if (r.flew && r.ok && Math.abs(r.landK - r.kL) < 30 && r.gained > 120) pass(`A car up the ramp flies over the hairpins (up to ${r.top} m) and lands racing on the road down to the beach, ${r.gained} m further round`);
   else fail('Ramp flight: ' + JSON.stringify(r));
-  if (r.lh >= 2) pass('Two car-weapon blasts topple the lighthouse'); else fail('Lighthouse after two blasts: ' + JSON.stringify(r));
+  if (r.lh >= 2) pass(`Two car-weapon blasts topple the lighthouse, right across the road (${r.cover} m long)`); else fail('Lighthouse after two blasts: ' + JSON.stringify(r));
+  if (r.lhAir > 0.5) pass(`The fallen lighthouse is a jump: a car at speed flies ${r.lhAir} m off it`); else fail('Lighthouse jump: ' + JSON.stringify(r));
+  if (r.after[0] === 2 && r.after[1] === 3) pass('The next wave leaves the sign and the lighthouse down (only a new match stands them up)'); else fail('After the next wave: ' + JSON.stringify(r));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
