@@ -45,6 +45,14 @@ TUNING_RANGES.feel = {
   gravity: [10, 60, 1, 'Gravity (hills, crests, jumps)'], slopePull: [0, 4, 0.05, 'Hills slow you / speed you up'],
   airSteer: [0, 1, 0.05, 'Steering in the air'],
 };
+// Track fun (the short panel, src/33-track-fun.js): plain multipliers on top of the frozen driving
+// numbers above, so Quentin can make a track faster, boostier or jumpier without touching the physics.
+TUNING.fun = { speed: 1, boost: 1, jumps: 1 };
+TUNING_RANGES.fun = {
+  speed: [0.6, 1.5, 0.05, 'Speed (× normal)'],
+  boost: [0, 2.5, 0.1, 'Boost strength (× normal)'],
+  jumps: [0.5, 2.5, 0.1, 'Jump height (× normal)'],
+};
 let MAXV = TUNING.feel.topSpeed; // read by the engine sound for pitch
 
 // ----- hills -----
@@ -100,7 +108,12 @@ function driveCar(car, inp, dt) {
   let n = Math.floor(car.tBank / h + 0.25);
   car.tBank -= n * h;
   if (n > 12) { n = 12; car.tBank = 0; } // a long stall (tab hidden) never fast-forwards
-  for (let i = 0; i < n; i++) { driveTick(car, inp, h); carBodyTick(car, inp, h); } // body lean / air tumble: looks only (09b-body.js)
+  const U = TUNING.fun, was = [F.topSpeed, F.accel, F.vergeTop, F.boostKick, F.gravity];
+  // jumps: less gravity in the air means higher, longer jumps for the same launch (hills still pull the same)
+  F.topSpeed *= U.speed; F.accel *= U.speed; F.vergeTop *= U.speed; F.boostKick *= U.boost; F.gravity /= U.jumps;
+  try {
+    for (let i = 0; i < n; i++) { driveTick(car, inp, h); carBodyTick(car, inp, h); } // body lean / air tumble: looks only (09b-body.js)
+  } finally { [F.topSpeed, F.accel, F.vergeTop, F.boostKick, F.gravity] = was; }
 }
 
 // Tyre grip curve: grip rises with slide angle up to the peak, then fades gently to slideGrip,
@@ -117,7 +130,7 @@ function driveTick(car, inp, dt) {
   // hills: gravity along the slope, only with the wheels on the road
   if (!car.air && F.slopePull) {
     const gr = carGrade(car);
-    if (gr) { const a = F.gravity * F.slopePull * gr / Math.sqrt(1 + gr * gr); car.vel.x -= Math.sin(car.h) * a * dt; car.vel.y -= Math.cos(car.h) * a * dt; }
+    if (gr) { const a = F.gravity * TUNING.fun.jumps * F.slopePull * gr / Math.sqrt(1 + gr * gr); car.vel.x -= Math.sin(car.h) * a * dt; car.vel.y -= Math.cos(car.h) * a * dt; }
   }
   if (F.model) return driveTickTyres(car, inp, dt);
   const fx = Math.sin(car.h), fz = Math.cos(car.h);

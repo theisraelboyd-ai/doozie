@@ -48,6 +48,7 @@ TUNING.pickups = {
   superEvery: 14,   // seconds between super weapons for the whole race (so they stay special)
   mound: 2.2,       // height of the raised detour the good weapons sit on, metres (0 = flat)
   moundR: 8,        // radius of that mound, metres
+  back: 4,          // seconds before a picked-up weapon box comes back (gold ones take 2.25 times as long)
 };
 TUNING_RANGES.pickups = {
   look: [10, 120, 1, 'Pickup: changes for cars within (m)'],
@@ -56,6 +57,7 @@ TUNING_RANGES.pickups = {
   superEvery: [0, 60, 1, 'Super weapon every (s)'],
   mound: [0, 5, 0.1, 'Detour mound height (m)'],
   moundR: [4, 14, 0.5, 'Detour mound size (m)'],
+  back: [1, 20, 0.5, 'Weapon boxes come back after (s)'],
 };
 // Throwing bombs ahead: hold FIRE with oil, mines or a drum bomb to aim (an arc shows where it lands), let go to throw.
 // A quick tap still drops it behind you.
@@ -1087,7 +1089,7 @@ function updateWeapons(dt, now) {
         // a weapon pickup waits for someone with empty hands; a mystery crate (hut bonus) breaks for anyone
         if (c.item && car.item) continue;
         const cy = c.m.position.y;
-        c.gone = c.gold ? 9 : 4; c.m.visible = false;
+        c.gone = TUNING.pickups.back * (c.gold ? 2.25 : 1); c.m.visible = false;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }
         else { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9); } // the crate bursts into planks
         // a catch-up spot is re-checked for the car that actually got there first
