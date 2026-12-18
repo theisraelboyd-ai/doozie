@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B156 · 2026-12-18 · Starport Loop: jumps stop blowing cars up (cars hit over a gap still reach the far side), lap-race respawns wait until the halo jump is over, and the U-bend jumps get a big wide shot with cars on autopilot and weapons off
 - B155 · 2026-12-18 · Volcano Run: the eruption is back on screen; when it blows the camera swings up to a wide shot of the whole mountain for about 5 s, with a bigger fireball, lava blobs and an ash cloud
 - B154 · 2026-12-18 · Sunfall Dunes: the high pyramid shot glides instead of jumping, the time of day moves on every half lap, respawns on the pyramid ramp, statue or oasis land somewhere safe with 3 s grace, and the camel short cut is a red Persian rug
 - B153 · 2026-12-18 · Starport Loop: jumps work at any Track fun Speed/Jumps setting, so fast cars fly the gaps instead of dropping out (take-offs capped, Jumps tops out at 2x floatiness here)
