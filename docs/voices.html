@@ -40,12 +40,13 @@
   <div class="dim">Each one makes three takes. Listen, untick any you don't like, and the ticked ones go in the zip (the game picks one at random each time). Edit the words to taste.</div>
   <div class="row"><button id="makeFx">Make all effects</button><span id="fxCount" class="dim"></span></div>
   <div id="fx"></div>
+  <div class="row"><button id="zipFx" disabled>⬇ Save effects (download zip)</button><span class="dim">Takes are also kept in this browser, so a reload won't lose them.</span></div>
 </div>
 
 <div class="card">
   <b>4. Make every voice line, then download everything (voices and ticked effects) as one zip</b>
   <div class="dim">Makes lines for every character that has a voice picked (you can do a few characters at a time). About 18 short lines each.</div>
-  <div class="row"><button id="makeAll">Make all lines</button><button class="alt" id="zip" disabled>Download zip</button><span id="count" class="dim"></span></div>
+  <div class="row"><button id="makeAll">Make all lines</button><button id="zip" disabled>⬇ Download zip (everything)</button><span id="count" class="dim"></span></div>
   <div id="log"></div>
 </div>
 
@@ -55,6 +56,11 @@ const $ = s => document.querySelector(s);
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('dz-voices-' + k)); } catch (e) { return null; } }, set: (k, v) => localStorage.setItem('dz-voices-' + k, JSON.stringify(v)) };
 const clips = new Map(); // path -> Uint8Array
 let CAST = null;
+// everything made is also kept in this browser (IndexedDB), so a reload or closed tab loses nothing
+const keep = (() => { let db; const open = () => db || (db = new Promise((res, rej) => { const r = indexedDB.open('dz-studio', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, f) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('files', mode), st = t.objectStore('files'), out = f(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+  return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}),
+    all: () => open().then(d => new Promise(res => { const out = [], c = d.transaction('files').objectStore('files').openCursor(); c.onsuccess = () => { const x = c.result; if (x) { out.push([x.key, x.value]); x.continue(); } else res(out); }; c.onerror = () => res(out); })).catch(() => []) }; })();
 const log = t => { $('#log').textContent += t + '\n'; $('#log').scrollTop = 1e9; };
 // the key: cleaned of spaces, quotes and line breaks a paste can bring along; saved only when "remember" is ticked
 const cleanKey = k => String(k || '').replace(/[\s"'`]/g, '');
@@ -141,7 +147,7 @@ $('#makeAll').onclick = async () => {
       if (stopAll) break;
       const name = `${car}-${ev}-${i + 1}`;
       if (clips.has(`voices/${name}.mp3`)) { $('#count').textContent = `${++n} of ${total}`; continue; } // already made: carry on where you stopped
-      try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
+      try { const b = await speak(vid, ls[i]); clips.set(`voices/${name}.mp3`, b); keep.put('clip:voices/' + name + '.mp3', b); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([b], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
       catch (e) { if (e.message === 'no key') { stopAll = true; break; } bad++; log(`${c.name} · ${ev} · "${ls[i]}": ${why(e)}`); }
       $('#count').textContent = `${++n} of ${total}${bad ? ` · ${bad} failed` : ''}`;
     }
@@ -149,6 +155,17 @@ $('#makeAll').onclick = async () => {
   log(stopAll ? `stopped: ${clips.size} clips so far (press Make all lines again to carry on)` : `done: ${clips.size} clips`); btn.disabled = false; making(false); updateZip();
 };
 
+// bring back everything made earlier in this browser
+async function restore() {
+  const saved = await keep.all(); if (!saved.length) return;
+  const rows = [...$('#fx').children], ids = Object.keys(CAST.effects || {}), got = {};
+  for (const [k, v] of saved) {
+    if (k.startsWith('clip:')) { const path = k.slice(5), name = path.replace(/^voices\/|\.mp3$/g, ''); clips.set(path, v); const pb = document.querySelector(`[data-play="${name}"]`); if (pb) { pb.disabled = false; const u = URL.createObjectURL(new Blob([v], { type: 'audio/mpeg' })); pb.onclick = () => play(u); } }
+    else if (k.startsWith('fx:')) { const [id, n] = k.slice(3).split('#'); fxTakes.set(id + '#' + n, v); (got[id] = got[id] || []).push(+n); }
+  }
+  for (const [id, ns] of Object.entries(got)) { const i = ids.indexOf(id); if (i >= 0) showTakes(id, rows[i], ns.sort()); }
+  log(`brought back from this browser: ${Object.values(got).flat().length} effect takes, ${clips.size} voice lines`); updateZip();
+}
 // a plain zip (stored, no compression: mp3 doesn't shrink anyway)
 const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
 const crc32 = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
@@ -180,24 +197,28 @@ function renderFx() {
 async function makeFx(id, d) {
   const e = CAST.effects[id], span = d.querySelector('[data-takes]'), btn = d.querySelector('[data-go]');
   btn.disabled = true; span.innerHTML = '<span class="dim">making…</span>';
-  for (const k of [...fxTakes.keys()]) if (k.startsWith(id + '#')) fxTakes.delete(k);
+  for (const k of [...fxTakes.keys()]) if (k.startsWith(id + '#')) { fxTakes.delete(k); keep.del('fx:' + k); }
   const out = [];
   for (let n = 1; n <= 3; n++) {
     if (stopAll && n > 1) break;
     try {
       const data = await api('/sound-generation?output_format=mp3_44100_128', { text: e.prompt, duration_seconds: e.secs, prompt_influence: 0.45 }, true);
-      fxTakes.set(id + '#' + n, { data, keep: true }); out.push(n);
+      fxTakes.set(id + '#' + n, { data, keep: true }); keep.put('fx:' + id + '#' + n, { data, keep: true }); out.push(n);
     } catch (err) { log(`${e.name} take ${n}: ${why(err)}`); if (isBlocked(err)) break; }
   }
+  showTakes(id, d, out);
+  if (!out.length) span.innerHTML = '<span class="bad">failed, see the log below (you can edit the words and press Make 3 takes again)</span>';
+  btn.disabled = false; updateZip();
+}
+function showTakes(id, d, out) {
+  const span = d.querySelector('[data-takes]');
   span.innerHTML = '';
   for (const n of out) {
     const t = fxTakes.get(id + '#' + n), u = URL.createObjectURL(new Blob([t.data], { type: 'audio/mpeg' }));
     const w = document.createElement('span'); w.innerHTML = `<button class="alt">▶ ${n}</button><label class="dim"><input type="checkbox" checked> keep</label> `;
-    w.querySelector('button').onclick = () => play(u); w.querySelector('input').onchange = ev => { t.keep = ev.target.checked; updateZip(); };
+    w.querySelector('button').onclick = () => play(u); w.querySelector('input').checked = t.keep; w.querySelector('input').onchange = ev => { t.keep = ev.target.checked; keep.put('fx:' + id + '#' + n, t); updateZip(); };
     span.appendChild(w);
   }
-  if (!out.length) span.innerHTML = '<span class="bad">failed, see the log below (you can edit the words and press Make 3 takes again)</span>';
-  btn.disabled = false; updateZip();
 }
 $('#makeFx').onclick = async () => {
   key(); const b = $('#makeFx'); b.disabled = true; let n = 0; const rows = [...$('#fx').children], ids = Object.keys(CAST.effects || {});
@@ -205,8 +226,9 @@ $('#makeFx').onclick = async () => {
   for (let i = 0; i < ids.length && !stopAll; i++) { if ([...fxTakes.keys()].some(k => k.startsWith(ids[i] + '#'))) { n++; continue; } await makeFx(ids[i], rows[i]); $('#fxCount').textContent = `${++n} of ${ids.length}`; }
   b.disabled = false; making(false);
 };
-function updateZip() { $('#zip').disabled = !clips.size && ![...fxTakes.values()].some(t => t.keep); }
+function updateZip() { const fx = [...fxTakes.values()].some(t => t.keep); $('#zip').disabled = !clips.size && !fx; $('#zipFx').disabled = !fx; }
 
+$('#zipFx').onclick = () => $('#zip').onclick();
 $('#zip').onclick = () => {
   const files = [...clips];
   const byId = {}; for (const [k, t] of fxTakes) if (t.keep) { const id = k.split('#')[0]; byId[id] = (byId[id] || 0) + 1; files.push([`fx/${id}-${byId[id]}.mp3`, t.data]); }
@@ -215,7 +237,7 @@ $('#zip').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'doozie-sounds.zip'; a.click();
 };
 
-fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); renderFx(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
+fetch('voices-cast.json').then(r => r.json()).then(c => { CAST = c; renderCast(); renderFx(); restore(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', '<p class="bad">Could not load the cast list: ' + e.message + '</p>'); });
 $('#stopPlay').onclick = stopSound;
 $('#stopMake').onclick = () => { stopAll = true; stopSound(); log('stopping after the one in progress…'); };
 </script>
