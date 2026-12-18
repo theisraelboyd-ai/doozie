@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B146 · 2026-12-18 · Thistlebridge: the story (fires, army, dragon, burnt town) carries on from round to round so short knock-out rounds still get there; hay bales thud, soldiers get a punch, the dragon's fire roars, the crowd cheers at the gates, and recorded music replaces the synth tune
 - B145 · 2026-12-18 · Track fun: a short panel of 8 plain sliders you can open mid-race on any track (LB+RB+B, F8 or the 🎚 button): speed, boost, weapon boxes, knock-out distance, jump height, plus three of the track's own; the long Feel Lab list is gone
 - B144 · 2026-12-18 · Thistlebridge: the good weapons hide in hay carts out in the fields and market stalls in the courtyard (no empty crate stacks)
 - B143 · 2026-12-18 · Tsunami Beach sign stands on the sea-side edge at the end of the cliff-top straight; shoot it and it falls out over the cliff onto the rocks as a sloping bridge to jump from; also fixes Jo's vote screen, where the track question stopped appearing once there were 6 track maps

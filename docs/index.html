@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":145,"date":"2026-12-18","name":"Track fun: a short panel of 8 plain sliders you can open mid-race on any track (LB+RB+B, F8 or the 🎚 button): speed, boost, weapon boxes, knock-out distance, jump height, plus three of the track's own; the long Feel Lab list is gone"};
+const BUILD = {"n":146,"date":"2026-12-18","name":"Thistlebridge: the story (fires, army, dragon, burnt town) carries on from round to round so short knock-out rounds still get there; hay bales thud, soldiers get a punch, the dragon's fire roars, the crowd cheers at the gates, and recorded music replaces the synth tune"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -17944,7 +17944,7 @@ function thSmashTick(dt, live) {
       const sp = Math.hypot(c.vel.x, c.vel.y);
       burst(o.x, o.y + 1, o.z, o.K.burst[0], 14, 6 + sp * 0.15, 6, 0.9); burst(o.x, o.y + 1.2, o.z, o.K.burst[1], 8, 5, 8, 1);
       c.vel.x *= o.K.slow; c.vel.y *= o.K.slow;
-      sfx('ko.smash', c, 0.25);
+      sfx('bump', c, 0.45);
       if (c.human) rumble(c, 0.3, 0.4, 90);
       break;
     }
@@ -17972,7 +17972,7 @@ function thistleTick(dt, t) {
     const fr = TB.innFrame;
     if (D.t > TUNING.thistle.doorBack && !live.some(c => Math.hypot(c.pos.x - fr.x, c.pos.z - fr.z) < 30)) thDoorStand();
   }
-  if (state === 'countdown' || state === 'menu') { if (!D.up) thDoorStand(); TH.rung = false; if (!TH.fresh) { TH.fresh = true; thSmashReset(); thStoryReset(); } } else TH.fresh = false;
+  if (state === 'countdown' || state === 'menu') { if (!D.up) thDoorStand(); TH.rung = false; if (!TH.fresh) { TH.fresh = true; thSmashReset(); thStoryRound(); } } else TH.fresh = false;
   thSmashTick(dt, live);
   // the bell rings on the last lap (or once it's down to the final two in a knock-out)
   const B = TH.bell, last = state === 'race' && (settings.mode === 'laps' ? typeof finalLapSaid !== 'undefined' && finalLapSaid : live.length === 2 && cars.filter(c => c.active).length > 2);
@@ -18015,10 +18015,10 @@ window.__thistle = { TB: THISTLE, TH, tuning: TUNING.thistle, smash: thSmashDoor
 // head for the East Gate. A new round puts everything back.
 // steps: [leader's lap, from section number (0 = Castle Courtyard ... 8 = East Gate), what happens]
 const TH_STEPS = [[1, 6, 'fires1'], [2, 0, 'army'], [2, 2, 'crowdHalf'], [2, 3, 'dragon'], [2, 6, 'fires2'], [3, 0, 'flee'], [3, 3, 'burnt'], [3, 7, 'portcullis']];
-TH.story = { step: 0, crowd: 1, army: 0, armyD: 0, dragon: 0, dragonT: 0, cycle: 'idle', cycT: 0, ports: 0, trees: false };
+TH.story = { step: 0, base: 0, round: 0, crowd: 1, army: 0, armyD: 0, dragon: 0, dragonT: 0, cycle: 'idle', cycT: 0, ports: 0, trees: false };
 function thStoryReset() {
   const TB = THISTLE, S = TH.story;
-  S.step = 0; S.crowd = 1; S.army = 0; S.armyD = 0; S.dragon = 0; S.dragonT = 0; S.cycle = 'idle'; S.cycT = 0; S.ports = 0;
+  S.step = 0; S.base = 0; S.round = 0; S.crowd = 1; S.army = 0; S.armyD = 0; S.dragon = 0; S.dragonT = 0; S.cycle = 'idle'; S.cycT = 0; S.ports = 0;
   for (const b of TB.burn || []) { b.state = 0; b.mesh.material = TB.houseMat; b.fire.visible = false; }
   thTreesBurn(false);
   if (TB.army) { for (const k of ['legs', 'body', 'head', 'shield', 'spear']) TB.army[k].visible = false; for (const m of TB.army.men) { m.down = 0; m.flee = 0; m.gone = false; } }
@@ -18050,13 +18050,20 @@ function thStoryDo(what, instant) {
   if (what === 'burnt') { burn('town1', 2); burn('farm', 2); burn('town2', 1); S.crowd = 0; TB.wreck.g.visible = true; thTreesBurn(true); }
   if (what === 'portcullis') { S.ports = 1; for (const p of TB.ports) p.g.visible = true; }
 }
-function thLeader(live) {
+// How far the story has got, in laps (1.5 = halfway round lap 2). It carries on across the rounds of a
+// match (Quentin, 12-18: knock-out rounds often end before lap 2, so a fresh round never reached the
+// army or the dragon); a new match, or switching tracks, starts it again.
+function thStoryLaps(live) {
   let lead = null; for (const c of live) if (!lead || c.prog > lead.prog) lead = c;
-  if (!lead) return null;
-  const lap = Math.floor(Math.max(0, lead.prog - (lead.startProg || 0)) / N) + 1, f = lead.idx / N, secs = curTrack.sections || [];
-  let sec = 0; secs.forEach((s, i) => { if (f >= s.from) sec = i; });
-  return { lead, lap, sec };
+  if (lead) TH.story.round = Math.max(TH.story.round, Math.max(0, lead.prog - (lead.startProg || 0)) / N);
+  return TH.story.base + TH.story.round;
 }
+function thStepAt(step) { const [lap, sec] = step, secs = curTrack.sections || []; return lap - 1 + (secs[sec] ? secs[sec].from : 0); }
+function thStoryRound() {
+  if (TH.newMatch || !TH.story.step) { TH.newMatch = false; thStoryReset(); return; }
+  TH.story.base += TH.story.round; TH.story.round = 0; // a new round in the same match: the story goes on from where it was
+}
+if (typeof startMatch === 'function') { const thBaseStartMatch = startMatch; startMatch = function () { TH.newMatch = true; return thBaseStartMatch.apply(this, arguments); }; }
 function thPathAt(d, out) { // the army's route: out of the North Gate along the west field, then round the march loop
   const A = THISTLE.ARMY, G = [-30, -135], lead = Math.hypot(A[0][0] - G[0], A[0][1] - G[1]);
   if (d < lead) { const u = d / lead; out.x = G[0] + (A[0][0] - G[0]) * u; out.z = G[1] + (A[0][1] - G[1]) * u; out.h = Math.atan2(A[0][0] - G[0], A[0][1] - G[1]); return out; }
@@ -18084,7 +18091,7 @@ function thArmyTick(dt, t, live) {
       const dx = m.x - c.pos.x, dz = m.z - c.pos.z, d = Math.hypot(dx, dz);
       if (d < 2.4 && (c.y || 0) < 2) {
         const sp = Math.hypot(c.vel.x, c.vel.y); m.down = 4; m.vx = c.vel.x * 0.7 + dx / (d || 1) * 4; m.vz = c.vel.y * 0.7 + dz / (d || 1) * 4;
-        c.vel.x *= 0.82; c.vel.y *= 0.82; burst(m.x, m.y + 1.5, m.z, 0xb71c1c, 6, 5, 6, 0.6); sfx('ko.smash', c, Math.min(0.4, sp / 60)); if (c.human) rumble(c, 0.3, 0.3, 90);
+        c.vel.x *= 0.82; c.vel.y *= 0.82; burst(m.x, m.y + 1.5, m.z, 0xb71c1c, 6, 5, 6, 0.6); sfx('punch', c, Math.min(0.6, 0.2 + sp / 60)); if (c.human) rumble(c, 0.3, 0.3, 90);
         break;
       }
     }
@@ -18124,7 +18131,7 @@ function thDragonTick(dt, t, live) {
   const near = live.some(c => Math.hypot(c.pos.x - mid.x, c.pos.z - mid.z) < 260);
   S.cycT += dt;
   if (S.cycle === 'idle' && S.cycT > P2.breathEvery && near) { S.cycle = 'inhale'; S.cycT = 0; sfx('volcano.rumble', { x: D.x, z: D.z }, 0.7); }
-  if (S.cycle === 'inhale' && S.cycT > 1.4) { S.cycle = 'breath'; S.cycT = 0; sfx('lava.hiss', { x: mid.x, z: mid.z }, 1); }
+  if (S.cycle === 'inhale' && S.cycT > 1.4) { S.cycle = 'breath'; S.cycT = 0; sfx('fire.flame', { x: mid.x, z: mid.z }, 1); }
   if (S.cycle === 'breath' && S.cycT > P2.breathTime) { S.cycle = 'idle'; S.cycT = 0; }
   const inh = S.cycle === 'inhale' ? S.cycT / 1.4 : 0, br = S.cycle === 'breath' ? S.cycT / P2.breathTime : -1;
   D.neck.rotation.x = -0.35 * inh + (br >= 0 ? 0.25 : 0);
@@ -18138,7 +18145,7 @@ function thDragonTick(dt, t, live) {
   // the head looks at where it's breathing
   const yaw = Math.atan2(thTgt.x - D.x, thTgt.z - D.z) - D.face; D.neck.rotation.y = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
   if (br < 0) { D.breath.visible = false; return; }
-  D.breath.visible = true; D.breath.position.copy(thMouth); D.breath.lookAt(thTgt);
+  D.breath.visible = true; D.breath.position.copy(thMouth); D.breath.lookAt(thTgt); S.tgt = { x: thTgt.x, z: thTgt.z, mx: thMouth.x, mz: thMouth.z };
   const L = thMouth.distanceTo(thTgt) + 6, fl = 1 + Math.sin(t * 40) * 0.08;
   D.bo.scale.set(9 * fl, L, 9 * fl); D.bi.scale.set(4.5 * fl, L * 0.92, 4.5 * fl);
   if (Math.random() < 0.8) { const v = Math.random(); burst(thMouth.x + (thTgt.x - thMouth.x) * (0.5 + v * 0.5), thMouth.y + (thTgt.y - thMouth.y) * (0.5 + v * 0.5) + 1, thMouth.z + (thTgt.z - thMouth.z) * (0.5 + v * 0.5), Math.random() < 0.5 ? 0xff6f00 : 0xffeb3b, 3, 6, 5, 0.6); }
@@ -18152,12 +18159,15 @@ function thDragonTick(dt, t, live) {
 }
 function thStoryTick(dt, t, live) {
   const TB = THISTLE, S = TH.story, P2 = TUNING.thistle;
+  // the townsfolk roar as the cars come in through a gate (while there's anyone left to cheer)
+  TH.cheerT = (TH.cheerT || 0) - dt;
+  if (state === 'race' && S.crowd > 0 && TH.cheerT <= 0) for (const c of live) { const d = thTownD(c.pos.x, c.pos.z); if (d < TB.TOWN.r - 5 && d > TB.TOWN.r - 30) { TH.cheerT = 9; sfx('cheer', { x: c.pos.x, z: c.pos.z }, 0.45 * S.crowd); break; } }
   if (!P2.story || !TB.burn) return;
   // move the story on as the leader gets round
   if (state === 'race') {
     while (S.step < Math.min(P2.storySkip, TH_STEPS.length)) thStoryDo(TH_STEPS[S.step++][2], true);
-    const L = thLeader(live);
-    if (L) while (S.step < TH_STEPS.length && (L.lap > TH_STEPS[S.step][0] || (L.lap === TH_STEPS[S.step][0] && L.sec >= TH_STEPS[S.step][1]))) thStoryDo(TH_STEPS[S.step++][2], false);
+    const at = thStoryLaps(live);
+    while (S.step < TH_STEPS.length && at >= thStepAt(TH_STEPS[S.step])) thStoryDo(TH_STEPS[S.step++][2], false);
   }
   // fires flicker; smoke rises from the ones near the camera
   let spawn = 0;
@@ -18184,6 +18194,9 @@ function thPuff(x, y, z, s) {
   p.m.position.set(x + (Math.random() - 0.5) * 3, y, z + (Math.random() - 0.5) * 3); p.m.scale.setScalar(p.s);
 }
 window.__thistle.story = n => { thStoryReset(); for (let i = 0; i < n && i < TH_STEPS.length; i++) thStoryDo(TH_STEPS[i][2], true); TH.story.step = Math.min(n, TH_STEPS.length); };
+// music: no Thistlebridge song yet, and the synth fallback sounded odd here (Quentin, 12-18), so the recorded
+// menu song plays until a proper one (docs/music/thistle/) is made
+if (typeof THEME_SONG !== 'undefined' && !THEME_SONG.thistle) THEME_SONG.thistle = 'lobby';
 
 // ===== src/28-volcano.js =====
 // ---------- Volcano Run: the volcano wakes up a bit more each lap, then blows ----------
