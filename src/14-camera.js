@@ -630,7 +630,6 @@ function wantShot(style, rd, speedK, dt, info) {
 }
 
 function steerCamera(dt, leadIdx, leadSpeed, info) {
-  if (CT.onlyChase && settings.cam !== 'director') settings.cam = 'director'; // (an old saved style, or R3 pressed, can't move it off the chase)
   const style = settings.cam;
   camT += dt;
   if (style === 'classic') { camYaw = Math.PI; camPitch = CAM_PITCH; camSwing = 0; camZoomMin = CT.zoomMin; camAimBias = 0; return 50; }
@@ -752,6 +751,7 @@ function setFov(f, dt) {
 const camPts = []; let camLeadP = null;
 function updateCamera(dt) {
   camInputTick();
+  if (CT.onlyChase && settings.cam !== 'director') settings.cam = 'director'; // (an old saved style, or R3 pressed, can't move it off the chase)
   let want = new T.Vector3(), dist, wantY = camTarget.y, fov = 50;
   const alive = activeCars().filter(c => c.alive && !c.falling);
   if (camFocus) {
