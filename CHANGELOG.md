@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B123 · 2026-12-18 · 17 realistic weapon effects in the sound studio (the 12 already made are skipped); weapons that still beeped play their recorded sound once one exists
 - B122 · 2026-12-18 · Quentin's recorded voices (11 characters, 264 lines) and 12 realistic sound effects are in the game, replacing the synth versions
 - B121 · 2026-12-18 · Sound studio: a Save effects button, and every take and line is kept in the browser so a reload brings them back
 - B120 · 2026-12-18 · Gaston's lines play up the friendly French vs English rivalry

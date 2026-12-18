@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":122,"date":"2026-12-18","name":"Quentin's recorded voices (11 characters, 264 lines) and 12 realistic sound effects are in the game, replacing the synth versions"};
+const BUILD = {"n":123,"date":"2026-12-18","name":"17 realistic weapon effects in the sound studio (the 12 already made are skipped); weapons that still beeped play their recorded sound once one exists"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8153,13 +8153,14 @@ function duckMusic(depth = 1, hold = 0.25, back = 0.9) {
 }
 
 // ----- the old simple calls, still used around the game (now click-free and cheaper) -----
+let legacyQuiet = false; // true while a recorded weapon sound stands in for the old beeps
 function tone(freq, dur, type = 'square', vol = 0.12, slide = 0) {
-  if (!actx) return;
+  if (!actx || legacyQuiet) return;
   const t = actx.currentTime, g = aEnv(aG(sfxBus), t, 0.004, vol * TUNING.sound.sfx, dur), o = aO(type, freq, t, dur, aF('lowpass', 5200, 0.5, g));
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
 }
 function noise(dur, vol = 0.2, freq = 800) {
-  if (!actx) return;
+  if (!actx || legacyQuiet) return;
   const t = actx.currentTime, g = aG(sfxBus, vol * TUNING.sound.sfx);
   g.gain.setValueAtTime(vol * TUNING.sound.sfx, t); g.gain.linearRampToValueAtTime(0, t + dur);
   aN(t, dur, aF('lowpass', freq, 0.7, g));
@@ -8427,8 +8428,10 @@ function sfxSample(name, t, out, k) {
   return true;
 }
 // play a named sound. at = car | {x,z} | null, k = strength 0..1
+let sfxHeard = ''; // last sound asked for (tests)
 function sfx(name, at, k = 1) {
   if (!actx || actx.state !== 'running' || settings.sound === 'off') return;
+  sfxHeard = name;
   const s = SFX[name] || SFX['ui.toggle'], now = actx.currentTime;
   const gap = s.gap || 0, last = sfxLast.get(name) || -1;
   if (gap && now - last < gap) return;
@@ -12629,7 +12632,19 @@ function soundTick() {
   waveRoarTick();
   haloLearn();
 }
-window.__sound = { start: () => audio(), haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
+// weapons that still beep the old way get their recorded sound (docs/sfx fire.<weapon>) when there is one
+const WEAPON_FIRE = { oil: 'fire.oil', mine: 'fire.mine', missile: 'fire.missile', drum: 'fire.drum', flame: 'fire.flame', shock: 'fire.shock', shield: 'fire.shield', ram: 'fire.ram' };
+if (typeof useItem === 'function') {
+  const baseUseSnd = useItem;
+  useItem = function (car) {
+    const name = car && WEAPON_FIRE[car.item], rec = name && typeof sfxFiles !== 'undefined' && sfxFiles.bufs.has(name);
+    if (!rec) return baseUseSnd.apply(this, arguments);
+    legacyQuiet = true; let r;
+    try { r = baseUseSnd.apply(this, arguments); } finally { legacyQuiet = false; }
+    sfx(name, car, 1); return r;
+  };
+}
+window.__sound = { start: () => audio(), useItem: c => useItem(c), get heard() { return sfxHeard; }, haloFlight: c => haloFlight(c), get haloCal() { return haloCal; }, engines, sfx: (n, at, k) => sfx(n, at, k), names: () => Object.keys(SFX), cheer, get ctx() { return actx; }, get master() { return masterBus; } };
 // phones: stop all sound the moment the page is hidden or closed, carry on when it comes back
 function pauseAudioForHidden() { if (actx && actx.state === 'running') actx.suspend().catch(() => {}); }
 document.addEventListener('visibilitychange', () => {
