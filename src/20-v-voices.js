@@ -7,7 +7,7 @@
 // Events: start, pickup, fire, hurt, ko, win. Kept sparse: one voice at a time, a gap between lines, and the
 // everyday ones (pickup, fire, hurt) only some of the time. Your own car talks more than the computer's.
 TUNING.sound.voices = 1.2;     // voice level
-TUNING.sound.voiceGap = 2.5;   // least seconds between any two lines
+TUNING.sound.voiceGap = 1.5;   // least seconds between any two lines (lines are one-second barks)
 TUNING.sound.voiceChat = 0.5;  // how chatty: chance an everyday moment gets a line (knock-outs and wins always do)
 TUNING_RANGES.sound.voices = [0, 3, 0.05, 'Sound: character voices level'];
 TUNING_RANGES.sound.voiceGap = [0.5, 10, 0.5, 'Sound: least gap between voice lines (s)'];
