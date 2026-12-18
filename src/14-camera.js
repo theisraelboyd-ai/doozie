@@ -39,6 +39,7 @@ TUNING.camera = {
   signBack: 30,          // ...the camera sits this far behind the ramp lip...
   signHigh: 22,          // ...and this high above it
   signHold: 1.2,         // Tsunami Beach sign ramp: the wide shot of the flight holds this long after the last car lands (s)
+  tubeCam: 0,            // Starport corkscrew: 1 = the old tunnel camera on the tube's axis; 0 = the plain chase cam (Quentin, 12-18: chase cam all race; 28-starport.js keeps it inside the tube)
   tubeBack: 22,          // Starport corkscrew: the tunnel camera rides on the tube's axis this far behind the last car in it (m)...
   tubeRoll: 1,           // ...and turns with the road (1 = with it, 0 = stays level)
   blowPitch: 0.5,       // Volcano: the eruption shot (the mountain blowing while every car is on the straight): tilt...
@@ -191,6 +192,7 @@ TUNING_RANGES.camera = {
   signBack: [0, 120, 1, 'Sign ramp flight: camera behind the lip (m)'],
   signHigh: [5, 80, 1, 'Sign ramp flight: camera height (m)'],
   signHold: [0, 5, 0.1, 'Sign ramp flight: wide shot holds after landing (s)'],
+  tubeCam: [0, 1, 1, 'Corkscrew: tunnel cam (0 = chase cam)'],
   tubeBack: [8, 60, 1, 'Corkscrew tunnel cam: behind the last car (m)'],
   tubeRoll: [0, 1, 0.05, 'Corkscrew tunnel cam: turns with the road'],
   blowPitch: [0.05, 1, 0.01, 'Eruption shot: tilt'],
@@ -811,7 +813,7 @@ function updateCamera(dt) {
     // Starport: cars in the corkscrew: the camera rides its axis, behind the last car in it, looking down the tube
     const tb = curTrack.id === 'starport' && typeof STARPORT !== 'undefined' && STARPORT.tube;
     camTube = false; camTubeRoll = 0;
-    if (rk && tb) {
+    if (rk && tb && CT.tubeCam > 0) {
       // (until the camera itself, tubeBack behind the last car, is out of the far end)
       const inTube = k => { let d = k - tb.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; return d >= -15 / SPACING && d <= tb.len + (CT.tubeBack + 10) / SPACING; };
       let back = null, any = false; for (const c of alive) { if (inTube(c.idx)) any = true; if (!back || c.prog < back.prog) back = c; }
@@ -875,7 +877,7 @@ function updateCamera(dt) {
     camPts.length = 0;
     for (const c of alive) { const p = (c._camP = c._camP || new T.Vector3()); p.set(c.pos.x, (c.gy || 0) + (c.y || 0) + 0.6, c.pos.z); camPts.push(p); }
     // (in Starport's corkscrew the cars are drawn rolled round the tube: frame them where they're drawn)
-    if (camTube) for (const c of alive) if (c.spRolled && c.mesh) c._camP.copy(c.mesh.group.position);
+    for (const c of alive) if (c.spRolled && c.mesh) c._camP.copy(c.mesh.group.position);
     if (settings.cam !== 'classic' && CT.leadRoom > 0) {
       const ai = Math.round(lead.idx + CT.leadRoom / SPACING), ap = P[((ai % N) + N) % N];
       const p = (camLeadP = camLeadP || new T.Vector3()); p.set(ap.x, (ap.y || 0) + 0.6, ap.z); camPts.push(p);

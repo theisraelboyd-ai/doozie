@@ -600,6 +600,34 @@ function spSweepCam(dt) {
   // everyone is in this shot: nobody is knocked out as off screen while it's up
   if (e > 0.3 && !(typeof netClient !== 'undefined' && netClient)) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, -0.001);
 }
+// The corkscrew with the plain chase camera (Quentin, 12-18: chase cam all race; the tunnel cam glitched): while
+// cars are in it the chase camera is drawn in towards the tube's axis, so it looks down the tube at them and never
+// sits outside the twisting deck (above the tube, the deck rolled over the top hid the cars) or through it
+const TB = { w: 0, look: new T.Vector3(), dir: new T.Vector3() };
+function spTubeCam(dt) {
+  const t = STARPORT.tube; if (!t || (TUNING.camera && TUNING.camera.tubeCam > 0)) { TB.w = 0; return; }
+  const near = k => { let d = k - t.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; return d >= -40 / SPACING && d <= t.len + 25 / SPACING; };
+  const alive = activeCars().filter(c => c.alive && !c.falling), any = alive.some(c => near(c.idx));
+  TB.w = Math.max(0, Math.min(1, TB.w + (any ? 1 : -1) * dt * 2.5));
+  if (TB.w <= 0 || !alive.length) return;
+  const e = TB.w * TB.w * (3 - 2 * TB.w), cp = camera.position;
+  // where the chase camera was looking, and the cars where they're drawn (rolled round the tube)
+  camera.getWorldDirection(TB.dir);
+  const look0 = cp.clone().addScaledVector(TB.dir, Math.max(10, cp.distanceTo(camTarget)));
+  let n = 0; TB.look.set(0, 0, 0);
+  for (const c of alive) if (near(c.idx)) { TB.look.add(c.mesh.group.position); n++; }
+  if (n) TB.look.multiplyScalar(1 / n); else TB.look.copy(look0);
+  // the camera's own spot, pulled towards the axis: never more than 6 m off it, level with it
+  const kc = nearestOnTrack(cp.x, cp.z).i, R = STARPORT.tubeR, ay = P[kc].y + R;
+  const lat = (cp.x - P[kc].x) * NRM[kc].x + (cp.z - P[kc].z) * NRM[kc].z;
+  let dy = cp.y - ay, dl = lat; const r = Math.hypot(dy, dl), lim = 6;
+  if (r > lim) { dy *= lim / r; dl *= lim / r; }
+  const wx = cp.x - NRM[kc].x * (lat - dl), wz = cp.z - NRM[kc].z * (lat - dl), wy = ay + dy;
+  cp.set(cp.x + (wx - cp.x) * e, cp.y + (wy - cp.y) * e, cp.z + (wz - cp.z) * e);
+  camera.lookAt(look0.lerp(TB.look, e)); camera.updateMatrixWorld();
+  // the view is pulled in tight down the tube: nobody near it is knocked out as off screen meanwhile
+  if (e > 0.3 && !(typeof netClient !== 'undefined' && netClient)) for (const c of alive) if (near(c.idx) || c.prog < Math.max(...alive.map(o => o.prog))) c.off = Math.min(c.off || 0, -0.001);
+}
 const spBaseUpdateCamera = updateCamera;
-updateCamera = function (dt) { spBaseUpdateCamera(dt); if (spOn()) spSweepCam(dt); else if (SW.w) { SW.w = 0; SW.q = null; } };
+updateCamera = function (dt) { spBaseUpdateCamera(dt); if (spOn()) spTubeCam(dt); if (spOn()) spSweepCam(dt); else if (SW.w) { SW.w = 0; SW.q = null; } };
 window.__sp.sweep = SW;
