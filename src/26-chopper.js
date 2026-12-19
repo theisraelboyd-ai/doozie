@@ -390,6 +390,7 @@ function chopperNext(p) {
 // ===== rider side (this phone is flying a chopper) =====
 const heliView = {
   k: 0, n: 0, name: '', riders: 1, mates: [], car: -1, ship: false, hits: 0, gifts: 0, boosts: 0, ui: false,
+  view: 'front', off: new T.Vector3(), loff: new T.Vector3(), camCar: -1,
   mode: 'bomb', cd: { bomb: 0, gift: 0, boost: 0 }, // which power is picked, and when each one is ready again
   me: String(URLQ.get('name') || '').replace(/[^\w '\-]/g, '').slice(0, 12) || 'Guest',
   cp: new T.Vector3(), lp: new T.Vector3(), camOn: false, aim: null, zone: null,
@@ -417,11 +418,15 @@ function chopperRiderStart() {
   #heli-sure > div { background: #13233a; border: 3px solid #fff; border-radius: 20px; padding: 18px 22px; text-align: center; font-weight: 900; font-size: 20px; }
   #heli-sure button { font: 900 18px system-ui; border: 0; border-radius: 14px; padding: 12px 22px; margin: 12px 6px 0; }
   #heli-stay { background: #66bb6a; color: #111; } #heli-go { background: #546e7a; color: #fff; }
-  #heli-powers { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-  .hl-pow { --pc: #ff1744; width: 74px; height: 74px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); background: conic-gradient(var(--pc) var(--fill, 100%), #37474f 0); color: #fff; font: 900 11px system-ui; box-shadow: 0 5px 0 rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; opacity: .75; transition: transform .15s, opacity .15s; }
-  .hl-pow b { font-size: 30px; } .hl-pow.on { opacity: 1; border: 4px solid #fff; transform: scale(1.22); box-shadow: 0 5px 0 rgba(0,0,0,.4), 0 0 22px var(--pc); margin-right: 8px; }
+  #heli-powers { position: absolute; right: 12px; top: 56px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+  .hl-pow { --pc: #ff1744; width: 68px; height: 68px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); background: conic-gradient(var(--pc) var(--fill, 100%), #37474f 0); color: #fff; font: 900 11px system-ui; box-shadow: 0 5px 0 rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; opacity: .75; transition: transform .15s, opacity .15s; }
+  .hl-pow b { font-size: 30px; } .hl-pow.on { opacity: 1; border: 4px solid #fff; transform: scale(1.18); box-shadow: 0 5px 0 rgba(0,0,0,.4), 0 0 22px var(--pc); margin-right: 8px; }
   .hl-pow.cool { color: #cfd8dc; }
   #heli-pow-gift { --pc: #ffb300; } #heli-pow-boost { --pc: #00b0ff; }
+  #heli-views { position: absolute; left: 10px; top: 54px; display: flex; gap: 6px; align-items: center; }
+  #heli-views .lbl { font-weight: 900; font-size: 18px; }
+  .hl-view { border: 2px solid rgba(255,255,255,.4); border-radius: 12px; padding: 6px 10px; background: rgba(10,20,35,.75); color: #fff; font: 900 12px system-ui; min-height: 34px; }
+  .hl-view.on { background: #fff; color: #13233a; border-color: #fff; }
   #heli-chips { position: absolute; left: 50%; bottom: 10px; transform: translateX(-54%); display: flex; gap: 8px; align-items: center; }
   #heli-chips .lbl { font-weight: 900; font-size: 13px; background: rgba(10,20,35,.7); border-radius: 999px; padding: 4px 10px; }
   .hl-chip { border: 3px solid rgba(255,255,255,.35); border-radius: 16px; padding: 6px 12px 6px 8px; background: rgba(10,20,35,.75); color: #fff; font: 900 14px system-ui; display: flex; align-items: center; gap: 6px; min-height: 44px; }
@@ -445,7 +450,7 @@ function chopperRiderStart() {
   #heli-wait .big { font-size: 64px; animation: hlbob 1.6s ease-in-out infinite; }
   #heli-wait .t1 { font-size: 26px; font-weight: 900; } #heli-wait .t2 { font-size: 16px; font-weight: 700; opacity: .85; max-width: 80vw; }
   @keyframes hlbob { 50% { transform: translateY(-10px) rotate(-4deg); } }
-  #heli-fs { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); background: #ffca28; color: #13233a; font-weight: 900; font-size: 18px; border-radius: 999px; padding: 8px 18px; box-shadow: 0 4px 0 rgba(0,0,0,.35); pointer-events: none; z-index: 4; animation: hlbob 1.6s ease-in-out infinite; white-space: nowrap; }
+  #heli-fs { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); background: #ffca28; color: #13233a; font-weight: 900; font-size: 18px; border-radius: 999px; padding: 8px 18px; box-shadow: 0 4px 0 rgba(0,0,0,.35); pointer-events: none; z-index: 4; animation: hlbob 1.6s ease-in-out infinite; white-space: nowrap; }
   #heli-turn { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px; background: #0d1b2a; color: #ffca28; font: 900 26px system-ui; text-align: center; padding: 20px; }
   #heli-turn .ph { font-size: 80px; animation: hlturn 1.8s ease-in-out infinite; }
   @keyframes hlturn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
@@ -455,6 +460,7 @@ function chopperRiderStart() {
   el.innerHTML = `<div id="heli-look"></div><div id="heli-vig"></div>
     <div id="heli-me"><span class="hl-name" id="heli-name">🚁 ${heliView.me.toUpperCase()}</span><span class="hl-hits" id="heli-hits">💥 0</span></div>
     <button id="heli-leave" aria-label="Leave">✕</button>
+    <div id="heli-views"><span class="lbl">🎥</span><button class="hl-view on" data-v="front">IN FRONT</button><button class="hl-view" data-v="side">SIDE</button><button class="hl-view" data-v="behind">BEHIND</button></div>
     <div id="heli-chips"></div>
     <div id="heli-powers">
       <button class="hl-pow on" id="heli-pow-bomb" data-k="bomb"><b>💣</b><span>BOMB</span></button>
@@ -483,19 +489,28 @@ function chopperRiderStart() {
     document.querySelectorAll('.hl-pow').forEach(x => x.classList.toggle('on', x.dataset.k === k));
     heliSay(HELI_POW[k].pick, 3000);
   }));
-  $('heli-leave').onclick = () => { $('heli-sure').style.display = 'flex'; };
-  $('heli-stay').onclick = () => { $('heli-sure').style.display = 'none'; };
-  $('heli-go').onclick = () => {
+  // the view: in front of the car looking back at it, from the side, or behind it
+  document.querySelectorAll('.hl-view').forEach(b => b.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); heliView.view = b.dataset.v;
+    document.querySelectorAll('.hl-view').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  $('heli-leave').addEventListener('pointerup', e => { e.stopPropagation(); $('heli-sure').style.display = 'flex'; });
+  $('heli-stay').addEventListener('pointerup', e => { e.stopPropagation(); $('heli-sure').style.display = 'none'; });
+  $('heli-go').addEventListener('pointerup', e => {
+    e.stopPropagation();
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (x) {}
     const q = new URLSearchParams({ join: URLQ.get('room') || '' });
     if (URLQ.get('peerhost')) { q.set('peerhost', URLQ.get('peerhost')); q.set('peerport', URLQ.get('peerport') || '9000'); }
-    netSend({ t: 'bye' });
+    netSend({ t: 'bye' }); heliView.leaving = true;
     location.href = location.pathname + '?' + q.toString();
-  };
+  });
   // first tap anywhere: full screen, lock sideways and keep the screen awake
   // (a phone only allows full screen from the END of a tap – pointerup/click, not pointerdown – and
   // it's lost when the controller page opens this one, so keep asking until it sticks)
-  for (const ev of ['pointerup', 'click']) document.addEventListener(ev, () => { if (!document.fullscreenElement) heliGrabScreen(); }, true);
+  // (not for the leave buttons: going full screen mid-tap moved them, so Leave never got its tap)
+  for (const ev of ['pointerup', 'click']) document.addEventListener(ev, e => { if (!document.fullscreenElement && !heliView.leaving && !(e.target.closest && e.target.closest('#heli-leave, #heli-sure'))) heliGrabScreen(); }, true);
   camera.near = 0.3; camera.updateProjectionMatrix();
+  settings.sound = 'sfx'; // the TV plays the music; the phone only makes its own bangs and blips (not saved)
   setInterval(heliUiTick, 200);
   setInterval(() => netSend({ t: 'hb' }), 1000); // still here
   window.addEventListener('pagehide', () => netSend({ t: 'bye' }));
@@ -594,6 +609,7 @@ function heliUiTick() {
     heliView.idle += 0.2;
     if (heliView.drops >= 3) heliSay('Psst… tap a car at the bottom to <b>chase someone else</b> 🎯', 4500, 'chips');
     if (heliView.drops >= 6 && heliView.ship) heliSay('Starport is FAST – aim well ahead of them! 🚀', 4000, 'fast');
+    if (heliView.drops >= 5) heliSay('Tap 🎥 at the top to watch from <b>the side</b> or <b>behind</b>!', 4500, 'views');
     if (heliView.drops >= 2) heliSay('Try 🎁 and ⚡ on the right – you can <b>help</b> a car too!', 4500, 'powers');
     if (heliView.idle > 14 && heliView.cd[heliView.mode] < now) { heliView.idle = 0; heliSay(heliView.mode === 'bomb' ? ['Your bomb is ready! Tap a car! 👆', 'Go on, bomb someone! 😈', `Tap ${heliCarTag(heliView.car)} – I dare you!`][Math.floor(Math.random() * 3)] : HELI_POW[heliView.mode].idle, 3500); }
   }
@@ -689,16 +705,31 @@ function chopperCamera(rdt) {
   // my own craft isn't drawn: the camera sits in it
   if (!h.userData.mine) { h.userData.mine = true; h.traverse(o => o.layers.set(1)); }
   const c = cars[heliView.car];
-  hvW.copy(h.position); hvW.y -= 1;
-  // look at the car, a little towards us, so the road it's about to drive onto is in the middle
   if (heliCarOkHere(c)) {
-    hvV.copy(c.mesh.group.position);
-    hvS.set(h.position.x, hvV.y, h.position.z);
-    hvV.lerp(hvS, 0.3);
-  } else hvV.set(h.position.x, h.position.y - 14, h.position.z).addScaledVector(hvDir.set(0, 0, 1).applyQuaternion(h.quaternion).setY(0), -12);
-  if (!heliView.camOn || heliView.cp.distanceTo(hvW) > 40) { heliView.cp.copy(hvW); heliView.lp.copy(hvV); heliView.camOn = true; }
-  heliView.cp.lerp(hvW, 1 - Math.exp(-10 * rdt));
-  heliView.lp.lerp(hvV, 1 - Math.exp(-6 * rdt));
+    // the camera hangs off the car you're chasing, along the road: in front looking back, beside it, or behind it
+    const g = c.mesh.group.position, k0 = c.idx, k1 = (k0 + Math.max(1, Math.round(4 / Math.max(0.1, SPACING)))) % N;
+    let fx = P[k1].x - P[k0].x, fz = P[k1].z - P[k0].z; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    const sp = Math.hypot(c.vel.x, c.vel.y), v = heliView.view;
+    let ox, oy, oz, lx, ly, lz;
+    if (v === 'side') { const d = 4 + sp * 0.15; ox = fx * d + fz * 15; oz = fz * d - fx * 15; oy = 7; lx = fx * 5; lz = fz * 5; ly = 0.5; }
+    else if (v === 'behind') { ox = -fx * 14; oz = -fz * 14; oy = 8; lx = fx * 9; lz = fz * 9; ly = 0; }
+    else { const d = 18 + sp * 0.3; ox = fx * d + fz * 4; oz = fz * d - fx * 4; oy = 13; lx = ox * 0.3; lz = oz * 0.3; ly = 0; }
+    hvW.set(ox, oy, oz); hvV.set(lx, ly, lz);
+    if (heliView.camCar !== heliView.car || !heliView.camOn) { heliView.off.copy(hvW); heliView.loff.copy(hvV); heliView.camCar = heliView.car; heliView.camOn = true; }
+    heliView.off.lerp(hvW, 1 - Math.exp(-4 * rdt)); heliView.loff.lerp(hvV, 1 - Math.exp(-4 * rdt));
+    heliView.cp.copy(g).add(heliView.off);
+    const floor = groundYAt(heliView.cp.x, heliView.cp.z, nearestOnTrack(heliView.cp.x, heliView.cp.z).i) + 3;
+    if (heliView.cp.y < floor) heliView.cp.y = floor;
+    heliView.lp.copy(g).add(heliView.loff);
+  } else {
+    // no car to chase (between races): ride in the chopper and look down the road
+    hvW.copy(h.position); hvW.y -= 1;
+    hvV.set(h.position.x, h.position.y - 14, h.position.z).addScaledVector(hvDir.set(0, 0, 1).applyQuaternion(h.quaternion).setY(0), -12);
+    if (!heliView.camOn || heliView.cp.distanceTo(hvW) > 40) { heliView.cp.copy(hvW); heliView.lp.copy(hvV); heliView.camOn = true; }
+    heliView.cp.lerp(hvW, 1 - Math.exp(-10 * rdt));
+    heliView.lp.lerp(hvV, 1 - Math.exp(-6 * rdt));
+    heliView.camCar = -1;
+  }
   camera.position.copy(heliView.cp);
   camera.up.set(0, 1, 0);
   camera.lookAt(heliView.lp);

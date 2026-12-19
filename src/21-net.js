@@ -44,7 +44,7 @@ function carSnap(c) {
   return [c.active ? 1 : 0, g.visible ? 1 : 0, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(g.rotation.y), r2(g.rotation.x),
     ring.visible ? 1 : 0, ring.material.color.getHex(), r2(ring.scale.x), c.alive ? 1 : 0, c.falling ? 1 : 0, c.points, c.item || '', c.ammo || 0,
     c.shield > 0 ? 1 : 0, r2(Math.max(0, c.boostCd)), r2(c.warn || 0), r2(c.respawnT || 0), r2(c.flagT || 0), Math.round(c.prog - (c.startProg || 0)),
-    r2(c.vel.x), r2(c.vel.y), c.mesh.shadow.visible ? 1 : 0];
+    r2(c.vel.x), r2(c.vel.y), c.mesh.shadow.visible ? 1 : 0, r2(g.rotation.z)];
 }
 function netHostTick() {
   if (netClient) return;
@@ -234,7 +234,7 @@ function onSnap(m) {
     return;
   }
   if (!nc.live) return; // waiting for the setup message
-  nc.snap = m;
+  nc.snap = m; nc.snapAt = performance.now();
   if (m.rn !== nc.round) { nc.round = m.rn; resetWeapons(); }
   state = m.s;
   lastWinner = m.lw >= 0 ? cars[m.lw] : null;
@@ -323,11 +323,17 @@ function netClientFrame(rdt) {
       const s = car.net; if (!s) continue;
       const g = car.mesh.group;
       g.visible = !!s[1];
-      nv.set(s[2], s[3], s[4]);
-      if (g.position.distanceTo(nv) > 8) g.position.copy(nv); else g.position.lerp(nv, k);
-      g.rotation.y += wrapAng(s[5] - g.rotation.y) * k; g.rotation.x = s[6];
+      // where the car is now: the last snapshot moved on by its speed (so fast cars don't trail), and
+      // kept at the host's height above the road (chasing the snapshot's height sank cars into slopes)
+      const age = Math.min(0.15, (now - (nc.snapAt || now)) / 1000);
+      nv.set(s[2] + (s[21] || 0) * age, s[3], s[4] + (s[22] || 0) * age);
+      if (g.position.distanceTo(nv) > 8) g.position.copy(nv); else { g.position.x += (nv.x - g.position.x) * k; g.position.z += (nv.z - g.position.z) * k; }
+      g.rotation.y += wrapAng(s[5] - g.rotation.y) * k; g.rotation.x = s[6]; g.rotation.z = s[24] || 0;
       car.pos.set(g.position.x, 0, g.position.z); car.h = g.rotation.y;
-      const gy = groundYAt(g.position.x, g.position.z, car.idx = nearestIdx(car, true)); car.y = g.position.y - gy; car.gy = gy;
+      const gy = groundYAt(g.position.x, g.position.z, car.idx = nearestIdx(car, true));
+      const ki = nearestIdx({ pos: { x: s[2], z: s[4] }, idx: car.idx }, false), lift = s[3] - groundYAt(s[2], s[4], ki);
+      if (s[11]) g.position.y = s[3]; else g.position.y += (gy + lift - g.position.y) * Math.min(1, k * 2);
+      car.y = g.position.y - gy; car.gy = gy;
       const ring = car.mesh.ring; ring.visible = !!s[7]; ring.material.color.setHex(s[8]); ring.scale.setScalar(s[9]); ring.position.set(g.position.x, gy + 0.1, g.position.z);
       const sh = car.mesh.shadow; sh.visible = !!s[23]; sh.position.set(g.position.x, gy + 0.09, g.position.z); sh.rotation.z = g.rotation.y;
       if (car.shieldMesh) car.shieldMesh.visible = false;

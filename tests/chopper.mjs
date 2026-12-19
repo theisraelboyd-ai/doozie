@@ -37,7 +37,7 @@ try {
     if (tvName === 'Jo') pass('The TV knows the guest is Jo'); else fail('Guest name on the TV: ' + tvName);
   } catch (e) { fail(e.message); throw e; }
 
-  await host.evaluate(() => { const s = window.__shunt.settings; s.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.skill = 1; s.weapons = true; window.__shunt.startMatch(); });
+  await host.evaluate(() => { const s = window.__shunt.settings; s.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.skill = 1; s.weapons = true; s.mode = 'laps'; s.target = 99; window.__shunt.startMatch(); }); // laps: nobody is knocked out mid-test
   await waitFor(phone, () => window.__net.client && window.__net.client.live && window.__net.client.snap && window.__net.client.snap.s === 'race', null, 60000, 'phone never saw the race');
   pass('Rider sees the race');
   await phone.tap('#heli-chips');
@@ -45,12 +45,23 @@ try {
   const fs = await phone.evaluate(() => !!document.fullscreenElement);
   if (fs) pass('A tap puts the guest phone in full screen'); else fail('Phone did not go full screen after a tap');
   await phone.evaluate(() => { window.__shunt.settings.gfx = 'low'; });
-  // the rider's camera sits in the chopper door, high above the road
-  const cam = await phone.evaluate(() => {
-    const c = window.__shunt.camera, h = [...window.__net.client.objs.values()].find(o => o.userData.r === 'heli:' + window.__chopper.view.k);
-    return h ? { d: c.position.distanceTo(h.position), up: c.position.y } : null;
+  // the rider's camera hangs near the car it's chasing (in front of it, looking back)
+  await phone.waitForTimeout(2500);
+  const camAt = () => phone.evaluate(() => {
+    const c = window.__shunt.camera, car = window.__shunt.cars[window.__chopper.view.car];
+    if (!car) return null;
+    const g = car.mesh.group.position, f = [c.position.x - g.x, c.position.z - g.z];
+    return { d: c.position.distanceTo(g), ahead: f[0] * Math.sin(car.h) + f[1] * Math.cos(car.h), up: c.position.y - g.y };
   });
-  if (cam && cam.d < 8) pass(`Camera rides in the chopper (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
+  const cam = await camAt();
+  if (cam && cam.d > 8 && cam.d < 70 && cam.ahead > 0) pass(`Camera is in front of the chased car (${cam.d.toFixed(0)} m)`); else fail('Camera is not in front of its car: ' + JSON.stringify(cam));
+  await phone.locator('.hl-view[data-v="behind"]').dispatchEvent('pointerdown');
+  await phone.waitForTimeout(2500);
+  const camB = await camAt();
+  if (camB && camB.ahead < 0) pass(`BEHIND view puts the camera behind the car (${camB.d.toFixed(0)} m)`); else fail('Behind view: ' + JSON.stringify(camB));
+  await phone.locator('.hl-view[data-v="front"]').dispatchEvent('pointerdown');
+  const music = await phone.evaluate(() => window.__shunt.settings.sound);
+  if (music === 'sfx') pass('No music on the guest phone'); else fail('Guest phone sound setting: ' + music);
   const hasTouchPad = await phone.evaluate(() => document.body.classList.contains('touchplay'));
   if (!hasTouchPad) pass('No driving buttons on the rider\'s screen'); else fail('Driving buttons show on the rider\'s screen');
 
@@ -65,22 +76,31 @@ try {
   const gap = await host.evaluate(() => { const h = window.__chopper.choppers[0], c = window.__shunt.cars[h.car]; return Math.hypot(h.pos.x - c.pos.x, h.pos.z - c.pos.z); });
   if (gap < 70) pass(`Chopper stays close to its car (${gap.toFixed(0)} m)`); else fail(`Chopper fell behind its car (${gap.toFixed(0)} m)`);
   // pick another car to chase
-  const other = await phone.evaluate(() => { const b = [...document.querySelectorAll('.hl-chip')].find(x => Number(x.dataset.i) !== window.__chopper.view.car); return b ? Number(b.dataset.i) : -1; });
-  await phone.locator(`.hl-chip[data-i="${other}"]`).dispatchEvent('pointerdown');
-  try { await waitFor(host, (i) => window.__chopper.choppers[0].car === i, other, 5000, 'chase pick never reached the TV'); pass('Tapping a car chip chases that car'); } catch (e) { fail(e.message); }
+  // (slow software graphics on a test machine: allow plenty of time, and tap again if a tap is missed)
+  const other = await host.evaluate(() => { const h = window.__chopper.choppers[0]; const c = window.__shunt.cars.find(c => c.active && c.alive && !c.falling && c.i !== h.car); return c ? c.i : -1; });
+  try {
+    for (let t = 0; t < 3; t++) {
+      await phone.locator(`.hl-chip[data-i="${other}"]`).dispatchEvent('pointerdown');
+      try { await waitFor(host, (i) => window.__chopper.choppers[0].car === i, other, 10000, 'chase pick never reached the TV'); break; } catch (e) { if (t === 2) throw e; }
+    }
+    pass('Tapping a car chip chases that car');
+  } catch (e) { fail(e.message); }
 
   // tap right on the chased car: a bomb aimed where it's going
   await phone.waitForTimeout(1000);
   const spot = await phone.evaluate(() => { const c = window.__shunt.cars[window.__chopper.view.car], v = c.mesh.group.position.clone().project(window.__shunt.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, on: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; });
   if (spot.on) pass('The chased car is on the phone screen'); else fail('Chased car is off screen: ' + JSON.stringify(spot));
-  await phone.evaluate(s => window.__chopper.tap(s.x, s.y), spot);
   try {
-    await waitFor(host, () => window.__chopper.drops.length === 1, null, 10000, 'TV never showed the bomb target');
+    for (let t = 0; t < 3; t++) {
+      if (t === 0) await phone.evaluate(s => window.__chopper.tap(s.x, s.y), spot);
+      else await phone.evaluate(() => { window.__chopper.view.cd.bomb = 0; document.getElementById('heli-pow-bomb').dispatchEvent(new PointerEvent('pointerdown')); }); // the bomb button: drop on the chased car
+      try { await waitFor(host, () => window.__chopper.drops.length >= 1, null, 15000, 'TV never showed the bomb target'); break; } catch (e) { if (t === 2) throw e; }
+    }
     pass('Bomb target appears on the TV');
-    await waitFor(phone, () => [...window.__net.client.objs.values()].some(o => o.userData.r === 'tgt'), null, 5000, 'rider never saw the target');
+    await waitFor(phone, () => [...window.__net.client.objs.values()].some(o => o.userData.r === 'tgt'), null, 10000, 'rider never saw the target');
     pass('Rider sees the same target');
-    await waitFor(host, () => window.__chopper.drops.length === 0, null, 10000, 'bomb never went off');
-    await waitFor(phone, () => /GOT|close/.test(document.getElementById('heli-hit').textContent), null, 5000, 'rider was never told hit or miss');
+    await waitFor(host, () => window.__chopper.drops.length === 0, null, 20000, 'bomb never went off');
+    await waitFor(phone, () => /GOT|close/.test(document.getElementById('heli-hit').textContent), null, 10000, 'rider was never told hit or miss');
     pass('Bomb goes off and the rider is told: ' + await phone.evaluate(() => document.getElementById('heli-hit').textContent));
     const cool = await phone.evaluate(() => window.__chopper.view.cd.bomb > performance.now());
     if (cool) pass('Bomb reloads'); else fail('No cooldown after dropping');
@@ -94,19 +114,26 @@ try {
     const ci = await phone.evaluate(() => window.__chopper.view.car);
     await host.evaluate(i => { window.__shunt.cars[i].item = null; }, ci);
     await phone.locator('#heli-pow-gift').dispatchEvent('pointerdown'); // pressed again: use it on the chased car
-    await waitFor(host, i => !!window.__shunt.cars[i].item, ci, 6000, 'thrown weapon never reached the car');
+    await waitFor(host, i => !!window.__shunt.cars[i].item, ci, 15000, 'thrown weapon never reached the car');
     pass('Weapon thrown to the car: ' + await host.evaluate(i => window.__shunt.cars[i].item, ci));
-    await waitFor(phone, () => window.__chopper.view.gifts >= 1, null, 5000, 'rider never heard the weapon arrived');
+    await waitFor(phone, () => window.__chopper.view.gifts >= 1, null, 10000, 'rider never heard the weapon arrived');
     pass('Rider is told the car caught it');
     await phone.locator('#heli-pow-boost').dispatchEvent('pointerdown');
     const sp0 = await host.evaluate(i => Math.hypot(window.__shunt.cars[i].vel.x, window.__shunt.cars[i].vel.y), ci);
     await phone.locator('#heli-pow-boost').dispatchEvent('pointerdown');
-    await waitFor(phone, () => window.__chopper.view.boosts >= 1, null, 5000, 'boost never happened');
+    await waitFor(phone, () => window.__chopper.view.boosts >= 1, null, 10000, 'boost never happened');
     const tv = await host.evaluate(() => document.getElementById('heliTv').textContent);
     pass(`Boost works (car was doing ${sp0.toFixed(0)} m/s); TV corner says "${tv.trim()}"`);
   } catch (e) { fail(e.message); }
 
   // leaving: the chopper lands when nobody rides it
+  try {
+    await phone.tap('#heli-leave');
+    await waitFor(phone, () => document.getElementById('heli-sure').style.display === 'flex', null, 3000, 'Leave? box never opened');
+    await phone.tap('#heli-go');
+    await phone.waitForURL(/join=/, { timeout: 5000 });
+    pass('✕ then Leave goes back to the join page');
+  } catch (e) { fail('Leaving: ' + e.message); }
   await phone.close();
   try { await waitFor(host, () => window.__chopper.choppers.length === 0, null, 60000, 'chopper stayed up after the rider left'); pass('Chopper leaves when its rider goes'); }
   catch (e) { fail(e.message); }

@@ -174,10 +174,13 @@ try {
   const mt2 = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, c = s.cars.filter(q => q.active && q.alive && !q.falling)[0];
     const fr = () => new Promise(r => requestAnimationFrame(r));
+    // take every pickup away for this check, so the car can't grab another missile from the road
+    const cr = W.crateObjs(), was = cr.map(q => q.gone); cr.forEach(q => { q.gone = 99; });
     c.item = null; W.giveItem(c, 'missile'); c.holdT = 99; await fr(); await fr();
     const on = W.mounts.find(m => m.car === c.i);
     W.useItem(c); await fr(); await fr();
     const after = W.mounts.find(m => m.car === c.i);
+    cr.forEach((q, j) => { q.gone = was[j]; });
     return { on, after: after || null, models: W.WEAPON_MODEL.length };
   });
   if (mt2.on && mt2.on.id === 'missile' && !(mt2.after && mt2.after.id === 'missile')) pass('A held missile shows as a rocket pod on the roof, gone once fired');
@@ -211,6 +214,17 @@ try {
   if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
   else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
   if (sm.mounds === 0) pass('No raised mounds (good weapons hide inside props beside the road now; see scenery-weapons)'); else fail('Mounds still built: ' + JSON.stringify(sm));
+  // 12b) road pickups suit your position (Quentin 12-19: cars behind kept getting oil and mines)
+  const mix = await page.evaluate(() => {
+    const W = window.__weapons, s = window.__shunt;
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
+    const lead = al[0], last = al[al.length - 1];
+    const drops = o => ['oil', 'mine', 'drum'].reduce((a, k) => a + (o[k] || 0), 0), shoot = o => ['missile', 'homing', 'mortar', 'flame', 'shock', 'gun'].reduce((a, k) => a + (o[k] || 0), 0), tot = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const L = W.mixSample(lead.i), B = W.mixSample(last.i);
+    return { lead: L, last: B, leadDrop: drops(L) / tot(L), lastDrop: drops(B) / tot(B), lastShoot: shoot(B) / tot(B), kinds: Object.keys(B).length };
+  });
+  if (mix.lastDrop < 0.15 && mix.lastShoot > 0.5 && mix.leadDrop > 0.3 && mix.kinds >= 6) pass(`Road pickups suit your position: the last car gets ${(mix.lastShoot * 100).toFixed(0)}% things to shoot (${mix.kinds} kinds), the leader ${(mix.leadDrop * 100).toFixed(0)}% things to drop`);
+  else fail('Road pickup mix wrong: ' + JSON.stringify(mix));
   // 13) the nuke: a big red target round the leader, then a very big bang
   const nk = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
@@ -227,15 +241,18 @@ try {
     const left = { x: Math.cos(me.h), z: -Math.sin(me.h) };
     // park the target alongside for a few frames first, so its height and mesh have caught up
     const park = () => { me.vel.set(0, 0); o.vel.set(0, 0); o.shield = 0; o.ghostT = 0; o.spin = 0;
-      const lf = { x: Math.cos(me.h), z: -Math.sin(me.h) }; o.h = me.h; o.pos.x = me.pos.x + lf.x * 3.5; o.pos.z = me.pos.z + lf.z * 3.5; o.idx = me.idx;
-      for (const q of s.cars) q.off = Math.min(q.off, -60); };
+      // put the target on the road-centre side (the other side may be off the road), and everyone else well back
+      const lf = { x: Math.cos(me.h), z: -Math.sin(me.h) }, P0 = W.sample(me.idx) || me.pos, sd = ((me.pos.x - P0.x) * lf.x + (me.pos.z - P0.z) * lf.z) > 0 ? -1 : 1;
+      o.h = me.h; o.pos.x = me.pos.x + lf.x * 3.5 * sd; o.pos.z = me.pos.z + lf.z * 3.5 * sd; o.idx = me.idx;
+      const B = W.sample(Math.max(0, me.idx - 80)) || me.pos;
+      for (const q of s.cars) { q.off = Math.min(q.off, -60); if (q !== me && q !== o) { q.pos.x = B.x + q.i * 3; q.pos.z = B.z; q.vel.set(0, 0); q.idx = Math.max(0, me.idx - 80); } } };
     for (let f = 0; f < 4; f++) { park(); await fr(); }
     park(); left.x = Math.cos(me.h); left.z = -Math.sin(me.h);
     me.item = null; W.giveItem(me, 'punch'); me.holdT = 99; W.useItem(me);
-    const v = o.vel.x * left.x + o.vel.y * left.z;
+    const v = Math.abs(o.vel.x * left.x + o.vel.y * left.z), dbg = { alive: o.alive, falling: o.falling, dy: +(W.carY(o) - W.carY(me)).toFixed(2), lat: +((o.pos.x - me.pos.x) * left.x + (o.pos.z - me.pos.z) * left.z).toFixed(2) };
     await fr();
     const glove = W.attached.find(a => a.car === me.i);
-    return { v, ammo: me.ammo, glove: !!glove };
+    return { v, ammo: me.ammo, glove: !!glove, dbg };
   });
   if (pn.v > 20) pass(`The side punch knocks the car alongside sideways at ${pn.v.toFixed(0)} m/s`); else fail('Side punch too weak or missed: ' + JSON.stringify(pn));
   if (pn.ammo === 1) pass('The side punch has a second go left'); else fail('Punch ammo wrong: ' + JSON.stringify(pn));
