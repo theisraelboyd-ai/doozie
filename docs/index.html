@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":184,"date":"2026-12-19","name":"Thistlebridge: the Coaching Inn walls are solid, house roofs are no longer see-through, the army marches out from the start line, and on lap 2 the dragon flies across the level, lands on the road in the castle square and breathes fire there"};
+const BUILD = {"n":185,"date":"2026-12-19","name":"Tsunami Beach: bigger huts stand along the whole sea-side verge, all smashable (drive through one for a weapon crate), with about 60 beach-goers who scatter from cars"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6200,15 +6200,16 @@ KITS.beach = function (def) {
 
   // beach huts: a striped box with a pitched roof, facing the road
   const roofGeo = new T.ConeGeometry(2.3, 1.4, 4); roofGeo.rotateY(Math.PI / 4);
-  function hut(x, z, yaw, colour) {
-    const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; addTo(g);
+  function hut(x, z, yaw, colour, size = 1, y = groundH(x, z)) {
+    const g0 = new T.Group(); g0.position.set(x, y, z); g0.rotation.y = yaw; addTo(g0);
+    const g = new T.Group(); g.scale.setScalar(size); g0.add(g); // (the outer group's own scale is the smash lane's pop-up)
     const body = mat(colour), trim = mat(0xffffff);
     mesh(boxGeo, body, 0, 1.6, 0, g).scale.set(3, 3.2, 3);
     for (const sx of [-0.9, 0.9]) mesh(boxGeo, trim, sx, 1.6, 0, g).scale.set(0.35, 3.22, 3.02);
     mesh(boxGeo, mat(0x6d4c41), 0, 1.2, 1.52, g).scale.set(1.1, 2.1, 0.05); // door
     mesh(roofGeo, mat(0xf5f0e8), 0, 3.9, 0, g).scale.set(1, 1, 1.05);
     mesh(boxGeo, mat(0xd7b98a), 0, 0.1, 1.9, g).scale.set(3.2, 0.2, 1.2); // little deck
-    return g;
+    return g0;
   }
   // palm tree: a leaning trunk of rings and a crown of leaves
   const ringGeo = new T.CylinderGeometry(0.32, 0.4, 1.3, 7), leafGeo = new T.BoxGeometry(0.9, 0.12, 4.2), nutGeo = new T.SphereGeometry(0.32, 6, 5);
@@ -6328,12 +6329,22 @@ KITS.beach = function (def) {
   // beach-hut alley: a row of huts on each side, close to the road
   const ha = sec('Beach-hut alley'), hutStart = Math.round(ha.from * N), hutEnd = Math.round(sec('Round the bay').from * N + 0.25 * (sec('Round the bay').to - sec('Round the bay').from) * N);
   let hc = 0;
-  // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, land side only, spaced out
-  for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) for (const s of [1]) {
-    const w = s * (edgeW(k) + 2.9), p = trackPoint(k, w);
-    const h = hut(p.x, p.z, yawAt(k) + (s > 0 ? -Math.PI / 2 : Math.PI / 2), pastel[(hc++) % pastel.length]);
-    // every other hut can be torn loose by the wave (kept out of the merge so it can move)
-    if (hc % 2 === 0) { h.userData.dynamic = true; BEACH.looseHuts.push({ g: h, home: h.position.clone(), yaw: h.rotation.y }); }
+  // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, spaced out.
+  // (12-19: "move those more onto the beach side... the users never meet them... more on the outside layer,
+  // a bit bigger, more interactive") now on the sea-side verge, where a car going wide smashes through them
+  // (src/29-d-beach-shanties.js); every one can be smashed and torn loose by the wave. None near the start
+  // of the seabed shortcut, so the way onto the sand stays open.
+  const hutGap = Math.max(3, Math.round(15 / SPACING)), hutSize = 1.35;
+  BEACH.hutLat = k => -(ROAD_W + 3.4); // across the road (sea side is -)
+  const hutFrom = Math.round(secAt('Seafront promenade', 0.22)), hutTo = Math.round(sec('Lifeguard cliff jump').from * N) - Math.round(25 / SPACING); // the whole beach front: promenade, alley, round the bay
+  for (let k = hutFrom; k < hutTo; k += hutGap) {
+    const p = trackPoint(k, BEACH.hutLat(k));
+    if (BEACH.cut) {
+      const rx = p.x - BEACH.cut.a.x, rz = p.z - BEACH.cut.a.z, along = rx * BEACH.cut.dx + rz * BEACH.cut.dz, off = Math.abs(-rx * BEACH.cut.dz + rz * BEACH.cut.dx);
+      if (Math.hypot(rx, rz) < 34 || (along > 0 && along < BEACH.cut.len && off < 10)) continue;
+    }
+    const h = hut(p.x, p.z, yawAt(k) + Math.PI / 2, pastel[(hc++) % pastel.length], hutSize, P[k].y);
+    h.userData.dynamic = true; BEACH.looseHuts.push({ g: h, home: h.position.clone(), yaw: h.rotation.y, k, size: hutSize });
   }
   // promenade: palms and blue lamp posts on the land side, a white sea rail on the sand side
   const lampM = mat(0x1e5aa8), globeM = mat(0xfffbe6, { emissive: 0xfff3c4, emissiveIntensity: 1.2 });
@@ -6368,7 +6379,7 @@ KITS.beach = function (def) {
     else if (r < 0.8) gull(p.x, groundH(p.x, p.z), p.z, false);
   }
   // gulls on the hut roofs and the rail, and a few circling over the bay
-  for (let n = 0; n < 4; n++) { const k = hutStart + Math.floor(rnd() * (hutEnd - hutStart)), p = trackPoint(k, edgeW(k) + 2.9); gull(p.x, groundH(p.x, p.z) + 4.4, p.z, false); }
+  for (let n = 0; n < 4 && BEACH.looseHuts.length; n++) { const h = BEACH.looseHuts[Math.floor(rnd() * BEACH.looseHuts.length)], p = trackPoint(h.k, BEACH.hutLat(h.k) - 5 - rnd() * 3); gull(p.x, groundH(p.x, p.z) + 0.2, p.z, false); } // on the sand behind the huts (a smashed hut would leave one in the air)
   const bayMid = trackPoint(secAt('Round the bay', 0.5), -60);
   for (let n = 0; n < 7; n++) gull(bayMid.x, 18 + rnd() * 10, bayMid.z, true);
 
@@ -6498,7 +6509,7 @@ KITS.beach = function (def) {
   }
   {
     const pts = [];
-    for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) { const p = trackPoint(k, edgeW(k) + 2.9); pts.push({ x: p.x, y: groundH(p.x, p.z) + 4.5, z: p.z }); }
+    for (const h of BEACH.looseHuts) pts.push({ x: h.g.position.x, y: h.g.position.y + 6, z: h.g.position.z });
     bunting(pts);
     for (const [f0, f1] of promo) {
       const lp = [];
@@ -20720,7 +20731,7 @@ function smashAt(x, z, R, who = {}) {
 function smashHut(n, host) {
   const h = BEACH.looseHuts[n], s = smash.huts[n]; if (!h || !s || s.down) return;
   s.down = true; s.t = TUNING.smash.hutBack; h.g.visible = false;
-  const p = h.g.position, col = (h.g.children[0] && h.g.children[0].material.color.getHex()) || 0xff8fb1;
+  const p = h.g.position; let col = 0; h.g.traverse(o => { if (!col && o.isMesh && o.material && o.material.color) col = o.material.color.getHex(); }); col = col || 0xff8fb1; // (huts are a group in a group since 12-19)
   smashChunks(p.x, p.y + 1, p.z, [col, 0xffffff, 0xf5f0e8, 0x6d4c41], 14, 10, 0.9);
   if (!host) return;
   burst(p.x, p.y + 2, p.z, col, 18, 9, 9, 0.8); burst(p.x, p.y + 2, p.z, 0xd7b98a, 10, 6, 6, 1.1);
@@ -21471,7 +21482,140 @@ KITS.beach = function (def) {
 };
 
 window.__bsign = { bsign, breakables, newMatch: () => { bsign.newMatch = true; tsunamiReset(); }, signRow: () => crates.filter(c => c.signRow).length, lockOn: i => { const t = breakAhead(cars[i]); return t ? t.name : null; }, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18), gy: (x, z, k) => groundYAt(x, z, k), fire: i => useItem(cars[i]), row: () => crates.filter(c => c.signRow).map(c => ({ x: c.x, z: c.z, y: c.y, gone: c.gone, beam: !!(c.beam && c.beam.parent) })), edge: k => ROAD_W + SH[k], sec: k => { const f = k / N; let n = ''; for (const s of curTrack.sections || []) if (f >= s.from) n = s.name; return n; } }; // for tests
-// the first track was built before this file loaded (03-z-first-track.js): build the beach again so it has its houses
+// (the first beach build ran before these hooks: src/29-d-beach-shanties.js, the last beach file, rebuilds it)
+
+// ===== src/29-d-beach-shanties.js =====
+// Tsunami Beach: the beach huts out front, and the people standing round them.
+// (Quentin 12-19: "the sea shanties on the front of Tsunami Beach... move those more onto the beach side
+// rather than the inland side. If we're going to be able to destroy them, they need to be more interactive.
+// Right now they're tucked away on the side. The users never sort of meet them... more on the outside layer.
+// Maybe make them a bit bigger, more interactive. Put more people there standing around. So as you get closer,
+// they scatter out of the way when the cars are coming.")
+// The kit (03-w) now stands the huts on the sea-side verge, bigger, and every one can be smashed (the smash
+// lane's smashHut: planks + a weapon crate). Here: a car driving into a hut smashes straight through it,
+// and a crowd of beach-goers stands round the huts and runs out of the way of cars.
+TUNING.shanties = {
+  hitR: 3.2,       // a car this close to a hut's middle smashes through it (m)
+  hitSlow: 0.85,   // speed kept after smashing through a hut
+  perHut: 4,       // beach-goers round each hut
+  scatterR: 26,    // they run when a car comes this close (m)
+  run: 7.5,        // how fast they run (m/s)
+  flee: 11,        // how far from their spot they run (m)
+  walk: 1.6,       // how fast they wander back once it's clear (m/s)
+  calm: 2.5,       // seconds with no car near before they wander back
+};
+TUNING_RANGES.shanties = {
+  hitR: [1.5, 5, 0.1, 'Huts: smash-through reach'], hitSlow: [0.5, 1, 0.05, 'Huts: speed kept after a smash'],
+  perHut: [0, 8, 1, 'Huts: people per hut (next track build)'], scatterR: [8, 50, 1, 'Huts: people scatter at'],
+  run: [2, 14, 0.5, 'Huts: people run speed'], flee: [3, 25, 1, 'Huts: how far people run'],
+};
+const shan = { crowd: null, list: [], hits: 0 };
+
+// ----- a car smashes through a hut -----
+function shanHutHits() {
+  if (!smash.on || netClient || state !== 'race') return;
+  const C = TUNING.shanties;
+  smash.huts.forEach((s, n) => {
+    const h = BEACH.looseHuts[n]; if (!h || s.down || s.wreck || !h.g.visible) return;
+    const p = h.g.position;
+    for (const car of activeCars()) {
+      if (!car.alive || car.falling || Math.hypot(car.pos.x - p.x, car.pos.z - p.z) > C.hitR || Math.abs(carY(car) - p.y) > 3) continue;
+      smashHut(n, true); smashSend(); shan.hits++;
+      car.vel.multiplyScalar(C.hitSlow); rumble(car, 0.5, 0.5, 160);
+      break;
+    }
+  });
+}
+
+// ----- the crowd -----
+function shanBuild() {
+  shan.list = []; shan.crowd = null;
+  const huts = BEACH.looseHuts || []; if (!huts.length || !BEACH.hutLat) return;
+  let seed = 777; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const shirts = [0xff5252, 0xffd23f, 0x40c4ff, 0x69f0ae, 0xff80ab, 0xffffff, 0xff9100, 0xb388ff], skins = [0xf1c27d, 0xe0ac69, 0x8d5524, 0xc68642, 0xffdbac];
+  for (const h of huts) {
+    const k0 = h.k;
+    for (let n = 0; n < TUNING.shanties.perHut; n++) {
+      // round the hut: on the sand behind it, beside it on the verge, a couple chatting out front
+      const behind = n % 2 === 1, k = (k0 + Math.round((behind ? r() - 0.5 : (r() < 0.5 ? -1 : 1) * (0.3 + r() * 0.2)) * 12 / SPACING) + N) % N, lat = behind ? BEACH.hutLat(k) - 4 - r() * 6 : -(ROAD_W + 1.5 + r() * 4); // on the sand behind the hut, or on the verge beside it
+      const p = trackPoint(k, lat);
+      if (BEACH.groundH(p.x, p.z) < BEACH.seaY + 0.3 && Math.abs(lat) > ROAD_W + SH[k]) continue; // not in the sea
+      shan.list.push({ hx: p.x, hz: p.z, x: p.x, z: p.z, k, y: 0, vy: 0, jy: 0, face: r() * 6.28, ph: r() * 6.28, calm: 0, shirt: shirts[Math.floor(r() * shirts.length)], skin: skins[Math.floor(r() * skins.length)], run: 0 });
+    }
+  }
+  if (!shan.list.length) return;
+  const n = shan.list.length;
+  const body = new T.InstancedMesh(new T.CylinderGeometry(0.32, 0.26, 1.15, 7), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
+  const legs = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.2, 0.8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
+  const head = new T.InstancedMesh(new T.SphereGeometry(0.27, 8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), n);
+  const c = new T.Color();
+  shan.list.forEach((p, i) => { body.setColorAt(i, c.setHex(p.shirt)); legs.setColorAt(i, c.setHex(p.skin)); head.setColorAt(i, c.setHex(p.skin)); });
+  for (const m of [body, legs, head]) { m.castShadow = true; m.frustumCulled = false; m.userData.dynamic = true; trackGroup.add(m); }
+  shan.crowd = { body, legs, head };
+}
+function shanGround(p) {
+  const k = p.k, lat = (p.x - P[k].x) * NRM[k].x + (p.z - P[k].z) * NRM[k].z;
+  return Math.abs(lat) <= ROAD_W + SH[k] + 0.5 ? P[k].y : BEACH.groundH(p.x, p.z);
+}
+const shM4 = new T.Matrix4(), shQ = new T.Quaternion(), shV = new T.Vector3(), shS = new T.Vector3(), shE = new T.Euler();
+function shanCrowdTick(dt, t) {
+  const W = shan.crowd; if (!W) return;
+  const C = TUNING.shanties, live = activeCars().filter(c => c.alive && !c.falling && c.mesh && c.mesh.group.visible);
+  const gone = tsu.wrecked; // washed off the beach by the wave (they're back for the next match)
+  const water = BEACH.water ? BEACH.water.position.y : -1e9;
+  shan.list.forEach((p, i) => {
+    // the nearest car coming, and which way is away from it: off to the side of its path, and away from the road
+    let best = null, bd = C.scatterR;
+    for (const c of live) { const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z); if (d < bd) { bd = d; best = c; } }
+    let mx = 0, mz = 0, sp = 0;
+    if (best) {
+      const vx = best.vel.x, vz = best.vel.y, v = Math.hypot(vx, vz) || 1, ux = vx / v, uz = vz / v;
+      const rx = p.x - best.pos.x, rz = p.z - best.pos.z, side = -rx * uz + rz * ux >= 0 ? 1 : -1;
+      const sx = -uz * side, sz = ux * side, k = p.k, ox = -NRM[k].x, oz = -NRM[k].z; // out to sea (the - side)
+      mx = sx + ox * 0.8 + rx / (bd || 1) * 0.4; mz = sz + oz * 0.8 + rz / (bd || 1) * 0.4; sp = C.run; p.calm = C.calm; p.run = Math.min(1, p.run + dt * 4);
+      // too close to get away: a leap out of the way
+      if (bd < 3.5 && p.jy <= 0 && p.vy === 0) p.vy = 6.5;
+    } else {
+      p.calm -= dt; p.run = Math.max(0, p.run - dt * 2);
+      if (p.calm <= 0) { mx = p.hx - p.x; mz = p.hz - p.z; const d = Math.hypot(mx, mz); sp = d > 0.3 ? Math.min(C.walk, d) : 0; }
+    }
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1e-3 && sp > 0) {
+      let nx = p.x + mx / ml * sp * dt, nz = p.z + mz / ml * sp * dt;
+      const fx = nx - p.hx, fz = nz - p.hz, fd = Math.hypot(fx, fz);
+      if (fd > C.flee) { nx = p.hx + fx / fd * C.flee; nz = p.hz + fz / fd * C.flee; }
+      p.x = nx; p.z = nz;
+      const da = ((Math.atan2(mx, mz) - p.face) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; p.face += Math.max(-dt * 8, Math.min(dt * 8, da));
+    }
+    if (p.vy !== 0 || p.jy > 0) { p.jy += p.vy * dt; p.vy -= 22 * dt; if (p.jy <= 0) { p.jy = 0; p.vy = 0; } }
+    const g = shanGround(p), hide = gone || g < water - 0.4 ? 0.0001 : 1;
+    const bob = p.run > 0.1 ? Math.abs(Math.sin(t * 14 + p.ph)) * 0.25 * p.run : Math.sin(t * 2 + p.ph) * 0.03;
+    const lean = p.run * 0.35, wave = !best && p.calm <= 0 ? Math.sin(t * 3 + p.ph) * 0.06 : 0;
+    shE.set(lean, p.face, wave, 'YXZ'); shQ.setFromEuler(shE);
+    shV.set(p.x, g + 0.4 + bob + p.jy, p.z); shS.set(hide, hide, hide); shM4.compose(shV, shQ, shS); W.legs.setMatrixAt(i, shM4);
+    shV.set(p.x, g + 1.35 + bob + p.jy, p.z); shM4.compose(shV, shQ, shS); W.body.setMatrixAt(i, shM4);
+    shV.set(p.x + Math.sin(p.face) * lean * 0.5, g + 2.2 + bob + p.jy, p.z + Math.cos(p.face) * lean * 0.5); shM4.compose(shV, shQ, shS); W.head.setMatrixAt(i, shM4);
+  });
+  W.body.instanceMatrix.needsUpdate = W.legs.instanceMatrix.needsUpdate = W.head.instanceMatrix.needsUpdate = true;
+}
+function shanReset() { for (const p of shan.list) { p.x = p.hx; p.z = p.hz; p.jy = 0; p.vy = 0; p.calm = 0; p.run = 0; } }
+
+// ----- hooks -----
+const shBaseKit = KITS.beach;
+KITS.beach = function (def) { shBaseKit(def); try { shanBuild(); } catch (e) { console.warn('beach crowd', e); } };
+const shBaseBuildTrack = buildTrack;
+buildTrack = function (...a) { shan.list = []; shan.crowd = null; return shBaseBuildTrack(...a); };
+const shBaseBeachTick = beachTick;
+beachTick = function (dt, t) {
+  shBaseBeachTick(dt, t);
+  if (!curTrack || curTrack.theme !== 'beach') return;
+  shanHutHits();
+  shanCrowdTick(dt, t == null ? performance.now() / 1000 : t);
+};
+const shBaseTsuReset = tsunamiReset;
+tsunamiReset = function (...a) { const r = shBaseTsuReset(...a); shanReset(); return r; };
+window.__shanties = { shan, build: () => { shanBuild(); return shan.list.length; }, huts: () => (BEACH.looseHuts || []).map((h, n) => { const k = h.k, p = h.g.position; return { k, lat: (p.x - P[k].x) * NRM[k].x + (p.z - P[k].z) * NRM[k].z, edge: ROAD_W + SH[k], down: !!(smash.huts[n] && smash.huts[n].down), x: p.x, z: p.z }; }) };
+// the first track was built before these beach hooks loaded: build it again with them (the last beach file does this)
 if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
 
 // ===== src/30-feel-test.js =====
