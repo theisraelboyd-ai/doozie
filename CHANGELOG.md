@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B182 · 2026-12-19 · Tsunami Beach mansions: a glowing row of sign rockets on the cliff top that always home onto the sign, smoother ramps onto the first roof, real boost strips on the roofs, a steady landing off the roof, and a soft wall beside the low beach road
 - B181 · 2026-12-19 · Cars on a hilly start grid stay put during 3, 2, 1 instead of rolling back
 - B180 · 2026-12-19 · The mortar can't blow you up any more: shells land at least 30 m ahead of where you'll be, lead their target by the whole flight, and never hurt the car that fired them
 - B179 · 2026-12-19 · The flamethrower is an afterburner too: lighting it kicks the car forward, it keeps pushing while it burns (1.8 s), the car can go 35% over top speed, with speed streaks down both sides
