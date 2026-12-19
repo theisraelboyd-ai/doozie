@@ -143,7 +143,10 @@ KITS.thistle = function (def) {
 
   // ---- materials and little builders ----
   const MATS = new Map();
-  const mat = (c, o) => { const key = c + (o ? JSON.stringify(o) : ''); if (!MATS.has(key)) MATS.set(key, new T.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...(o || {}) })); return MATS.get(key); };
+  const mat = (c, o) => { const key = c + (o ? JSON.stringify(o) : ''); if (!MATS.has(key)) MATS.set(key, typeof thLookMat === 'function' ? thLookMat(c, o) : new T.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...(o || {}) })); return MATS.get(key); };
+  const LK = typeof thLook === 'function' ? thLook : m => m, KD = typeof TH_LOOK !== 'undefined' ? TH_LOOK.K : {}; // (src/35-look-thistle.js: surface detail)
+  const LOOK = typeof thGeo === 'function' && TUNING.thistleLook && TUNING.thistleLook.on; // modelled props (src/35-look-thistle.js)
+  const LG = LOOK ? { tree: thTreeGeos(), smash: thSmashGeos(), army: thArmyGeos(), body: thPersonBodyGeo(), head: thPersonHeadGeo(), vmat: thVMat() } : null;
   const cyl = new T.CylinderGeometry(1, 1, 1, 12), cyl6 = new T.CylinderGeometry(1, 1, 1, 6), cone = new T.ConeGeometry(1, 1, 10), cone4 = new T.ConeGeometry(1, 1, 4);
   const prism = (() => { // a unit roof: 1 wide (x), 1 tall, 1 deep (z), ridge along z
     const g = new T.BufferGeometry(), v = [];
@@ -183,7 +186,7 @@ KITS.thistle = function (def) {
     const X0 = -430, X1 = 840, Z0 = -740, Z1 = 520, step = 8;
     const nx = Math.round((X1 - X0) / step), nz = Math.round((Z1 - Z0) / step);
     const geo = new T.PlaneGeometry(X1 - X0, Z1 - Z0, nx, nz); geo.rotateX(-Math.PI / 2); geo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
-    const pos = geo.attributes.position, col = [];
+    const pos = geo.attributes.position, col = [], kin = [];
     const FIELDS = [0x6fa64a, 0x80b552, 0x5f9a43, 0xb0b456, 0x8bbd5c, 0x6c9e3e, 0xc2b462];
     const cBand = new T.Color(0x7db94f), cTown = new T.Color(0x8d7d63), cRock = new T.Color(0x7d6d58), cBed = new T.Color(0x6b6250), c = new T.Color();
     let hint = 0;
@@ -205,6 +208,7 @@ KITS.thistle = function (def) {
       const rd = thRiverDist(x, z), cut = smooth01((TB.GORGE + 8 - rd) / 12);
       if (cut > 0) y = y * (1 - cut) + (Math.min(y, 0) - 14) * cut;
       pos.setY(v, y);
+      kin.push(td < TW.r + 5 ? KD.dirt : cut > 0.15 ? KD.rock : KD.grass);
       if (td < TW.r + 5) c.copy(cTown);
       else if (cut > 0.15) c.copy(cut > 0.85 ? cBed : cRock);
       else if (inBand) c.copy(cBand);
@@ -212,8 +216,8 @@ KITS.thistle = function (def) {
       const j = 0.95 + 0.1 * ((Math.sin(x * 0.37 + z * 0.21) + 1) / 2); c.multiplyScalar(j);
       col.push(c.r, c.g, c.b);
     }
-    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.receiveShadow = true; m.userData.dynamic = true; addTo(m);
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); if (KD.grass) geo.setAttribute('lkKind', new T.Float32BufferAttribute(kin, 1)); geo.computeVertexNormals();
+    const m = new T.Mesh(geo, LK(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 0)); m.receiveShadow = true; m.userData.dynamic = true; addTo(m);
   }
   // the river along the gorge floor, and the mill pond
   waterNormal = makeWaterNormal(30);
@@ -231,9 +235,11 @@ KITS.thistle = function (def) {
   // ---- the lane: pale packed earth in the country, big flagstones in town, stone on the bridge ----
   const cLane = new T.Color(0xcdb385), cRut = new T.Color(0xb39a6c), cFlag = new T.Color(0xc2ae88), cFlagD = new T.Color(0xa8946e), cStone = new T.Color(0xa39a8a);
   const onBridge = k => inRange(k, TB.bridgeK[0], TB.bridgeK[1]);
-  ribbon(k => -TB.HALF, k => TB.HALF, 0.05, k => IN_TOWN[k] ? cFlag : onBridge(k) ? cStone : cLane);
-  for (const s of [-1, 1]) ribbon(k => s * 3.5, k => s * 6, 0.07, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut);
-  for (const s of [-1, 1]) ribbon(k => s * (TB.HALF - 0.8), k => s * TB.HALF, 0.08, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut); // edge lines
+  const laneKind = k => IN_TOWN[k] ? KD.flag : onBridge(k) ? KD.stone : KD.dirt;
+  const rib = m => { if (KD.dirt) { thSetKind(m.geometry, i => laneKind(Math.floor(i / 2) % N)); LK(m.material, 0); } return m; };
+  rib(ribbon(k => -TB.HALF, k => TB.HALF, 0.05, k => IN_TOWN[k] ? cFlag : onBridge(k) ? cStone : cLane));
+  for (const s of [-1, 1]) rib(ribbon(k => s * 3.5, k => s * 6, 0.07, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut));
+  for (const s of [-1, 1]) rib(ribbon(k => s * (TB.HALF - 0.8), k => s * TB.HALF, 0.08, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut)); // edge lines
   // marker posts along both lane edges out in the country (white with a red top), so the way is always clear
   {
     const post = [], top = [];
@@ -262,8 +268,8 @@ KITS.thistle = function (def) {
         (lim < 20 ? wall : hedge).push([p.x, p.y, p.z, Math.atan2(TAN[k].x, TAN[k].z)]);
       }
     }
-    const hm = new T.InstancedMesh(boxGeo, mat(0x3f6d2a), hedge.length), wm2 = new T.InstancedMesh(boxGeo, mat(0x9a9080), wall.length), cc = new T.Color();
-    hedge.forEach(([x, y, z, ry], i) => { q.setFromEuler(e.set(0, ry, 0)); m4.compose(new T.Vector3(x, y + 1.1, z), q, new T.Vector3(1.8, 2.2 + Math.sin(i) * 0.3, 6.6)); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setHex(0x3f6d2a).multiplyScalar(0.85 + 0.3 * ((i * 37) % 10) / 10)); });
+    const hm = new T.InstancedMesh(LOOK ? LG.tree.hedge : boxGeo, LOOK ? LG.vmat : mat(0x3f6d2a), hedge.length), wm2 = new T.InstancedMesh(boxGeo, mat(0x9a9080), wall.length), cc = new T.Color();
+    hedge.forEach(([x, y, z, ry], i) => { q.setFromEuler(e.set(0, ry, 0)); m4.compose(new T.Vector3(x, y + 1.1, z), q, new T.Vector3(1.8, 2.2 + Math.sin(i) * 0.3, 6.6)); hm.setMatrixAt(i, m4); hm.setColorAt(i, cc.setHex(LOOK ? 0xffffff : 0x3f6d2a).multiplyScalar(0.85 + 0.3 * ((i * 37) % 10) / 10)); });
     wall.forEach(([x, y, z, ry], i) => { q.setFromEuler(e.set(0, ry, 0)); m4.compose(new T.Vector3(x, y + 0.75, z), q, new T.Vector3(1.2, 1.5, 6.6)); wm2.setMatrixAt(i, m4); });
     hm.castShadow = hm.receiveShadow = wm2.castShadow = true; addTo(hm); addTo(wm2);
   }
@@ -271,9 +277,17 @@ KITS.thistle = function (def) {
   // ---- houses: timber-framed, plaster walls, steep roofs (big, so they read from the chase camera) ----
   const WALLS = [0xf1e6cf, 0xe8d7b0, 0xf4efe3, 0xdcc49a, 0xe9dcc6, 0xc9d3c2], ROOFS = [0x8e3b2a, 0x6b4a3a, 0x5a5f6b, 0x9a4b2d, 0x7a3326];
   const pick = a => a[Math.floor(rnd() * a.length)];
+  const houseLookMat = typeof thHouseParts === 'function' ? thVMat() : null;
   function house(x, z, ry, w, d, h, parent) {
     const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; (parent || trackGroup).add(g);
     const wc = pick(WALLS), rc = pick(ROOFS);
+    if (houseLookMat) { // (src/35-look-thistle.js: a properly modelled timber-framed house; the same random draws as before)
+      const chim = rnd() < 0.6, r = lookRand('house' + Math.round(x) + ',' + Math.round(z));
+      const SH = [0x2f5d3a, 0x7a2e2a, 0x2e4a6e, 0x5a4a2a, null, null];
+      const m = new T.Mesh(thGeo(thHouseParts(w, d, h, r, { wall: wc, roof: rc, gable: r() < 0.4, shutters: SH[Math.floor(r() * SH.length)], chim })), houseLookMat);
+      m.position.z = -0.3; m.castShadow = m.receiveShadow = true; g.add(m);
+      return g;
+    }
     blk(wc, 0, 0, 0, w, h, d, 0, g);
     const floors = Math.max(1, Math.round(h / 4.5));
     for (let f = 1; f < floors; f++) blk(0x4a3424, 0, f * h / floors - 0.25, d / 2 + 0.05, w + 0.1, 0.5, 0.25, 0, g); // timber floor beams on the front
@@ -291,24 +305,24 @@ KITS.thistle = function (def) {
   // a building that can catch fire and burn out (the lap-by-lap story, src/28-thistle.js): baked into one
   // vertex-coloured mesh so it can turn to charcoal in one go, with flames ready on its roof
   TB.burn = [];
-  const houseMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const charMat = new T.MeshStandardMaterial({ color: 0x2e2826, roughness: 1 });
+  const houseMat = LK(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 0);
+  const charMat = LK(new T.MeshStandardMaterial({ color: 0x2e2826, roughness: 1 }), 0);
   const flameMat = [new T.MeshBasicMaterial({ color: 0xff6a10, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }),
     new T.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })];
   function burnable(g, top, size, set) {
     g.updateMatrixWorld(true);
-    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), m4 = new T.Matrix4(), pos = [], nor = [], col = [];
+    const inv = new T.Matrix4().copy(g.matrixWorld).invert(), m4 = new T.Matrix4(), pos = [], nor = [], col = [], kin = [];
     g.traverse(o => {
       if (!o.isMesh) return;
       let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       geo.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
-      const c = o.material.color, P2 = geo.attributes.position, N2 = geo.attributes.normal;
-      for (let i = 0; i < P2.count; i++) { pos.push(P2.getX(i), P2.getY(i), P2.getZ(i)); nor.push(N2.getX(i), N2.getY(i), N2.getZ(i)); col.push(c.r, c.g, c.b); }
+      const c = o.material.color, P2 = geo.attributes.position, N2 = geo.attributes.normal, VC = o.material.vertexColors && geo.attributes.color, KK = geo.attributes.lkKind, k0 = o.material.userData.lkKind || 0;
+      for (let i = 0; i < P2.count; i++) { pos.push(P2.getX(i), P2.getY(i), P2.getZ(i)); nor.push(N2.getX(i), N2.getY(i), N2.getZ(i)); col.push(c.r * (VC ? VC.getX(i) : 1), c.g * (VC ? VC.getY(i) : 1), c.b * (VC ? VC.getZ(i) : 1)); kin.push(KK ? KK.getX(i) : k0); }
       geo.dispose();
     });
     while (g.children.length) g.remove(g.children[0]);
     const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setAttribute('lkKind', new T.Float32BufferAttribute(kin, 1));
     const mesh = new T.Mesh(geo, houseMat); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); g.userData.dynamic = true;
     const fire = new T.Group(); fire.visible = false; fire.position.set(0, top, 0); g.add(fire);
     for (let i = 0; i < 3; i++) { const f = new T.Mesh(cone, flameMat[i % 2]); f.position.set((i - 1) * size * 0.3, size * 0.4, (rnd() - 0.5) * 2); f.scale.set(size * 0.22, size * 0.8, size * 0.22); f.userData.ph = rnd() * 6; fire.add(f); }
@@ -323,7 +337,7 @@ KITS.thistle = function (def) {
     cx.fillStyle = '#6f675c'; cx.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const g = 120 + ((x * 7 + y * 13) % 5) * 10; cx.fillStyle = `rgb(${g},${g - 8},${g - 20})`; cx.beginPath(); cx.ellipse(x * 16 + 8 + (y % 2) * 8, y * 16 + 8, 7, 6.5, 0, 0, 7); cx.fill(); }
     const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70, 70); tex.colorSpace = T.SRGBColorSpace;
-    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), KD.cobble ? LK(new T.MeshStandardMaterial({ color: 0x9c9384, roughness: 0.9 }), KD.cobble) : new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; addTo(ring);
     // the central garden: a lawn with a low stone wall round it, open where the garden road goes through
     const G = TB.GROAD, GY = 0.1, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
@@ -407,6 +421,8 @@ KITS.thistle = function (def) {
     for (let a = 0; a < 6.283; a += 13 / (TB.CY + 6)) {
       const r = TB.CY + 6, x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r; if (nearLane(x, z, 12)) continue;
       const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(TW.x - x, TW.z - z); addTo(g);
+      if (LOOK) { for (let i = 0; i < 4; i++) rnd(); // (same random draws as the plain version)
+        const m = new T.Mesh(thGeo(thStallParts(STALL[n++ % STALL.length], lookRand('rs' + n), true)), LG.vmat); m.castShadow = m.receiveShadow = true; g.add(m); continue; }
       blk(0x8a6a48, 0, 0, 0, 7, 1.2, 3, 0, g); // the counter
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0x5a3a22, sx * 3.3, 0, sz * 1.4, 0.25, 3.6, 0.25, 0, g);
       put(prism, STALL[n++ % STALL.length], 0, 3.6, 0, 3.6, 1.4, 7.6, Math.PI / 2, g); // striped awning
@@ -446,6 +462,7 @@ KITS.thistle = function (def) {
         placed.push([x, z, 7]);
         const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = rnd() * 6.283; g.userData.dynamic = true; addTo(g);
         const col = STALL[n % STALL.length];
+        if (LOOK) { const m = new T.Mesh(thGeo(thStallParts(col, lookRand('st' + n), false)), LG.vmat); m.castShadow = m.receiveShadow = true; g.add(m); TB.stalls.push({ g, x, z, col, alive: true, t: 0 }); n++; continue; }
         blk(0x8a6a48, 0, 0, 0, 6, 1.1, 2.6, 0, g);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) blk(0x5a3a22, sx * 2.8, 0, sz * 1.2, 0.22, 3.2, 0.22, 0, g);
         put(prism, col, 0, 3.2, 0, 3.2, 1.2, 6.6, Math.PI / 2, g);
@@ -473,12 +490,28 @@ KITS.thistle = function (def) {
       const am = a + seg / 2, x = TW.x + Math.cos(am) * wr, z = TW.z + Math.sin(am) * wr, ry = -am;
       blk(0xb3a993, x, 0, z, 5, TB.WALL_H, 6.3, ry);
       for (const s of [-1, 1]) { const [mx, mz] = [TW.x + Math.cos(am) * (wr + s * 2.1), TW.z + Math.sin(am) * (wr + s * 2.1)]; blk(0xa89e88, mx, TB.WALL_H, mz, 0.9, 1.6, 2.4, ry); }
+      if (LOOK) { // (look pass) a battered plinth, a string course, a parapet both sides with merlons and corbels under the outer one
+        const at = (d, u = 0) => [TW.x + Math.cos(am) * (wr + d) - Math.sin(am) * u, TW.z + Math.sin(am) * (wr + d) + Math.cos(am) * u];
+        const Wb = (c, d, u, y, sx, sy, sz) => { const [px, pz] = at(d, u); blk(c, px, y, pz, sx, sy, sz, ry); };
+        Wb(0x9a9080, 0.6, 0, 0, 6.4, 2.4, 6.35); Wb(0x968c7c, 0.3, 0, 2.4, 5.7, 0.5, 6.35);
+        Wb(0xa89e88, 0, 0, TB.WALL_H - 2.6, 5.5, 0.45, 6.35);
+        for (const sd of [-1, 1]) { const [px, pz] = at(sd * 2.25); blk(0xa89e88, px, TB.WALL_H - 0.2, pz, 0.8, 0.9, 6.35, ry);
+          for (const u of [-1.6, 1.6]) { const [qx, qz] = at(sd * 2.25, u); blk(0xb3a993, qx, TB.WALL_H + 0.7, qz, 0.85, 1.3, 1.5, ry); } }
+        for (const u of [-2.1, 0, 2.1]) { const [cx, cz] = at(2.75, u); blk(0x968c7c, cx, TB.WALL_H - 1.4, cz, 0.7, 0.9, 0.8, ry); }
+      }
     }
     for (let a = 0.12; a < 6.283; a += 0.3) {
       if (nearGate(a) || gates.some(g => { let d = Math.abs(((a - g.ang) % 6.283 + 6.283) % 6.283); d = Math.min(d, 6.283 - d); return d < gateHalf + 0.06; })) continue;
       const x = TW.x + Math.cos(a) * wr, z = TW.z + Math.sin(a) * wr;
       put(cyl, 0xb9ae98, x, (TB.WALL_H + 7) / 2, z, 6.5, TB.WALL_H + 7, 6.5);
       put(cone, 0x5a5f6b, x, TB.WALL_H + 7 + 4.5, z, 7.4, 9, 7.4);
+      if (LOOK) { // (look pass) a sloped base, a corbelled ring under the roof, arrow slits, a finial and a pennant
+        const TH2 = TB.WALL_H + 7, ao = a;
+        put(new T.CylinderGeometry(1, 1.18, 1, 16), 0x9a9080, x, 1.5, z, 6.6, 3, 6.6);
+        put(cyl, 0xa89e88, x, TH2 - 0.6, z, 7.1, 1.2, 7.1); put(cyl, 0x968c7c, x, TH2 - 1.5, z, 6.8, 0.6, 6.8);
+        for (let i = 0; i < 3; i++) for (const da of [-0.5, 0.5, Math.PI]) { const b = ao + da; blk(0x2a2622, x + Math.cos(b) * 6.45, 4 + i * 5.5, z + Math.sin(b) * 6.45, 0.4, 2.2, 0.5, -b + Math.PI / 2, undefined, { roughness: 1 }); }
+        put(cyl6, 0x4a3424, x, TH2 + 9 + 2, z, 0.12, 4, 0.12); blk(0xd32f2f, x + 0.9, TH2 + 11.6, z, 1.8, 1, 0.08, 0);
+      }
     }
     const flagC = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047];
     for (const g of gates) {
@@ -491,6 +524,16 @@ KITS.thistle = function (def) {
         blk(flagC[(gates.indexOf(g) * 2 + (s + 1) / 2) % 4], tx + Math.sin(-b) * 1.6, 34, tz + Math.cos(-b) * 1.6, 0.15, 2, 3.2, -b);
       }
       blk(0xb3a993, x, 22, z, 10, 6, (TB.HALF + 5.5) * 2, ry); // the arch over the lane (high: the camera rides under it)
+      if (LOOK) { // (look pass) gate towers get plinths, string courses, machicolations and arrow slits; the arch gets a moulded edge and shields
+        for (const sd of [-1, 1]) { const b = a + sd * (TB.HALF + 5.5) / wr, tx = TW.x + Math.cos(b) * wr, tz = TW.z + Math.sin(b) * wr;
+          blk(0x9a9080, tx, 0, tz, 13.4, 2.6, 11.4, -b); blk(0xa89e88, tx, 12, tz, 12.4, 0.5, 10.4, -b); blk(0xa89e88, tx, 26.2, tz, 12.8, 0.7, 10.8, -b);
+          for (const e of [-1, 1]) for (let i = -2; i <= 2; i++) { blk(0x968c7c, tx + Math.cos(b) * e * 6.3 - Math.sin(b) * i * 2.2, 25.2, tz + Math.sin(b) * e * 6.3 + Math.cos(b) * i * 2.2, 0.8, 1, 0.8, -b); }
+          for (const yy of [6, 16]) for (const e of [-1, 1]) blk(0x2a2622, tx + Math.cos(b) * e * 6.05, yy, tz + Math.sin(b) * e * 6.05, 0.3, 2.6, 0.5, -b); }
+        for (const e of [-1, 1]) { const fx = x + Math.cos(a) * e * 5.1, fz = z + Math.sin(a) * e * 5.1;
+          blk(0x968c7c, fx, 21.4, fz, 0.5, 0.8, (TB.HALF + 5.5) * 2, ry);
+          for (const u of [-6, 6]) { const sx = fx - Math.sin(a) * u, sz = fz + Math.cos(a) * u; put(cyl, flagC[(u > 0 ? 1 : 0) + gates.indexOf(g) * 2 & 3], sx + Math.cos(a) * e * 0.2, 25, sz + Math.sin(a) * e * 0.2, 1.3, 0.25, 1.6, 0).rotation.set(0, 0, Math.PI / 2); }
+        }
+      }
       for (let i = -5; i <= 5; i++) blk(0x3b3026, x - Math.sin(a) * i * 2.4, 20.2, z + Math.cos(a) * i * 2.4, 0.5, 1.8, 0.4, ry); // portcullis teeth (raised)
       const sign = new T.Mesh(new T.PlaneGeometry(16, 4), new T.MeshBasicMaterial({ map: signTexture(['THISTLEBRIDGE'], '#7b1f1f', '#f5e6b0'), side: T.DoubleSide }));
       // read the right way round by the cars driving through: face back along the road towards them
@@ -518,6 +561,15 @@ KITS.thistle = function (def) {
       for (let i = 0; i < 4; i++) for (const yy of [1.5, 5.5, 9]) blk(0x2c3440, s * (half + 3 + i * 4.6), yy, 8.1, 1.4, 1.7, 0.15, 0, g, { emissive: 0xffb74d, emissiveIntensity: 0.15 });
     }
     blk(0xece0c4, 0, 8, 0, half * 2, 4, 16, 0, g); // the room over the arch
+    if (LOOK) { // (look pass) timber framing, a stone plinth, chimneys and dormers on the inn
+      for (const s of [-1, 1]) { blk(0xa79f8e, s * (half + 10), 0, 0, 20.4, 0.9, 16.4, 0, g);
+        for (const e of [-1, 1]) for (let i = 0; i <= 6; i++) { const x = s * (half + 0.2 + i * 3.27); blk(0x3e2c1e, x, 0.9, e * 8.07, 0.3, 11.1, 0.2, 0, g);
+          if (i < 6 && i % 2 === 0) for (const yy of [4.2, 8.2]) { const b = blk(0x3e2c1e, x + s * 1.63, yy, e * 8.08, 0.18, 4.2, 0.12, 0, g); b.rotation.z = s * 0.66; } }
+        for (const e of [-1, 1]) blk(0x3e2c1e, s * (half + 20.07), 0.9, e * 4, 0.2, 11.1, 0.3, 0, g);
+        blk(0xa08f7c, s * (half + 16), 12, -2, 1.6, 9, 1.4, 0, g); blk(0x8f8070, s * (half + 16), 21, -2, 1.9, 0.4, 1.7, 0, g);
+        for (const xx of [6, 12]) { const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
+      }
+    }
     const roof = put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
     blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
     const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
@@ -596,7 +648,17 @@ KITS.thistle = function (def) {
       const p = trackPoint(km + s * Math.round(TB.GORGE * 1.15 / SPACING), 0);
       put(boxGeo, 0x968c7c, p.x, (p.y - 16) / 2 + 0.0 - 1, p.z, (TB.BRIDGE.deck + 1.6) * 2, p.y + 16, 6, ry);
     }
-    for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) { const p = trackPoint(km + Math.round(i * 5 / SPACING), s * (TB.BRIDGE.deck + 1.6 + 1)); put(cyl6, 0x968c7c, p.x, p.y - 9, p.z, 1.1, 16, 1.1); }
+    if (!LOOK) for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) { const p = trackPoint(km + Math.round(i * 5 / SPACING), s * (TB.BRIDGE.deck + 1.6 + 1)); put(cyl6, 0x968c7c, p.x, p.y - 9, p.z, 1.1, 16, 1.1); }
+    if (LOOK) { // (look pass) a proper stone arch across the gorge: arched spandrel walls both sides, a ring of voussoirs, cutwaters
+      const R = TB.GORGE * 1.1, L = TB.GORGE * 2.3 + 6, top = -2.3, cy = top - R - 0.6, bot = -18;
+      const sh = new T.Shape(); sh.moveTo(-L / 2, bot); sh.lineTo(L / 2, bot); sh.lineTo(L / 2, top); sh.lineTo(-L / 2, top); sh.lineTo(-L / 2, bot);
+      const hole = new T.Path(); hole.moveTo(-R, bot - 1); hole.lineTo(-R, cy); hole.absarc(0, cy, R, Math.PI, 0, true); hole.lineTo(R, bot - 1); hole.lineTo(-R, bot - 1); sh.holes.push(hole);
+      const ag = new T.ExtrudeGeometry(sh, { depth: (TB.BRIDGE.deck + 1.6) * 2, bevelEnabled: false, curveSegments: 24 }); ag.translate(0, 0, -(TB.BRIDGE.deck + 1.6));
+      const am = new T.Mesh(ag, mat(0x9a9080)); am.position.set(P[km].x, y0, P[km].z); am.rotation.y = ry - Math.PI / 2; am.castShadow = am.receiveShadow = true; addTo(am);
+      for (let i = 0; i <= 16; i++) { const t = Math.PI * i / 16, vx = Math.cos(t) * (R + 0.7), vy = cy + Math.sin(t) * (R + 0.7);
+        for (const s of [-1, 1]) { const p = trackPoint(km + Math.round(vx / SPACING), s * (TB.BRIDGE.deck + 1.7)); const v = put(boxGeo, i % 2 ? 0xa39a8a : 0x8f8676, p.x, y0 + vy, p.z, 0.4, 1.5, 1.6, ry); v.rotation.set(0, ry, 0); v.rotateX(-(t - Math.PI / 2)); } }
+      for (const s of [-1, 1]) for (let i = -6; i <= 6; i += 3) { const p = trackPoint(km + Math.round(i * 4 / SPACING), s * (TB.BRIDGE.deck + 0.9)); blk(0x8f8676, p.x, p.y + 1.3, p.z, 1.7, 0.25, 1.7, ry); } // coping stones
+    }
     // fence posts with rope along the gorge edges beside the bridge, so the drop is easy to see
     for (let k = km - Math.round(80 / SPACING); k < km + Math.round(80 / SPACING); k += 2) {
       for (const s of [-1, 1]) for (let lat = TB.BRIDGE.deck + 4; lat < TB.HALF + TB.FIELD; lat += 3.2) {
@@ -639,11 +701,11 @@ KITS.thistle = function (def) {
       const cut = smooth01((TB.GORGE + 8 - thRiverDist(x, z)) / 12);
       trees.push([x, y * (1 - cut) + (Math.min(y, 0) - 14) * cut, z, 0.8 + rnd() * 0.7]);
     }
-    const tm = new T.InstancedMesh(cone, mat(0x2f6b2e), trees.length), trm = new T.InstancedMesh(cyl6, mat(0x5a3d26), trees.length), cc = new T.Color();
+    const tm = new T.InstancedMesh(LOOK ? LG.tree.conifer : cone, LOOK ? LG.vmat : mat(0x2f6b2e), trees.length), trm = new T.InstancedMesh(cyl6, mat(0x5a3d26), LOOK ? 0 : trees.length), cc = new T.Color();
     trees.forEach(([x, y, z, s], i) => {
       m4.compose(new T.Vector3(x, y + 2 * s + 5 * s, z), new T.Quaternion(), new T.Vector3(3.4 * s, 10 * s, 3.4 * s)); tm.setMatrixAt(i, m4);
-      tm.setColorAt(i, cc.setHex([0x2f6b2e, 0x3c7d34, 0x285d28, 0x4b8a3a][i % 4]));
-      m4.compose(new T.Vector3(x, y + 1.2 * s, z), new T.Quaternion(), new T.Vector3(0.45 * s, 2.4 * s, 0.45 * s)); trm.setMatrixAt(i, m4);
+      tm.setColorAt(i, cc.setHex(LOOK ? [0xffffff, 0xe6f0d8, 0xd8e2cc, 0xf4fff0][i % 4] : [0x2f6b2e, 0x3c7d34, 0x285d28, 0x4b8a3a][i % 4]));
+      if (!LOOK) { m4.compose(new T.Vector3(x, y + 1.2 * s, z), new T.Quaternion(), new T.Vector3(0.45 * s, 2.4 * s, 0.45 * s)); trm.setMatrixAt(i, m4); }
     });
     tm.castShadow = trm.castShadow = true; addTo(tm); addTo(trm);
     tm.userData.dynamic = true; tm.frustumCulled = false; // (kept whole: the story burns some of them)
@@ -664,11 +726,11 @@ KITS.thistle = function (def) {
         tl.push([p.x, y, p.z, 0.9 + rnd() * 0.5, rnd()]);
       }
     }
-    const crown = new T.InstancedMesh(new T.SphereGeometry(1, 9, 7), mat(0x3d7a32), tl.length), trunk = new T.InstancedMesh(cyl6, mat(0x5a3d26), tl.length), m4 = new T.Matrix4(), cc = new T.Color();
+    const crown = new T.InstancedMesh(LOOK ? LG.tree.oak : new T.SphereGeometry(1, 9, 7), LOOK ? LG.vmat : mat(0x3d7a32), tl.length), trunk = new T.InstancedMesh(cyl6, mat(0x5a3d26), LOOK ? 0 : tl.length), m4 = new T.Matrix4(), cc = new T.Color();
     tl.forEach(([x, y, z, s, r], i) => {
-      m4.compose(new T.Vector3(x, y + 7 * s, z), new T.Quaternion(), new T.Vector3(4.2 * s, 4.6 * s, 4.2 * s)); crown.setMatrixAt(i, m4);
-      crown.setColorAt(i, cc.setHex([0x3d7a32, 0x4f8a35, 0x5d9a3c, 0x356b2b][Math.floor(r * 4)]));
-      m4.compose(new T.Vector3(x, y + 2 * s, z), new T.Quaternion(), new T.Vector3(0.5 * s, 4 * s, 0.5 * s)); trunk.setMatrixAt(i, m4);
+      m4.compose(new T.Vector3(x, y + 7 * s, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r * 6.283), new T.Vector3(4.2 * s, 4.6 * s, 4.2 * s)); crown.setMatrixAt(i, m4);
+      crown.setColorAt(i, cc.setHex(LOOK ? [0xffffff, 0xf0f8e0, 0xe4f0d0, 0xd8e6c8][Math.floor(r * 4)] : [0x3d7a32, 0x4f8a35, 0x5d9a3c, 0x356b2b][Math.floor(r * 4)]));
+      if (!LOOK) { m4.compose(new T.Vector3(x, y + 2 * s, z), new T.Quaternion(), new T.Vector3(0.5 * s, 4 * s, 0.5 * s)); trunk.setMatrixAt(i, m4); }
     });
     crown.castShadow = trunk.castShadow = true; addTo(crown); addTo(trunk);
     crown.userData.dynamic = true; crown.frustumCulled = false;
@@ -702,7 +764,7 @@ KITS.thistle = function (def) {
     TB.smash = [];
     for (const [kind, K2] of Object.entries(KINDS)) {
       const list = items.filter(o => o.kind === kind); if (!list.length) continue;
-      const im = new T.InstancedMesh(K2.geo, mat(K2.col), list.length); im.userData.dynamic = true; im.castShadow = true; addTo(im);
+      const im = new T.InstancedMesh(LOOK ? LG.smash[kind] : K2.geo, LOOK ? LG.vmat : mat(K2.col), list.length); im.userData.dynamic = true; im.castShadow = true; addTo(im);
       list.forEach((o, i) => { o.im = im; o.i = i; o.K = K2; o.alive = true; o.t = 0; TB.smash.push(o); });
     }
     TB.smashKinds = KINDS;
@@ -710,12 +772,12 @@ KITS.thistle = function (def) {
   }
   // ---- the townsfolk: one instanced crowd, moved by src/28-thistle.js (they jump and wave as cars go by) ----
   {
-    const body = new T.InstancedMesh(boxGeo, new T.MeshStandardMaterial({ roughness: 0.8 }), crowd.length);
-    const head = new T.InstancedMesh(boxGeo, mat(0xe0b48a), crowd.length);
+    const body = new T.InstancedMesh(LOOK ? LG.body : boxGeo, LOOK ? thVMat() : new T.MeshStandardMaterial({ roughness: 0.8 }), crowd.length);
+    const head = new T.InstancedMesh(LOOK ? LG.head : boxGeo, LOOK ? LG.vmat : mat(0xe0b48a), crowd.length);
     const CLOTH = [0xc8371e, 0x2f6db5, 0x2f8a3e, 0x8f4fd0, 0xe08a1e, 0x6b4a2a, 0xf0e6d0, 0x1f3b5a];
     const cc = new T.Color();
     crowd.forEach((c, i) => body.setColorAt(i, cc.setHex(CLOTH[i % CLOTH.length])));
-    body.userData.dynamic = head.userData.dynamic = true; body.castShadow = true;
+    body.userData.dynamic = head.userData.dynamic = true; body.castShadow = true; head.castShadow = !LOOK;
     body.frustumCulled = head.frustumCulled = false;
     addTo(body); addTo(head);
     TB.crowd = { list: crowd.map(([x, z, face, y0]) => ({ x, z, face, y0: y0 || 0, ph: rnd() * 6, cheer: 0 })), body, head };
@@ -734,8 +796,9 @@ KITS.thistle = function (def) {
   // the army: soldiers in red tabards with shields and spears (one instanced set per part)
   {
     const n = 26, mk = (geo, c) => { const im = new T.InstancedMesh(geo, typeof c === 'number' ? mat(c) : c, n); im.userData.dynamic = true; im.frustumCulled = false; im.castShadow = true; im.visible = false; addTo(im); return im; };
+    const AG = LOOK ? LG.army : null, av = LOOK ? LG.vmat : null;
     TB.army = {
-      n, legs: mk(boxGeo, 0x2b2b2b), body: mk(boxGeo, 0xb71c1c), head: mk(new T.SphereGeometry(1, 8, 6), 0x9e9e9e), shield: mk(cyl, 0x1e4fa0), spear: mk(cyl6, 0x6b4a2a),
+      n, legs: mk(AG ? AG.legs : boxGeo, av || 0x2b2b2b), body: mk(AG ? AG.body : boxGeo, av || 0xb71c1c), head: mk(AG ? AG.head : new T.SphereGeometry(1, 8, 6), av || 0x9e9e9e), shield: mk(AG ? AG.shield : cyl, av || 0x1e4fa0), spear: mk(AG ? AG.spear : cyl6, av || 0x6b4a2a),
       men: Array.from({ length: n }, (_, i) => ({ i, x: 0, z: 0, y: 0, h: 0, s: 0, down: 0, flee: 0, vx: 0, vz: 0, gone: false, ph: rnd() * 6 })),
     };
     // its way out: along the inside edge of the road from just past the start line to the North Gate, where the
