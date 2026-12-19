@@ -16,7 +16,7 @@ const TH_LOOK = {
   bump: [0, 1.6, 0.5, 1.2, 1.8, 1.4, 1.6, 1.0, 0.5, 0.35, 1.4, 2.0, 0.4, 0.6, 1.4, 0],
   tex: null,
 };
-TUNING.thistleLook = { on: 1, detail: 1, bump: 1, sky: 1, skyExp: 1, merge: 1 };
+TUNING.thistleLook = { on: 1, detail: 1, bump: 1, sky: 0, skyExp: 1, merge: 1 }; // (sky: on once docs/models/thistle/sky_*.jpg land)
 TUNING_RANGES.thistleLook = {
   on: [0, 1, 1, 'Thistlebridge look pass (rebuild track to apply)'], detail: [0, 1.5, 0.05, 'Surface detail strength'],
   bump: [0, 2, 0.05, 'Bump strength'], sky: [0, 1, 1, 'Blender sky'], skyExp: [0.4, 2, 0.05, 'Sky brightness'], merge: [0, 1, 1, 'Merge static scenery'],
