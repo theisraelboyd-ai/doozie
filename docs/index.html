@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":179,"date":"2026-12-19","name":"The flamethrower is an afterburner too: lighting it kicks the car forward, it keeps pushing while it burns (1.8 s), the car can go 35% over top speed, with speed streaks down both sides"};
+const BUILD = {"n":180,"date":"2026-12-19","name":"The mortar can't blow you up any more: shells land at least 30 m ahead of where you'll be, lead their target by the whole flight, and never hurt the car that fired them"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -13081,6 +13081,16 @@ TUNING_RANGES.weapons = {
   ring: [0, 2, 0.05, 'Blast shockwave ring size'],
   scorch: [0, 30, 1, 'Scorch mark time (s)'],
 };
+// Mortar (Quentin 12-19: "it keeps killing whoever uses it"): the shell lands well ahead of where the
+// firer will be when it comes down, leads its target by the whole flight time, and never hurts its owner.
+TUNING.mortar = { flight: 1.2, ahead: 30, apex: 22, spare: 1 };
+TUNING_RANGES.mortar = {
+  flight: [0.5, 3, 0.05, 'Mortar: flight time (s)'],
+  ahead: [5, 80, 1, 'Mortar: lands at least this far ahead of you (m)'],
+  apex: [5, 50, 1, 'Mortar: arc height (m)'],
+  spare: [0, 1, 1, 'Mortar: never hits its owner (1 = on)'],
+};
+let blastSpare = null; // a car the current blast leaves alone (the mortar's owner)
 // Flamethrower afterburner (Quentin 12-19: the flamethrower "should actually speed up the car as well"):
 // the jet of fire out of the back pushes the car along, and it can go faster than its normal top speed.
 TUNING.flame = { time: 1.8, kick: 14, push: 22, top: 1.35 };
@@ -13661,7 +13671,7 @@ function blast(x, z, R, power, color = 0xff6f00, y) {
     camShake = Math.max(camShake, TUNING.weapons.shake * Math.min(1.4, R / 8) * (0.35 + 0.65 * near));
   }
   for (const c of cars) {
-    if (!c.active || !c.alive || c.falling) continue;
+    if (!c.active || !c.alive || c.falling || c === blastSpare) continue;
     const dx = c.pos.x - x, dz = c.pos.z - z, d = Math.hypot(dx, dz);
     if (d > R || !sameLevel(c, y, Math.max(4, R * 0.5))) continue;
     const s = 1 - d / R, nx = d > 0.01 ? dx / d : Math.random() - 0.5, nz = d > 0.01 ? dz / d : Math.random() - 0.5;
@@ -14117,9 +14127,14 @@ function useItem(car, opts) {
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
     case 'flame': car.flameT = TUNING.flame.time; car.vel.x += f.x * TUNING.flame.kick; car.vel.y += f.z * TUNING.flame.kick; rumble(car, 0.5, 0.6, 250); tone(110, 0.5, 'sawtooth', 0.08, 260); break;
     case 'mortar': {
-      const tgt = bt || rivalInCone(car, 1, 70, 0.3);
-      const tx = tgt ? tgt.pos.x + tgt.vel.x * 0.8 : car.pos.x + f.x * 35, tz = tgt ? tgt.pos.z + tgt.vel.y * 0.8 : car.pos.z + f.z * 35;
-      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: 1.3, life: 1.3, yRef: carY(tgt || car) + 3 });
+      const M = TUNING.mortar, tgt = bt || rivalInCone(car, 1, 90, 0.3);
+      // where everyone will be when it lands: lead by the whole flight, and never closer than 'ahead' metres
+      // in front of where the firer will be by then
+      const vf = Math.max(0, car.vel.x * f.x + car.vel.y * f.z), me = { x: car.pos.x + car.vel.x * M.flight, z: car.pos.z + car.vel.y * M.flight };
+      let tx = tgt ? tgt.pos.x + (tgt.vel ? tgt.vel.x : 0) * M.flight : me.x + f.x * (M.ahead + 10), tz = tgt ? tgt.pos.z + (tgt.vel ? tgt.vel.y : 0) * M.flight : me.z + f.z * (M.ahead + 10);
+      const fwdOf = (tx - me.x) * f.x + (tz - me.z) * f.z;
+      if (fwdOf < M.ahead) { tx += f.x * (M.ahead - fwdOf); tz += f.z * (M.ahead - fwdOf); }
+      const sh = addShot('shell', car, { sx: car.pos.x, sz: car.pos.z, tx, tz, dur: M.flight, life: M.flight, yRef: carY(tgt || car) + 3, apex: M.apex, spare: !!M.spare });
       // a red target where it will land, filling up as the shell comes down (same look as the chopper bombs)
       if (typeof makeTargetMesh === 'function') {
         const ty = groundAt(tx, tz, undefined, sh.yRef) + 0.12;
@@ -14276,7 +14291,7 @@ function updateWeapons(dt, now) {
       s.m.position.set(s.sx + (s.tx - s.sx) * f2, s.sy + (s.ty - s.sy) * f2 + 1 + Math.sin(f2 * Math.PI) * (s.apex || 18), s.sz + (s.tz - s.sz) * f2);
       if (s.nuke && Math.random() < 0.9) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xffeb3b, 1, 1, 0, 0.5);
       if (f2 >= 1) {
-        blast(s.tx, s.tz, s.R || 9, s.power || 18, s.nuke ? 0xffeb3b : undefined, s.ty); done = true;
+        blastSpare = s.spare ? s.owner : null; try { blast(s.tx, s.tz, s.R || 9, s.power || 18, s.nuke ? 0xffeb3b : undefined, s.ty); } finally { blastSpare = null; } done = true;
         if (s.nuke) { // a mushroom of smoke and a huge flash
           boomFx(s.tx, s.ty, s.tz, 26, 0xffffff);
           for (let q = 0; q < 4; q++) burst(s.tx, s.ty + 4 + q * 4, s.tz, q < 2 ? 0xff6d00 : 0x757575, 18, 6 + q * 2, 10, 1.6);
@@ -14401,6 +14416,7 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
   hazardsAt: () => hazards.map(h => ({ kind: h.kind, x: h.x, z: h.z })),
   get attached() { return cars.filter(c => c.att_flame || c.att_ram || c.att_gloveL || c.att_gloveR).map(c => ({ car: c.i, flame: !!c.att_flame, ram: !!c.att_ram, glove: !!(c.att_gloveL || c.att_gloveR) })); },
   lava(on) { lavaForce = !!on; lavaT = 0; }, get lavaBombs() { return shots.filter(q => q.kind === 'lava').map(q => ({ rolling: !!q.rolling, y: q.m.position.y })); },
+  blastSpared(i, R = 9, P = 18) { const c = cars[i]; blastSpare = c; try { blast(c.pos.x, c.pos.z, R, P); } finally { blastSpare = null; } },
   get targets() { return shots.filter(q => q.fill).map(q => ({ x: q.tx, z: q.tz, fill: q.fill.scale.x })); },
   blast, groundAt, get fx() { return fxList.filter(f => f.live).map(f => ({ kind: f.kind, x: f.m.position.x, y: f.m.position.y, z: f.m.position.z })); }, get camShake() { return camShake; },
   get shotList() { return shots.map(q => ({ kind: q.kind, x: q.m.position.x, y: q.m.position.y, z: q.m.position.z })); },
