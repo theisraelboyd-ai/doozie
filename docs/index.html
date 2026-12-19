@@ -4362,7 +4362,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":167,"date":"2026-12-19","name":"First real 3D models: a desert market corner on Test Hill, loaded in the background (blocky stand-ins until they arrive)"};
+const BUILD = {"n":168,"date":"2026-12-19","name":"Boost pads on every track are now road-wide pulsing chevron strips that follow the road; on the Dunes the horizon pyramid no longer sits over the track after the jumps, and the three-road fork widens then divides"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4902,6 +4902,83 @@ TRACKS.push({
 
 // path tracks also get plain points (every ~20 m) for anything that draws a track map, e.g. the vote screen
 for (const t of TRACKS) if (t.path && !t.points) t.points = expandPath(t.path).pts.filter((p, i) => i % 10 === 0).map(p => [p[0], p[1], p[2]]);
+
+// ===== src/03-b-boost-strip.js =====
+// ---------- Boost strips (Quentin 12-19): "Any and all boost areas in all levels need to be track-wide and
+// follow the angle or pitch/direction of the course ... nice wide and pulsing boost strips is what we want".
+// boostStrip() lays one ribbon across the full width of a road, bending with every sample of it (so it turns
+// and climbs with the road), painted with chevrons that point forwards and a wave of light that runs forwards
+// along them. Used by every track's boost pads (Sunfall Dunes, Starport Loop, Thistlebridge).
+// The material is a MeshBasicMaterial patched in its fragment shader, so other shader hooks (Starport's
+// world bend) still apply to it.
+const BOOST_STRIP = { t: { value: 0 } };
+TUNING.boostStrip = {
+  period: 4.5,    // metres from one chevron to the next
+  sweep: 0.55,    // how far back the chevron's arms sweep (metres back per metre out from the middle)
+  speed: 9,       // how fast the wave of light runs forwards
+  glow: 1,        // overall brightness
+};
+TUNING_RANGES.boostStrip = {
+  period: [1.5, 10, 0.1, 'Boost strips: chevron spacing (m)'], sweep: [0, 1.5, 0.05, 'Boost strips: chevron sweep'],
+  speed: [0, 30, 0.5, 'Boost strips: pulse speed'], glow: [0.2, 2, 0.05, 'Boost strips: brightness'],
+};
+const BOOST_FS = `
+uniform float uBsT, uBsPeriod, uBsSweep, uBsSpeed, uBsGlow;
+uniform vec3 uBsCol, uBsHot;
+varying vec3 vBs;`;
+const BOOST_FS_MAIN = `
+{
+  float hw = vBs.z, x = abs(vBs.x) / max(hw, 0.01), along = vBs.y;
+  float s = along + abs(vBs.x) * uBsSweep * 2.0;               // constant s = one chevron, its tip forwards in the middle
+  float f = fract(s / uBsPeriod);
+  float chev = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.38, 0.46, f));
+  float wave = 0.5 + 0.5 * sin(s / uBsPeriod * 1.3 - uBsT * uBsSpeed);
+  wave = wave * wave;
+  float edge = smoothstep(0.86, 0.95, x) * (1.0 - smoothstep(0.98, 1.0, x));
+  float body = 0.10 + 0.06 * wave;                              // a faint glow across the whole strip
+  float a = (body + chev * (0.35 + 0.65 * wave) + edge * (0.45 + 0.4 * wave)) * uBsGlow;
+  a *= smoothstep(0.0, 2.0, along) * smoothstep(0.0, 2.0, vBsLen - along);
+  vec3 c = mix(uBsCol, uBsHot, chev * wave);
+  gl_FragColor = vec4(c * a, a);
+}`;
+const boostStripMats = new Map();
+function boostStripMat(color) {
+  const key = color == null ? 0xffb030 : color;
+  if (boostStripMats.has(key)) return boostStripMats.get(key);
+  const col = { value: new T.Color(key) }, hot = { value: new T.Color(key).lerp(new T.Color(0xffffff), 0.4) };
+  const m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  m.userData.keep = true;
+  m.onBeforeCompile = sh => {
+    const B = TUNING.boostStrip;
+    sh.uniforms.uBsT = BOOST_STRIP.t; sh.uniforms.uBsCol = col; sh.uniforms.uBsHot = hot;
+    sh.uniforms.uBsPeriod = { get value() { return B.period; } }; sh.uniforms.uBsSweep = { get value() { return B.sweep; } };
+    sh.uniforms.uBsSpeed = { get value() { return B.speed; } }; sh.uniforms.uBsGlow = { get value() { return B.glow; } };
+    sh.vertexShader = 'attribute vec3 bs;\nattribute float bsLen;\nvarying vec3 vBs;\nvarying float vBsLen;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBs = bs; vBsLen = bsLen;');
+    sh.fragmentShader = BOOST_FS + '\nvarying float vBsLen;\n' + sh.fragmentShader.replace(/}\s*$/, BOOST_FS_MAIN + '\n}');
+  };
+  m.customProgramCacheKey = () => 'boostStrip';
+  boostStripMats.set(key, m);
+  return m;
+}
+// boostStrip({ k0, n, lat, half, lift, color, point }): a strip from sample k0 for n samples forwards,
+// centred lat metres left of the centre line, half metres either side. point(k, lat) gives the road surface
+// at sample k (default: trackPoint, the road's own height; pass one for a raised or moved road). Returns the
+// mesh: add it to the track yourself (addTo).
+function boostStrip({ k0, n, lat = 0, half = ROAD_W, lift = 0.1, color, point }) {
+  const pts = [], bs = [], len = [], idx = [], at = point || ((k, l) => trackPoint(k, l, 0));
+  const steps = Math.max(2, n), total = steps * SPACING;
+  for (let i = 0; i <= steps; i++) {
+    const k = ((k0 + i) % N + N) % N, la = typeof lat === 'function' ? lat(k) : lat, h = typeof half === 'function' ? half(k) : half;
+    for (const sd of [-1, 1]) { const p = at(k, la + sd * h); pts.push(p.x, p.y + lift, p.z); bs.push(sd * h, i * SPACING, h); len.push(total); }
+    if (i) { const v = i * 2; idx.push(v - 2, v - 1, v, v - 1, v + 1, v); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); g.setAttribute('bs', new T.Float32BufferAttribute(bs, 3)); g.setAttribute('bsLen', new T.Float32BufferAttribute(len, 1));
+  g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+  const m = new T.Mesh(g, boostStripMat(color)); m.renderOrder = 3; m.frustumCulled = false; m.userData.dynamic = true;
+  m.onBeforeRender = () => { BOOST_STRIP.t.value = performance.now() / 1000; };
+  return m;
+}
 
 // ===== src/03-track.js =====
 // ---------- Track ----------
@@ -6854,13 +6931,16 @@ KITS.dunes = function (def) {
   const cS = new T.Color(0xe3a359), cL = new T.Color(0xf4c47e), cT = new T.Color(0xc27a3c), cR = new T.Color(0xd9894f), cD = new T.Color(0xb98450), cG = new T.Color(0x7d9a3c), cW = new T.Color(0x8c6a43), c = new T.Color();
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = XS[i], z = ZS[j], r0 = Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2);
-    const dn = duneN(x, z), wild = dn * (3 + Math.max(0, Math.min(40, (r0 - 520) * 0.05)));
-    let h = wild, road = 0, edgeOut = 99;
+    const dn = duneN(x, z);
+    let wild = dn * (3 + Math.max(0, Math.min(40, (r0 - 520) * 0.05))), h, road = 0, edgeOut = 99;
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL); let bd = 1e18, bk = -1;
-    for (let a = -3; a <= 3; a++) for (let e = -3; e <= 3; e++) { const L2 = cells.get(key(cx + a, cz + e)); if (L2) for (const k of L2) { const dd = (P[k].x - x) ** 2 + (P[k].z - z) ** 2; if (dd < bd) { bd = dd; bk = k; } } }
+    for (let a = -7; a <= 7; a++) for (let e = -7; e <= 7; e++) { const L2 = cells.get(key(cx + a, cz + e)); if (L2) for (const k of L2) { const dd = (P[k].x - x) ** 2 + (P[k].z - z) ** 2; if (dd < bd) { bd = dd; bk = k; } } }
+    h = wild;
     if (bk >= 0) {
       const lat = dunesLat(x, z, bk), raised = isArm(bk) || isKick(bk), [lo, hi] = raised ? [-D.verge, D.verge] : lanesW(bk), out = lat > hi ? lat - hi : lat < lo ? lo - lat : 0;
       edgeOut = out;
+      // (the big dunes stand well back from the road, so none hides the track from the camera)
+      wild = dn * (3 + Math.max(0, Math.min(40, (r0 - 520) * 0.05)) * dsm(60, 140, out));
       const ry = isArm(bk) ? D.plateau : isKick(bk) ? 0 : P[bk].y; // (the statue's arm and the kicker stand on the sand)
       // inside the banks: flat at road height. Past them: a soft bank rises 4 m in 10 m, then the dunes
       const bank = 4.2 * dsm(0, 10, out) + Math.max(0, wild) * dsm(8, 50, out);
@@ -6911,7 +6991,8 @@ KITS.dunes = function (def) {
   };
   const runs = test => { const out = []; let cur = null; for (let k = 0; k <= N; k++) { const kk = k % N; if (k < N && test(kk)) { if (!cur) out.push(cur = []); cur.push(kk); } else if (cur) { cur.push(kk); cur = null; } } return out; };
   // the main road (not over the pool, not where the pyramid splits)
-  for (const r of runs(k => !isArm(k) && !isKick(k) && !isPool(k) && !isMid(k))) strip(r, () => 0, () => D.road, k => P[k].y, roadTex);
+  const isFan = k => { const u = dunesPyrU(k); return u >= 0 && !dunesSplit(u) && dunesSideOff(u) > 0.5; };
+  for (const r of runs(k => !isArm(k) && !isKick(k) && !isPool(k) && !isMid(k) && !isFan(k))) strip(r, () => 0, () => D.road, k => P[k].y, roadTex);
   for (const r of runs(isArm)) strip(r, () => 0, () => D.armW, k => P[k].y, stoneTex, 0xffffff, 3, stoneM);
   for (const r of runs(isKick)) strip(r, () => 0, () => D.road, k => P[k].y, plankTex, 0xffffff, 0.5, woodM);
   // the pyramid's three roads
@@ -6920,7 +7001,8 @@ KITS.dunes = function (def) {
     for (const sgn of [-1, 1]) strip(r, k => sgn * dunesSideOff(dunesPyrU(k)), () => D.sideW, k => P[k].y, roadTex);
   }
   // the split and the join: the side roads fan out of (and back into) the main road
-  for (const r of runs(k => { const u = dunesPyrU(k); return u >= 0 && !dunesSplit(u) && dunesSideOff(u) > 0.5; })) for (const sgn of [-1, 1]) strip(r, k => sgn * dunesSideOff(dunesPyrU(k)), () => D.sideW, k => P[k].y + 0.01, roadTex);
+  // (one road that widens into the fork, then divides: three ribbons laid over each other there showed every kerb crossing)
+  for (const r of runs(isFan)) strip(r, () => 0, k => Math.max(D.road, dunesSideOff(dunesPyrU(k)) + D.sideW), k => P[k].y, roadTex);
 
   // ---------- markers along the banks: stones and red pennants ----------
   {
@@ -7057,17 +7139,14 @@ KITS.dunes = function (def) {
 
   // ---------- 3 Camel corner: boost pads on the main road, the herd across the inside ----------
   D.pads = [];
-  const chevTex = cvTex(64, 128, (g, w) => { g.clearRect(0, 0, w, 128); g.strokeStyle = '#ffd23f'; g.lineWidth = 10; g.lineJoin = 'round'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(8, 40 + i * 36); g.lineTo(32, 14 + i * 36); g.lineTo(56, 40 + i * 36); g.stroke(); } });
-  D.padMat = new T.MeshBasicMaterial({ map: chevTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xffb030 });
-  D.padMat.userData.keep = true;
-  // pad(d metres round the lap, lat, length, big): a strip of glowing chevrons
-  const pad = (d, lat, len = 12, big = false, y) => {
-    const k = kAt(d), p = P[k], w = big ? 7 : 5.5, hy = y != null ? y : p.y;
-    const m = new T.Mesh(new T.PlaneGeometry(w, len), D.padMat); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + Math.atan(GRADE[k] || 0), Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
-    m.position.set(p.x + NRM[k].x * lat, hy + 0.16, p.z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
-    D.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, big, y: hy });
+  // pad(d metres round the lap, lat, length, big, y, half, latF): a road-wide boost strip (03-b-boost-strip.js)
+  // that follows the road; latF(k) for a road that moves sideways (the pyramid's side roads)
+  const pad = (d, lat, len = 18, big = false, y, half = D.road, latF) => {
+    const k = kAt(d), p = P[k], hy = y != null ? y : p.y, n = Math.round(len / SPACING), k0 = ((k - Math.round(n / 2)) % N + N) % N;
+    addTo(boostStrip({ k0, n, lat: latF || lat, half, color: big ? 0xffc040 : 0xffa020, point: y != null ? ((kk, l) => trackPoint(kk, l, hy - P[kk].y)) : undefined }));
+    D.pads.push({ k0, len: n, lat, latF, w: half + 0.6, big, y: hy });
   };
-  pad(cc.from + 0.28 * (cc.to - cc.from), -1, 12); pad(cc.from + 0.62 * (cc.to - cc.from), -1, 12);
+  pad(cc.from + 0.28 * (cc.to - cc.from), 0); pad(cc.from + 0.62 * (cc.to - cc.from), 0);
   {
     // the herd stands across the chord of the corner, with two shepherds; they scatter outwards when a car comes
     const robeM = [std(0x2f6f8f), std(0xf3e2c0)], skin = std(0x8a5a36), cloth = std(0xf6efe2);
@@ -7113,8 +7192,8 @@ KITS.dunes = function (def) {
       const ob = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 12, 4), stoneM); ob.position.set(x, y + 6, z); ob.castShadow = true; addTo(ob);
     }
     // boost pads: the side roads get several (the middle is shorter, so the sides need the speed), one at the foot of the climb
-    for (const sgn of [-1, 1]) for (const u of D.sidePads) pad(s.from + u * len, sgn * dunesSideOff(u), 12);
-    pad(s.from + (D.rampFrom - 0.03) * len, 0, 12);
+    for (const sgn of [-1, 1]) for (const u of D.sidePads) pad(s.from + u * len, sgn * dunesSideOff(u), 18, false, undefined, D.sideW, kk => sgn * dunesSideOff(dunesPyrU(kk)));
+    pad(s.from + (D.rampFrom - 0.03) * len, 0, 18, false, undefined, D.midW);
     D.pyr = { from: s.from, len, x: p.x, z: p.z, y: p.y, tx: TAN[kc].x, tz: TAN[kc].z, layers };
   }
 
@@ -7142,7 +7221,7 @@ KITS.dunes = function (def) {
     const kb = kAt(s.from + D.armTo + 70), side = -1, bx = P[kb].x + NRM[kb].x * side * 34, bz = P[kb].z + NRM[kb].z * side * 34;
     const body = new T.Mesh(boxGeo, stoneM); body.scale.set(26, 10, 44); body.position.set(bx, gH(bx, bz) + 2, bz); body.rotation.y = Math.atan2(TAN[kb].x, TAN[kb].z) + 0.5; body.castShadow = true; addTo(body);
     for (let i = 0; i < 14; i++) { const q = spot('Statue leap', D.armTo + 30 + rnd2() * 120, (rnd2() < 0.5 ? -1 : 1) * (D.verge + 4 + rnd2() * 20)); const r = new T.Mesh(new T.DodecahedronGeometry(1.5 + rnd2() * 2.5, 0), stoneD); r.position.set(q.x, gH(q.x, q.z) + 0.5, q.z); r.rotation.y = rnd2() * 3; r.castShadow = true; addTo(r); }
-    pad(s.from + D.armFrom - 14, 0, 12); // a booster at the foot of the arm, so everyone flies
+    pad(s.from + D.armFrom - 14, 0, 18); // a booster at the foot of the arm, so everyone flies
     D.statue = { k0, k1 };
   }
 
@@ -7152,7 +7231,7 @@ KITS.dunes = function (def) {
     const water = new T.Mesh(new T.CircleGeometry(pool.r + 6, 48), new T.MeshStandardMaterial({ color: 0x2aa3c4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 }));
     water.rotation.x = -Math.PI / 2; water.position.set(pool.x, D.waterY, pool.z); water.userData.dynamic = true; addTo(water);
     D.water = water;
-    pad(o.from + D.padAt, 0, 14, true);
+    pad(o.from + D.padAt, 0, 20, true);
     // the kicker's timber legs
     const k0 = kAt(o.from + D.kickFrom), k1 = kAt(o.from + D.kickTo);
     for (const k of [k1, kAt(o.from + D.kickFrom + 8)]) for (const sd of [-1, 1]) { const q = { x: P[k].x + NRM[k].x * sd * (D.road - 0.4), z: P[k].z + NRM[k].z * sd * (D.road - 0.4) }; const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.5, P[k].y + 1, 0.5); m.position.set(q.x, (P[k].y - 1) / 2, q.z); addTo(m); }
@@ -7777,32 +7856,19 @@ KITS.starport = function (def) {
     // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
     // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
     // pushes you up to boost speed (28-starport.js). They sit on the run-in to every kicker and up each warp turn.
+    // (12-19: every boost area is a road-wide strip that follows the road, pulsing forwards: 03-b-boost-strip.js)
     {
-      const sh = new T.Shape(); // a flat chevron pointing forwards (+z), 5 m wide
-      sh.moveTo(-2.6, -0.6); sh.lineTo(0, 1.4); sh.lineTo(2.6, -0.6); sh.lineTo(2.6, -1.8); sh.lineTo(0, 0.2); sh.lineTo(-2.6, -1.8); sh.closePath();
-      const geo = new T.ShapeGeometry(sh); geo.rotateX(Math.PI / 2); geo.scale(1, 1, -1); // lie flat, point along +z
-      const list = [], order = [], dm = new T.Object3D(); S.pads = [];
+      S.pads = [];
       const zone = (k0, k1, full) => {
         S.pads.push({ k0: ((k0 % N) + N) % N, len: k1 - k0, full });
-        let row = 0;
-        for (let k = k0; k <= k1; k += Math.max(1, Math.round(4 / SPACING)), row++) {
-          const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
-          for (const lat of [-3.4, 3.4]) {
-            const p = trackPoint(kk, lat, 0.1);
-            dm.position.copy(p); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw, 0); dm.scale.set(1, 1, 1); dm.updateMatrix();
-            list.push(dm.matrix.clone()); order.push(row);
-          }
-        }
+        addTo(boostStrip({ k0, n: k1 - k0, half: ROAD_W - 0.3, color: full ? 0xffd23f : 0xffb020 }));
       };
       for (const name of ['Halo jump', 'Home jump']) { // the launch strip into each jump
         const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
         zone(Math.round(sc.from * N) - Math.round(90 / SPACING), Math.round(sc.from * N), true);
       }
       for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
-      const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
-      const c = new T.Color(0xffd23f); list.forEach((m, n) => { im.setMatrixAt(n, m); im.setColorAt(n, c); });
-      im.userData.dynamic = true; addTo(im);
-      S.chev = { im, order };
+      S.chev = null;
     }
     // the halo jump: a dotted line of light across space shows where the tractor line carries you, a launch
     // lip at the end of the road and a landing deck glowing on the other halo
@@ -8701,18 +8767,14 @@ KITS.thistle = function (def) {
     G.kIn = nearestOnTrack(...gp(G.sIn, 0)).i; G.kOut = nearestOnTrack(...gp(G.sOut, 0)).i;
     const k = G.kA, dx = P[k].x - TW.x, dz = P[k].z - TW.z; TB.outSide = Math.sign(dx * NRM[k].x + dz * NRM[k].z) || -1; // which side of the lane is away from the garden
   }
-  // boost pads on the outside of the lane round the courtyard (the long way round, made quick)
+  // boost pads on the lane round the courtyard (the long way round, made quick): road-wide strips that follow
+  // the lane (12-19, 03-b-boost-strip.js)
   {
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
-    g.strokeStyle = '#ffd23f'; g.lineWidth = 10; g.lineJoin = 'round'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(8, 40 + i * 36); g.lineTo(32, 14 + i * 36); g.lineTo(56, 40 + i * 36); g.stroke(); }
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
-    const pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xffb030 }); pm.userData.keep = true;
     TB.pads = [];
     for (const [px, pz] of TB.PADS) {
-      const k = nearestOnTrack(px, pz).i, lat = TB.outSide * 6.5, len = 14, w = 7;
-      const m = new T.Mesh(new T.PlaneGeometry(w, len), pm); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
-      m.position.set(P[k].x + NRM[k].x * lat, P[k].y + 0.16, P[k].z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
-      TB.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, m });
+      const k = nearestOnTrack(px, pz).i, len = 22, n = Math.round(len / SPACING), k0 = ((k - Math.round(n / 2)) % N + N) % N;
+      const m = boostStrip({ k0, n, half: ROAD_W - 0.5 }); addTo(m);
+      TB.pads.push({ k0, len: n, lat: 0, w: ROAD_W + 0.6, m });
     }
   }
   if (typeof thistleBuilt === 'function') thistleBuilt(def);
@@ -17673,7 +17735,7 @@ function dunesPadAt(car) {
   const lat = dunesCarLat(car), cy = carY(car);
   for (const pd of DUNES.pads || []) {
     let d = car.idx - pd.k0; if (d < 0) d += N;
-    if (d <= pd.len && Math.abs(lat - pd.lat) < pd.w && Math.abs(cy - pd.y) < 3) return pd;
+    if (d <= pd.len && Math.abs(lat - (pd.latF ? pd.latF(car.idx) : pd.lat)) < pd.w && Math.abs(cy - pd.y) < 3) return pd;
   }
   return null;
 }
@@ -22663,7 +22725,9 @@ function lookDunesDress(def) {
   // ---------- on the horizon: three great pyramids ----------
   {
     const cx = (D.box.x0 + D.box.x1) / 2, cz = (D.box.z0 + D.box.z1) / 2, g = lookGeo([[CN4, 0xe2b77a, [0, 0.5, 0], [1, 1, 1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 0.965, 0], [0.07, 0.07, 0.07], [0, Math.PI / 4, 0]]]);
-    const list = [[0, 520, 240], [0.09, 600, 190], [-0.08, 640, 150]].map(([da, r, h]) => { const a = 2.4 + da, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
+    // (out past the farthest road in that direction: at 520 m the biggest one's base sat right over the end of the pyramid section and hid the track)
+    const far = a => { let m = 0; for (const p of P) m = Math.max(m, (p.x - cx) * Math.cos(a) + (p.z - cz) * Math.sin(a)); return m; };
+    const list = [[0, 140, 150], [0.09, 220, 120], [-0.08, 260, 95]].map(([da, r, h]) => { const a = 2.4 + da, rr = far(a) + r + h * 1.45, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
     const m = lookMat({ roughness: 1 }); lookBatch(root, g, m, list, { shadow: false });
   }
   // ---------- in the sky: hot-air balloons, circling vultures, a flying carpet ----------
