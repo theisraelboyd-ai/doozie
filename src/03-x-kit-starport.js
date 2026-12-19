@@ -97,11 +97,16 @@ function spGapAt(x, z, k) {
   return null;
 }
 // the road's own height at (x, z) near sample k (what groundYAt gives without this track's hook)
+// the road's height: a smooth curve through the samples (Catmull-Rom), not straight lines between them. The
+// kinks between straight pieces, every 4.65 m, threw fast cars into tiny hops (Quentin, 12-19 on the K16 with
+// Track fun Speed up: "the jumps are very erratic" and the landing sounds rattled, 73 landings in 40 s)
 function spRoadY(x, z, k) {
   k = ((Math.round(k) % N) + N) % N;
-  const p = P[k], t = TAN[k], along = (x - p.x) * t.x + (z - p.z) * t.z;
-  const q = P[(k + (along >= 0 ? 1 : N - 1)) % N], u = Math.min(1, Math.abs(along) / Math.max(1e-6, SPACING));
-  return p.y + (q.y - p.y) * u;
+  const p = P[k], t = TAN[k];
+  let s = ((x - p.x) * t.x + (z - p.z) * t.z) / SPACING, k0 = k;
+  while (s < 0) { s += 1; k0--; } while (s >= 1) { s -= 1; k0++; }
+  const y = j => P[((j % N) + N) % N].y, a = y(k0 - 1), b = y(k0), c = y(k0 + 1), d = y(k0 + 2), u = s;
+  return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
 }
 // Berms on the warp turns (Quentin, 12-17: "some really strong berms on that section"): the outside of the
 // road curls up into a banked wall, so you can ride round the turn flat out. BERM[k] is 0..1 along the lap
@@ -125,9 +130,9 @@ function starportGround(x, z, k) {
   const hit = spGapAt(x, z, k);
   if (!hit) {
     const kk = ((Math.round(k) % N) + N) % N;
-    if (!BERM[kk]) return null;
+    if (!BERM[kk]) return spRoadY(x, z, kk); // (the smooth road, everywhere on this track)
     const lat = (x - P[kk].x) * NRM[kk].x + (z - P[kk].z) * NRM[kk].z, b = spBermY(kk, lat);
-    return b ? spRoadY(x, z, kk) + b : null;
+    return spRoadY(x, z, kk) + b;
   }
   const { g, s, lat } = hit, L = STARPORT.lip, base = spRoadY(x, z, k);
   if (g.wing) { // off the wing's edge the ground falls away fast (smoothly: never a step) and comes back at the far end

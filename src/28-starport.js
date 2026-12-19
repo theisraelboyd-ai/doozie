@@ -400,8 +400,11 @@ driveCar = function (car, inp, dt) {
     const g = C.gravity / Math.max(0.1, Math.min(2, fj)), v = Math.hypot(car.vel.x, car.vel.y);
     if (v > 1) car.vy = Math.min(car.vy || 0, g * C.maxFlight / (2 * v));
   }
-  if (!wasAir && car.air && car.alive && (car.vy || 0) > 2) spSfx('jump.launch', car);
-  if (wasAir && !car.air && car.alive) spSfx('jump.land', car);
+  // jump sounds only for real flights: a launch that leaves the road properly, a landing after a proper time up
+  // (12-19: tiny hops at speed fired 73 landing sounds in 40 s and the sound broke up)
+  if (car.air) car.spAirT = (car.spAirT || 0) + dt;
+  if (car.air && car.alive && !car.spLaunched && (car.y || 0) > 0.6 && (car.vy || 0) > 2) { car.spLaunched = true; spSfx('jump.launch', car); }
+  if (!car.air) { if (wasAir && car.alive && car.spLaunched && (car.spAirT || 0) > 0.35) spSfx('jump.land', car); car.spAirT = 0; car.spLaunched = false; }
 };
 // riding the hauler's deck out over space is allowed (until it carries you clear of the road)
 const spBaseEdgeCheck = edgeCheck;
