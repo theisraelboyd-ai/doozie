@@ -1224,6 +1224,7 @@ function updateWeapons(dt, now) {
     if (car.flameT > 0) { // flamethrower: a cone of fire behind the car, and it shoves the car along like an afterburner
       car.flameT -= dt;
       if (!car.air) { car.vel.x += f.x * TUNING.flame.push * dt; car.vel.y += f.z * TUNING.flame.push * dt; }
+      if (typeof boostKick === 'function') boostKick(car, 0.3, 1); // turbo flames + motion blur (Dunes lane, 03-c-turbo.js)
       const sx = f.z, sz = -f.x; // speed streaks down both sides
       for (const sd of [-1, 1]) if (Math.random() < 0.7) burst(car.pos.x + sx * sd * 1.4 - f.x * (1 + Math.random() * 2), cy + 0.4 + Math.random() * 0.6, car.pos.z + sz * sd * 1.4 - f.z * (1 + Math.random() * 2), Math.random() < 0.5 ? 0xffffff : 0xffe082, 1, 1, 1, 0.2);
       for (let k = 0; k < 3; k++) burst(car.pos.x - f.x * (3 + Math.random() * 9), cy + 0.9, car.pos.z - f.z * (3 + Math.random() * 9), Math.random() < 0.6 ? 0xff6d00 : 0xffd54f, 1, 3, 2, 0.35);
