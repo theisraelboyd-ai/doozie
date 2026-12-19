@@ -181,7 +181,7 @@ function onHostMessage(m) {
   else if (m.t === 'lobby') { nc.lobby = m; if (state === 'menu') buildMenu(); }
   else if (m.t === 'setup') applySetup(m);
   else if (m.t === 'snap') onSnap(m);
-  else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
+  else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || m.t === 'gave' || m.t === 'zapped' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
   else if (m.t === 'buzz') { const pad = getPad(0); if (pad) rumblePad(0, 0.4, 0.8, m.ms || 120); }
 }
 function applySetup(m) {

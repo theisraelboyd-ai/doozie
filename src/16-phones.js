@@ -69,6 +69,8 @@ function onPhoneMessage(p, m) {
   else if (m.t === 'drop' && p.chopper) chopperDrop(p, m); // chopper riders (src/26-chopper.js)
   else if (m.t === 'heliNext' && p.chopper) chopperNext(p);
   else if (m.t === 'chase' && p.chopper) chopperChase(p, m);
+  else if (m.t === 'give' && p.chopper) chopperGive(p, m); // 🎁 throw a car a weapon
+  else if (m.t === 'zap' && p.chopper) chopperZap(p, m);   // ⚡ boost a car
   else if (m.t === 'bye' && p.chopper) p.heard = 0;
 }
 

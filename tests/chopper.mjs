@@ -78,10 +78,28 @@ try {
     await waitFor(host, () => window.__chopper.drops.length === 0, null, 10000, 'bomb never went off');
     await waitFor(phone, () => /GOT|close/.test(document.getElementById('heli-hit').textContent), null, 5000, 'rider was never told hit or miss');
     pass('Bomb goes off and the rider is told: ' + await phone.evaluate(() => document.getElementById('heli-hit').textContent));
-    const cool = await phone.evaluate(() => window.__chopper.view.cool > performance.now());
+    const cool = await phone.evaluate(() => window.__chopper.view.cd.bomb > performance.now());
     if (cool) pass('Bomb reloads'); else fail('No cooldown after dropping');
     const said = await phone.evaluate(() => document.getElementById('heli-say').textContent);
     if (said) pass('Pilot says: ' + said); else fail('The pilot never spoke');
+  } catch (e) { fail(e.message); }
+
+  // 🎁 throw the chased car a weapon, then ⚡ boost it
+  try {
+    await phone.locator('#heli-pow-gift').dispatchEvent('pointerdown');
+    const ci = await phone.evaluate(() => window.__chopper.view.car);
+    await host.evaluate(i => { window.__shunt.cars[i].item = null; }, ci);
+    await phone.locator('#heli-pow-gift').dispatchEvent('pointerdown'); // pressed again: use it on the chased car
+    await waitFor(host, i => !!window.__shunt.cars[i].item, ci, 6000, 'thrown weapon never reached the car');
+    pass('Weapon thrown to the car: ' + await host.evaluate(i => window.__shunt.cars[i].item, ci));
+    await waitFor(phone, () => window.__chopper.view.gifts >= 1, null, 5000, 'rider never heard the weapon arrived');
+    pass('Rider is told the car caught it');
+    await phone.locator('#heli-pow-boost').dispatchEvent('pointerdown');
+    const sp0 = await host.evaluate(i => Math.hypot(window.__shunt.cars[i].vel.x, window.__shunt.cars[i].vel.y), ci);
+    await phone.locator('#heli-pow-boost').dispatchEvent('pointerdown');
+    await waitFor(phone, () => window.__chopper.view.boosts >= 1, null, 5000, 'boost never happened');
+    const tv = await host.evaluate(() => document.getElementById('heliTv').textContent);
+    pass(`Boost works (car was doing ${sp0.toFixed(0)} m/s); TV corner says "${tv.trim()}"`);
   } catch (e) { fail(e.message); }
 
   // leaving: the chopper lands when nobody rides it
