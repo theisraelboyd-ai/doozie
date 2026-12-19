@@ -18,12 +18,13 @@ TUNING.beachSign = {
   lean: 0.3,      // how far the standing sign leans out over the cliff edge (radians)
   minSpeed: 12,   // slower than this up the ramp and you don't fly, you roll off the cliff
   aiShare: 0.5,   // share of computer cars that take the ramp once it's down
+  rocketSpeed: 60, // the sign rocket from the missile row: how fast it flies at the sign (m/s)
   fall: 1.3,      // seconds it takes to topple
 };
 TUNING_RANGES.beachSign = {
   len: [8, 24, 0.5, 'Sign: board height / ramp length'], half: [4, 12, 0.5, 'Sign: half width'],
   flight: [1.5, 4, 0.1, 'Sign: seconds in the air'], minSpeed: [0, 30, 1, 'Sign: speed needed to fly'], aiShare: [0, 1, 0.05, 'Sign: computer cars that take it'],
-  fall: [0.4, 3, 0.1, 'Sign: seconds to topple'],
+  fall: [0.4, 3, 0.1, 'Sign: seconds to topple'], rocketSpeed: [30, 120, 5, 'Sign: rocket speed'],
 };
 const bsign = { on: false, st: 0, t: 0, hp: 1, g: null, board: null, L: null, F: null, u: null, G: null, kL: 0, baseY: 0, h0: 0, h1: 0, greedy: new Set(), syncT: 0, sent: '' };
 
@@ -57,7 +58,7 @@ function bsignRampAt(x, z) {
   const C = TUNING.beachSign, rx = x - bsign.F.x, rz = z - bsign.F.z, s = rx * bsign.u.x + rz * bsign.u.z, l = Math.abs(-rx * bsign.u.z + rz * bsign.u.x);
   if (s < 0 || s > bsign.horiz || l > C.half + 1.2) return 0;
   const side = Math.min(1, (C.half + 1.2 - l) / 1.2); // its edges slope down, so there's no step to hit from the side
-  return bsign.rampH * s / bsign.horiz * side;
+  return bsign.rampH * smooth01(s / bsign.horiz) * side; // eases in and out: no kick at the foot, no launch at the top (Quentin 12-19: "so high that you skip the first couple of jumps")
 }
 // along / across the ramp line for a point
 function bsignLocal(x, z) { const rx = x - bsign.F.x, rz = z - bsign.F.z; return [rx * bsign.u.x + rz * bsign.u.z, -rx * bsign.u.z + rz * bsign.u.x]; }
@@ -225,14 +226,52 @@ breakAhead = function (car, range) {
 };
 const bsBaseSetupCrates = setupCrates;
 setupCrates = function () {
+  for (const e of crates) if (e.beam && e.beam.parent) e.beam.parent.remove(e.beam);
   bsBaseSetupCrates();
   if (!curTrack || curTrack.theme !== 'beach') return;
   const sec = (curTrack.sections || []).find(x => x.name === 'Cliff top'); if (!sec) return;
   const k = (Math.round(sec.from * N) + Math.round(35 / SPACING)) % N;
   for (const lat of [-4.2, 0, 4.2]) {
-    const p = trackPoint(k, lat, 0), e = { m: makePickup('missile', false), x: p.x, z: p.z, y: 0, k, lat, gold: false, smart: false, base: 'missile', item: 'missile', gone: 0, grow: 1, ph: Math.random() * 6, signRow: true };
+    // base null: the weapons lane's pickup mix must never swap these for something else
+    const p = trackPoint(k, lat, 0), e = { m: makePickup('missile', false), x: p.x, z: p.z, y: 0, k, lat, gold: false, smart: false, base: null, item: 'missile', gone: 0, grow: 1, ph: Math.random() * 6, signRow: true };
     e.y = groundAt(e.x, e.z, k) + 1.4; e.m.position.set(e.x, e.y, e.z); scene.add(e.m); crates.push(e);
+    // a tall amber beam over each one so you can't miss them
+    const beam = new T.Mesh(new T.CylinderGeometry(1.1, 1.4, 16, 16, 1, true), new T.MeshBasicMaterial({ color: 0xffb300, transparent: true, opacity: 0.28, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    beam.position.set(e.x, e.y - 1.4 + 8, e.z); trackGroup.add(beam); e.beam = beam;
   }
+};
+// The sign rocket (Quentin 12-19: "an obvious weapon... always a rocket that you can use and then fire.
+// It goes directly at the sign"). Driving through the missile row always hands you one, even if you hold
+// something else, and while the sign stands it homes straight onto the sign wherever you fire it.
+function bsignTarget() {
+  return { bt: true, name: 'sign', pos: { x: bsign.L.x, z: bsign.L.z }, vel: { x: 0, y: 0 }, alive: true, falling: false, gy: bsign.baseY, y: 4, i: -1, prog: 0, r: Math.max(3, TUNING.beachSign.half * 0.6) };
+}
+function bsignRowTick(dt) {
+  for (const e of crates) {
+    if (!e.signRow) continue;
+    if (e.beam) { e.beam.visible = e.m.visible && e.gone <= 0 && bsign.st === 0; e.beam.material.opacity = 0.2 + 0.12 * Math.sin(e.ph * 4); }
+    if (state !== 'race' || e.gone > 0 || !settings.weapons) continue;
+    for (const car of activeCars()) {
+      if (!car.alive || car.falling || Math.hypot(car.pos.x - e.x, car.pos.z - e.z) > 3 || !sameLevel(car, e.y)) continue;
+      if (car.item !== 'missile') giveItem(car, 'missile'); // swaps whatever you had
+      car.signRocket = true; car.holdT = car.human ? 0 : 0.4 + Math.random() * 0.6;
+      e.gone = TUNING.pickups.back; e.m.visible = false; burst(e.x, e.m.position.y, e.z, 0xffd740, 16, 7, 6, 0.5);
+      break;
+    }
+  }
+}
+const bsBaseUseItem = useItem;
+useItem = function (car, opts) {
+  if (car && car.signRocket && car.item === 'missile' && settings.weapons && bsign.on && bsign.st === 0 && bsign.L && !(opts && opts.throwK != null)) {
+    const t = bsignTarget(), dx = t.pos.x - car.pos.x, dz = t.pos.z - car.pos.z, d = Math.hypot(dx, dz) || 1;
+    const sh = addShot('homing', car, { speed: TUNING.beachSign.rocketSpeed, life: Math.max(2.5, d / TUNING.beachSign.rocketSpeed * 1.6 + 1), target: t, signRocket: true });
+    sh.vx = dx / d; sh.vz = dz / d; sh.m.scale.setScalar(1.5);
+    car.ammo--; if (car.ammo <= 0) { car.item = null; car.signRocket = false; } phoneItem(car);
+    wsfx('fire.homing', car, 1, () => tone(900, 0.5, 'sawtooth', 0.06, -500));
+    return;
+  }
+  if (car && car.item !== 'missile') car.signRocket = false;
+  return bsBaseUseItem(car, opts);
 };
 // the flamethrower: a car blowing fire at the sign from close in front of it burns it down
 function bsignFlames(dt) {
@@ -390,6 +429,7 @@ beachTick = function (dt, t) {
   const host = !netClient;
   bsignTick(dt, host);
   if (!host) return;
+  bsignRowTick(dt);
   if (state === 'race') { bsignShots(dt); bsignFlames(dt); }
   bsign.syncT -= dt; if (bsign.syncT <= 0) { bsign.syncT = 1; bsignSend(true); }
 };
@@ -411,6 +451,30 @@ onSnap = function (m) {
   for (const [name, a] of (m && m.ev) || []) if (name === 'bsign') { try { bsignSync(...a); } catch (e) {} }
 };
 
+// ----- a solid edge down on the beach (Quentin 12-19: "if you go off the beach on the main track, you can
+// actually fall down into the sand... that needs to be a fixed solid course all the way around there so that
+// you can't die that way"). Where the road runs low (beach level), the outside of the verge is a soft wall
+// you slide along instead of a drop. The cliff roads keep their drop; the open seabed and the roof routes
+// keep their own rules.
+TUNING.beachWall = { below: 3.5, bounce: 1.4 };
+TUNING_RANGES.beachWall = { below: [0, 25, 0.5, 'Beach wall: on where the road is lower than (m)'], bounce: [1, 2, 0.05, 'Beach wall: bounce back'] };
+const bwBaseEdgeCheck = edgeCheck;
+edgeCheck = function (car, dt) {
+  if (curTrack && curTrack.theme === 'beach' && car.alive && !car.falling) {
+    const k = car.idx, C = TUNING.beachWall;
+    if (HGT[k] < C.below && !(tsuSeabedOpen() && tsuOnSeabed(car.pos.x, car.pos.z, k)) && !(mansions.routes.length && roofAt(car.pos.x, car.pos.z))) {
+      const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z, edge = ROAD_W + SH[k] + 0.3;
+      if (Math.abs(lat) > edge) {
+        const sg = Math.sign(lat), push = Math.abs(lat) - edge;
+        car.pos.x -= NRM[k].x * sg * push; car.pos.z -= NRM[k].z * sg * push;
+        const vn = car.vel.x * NRM[k].x + car.vel.y * NRM[k].z;
+        if (vn * sg > 0) { car.vel.x -= NRM[k].x * vn * C.bounce; car.vel.y -= NRM[k].z * vn * C.bounce; if (Math.abs(vn) > 6) { noise(0.1, 0.12, 400); rumble(car, 0.35, 0.3, 90); } }
+        car.beachWallT = 0.5;
+      }
+    }
+  }
+  bwBaseEdgeCheck(car, dt);
+};
 // ----- houses: a beach-front row and a scatter inland (Quentin: "so the island looks inhabited") -----
 const bsBaseKit = KITS.beach;
 KITS.beach = function (def) {
@@ -459,6 +523,6 @@ KITS.beach = function (def) {
   BEACH.houses = spots.length;
 };
 
-window.__bsign = { bsign, breakables, newMatch: () => { bsign.newMatch = true; tsunamiReset(); }, signRow: () => crates.filter(c => c.signRow).length, lockOn: i => { const t = breakAhead(cars[i]); return t ? t.name : null; }, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18) }; // for tests
+window.__bsign = { bsign, breakables, newMatch: () => { bsign.newMatch = true; tsunamiReset(); }, signRow: () => crates.filter(c => c.signRow).length, lockOn: i => { const t = breakAhead(cars[i]); return t ? t.name : null; }, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18), gy: (x, z, k) => groundYAt(x, z, k), fire: i => useItem(cars[i]), row: () => crates.filter(c => c.signRow).map(c => ({ x: c.x, z: c.z, y: c.y, gone: c.gone, beam: !!(c.beam && c.beam.parent) })), edge: k => ROAD_W + SH[k], sec: k => { const f = k / N; let n = ''; for (const s of curTrack.sections || []) if (f >= s.from) n = s.name; return n; } }; // for tests
 // the first track was built before this file loaded (03-z-first-track.js): build the beach again so it has its houses
 if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);

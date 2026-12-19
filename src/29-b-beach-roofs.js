@@ -20,10 +20,14 @@ TUNING.roofs = {
   roofH: 6,       // how high the mansion roofs stand above their gardens (m)
   half: 7,        // half the width of the drivable roof / route (m)
   lip: 0.8,       // the kick at the end of each roof that throws you to the next (m)
+  padBoost: 1.35, // (Quentin 12-19 11:34: "the boosts on top of the mansion don't work") boost strips on every roof: up to this much of top speed
+  padTime: 1.2,   // seconds the roof boost lasts after you leave the strip
+  rampLen: 16,    // the drive-up ramps: metres long, curving gently onto the roof so they don't throw you over it
   safe: 9,        // (Quentin 18:50: "if you land short... you die") metres of garden either side of a route that are safe to land on
   aiShare: 0.35,  // share of computer cars that go for a roof route each lap
 };
 TUNING_RANGES.roofs = {
+  padBoost: [1, 2, 0.05, 'Mansions: roof boost (x top speed)'], padTime: [0.2, 4, 0.1, 'Mansions: roof boost time (s)'], rampLen: [8, 40, 1, 'Mansions: drive-up ramp length (m)'],
   roofH: [3, 10, 0.5, 'Mansions: roof height'], half: [5, 10, 0.5, 'Mansions: roof half width'],
   lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], safe: [0, 15, 0.5, 'Mansions: safe garden either side (m)'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
 };
@@ -57,12 +61,12 @@ function roofsPlace() {
     const roadSide = Math.sign(-(P[mid.k].x - mx) * uz + (P[mid.k].z - mz) * ux) || 1, reach = Math.ceil(Math.hypot(P[mid.k].x - mx, P[mid.k].z - mz) + 4);
     const W = Math.ceil(C.half + C.safe + 2), lo = roadSide > 0 ? -W : -Math.max(W, reach), hi = roadSide > 0 ? Math.max(W, reach) : W;
     const ns = Math.ceil(len) + 41, nl = hi - lo + 1; // (to 35 m past the end: a car that lands across the road and runs off its far side is still safe)
-    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = -lo; r.lo = lo; r.hi = hi; r.roadSide = roadSide;
+    r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.kg = new Int32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = -lo; r.lo = lo; r.hi = hi; r.roadSide = roadSide;
     // the garden, eased up to the road surface over the last few metres before the road edge, so driving
     // on or off the route never meets a step (any step, even 0.7 m, throws a car into the sky)
     for (let i = 0; i < ns; i++) for (let j = 0; j < nl; j++) {
       const s = i - 5, l = j + lo, x = A.x + ux * s - uz * l, z = A.z + uz * s + ux * l, rd = roofRoadNear(x, z), t = smooth01(1 - rd.e / 6);
-      r.terr[i * nl + j] = rd.e <= 0 ? rd.y : BEACH.groundH(x, z) * (1 - t) + rd.y * t; r.edge[i * nl + j] = rd.e;
+      r.terr[i * nl + j] = rd.e <= 0 ? rd.y : BEACH.groundH(x, z) * (1 - t) + rd.y * t; r.edge[i * nl + j] = rd.e; r.kg[i * nl + j] = rd.k;
     }
     for (const [a, b] of d.mans) {
       let g = -1e9; for (let s = a; s <= b; s += 2) for (let l = -C.half; l <= C.half; l += 2) g = Math.max(g, roofTerr(r, s, l));
@@ -108,7 +112,7 @@ function roofBuilt(r, s, l) {
   const m0 = r.mans[0], m1 = r.mans[r.mans.length - 1], Y1 = roofLine(r, m1.b);
   if (s >= m0.a && s <= m1.b) h = roofLine(r, s) + C.lip * smooth01((s - (m1.b - 4)) / 4);
   else if (s > m1.b && s < m1.b + 8) h = Y1 + C.lip - (s - m1.b) * 4; // the far edge (steep, but never a sheer step)
-  else if (s < m0.a && r.start === 'drive' && s > m0.a - r.ramp * 3) h = m0.Y - (m0.a - s) * (C.roofH + 0.7) / r.ramp; // the drive-up ramp
+  else if (s < m0.a && r.start === 'drive' && s > m0.a - C.rampLen) { const b = roofTerr(r, m0.a - C.rampLen, 0) - 0.3; h = b + (m0.Y - b) * smooth01((s - (m0.a - C.rampLen)) / C.rampLen); } // the drive-up ramp: it eases in and levels out onto the roof (12-19: the old straight one threw cars clean over the first roof)
   return side > 0 ? h - side * 5 : h;
 }
 // the roof's height at s: a straight line from the first mansion's roof to the last one's
@@ -141,6 +145,21 @@ function roofTextures() {
   const t = cv => { const x = new T.CanvasTexture(cv); x.colorSpace = T.SRGBColorSpace; return x; };
   return (roofTex = { board: t(b), arrow: t(f) });
 }
+// a straight boost strip along a route from s0 to s1, on the roof line
+function roofBoostMesh(r, s0, s1, half) {
+  const pts = [], bs = [], len = [], idx = [], n = Math.max(2, Math.ceil((s1 - s0) / 2)), total = s1 - s0;
+  for (let i = 0; i <= n; i++) {
+    const s = s0 + total * i / n, y = roofLine(r, s) + 0.12;
+    for (const sd of [-1, 1]) { const l = sd * half; pts.push(r.A.x + r.ux * s - r.uz * l, y, r.A.z + r.uz * s + r.ux * l); bs.push(-sd * half, s - s0, half); len.push(total); }
+    if (i) { const v = i * 2; idx.push(v - 2, v - 1, v, v - 1, v + 1, v); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); g.setAttribute('bs', new T.Float32BufferAttribute(bs, 3)); g.setAttribute('bsLen', new T.Float32BufferAttribute(len, 1));
+  g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+  const m = new T.Mesh(g, boostStripMat()); m.renderOrder = 3; m.frustumCulled = false; m.userData.dynamic = true;
+  m.onBeforeRender = () => { BOOST_STRIP.t.value = performance.now() / 1000; };
+  return m;
+}
 function roofsBuild() {
   roofsPlace();
   const C = TUNING.roofs, pastel = [0xfafafa, 0xfff3e0, 0xe0f7fa, 0xfce4ec, 0xfffde7];
@@ -152,7 +171,7 @@ function roofsBuild() {
     const yaw = Math.atan2(r.ux, r.uz), at = (s, l) => ({ x: r.A.x + r.ux * s - r.uz * l, z: r.A.z + r.uz * s + r.ux * l });
     const box = (m, s, l, y, w, h, d, rx = 0) => { const p = at(s, l), o = new T.Mesh(boxGeo, m); o.position.set(p.x, y, p.z); o.rotation.order = 'YXZ'; o.rotation.set(rx, yaw, 0); o.scale.set(w, h, d); o.castShadow = o.receiveShadow = true; trackGroup.add(o); return o; };
     // arrow boards either side of the way in
-    { const m0 = r.mans[0], s0 = m0.a - (r.start === 'drive' ? r.ramp : 16) - 4, bm = new T.MeshStandardMaterial({ map: roofTextures().board, roughness: 0.6 }), poleM = M(0x333333);
+    { const m0 = r.mans[0], s0 = m0.a - (r.start === 'drive' ? C.rampLen : 16) - 4, bm = new T.MeshStandardMaterial({ map: roofTextures().board, roughness: 0.6 }), poleM = M(0x333333);
       for (const sd of [-1, 1]) {
         const l = sd * (C.half + 2.5), p = at(s0, l), gy = roofTerr(r, s0, l);
         const pole = new T.Mesh(boxGeo, poleM); pole.scale.set(0.3, 7, 0.3); pole.position.set(p.x, gy + 3.5, p.z); trackGroup.add(pole);
@@ -177,9 +196,12 @@ function roofsBuild() {
       if (!nx) box(glassM, m.b + 0.05, 0, yb - 2.2, W * 0.8, 1.4, 0.2);
       box(poolM, mid - L * 0.15, C.half * 0.55, ym + 0.12, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
       if (!nx) { const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, yb + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); } // the kick, at the very end
-      if (i === 0 && r.start === 'drive') { const rise = C.roofH + 0.7, ang = Math.atan(rise / r.ramp); box(rampM, m.a - r.ramp / 2, 0, m.Y - rise / 2 - 0.2, W - 2, 0.5, r.ramp / Math.cos(ang), -ang); }
-      // a big arrow painted along the roof
-      { const tx = roofTextures(), pl = new T.Mesh(new T.PlaneGeometry(C.half * 1.1, L * 0.8), new T.MeshBasicMaterial({ map: tx.arrow, transparent: true, depthWrite: false })); const p = at(mid, 0); pl.position.set(p.x, ym + 0.08, p.z); pl.rotation.order = 'YXZ'; pl.rotation.set(-Math.PI / 2, yaw + Math.PI, 0); trackGroup.add(pl); }
+      if (i === 0 && r.start === 'drive') { // the ramp, in a few pieces so it follows the curve up onto the roof
+        const L2 = C.rampLen, b0 = roofTerr(r, m.a - L2, 0) - 0.3, hAt = q => b0 + (m.Y - b0) * smooth01(q / L2);
+        for (let q = 0; q < L2; q += L2 / 5) { const q2 = q + L2 / 5, y0 = hAt(q), y1 = hAt(q2), ang = Math.atan2(y1 - y0, L2 / 5); box(rampM, m.a - L2 + (q + q2) / 2, 0, (y0 + y1) / 2 - 0.25, W - 2, 0.5, L2 / 5 / Math.cos(ang) + 0.3, -ang); }
+      }
+      // a boost strip along the roof (the game's own pulsing chevrons)
+      trackGroup.add(roofBoostMesh(r, m.a + 1, m.b - 4, C.half - 0.5));
     });
   }
 }
@@ -200,13 +222,40 @@ edgeCheck = function (car, dt) {
   if (mansions.routes.length && roofAt(car.pos.x, car.pos.z)) return; // on a route: fine (off its side is the usual drop)
   rfBaseEdgeCheck(car, dt);
 };
+// the roof boost strips: on a roof, heading along it, you're pushed up to padBoost x top speed
+const rfBaseDriveCar = driveCar;
+driveCar = function (car, inp, dt) {
+  const F = TUNING.feel, C = TUNING.roofs;
+  if (mansions.routes.length && car.alive && !car.air) {
+    const at = roofAt(car.pos.x, car.pos.z);
+    if (at && Math.abs(at.l) < C.half && at.r.mans.some(m => at.s > m.a && at.s < m.b - 3) && (car.gy || 0) > roofLine(at.r, at.s) - 0.6) {
+      const fw = Math.sin(car.h) * at.r.ux + Math.cos(car.h) * at.r.uz;
+      if (fw > 0.5) {
+        const want = F.topSpeed * C.padBoost, vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
+        if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+        if (!(car.rfBoost > 0.2)) { sfx('boost.pad', car, 0.7); burst(car.pos.x, (car.gy || 0) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); if (car.human) rumble(car, 0.3, 0.5, 120); }
+        car.rfBoost = C.padTime;
+      }
+    }
+  }
+  if (!(car.rfBoost > 0)) return rfBaseDriveCar(car, inp, dt);
+  car.rfBoost -= dt; const t0 = F.topSpeed; F.topSpeed *= 1 + (C.padBoost - 1) * Math.min(1, car.rfBoost / 0.5);
+  try { return rfBaseDriveCar(car, inp, dt); } finally { F.topSpeed = t0; }
+};
 // along a route your place on the lap moves smoothly from where it leaves the road to where it lands
 const rfBaseNearestIdx = nearestIdx;
 nearestIdx = function (car, full) {
   if (car && !car.bsFly && mansions.routes.length) {
     const at = roofAt(car.pos.x, car.pos.z);
     if (at) {
-      if (roofTerr(at.r, at.s, at.l, at.r.edge) > 0.5) { /* off the road */ let span = at.r.kB - at.r.kA; if (span < 0) span += N; return (at.r.kA + Math.round(span * Math.max(0, Math.min(1, at.s / at.r.len)))) % N; }
+      // off the road: your place is the road sample nearest you (sampled with the grid), never going backwards,
+      // so when you land back on the road your place is already right there (12-19: a jump in place as you
+      // came down off the last roof threw cars up or knocked them out)
+      if (roofTerr(at.r, at.s, at.l, at.r.edge) > 0.5) {
+        const r = at.r, i = Math.max(0, Math.min(r.ns - 1, Math.round(at.s + 5))), j = Math.max(0, Math.min(r.nl - 1, Math.round(at.l - r.lo))), k = r.kg[i * r.nl + j];
+        let d = k - car.idx; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
+        return d >= 0 ? k : car.idx;
+      }
     }
   }
   return rfBaseNearestIdx(car, full);

@@ -26,9 +26,9 @@ try {
     const R = window.__roofs, P = window.__tsuP; let worst = 0, n = 0;
     for (let k = 0; k < 900; k++) for (const lat of [-7, -4, 0, 4, 7]) {
       const p = P(k), x = p.x + p.nx * lat, z = p.z + p.nz * lat, g = R.ground(x, z, k);
-      if (g === null) continue; n++; worst = Math.max(worst, Math.abs(g - p.y));
+      if (g === null) continue; n++; if (Math.abs(g - p.y) > worst) { worst = Math.abs(g - p.y); window.__worstAt = [k, lat]; }
     }
-    return { worst: +worst.toFixed(2), n };
+    return { worst: +worst.toFixed(2), n, at: window.__worstAt };
   });
   if (steps.worst < 0.25) pass(`The road surface is untouched where the routes cross it (${steps.n} spots checked, off by ${steps.worst} m at most)`); else fail('Road steps: ' + JSON.stringify(steps));
   // drive a computer car down each route (the sign shot down first)
@@ -46,19 +46,20 @@ try {
       c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * v, Math.cos(h) * v);
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
       for (const k of [...Array(8).keys()]) R.roofs.greedy.set((1 + n) + ':' + rt.name + ':' + (Math.floor(c.prog / 900) + k - 2), true);
-      const p0 = c.prog; const hits = []; let dropped = 0; let onRoof = 0, maxS = -1e9, top = 0; const t1 = performance.now();
+      const p0 = c.prog; const hits = []; let dropped = 0; let onRoof = 0, maxS = -1e9, top = 0, vmax = 0; const t1 = performance.now();
       while (performance.now() - t1 < 15000 && c.alive && !c.falling) {
         await new Promise(r => setTimeout(r, 40));
         const [ss, ll] = R.roofLocal(rt, c.pos.x, c.pos.z); maxS = Math.max(maxS, ss);
         const gy = (c.gy || 0) + (c.y || 0); top = Math.max(top, gy);
-        rt.mans.forEach((m, i) => { if (ss > m.a && ss < m.b && Math.abs(ll) < 7 && gy > R.line(n, ss) - 0.8) { onRoof++; hits[i] = (hits[i] || 0) + 1; } }); if (ss > rt.mans[0].a + 3 && ss < rt.mans[rt.mans.length - 1].b - 3 && Math.abs(ll) < 7 && gy < R.line(n, ss) - 2) dropped++;
+        rt.mans.forEach((m, i) => { if (ss > m.a && ss < m.b && Math.abs(ll) < 7 && gy > R.line(n, ss) - 0.8) { onRoof++; hits[i] = (hits[i] || 0) + 1; vmax = Math.max(vmax, Math.hypot(c.vel.x, c.vel.y)); } }); if (ss > rt.mans[0].a + 3 && ss < rt.mans[rt.mans.length - 1].b - 3 && Math.abs(ll) < 7 && gy < R.line(n, ss) - 2) dropped++;
         if (ss > rt.len + 25) break;
       }
-      return { dropped, roofTop: Math.max(...rt.mans.map(m => m.Y)), hits, top: +top.toFixed(1), name: rt.name, alive: c.alive && !c.falling, onRoof, maxS: Math.round(maxS), len: Math.round(rt.len), gained: c.prog - p0 };
+      return { dropped, roofTop: Math.max(...rt.mans.map(m => m.Y)), hits, top: +top.toFixed(1), name: rt.name, alive: c.alive && !c.falling, onRoof, maxS: Math.round(maxS), len: Math.round(rt.len), gained: c.prog - p0, vmax: +vmax.toFixed(1), topSpeed: s.tuning.feel.topSpeed };
     }, n);
     res.push(r);
     if (r.alive && r.dropped === 0 && r.hits.length === r.hits.filter(Boolean).length && r.hits.filter(Boolean).length >= 1 && r.top < r.roofTop + 8 && r.maxS > r.len) pass(`${r.name}: a car takes the ramp, drives along the one long roof over the mansions (never dropping into a gap) and flies back onto the road, still racing (on every mansion, never higher than ${(r.top - r.roofTop).toFixed(1)} m over them)`);
     else fail('Roof route: ' + JSON.stringify(r));
+    if (r.vmax > r.topSpeed * 1.1) pass(`${r.name}: the boost strips on the roofs push you past top speed (${r.vmax} m/s, top speed ${r.topSpeed})`); else fail('Roof boost: ' + JSON.stringify(r));
   }
   // (Quentin 18:50) landing short between two mansions, or beside them, is safe
   const short = await page.evaluate(async () => {
@@ -84,6 +85,34 @@ try {
   });
   if (lock.sign === 0 && lock.lock === 'sign') pass('On the cliff top your weapon locks on to the standing sign, even with a rival just ahead'); else fail('Sign lock-on: ' + JSON.stringify(lock));
   if (lock.missiles >= 3) pass(`${lock.missiles} missiles wait on the cliff-top straight, for shooting the sign`); else fail('Missile row: ' + JSON.stringify(lock));
+  // (Quentin 12-19) driving through the row always hands you a sign rocket, whatever you held, and it flies at the sign
+  const rocket = await page.evaluate(async () => {
+    const s = window.__shunt, B = window.__bsign, b = B.bsign, c = s.cars[0], row = B.row(), e = row[1];
+    for (const o of s.cars.slice(1)) { o.pos.x += 400; } // rivals out of the way
+    c.item = 'gun'; c.ammo = 9; c.signRocket = false; c.vel.set(0, 0); c.pos.x = e.x; c.pos.z = e.z;
+    const t0 = performance.now(); while (performance.now() - t0 < 2000 && !c.signRocket) await new Promise(r => setTimeout(r, 40));
+    const got = { item: c.item, flag: !!c.signRocket, beams: row.filter(r => r.beam).length };
+    // now turn the car well away from the sign before firing: the rocket must still find it
+    c.h += 1.2; B.fire(0);
+    const t1 = performance.now(); while (performance.now() - t1 < 8000 && b.st === 0) await new Promise(r => setTimeout(r, 50));
+    return { ...got, down: b.st !== 0, left: c.item };
+  });
+  if (rocket.item === 'missile' && rocket.flag && rocket.beams >= 3) pass('Driving through the glowing missile row swaps whatever you hold for a sign rocket'); else fail('Sign rocket pickup: ' + JSON.stringify(rocket));
+  if (rocket.down) pass('The sign rocket flies straight at the sign and knocks it down, even fired facing away'); else fail('Sign rocket: ' + JSON.stringify(rocket));
+  // (Quentin 12-19) off the side of the road down on the beach you slide along a soft wall, you don't drop into the sand
+  const wall = await page.evaluate(async () => {
+    const s = window.__shunt, B = window.__bsign, P = window.__tsuP, c = s.cars[0], out = [];
+    for (const [k, side] of [[20, 1], [20, -1], [100, -1], [860, 1]]) {
+      const p = P(k), lat = side * (B.edge(k) - 1), h = Math.atan2(p.tx, p.tz) + side * 0.9;
+      c.alive = true; c.falling = false; c.y = 0; c.vy = 0; c.gyTick = null; c.off = 0; c.spin = 0;
+      c.pos.x = p.x + p.nx * lat; c.pos.z = p.z + p.nz * lat; c.h = h; c.vel.set(Math.sin(h) * 25, Math.cos(h) * 25); c.prog += ((k - c.idx + 1350) % 900) - 450; c.idx = k;
+      await new Promise(r => setTimeout(r, 1500));
+      const q = P(k), l2 = Math.abs((c.pos.x - q.x) * q.nx + (c.pos.z - q.z) * q.nz);
+      out.push({ k, side, alive: c.alive && !c.falling, sec: B.sec(k), lat: +l2.toFixed(1), ko: c.koText || c.koMsg || null });
+    }
+    return out;
+  });
+  if (wall.every(w => w.alive)) pass(`Off the edge down on the beach you bump along a soft wall and keep racing (${wall.map(w => w.sec).join(', ')})`); else fail('Beach wall: ' + JSON.stringify(wall));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
