@@ -10,8 +10,8 @@
 // line and the thin blue air on top. Until the pictures arrive (or with TUNING.skyPhoto.on = 0) the old
 // painted sky stays, so nothing is ever missing.
 // Cost: one big sphere drawn first, no depth (cheaper than the dome, star points and planets it replaces).
-// Off by default since B197 (it blanked the K16); ?skyphoto in the address turns it on (?skyphoto=2|4|8 picks the size)
-TUNING.skyPhoto = { on: URLQ.has('skyphoto') ? 1 : 0, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25, big: 0, force: Number(URLQ.get('skyphoto')) || 0 };
+// On again (B197 switched it off: the K16 ran out of memory with a Blender render beside it; 4K passed there, 21:20 12-19). ?skyphoto=0 turns it off, ?skyphoto=2|4|8 picks the size
+TUNING.skyPhoto = { on: URLQ.get('skyphoto') === '0' ? 0 : 1, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25, big: 0, force: Number(URLQ.get('skyphoto')) || 0 };
 // safety net: if the 3D ever crashes while the photo sky is up, this device goes back to the old sky and the
 // page reloads by itself, instead of sitting on a white page (cleared with ?skyphoto=reset)
 const SKYP_BAD = 'doozie-skyphoto-bad';
