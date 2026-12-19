@@ -96,6 +96,7 @@ function spBendTick() {
 }
 
 function starportTick(dt, t) {
+  if (STARPORT.world) { const w = STARPORT.world; w.m.rotation.y += dt * 0.004; w.m.updateMatrix(); w.U.uRot.value.setFromMatrix4(w.m.matrix); w.U.uT.value += dt * 0.003; } // the world turns, slowly
   spBendTick();
   const S = STARPORT, C = TUNING.starport;
   sp.t += dt;
@@ -569,9 +570,12 @@ function spSweepCam(dt) {
   const on = !!q || (SW.endT > 0 && SW.q);
   SW.w = Math.max(0, Math.min(1, SW.w + (on ? 1 : -1) * dt * C.sweepIn));
   const sh = SW.ship;
-  if (SW.w <= 0 || !SW.q) { if (sh) sh.g.visible = false; SW.q = SW.w > 0 ? SW.q : null; SW.u = 0; return; }
+  if (SW.w <= 0 || !SW.q) { if (sh) sh.g.visible = false; SW.q = SW.w > 0 ? SW.q : null; SW.u = 0; SW.focus = null; return; }
   // the camera circles the leading car (followed exactly: smoothing a target doing 80 m/s left it trailing)
-  let lead = null; for (const c of activeCars()) if (c.alive && !c.falling && (!lead || c.prog > lead.prog)) lead = c;
+  // (one car for the whole shot: switching to whoever leads now made the camera jump when two cars swapped places)
+  let lead = SW.focus && SW.focus.alive && !SW.focus.falling ? SW.focus : null;
+  if (!lead) for (const c of activeCars()) if (c.alive && !c.falling && (!lead || c.prog > lead.prog)) lead = c;
+  SW.focus = lead;
   if (!lead) { SW.w = 0; return; }
   const Q = SW.q, Fx = lead.pos.x, Fz = lead.pos.z, Fy = (lead.gy || 0) + (lead.y || 0);
   const rx = Fx - Q.cx, rz = Fz - Q.cz, rl = Math.hypot(rx, rz) || 1, ux = rx / rl, uz = rz / rl;
@@ -631,3 +635,20 @@ function spTubeCam(dt) {
 const spBaseUpdateCamera = updateCamera;
 updateCamera = function (dt) { spBaseUpdateCamera(dt); if (spOn()) spTubeCam(dt); if (spOn()) spSweepCam(dt); else if (SW.w) { SW.w = 0; SW.q = null; } };
 window.__sp.sweep = SW;
+
+// On the tractor line cars don't bump (Quentin, 12-19: two cars that bumped just before the U-turn kept bumping
+// all the way round it, the line holding them together: the bump sound, sparks and rumble juddered through the
+// whole shot). They're eased apart sideways instead, quietly.
+const spBaseCollide = collide;
+collide = function () {
+  if (!spOn()) return spBaseCollide();
+  const held = [];
+  for (const c of cars) if (c.active && c.alive && !c.falling && spJumpU(c.idx) >= 0 && !(c.ghostT > 0)) { held.push([c, c.ghostT]); c.ghostT = 1e-9; }
+  try { spBaseCollide(); } finally { for (const [c, g] of held) c.ghostT = g; }
+  for (let i = 0; i < held.length; i++) for (let j = i + 1; j < held.length; j++) {
+    const A = held[i][0], B = held[j][0], dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+    if (d >= 3.5) continue;
+    const k = A.idx, nx = NRM[k].x, nz = NRM[k].z, side = (dx * nx + dz * nz) >= 0 ? 1 : -1, push = Math.min(0.08, (3.5 - d) * 0.05);
+    A.pos.x -= nx * side * push; A.pos.z -= nz * side * push; B.pos.x += nx * side * push; B.pos.z += nz * side * push;
+  }
+};
