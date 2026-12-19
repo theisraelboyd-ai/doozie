@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B192 · 2026-12-19 · Every weapon redesigned in the new look with its own moment: the nuke gets a warning circle, sky beam, white flash and mushroom cloud; mines pop spikes, ping and throw shrapnel; oil splashes and catches fire when something explodes on it (burning oil sets cars alight); the roof machine gun throws out brass and its barrels glow hot
 - B191 · 2026-12-19 · New stylised bodies for all 5 cars and a new missile launcher, with bigger weapon effects: missile smoke trails, tracers, a particle flamethrower and fireball explosions with smoke and debris
 - B190 · 2026-12-19 · Magical Forest: the Magic Mushroom sits in the Great Oak short cut with lighter gravity and a trippier wavy screen, and the time of day moves on every half lap (dusk, then dark night with fairy lights and headlights)
 - B189 · 2026-12-19 · Starport Loop: turbo flames and sparks show only on the big launch strips into the halo jumps, not on every small run-in pad
