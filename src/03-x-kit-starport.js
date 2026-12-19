@@ -186,8 +186,8 @@ const SP_WORLD_FRAG = `
   }`;
 // the nearby world, added to the sky group (which follows the camera and turns with the ring)
 function spWorld(sky) {
-  const R = 2300, at = new T.Vector3(-400, 300, -3500); // off the side of the halo, filling a good part of that sky
-  const sun = new T.Vector3(1, 0.35, 0.55).normalize(); // lit from one side, so it shows a day side, a night side and the line between (more dramatic than full on)
+  const R = 2400, at = new T.Vector3(1200, 1500, -2200); // high off the open side of the halo, over the rim, ahead (12-19: "filling up more of the sky"); 28-starport.js keeps it on whichever side is open
+  const sun = new T.Vector3(1, 0.35, -0.55).normalize(); // lit from one side, so it shows a day side, a night side and the line between (more dramatic than full on)
   const U = { uSun: { value: sun }, uRot: { value: new T.Matrix3() }, uT: { value: 0 } };
   const vert = 'uniform mat3 uRot; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV; void main(){ vP = position; vN = uRot * normal; vVN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
   const m = new T.Mesh(new T.SphereGeometry(R, 128, 96), new T.ShaderMaterial({ uniforms: U, fog: false, vertexShader: vert, fragmentShader: SP_WORLD_FRAG }));
@@ -202,13 +202,13 @@ function spWorld(sky) {
         gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * f * 1.4 * day, 1.0); }`,
   }));
   air.position.copy(at); air.frustumCulled = false; air.renderOrder = -9; sky.add(air);
-  return { m, air, U };
+  return { m, air, U, side: -1 };
 }
 KITS.starport = function (def) {
   curTrack.fallText = 'fell off the halo';
   curTrack.sky = { fancy: 0x050818, simple: 0x0a1028, fogNear: 1400, fogFar: 4800 }; // deep space; the ring itself ignores fog
   // the ring arcs up kilometres overhead: see much further than usual on this track (28-starport.js puts it back elsewhere)
-  camera.far = 5200; camera.updateProjectionMatrix();
+  camera.far = 5600; // (12-19: room for the big nearby world) camera.updateProjectionMatrix();
   const S = STARPORT;
   S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null; S.sweepShip = null; S.world = null;
   const edgeW = k => ROAD_W + SH[k];

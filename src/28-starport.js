@@ -33,6 +33,7 @@ TUNING.starport = {
   slingLand: 50,     // ...easing down to this by the time you touch down on the other halo
   bend: 1,           // bend the world round the halo (1 = exactly the ring's curve, 0 = flat)
   airRail: 1,        // 1 = in the air the road edge is a soft rail (no falling off mid-air), 0 = off
+  aiBleed: 14,       // a computer car over top speed slows back to it at this many m/s per second (12-19: Hard cars ran away)
   maxFlight: 90,     // no take-off flies further than this, metres (keeps landings on the road at any Track fun Speed/Jumps; 0 = off)
   jumpCut: 0,        // (0 = off: Quentin, 12-18, nobody can be knocked out round the U-bend, it's on autopilot) halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
@@ -42,7 +43,7 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], airRail: [0, 1, 1, 'Starport: no falling off the edge mid-air'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], aiBleed: [0, 60, 1, 'Starport: computer cars slow back to top speed'], airRail: [0, 1, 1, 'Starport: no falling off the edge mid-air'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [], kos: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -96,6 +97,13 @@ function spBendTick() {
 }
 
 function starportTick(dt, t) {
+  if (STARPORT.world) { // the world sits on the open side of whichever halo you're on (the other halo hides the far side), up ahead
+    const w = STARPORT.world, bs = STARPORT.ring && STARPORT.ring.bands, mid = bs && bs.length > 1 ? (bs[0] + bs[1]) / 2 : 220, want = camTarget.z < mid ? -1 : 1;
+    if (w.lastZ == null || Math.abs(camTarget.z - w.lastZ) > 100) w.side = want; w.lastZ = camTarget.z; // (a new round or a jump cut: straight there)
+    w.side += Math.max(-dt * 0.25, Math.min(dt * 0.25, want - w.side)); // (slides across while the U-turn shot circles the cars)
+    const sd = w.side, px = -sd * 1200, py = 1500, pz = sd * 2200; w.m.position.set(px, py, pz); w.air.position.set(px, py, pz);
+    w.U.uSun.value.set(-sd * 0.9 + sd * 0.12, 0.05, -sd * 0.5 - sd * 0.22).normalize(); // (lit from the side, a little towards you: day, night and the line between all in view)
+  }
   if (STARPORT.world) { const w = STARPORT.world; w.m.rotation.y += dt * 0.004; w.m.updateMatrix(); w.U.uRot.value.setFromMatrix4(w.m.matrix); w.U.uT.value += dt * 0.003; } // the world turns, slowly
   spBendTick();
   const S = STARPORT, C = TUNING.starport;
@@ -300,6 +308,14 @@ const spBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
   if (!spOn()) return spBaseDriveCar(car, inp, dt);
   if (window.__sp.noSteer === car) inp = { thr: 1, st: 0, boost: false }; // tests: hold one car straight, foot down
+  // computer cars (Quentin, 12-19: on Hard they ran "like 130% of speed" and nobody could catch them): on these
+  // long straights they fired their boost every time it recharged. Here they boost only to catch up, never in
+  // the lead, and never while already at top speed
+  if (!car.human && inp && inp.boost && spOn()) {
+    let lead = null; for (const o of activeCars()) if (o.alive && !o.falling && (!lead || o.prog > lead.prog)) lead = o;
+    const f = Math.hypot(car.vel.x, car.vel.y), top = TUNING.feel.topSpeed * TUNING.starport.speed * ((TUNING.fun && TUNING.fun.speed) || 1);
+    if (lead === car || f > top * 0.92 || (car.warn || 0) <= 0.3 && (lead.prog - car.prog) * SPACING < 40) inp = Object.assign({}, inp, { boost: false });
+  }
   // round the U-bend jumps the tractor line drives: autopilot, and no weapons (Quentin, 12-18, for the wide shot)
   if (spJumpU(car.idx) >= 0 && car.alive) { if (inp) inp.fire = false; inp = { thr: 1, st: 0, boost: false }; }
   const F = TUNING.feel, C = TUNING.starport, was = [F.gravity, F.topSpeed, F.accel, F.vergeTop], wasAir = !!car.air;
@@ -308,6 +324,11 @@ driveCar = function (car, inp, dt) {
   F.gravity = spJumpU(car.idx) >= 0 ? 80 : C.gravity * Math.max(1, fj / 2); F.topSpeed *= C.speed; F.accel *= C.speed; F.vergeTop *= C.speed; // (on the tractor line gravity is strong: held to its arc)
   try { spBaseDriveCar(car, inp, dt); } finally { [F.gravity, F.topSpeed, F.accel, F.vergeTop] = was; }
   car.spDeck = false;
+  // ...and a computer car well over top speed (a boost, a pad, a long fall) eases back to it, faster than a person's car would
+  if (!car.human && !car.air && car.alive && spJumpU(car.idx) < 0 && !car.spPad && !(car.ram > 0)) {
+    const f = Math.hypot(car.vel.x, car.vel.y), top = F.topSpeed * C.speed * ((TUNING.fun && TUNING.fun.speed) || 1) * (typeof SKILL_SPEED !== "undefined" ? SKILL_SPEED[settings.skill] : 1) * ((car.stats && car.stats.top) || 1);
+    if (f > top * 1.05) { const k = Math.max(top * 1.05, f - C.aiBleed * dt) / f; car.vel.x *= k; car.vel.y *= k; }
+  }
   // launch pads: a car on a kicker ramp, pointing forwards, is boosted up to launchMin along the road, so a
   // computer car that was spun or bumped just before a gap still makes it (B35: they crawled into the First jump)
   const lm = TUNING.starport.launchMin;
@@ -467,6 +488,13 @@ function spJumpBusy() {
 if (typeof finishRespawn === 'function') { const base = finishRespawn; finishRespawn = function (car) {
   if (spOn() && state === 'race' && spJumpBusy()) { car.respawnT = 0.25; return; }
   base(car); spSettle(car);
+  // back at the speed of the race, not 12 m/s: a car rejoining behind a pack doing 60 m/s fell straight out of
+  // the picture again (Quentin, 12-19: "you're just constantly getting blown up"); and two seconds to settle in
+  if (spOn()) {
+    let lead = null; for (const o of activeCars()) if (o !== car && o.alive && !o.falling && (!lead || o.prog > lead.prog)) lead = o;
+    const k = car.idx, v = lead ? Math.max(12, Math.min(Math.hypot(lead.vel.x, lead.vel.y), TUNING.feel.topSpeed * TUNING.starport.speed * ((TUNING.fun && TUNING.fun.speed) || 1)) * 0.95) : 12;
+    car.vel.set(TAN[k].x * v, TAN[k].z * v); car.off = -2;
+  }
 }; }
 // 2) A round starts where the last winner was, which can be on a kicker, over a gap or round a warp turn here:
 //    move the grid back to the nearest flat stretch of road before it
