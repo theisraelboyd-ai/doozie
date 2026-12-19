@@ -7,7 +7,7 @@
 //   - The fog takes each panorama's horizon colour (sky.json), so the near desert melts into the far one.
 //   - The modelled props (34b-look-hd.js materials) get soft light and reflections from the same sky.
 //   - Until the pictures arrive (or with no internet and nothing cached) the old painted dome stays.
-// Files: docs/models/dunes/sky_<dawn|midday|sunset|night>_<4k|2k>.jpg + sky.json (tools/sky/dunes_encode.py).
+// Files: docs/models/dunes/sky_<dawn|midday|sunset|night>_<3k|2k>.jpg + sky.json (tools/sky/dunes_encode.py).
 TUNING.dunesSky = {
   on: true,        // use the rendered sky
   env: 0.55,       // how much the rendered sky lights and reflects on the modelled props
@@ -21,7 +21,15 @@ KITS.dunes = function (def) {
   dskyBaseKit(def);
   try { dskyStart(); } catch (e) { console.warn('dunes sky:', e); }
 };
-function dskyTier() { return settings.gfx === 'fancy' ? '4k' : '2k'; }
+function dskyTier() { return settings.gfx === 'fancy' ? '3k' : '2k'; }
+// GPU memory (the K16's Radeon 680M shares RAM; Starport's 8k sky crashed it): four 3k pictures are about 72 MB,
+// four 2k ones 32 MB, plus the small sky-light copies. All of it is freed as soon as another track is built.
+function dskyFree() {
+  DSKY.tex.forEach(t => t.dispose()); DSKY.env.forEach(e => e.dispose()); DSKY.tex = []; DSKY.env = []; DSKY.ready = false; DSKY.on = false;
+  if (DSKY.u) { DSKY.u.tA.value = null; DSKY.u.tB.value = null; }
+}
+const dskyBaseBuild = buildTrack;
+buildTrack = function (id) { if (id !== 'dunes' && (DSKY.ready || DSKY.tex.length)) dskyFree(); return dskyBaseBuild(id); };
 function dskyStart() {
   const D = DUNES; if (!TUNING.dunesSky.on || !D.sky) return;
   if (DSKY.ready && DSKY.tier === dskyTier()) { dskyApplyMat(); return; }
@@ -32,6 +40,7 @@ function dskyStart() {
   const json = fetch(base + 'sky.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
   Promise.all([json, ...DSKY.keys.map(k => one(`${base}sky_${k}_${DSKY.tier}.jpg`))]).then(([info, ...tex]) => {
     DSKY.loading = false;
+    if (!curTrack || curTrack.id !== 'dunes') { tex.forEach(t => t.dispose()); return; }
     for (const t of tex) { t.colorSpace = T.SRGBColorSpace; t.minFilter = T.LinearFilter; t.generateMipmaps = false; t.wrapS = T.RepeatWrapping; }
     DSKY.tex.forEach(t => t.dispose()); DSKY.tex = tex;
     DSKY.hor = DSKY.keys.map(k => { const h = info[k] && info[k].horizon; return h ? new T.Color().setRGB(h[0], h[1], h[2], T.SRGBColorSpace) : null; });
