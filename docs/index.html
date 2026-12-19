@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":193,"date":"2026-12-19","name":"Cars and weapons no longer go near-black on Beach, Dunes and at night; the rocket launcher is slate grey, roof weapons are sized to each car, the buggy's weapons clear its light bar, the flamethrower no longer whites out your own car, and missile smoke is lighter"};
+const BUILD = {"n":194,"date":"2026-12-19","name":"At night, headlights light the road but no longer blow out the car in front to white"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -26123,6 +26123,43 @@ clearWeaponFx = function () {
   WM_BRASS.P.length = 0; WM_BRASS.m.count = 0; wmFlashA = 0; WM_FLASH.style.opacity = 0;
 };
 window.__moments = { log: WM_LOG, WM_DO, send: wmSend, boom: (x, y, z, R) => boomFx(x, y, z, R, 0xffffff), ground: (x, z) => groundAt(x, z), live: WM_LIVE, brass: WM_BRASS, mines: WM_MINES, oils: WM_OILS };
+
+// ===== src/39-headlight-wash.js =====
+// ---------- Headlights light the road, not the car in front (visual audit 12-19) ----------
+// On night tracks every car has a SpotLight headlight (04-cars.js). The beam is strong enough to light the
+// road 40 m ahead, so a car a few metres in front was blown out to a white blob, worst on the new glossy
+// stylised paint. Cars and their roof weapons now take only a share of headlight light
+// (TUNING.headlights.onCars); the road and scenery still get the full beam. Headlights are the only
+// SpotLights in the game, so this touches nothing else. 1 brings back the old look.
+TUNING.headlights = { onCars: 0.12 };
+TUNING_RANGES.headlights = { onCars: [0, 1, 0.02, 'Headlights on other cars (1 = full)'] };
+const HL_WASH = { k: { value: TUNING.headlights.onCars }, done: new WeakSet() };
+function hlWashMat(m) {
+  if (!m || HL_WASH.done.has(m) || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+  HL_WASH.done.add(m);
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.uniforms.uHlOnCars = HL_WASH.k;
+    sh.fragmentShader = 'uniform float uHlOnCars;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>',
+      T.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight ); directLight.color *= uHlOnCars;'));
+  };
+  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|hlwash'; };
+  m.needsUpdate = true;
+}
+function hlWashGroup(o) { if (o) o.traverse(q => { if (q.isMesh) for (const m of [].concat(q.material)) hlWashMat(m); }); }
+// cars are patched when made, and again now and then: wheel models and styled bodies can arrive later
+const _hlMake = makeCarMesh;
+makeCarMesh = function () { const m = _hlMake.apply(this, arguments); hlWashGroup(m.group); return m; };
+for (const c of cars) hlWashGroup(c.mesh.group);
+let _hlTick = 0;
+const _hlPose = carBodyPose;
+carBodyPose = function (c) {
+  _hlPose(c);
+  HL_WASH.k.value = TUNING.headlights.onCars;
+  if (c === cars[0] && ++_hlTick % 60 === 0) for (const d of cars) { hlWashGroup(d.mesh.group); hlWashGroup(d.mount); }
+};
+window.__hlWash = HL_WASH;
 
 })();
 </script>
