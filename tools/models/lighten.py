@@ -17,8 +17,8 @@ def lighten(objs, max_tris=1500, tex=256, keep_tex=None):
                 if n.type == 'TEX_IMAGE' and n.image and n.image.name not in seen:
                     seen.add(n.image.name)
                     if n.image.size[0] > size: n.image.scale(size, size)
-def out_glb(path):
+def out_glb(path, **kw):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
-                              export_image_format='JPEG', export_jpeg_quality=80, export_image_quality=80)
+                              export_image_format='JPEG', export_jpeg_quality=80, export_image_quality=80, **kw)
     print('GLB', path, os.path.getsize(path) // 1024, 'KB')
