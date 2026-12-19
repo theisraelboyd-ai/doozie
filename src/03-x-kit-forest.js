@@ -88,7 +88,8 @@ function forestLat(x, z, k) { return (x - P[k].x) * NRM[k].x + (z - P[k].z) * NR
 function forestMerge(parts) {
   const pos = [], nor = [], col = [], c = new T.Color();
   for (const [g0, hexc, m] of parts) {
-    const g = g0.index ? g0.toNonIndexed() : g0.clone(); g.applyMatrix4(m); g.computeVertexNormals(); c.setHex(hexc);
+    // (normals from the shared-vertex shape first, so round parts shade round, not faceted)
+    const g1 = g0.clone(); g1.applyMatrix4(m); g1.computeVertexNormals(); const g = g1.index ? g1.toNonIndexed() : g1; c.setHex(hexc);
     const p = g.attributes.position.array, nn = g.attributes.normal.array;
     for (let i = 0; i < p.length; i++) { pos.push(p[i]); nor.push(nn[i]); }
     for (let i = 0; i < p.length / 3; i++) col.push(c.r, c.g, c.b);

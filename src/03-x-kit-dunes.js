@@ -393,7 +393,8 @@ KITS.dunes = function (def) {
   const tent = (x, z, i, s = 1) => {
     const y = gH(x, z), mt = std(tentCols[i % 4], { emissive: tentCols[i % 4], emissiveIntensity: 0 }); mt.userData.keep = true; D.nightMats.push(mt);
     const m = new T.Mesh(tentGeo, mt); m.position.set(x, y + 3.4 * s, z); m.rotation.y = 0.785 + rnd2() * 0.3; m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; addTo(m);
-    const door = new T.Mesh(new T.BoxGeometry(2.2 * s, 3 * s, 0.4), new T.MeshBasicMaterial({ color: 0xffcf6a })); door.position.set(x + Math.sin(m.rotation.y - 0.785) * 4.3 * s, y + 1.5 * s, z + Math.cos(m.rotation.y - 0.785) * 4.3 * s); door.rotation.y = m.rotation.y - 0.785; addTo(door);
+    m.userData.kitProp = { kind: 'tent', x, z, ry: m.rotation.y - 0.785, s, c: tentCols[i % 4] }; // (35-look-dunes.js swaps these for modelled ones)
+    const door = new T.Mesh(new T.BoxGeometry(2.2 * s, 3 * s, 0.4), new T.MeshBasicMaterial({ color: 0xffcf6a })); door.position.set(x + Math.sin(m.rotation.y - 0.785) * 4.3 * s, y + 1.5 * s, z + Math.cos(m.rotation.y - 0.785) * 4.3 * s); door.rotation.y = m.rotation.y - 0.785; addTo(door); door.userData.kitProp = { kind: 'skip' };
   };
   // a spot beside the road: metres into a section, lat metres left of the centre line (past the bank if far)
   const spot = (name, x, lat) => { const s = sec(name), k = kAt(s.from + x); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; };
@@ -551,7 +552,7 @@ KITS.dunes = function (def) {
     const k0 = kAt(o.from + D.kickFrom), k1 = kAt(o.from + D.kickTo);
     for (const k of [k1, kAt(o.from + D.kickFrom + 8)]) for (const sd of [-1, 1]) { const q = { x: P[k].x + NRM[k].x * sd * (D.road - 0.4), z: P[k].z + NRM[k].z * sd * (D.road - 0.4) }; const m = new T.Mesh(boxGeo, woodM); m.scale.set(0.5, P[k].y + 1, 0.5); m.position.set(q.x, (P[k].y - 1) / 2, q.z); addTo(m); }
     const palmT = std(0x8a6238), palmL = std(0x3f7d2c), leafGeo = new T.BoxGeometry(0.9, 0.12, 6.5).translate(0, 0, 3.1), trunkGeo = new T.CylinderGeometry(0.45, 0.55, 2.2, 6);
-    const palm = (x, z, s) => { const g = new T.Group(), y = gH(x, z); g.position.set(x, y, z); g.rotation.y = rnd2() * 6; g.scale.setScalar(s); addTo(g); let px = 0, py = 0;
+    const palm = (x, z, s) => { const g = new T.Group(), y = gH(x, z); g.position.set(x, y, z); g.rotation.y = rnd2() * 6; g.scale.setScalar(s); addTo(g); let px = 0, py = 0; g.userData.kitProp = { kind: 'palm', x, z, ry: g.rotation.y, s };
       for (let i = 0; i < 6; i++) { const m = new T.Mesh(trunkGeo, palmT); m.position.set(px, py + 1.1, 0); m.rotation.z = -i * 0.06; m.castShadow = true; g.add(m); px += Math.sin(i * 0.06) * 2.2; py += 2.1; }
       for (let i = 0; i < 7; i++) { const l = new T.Mesh(leafGeo, palmL); l.position.set(px, py + 0.3, 0); l.rotation.set(0.45, i / 7 * 6.28, 0, 'YXZ'); l.castShadow = true; g.add(l); } };
     D.palm = palm;
@@ -596,7 +597,10 @@ KITS.dunes = function (def) {
       if (Math.hypot(x - pool.x, z - pool.z) < pool.r + 8) continue;
       if (D.pyr && Math.hypot(x - D.pyr.x, z - D.pyr.z) < 95 && kind !== 'grove') continue;
       const ry = Math.atan2(P[k].x - x, P[k].z - z); // facing the road
+      const c0 = trackGroup.children.length;
       ({ hut, stall, grove: () => grove(x, z), ruin })[kind](x, z, ry); placed++;
+      if (kind !== 'grove') { const made = trackGroup.children.slice(c0); for (const o of made) o.userData.kitProp = { kind: 'skip' }; // (35-look-dunes.js swaps these for modelled ones)
+        if (made[0]) made[0].userData.kitProp = { kind, x, z, ry, w: made[0].scale.x, h: made[0].scale.y, d: made[0].scale.z, dome: kind === 'hut' && made.length > 4, n: made.length }; }
     }
     D.scenery = placed;
   }
@@ -608,7 +612,7 @@ KITS.dunes = function (def) {
     campfire(x, z); tent(x + 6, z + 3, i, 0.6);
   }
   // far-off red mesas ringing the desert
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28 + rnd2() * 0.3, r = 820 + rnd2() * 120, x = (x0 + x1) / 2 + Math.cos(a) * r, z = (z0 + z1) / 2 + Math.sin(a) * r; const m = new T.Mesh(new T.CylinderGeometry(0.75, 1, 1, 7), std(0xc1643f)); m.scale.set(60 + rnd2() * 90, 50 + rnd2() * 80, 60 + rnd2() * 90); m.position.set(x, gH(x, z) + m.scale.y * 0.35, z); addTo(m); }
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28 + rnd2() * 0.3, r = 820 + rnd2() * 120, x = (x0 + x1) / 2 + Math.cos(a) * r, z = (z0 + z1) / 2 + Math.sin(a) * r; const m = new T.Mesh(new T.CylinderGeometry(0.75, 1, 1, 7), std(0xc1643f)); m.scale.set(60 + rnd2() * 90, 50 + rnd2() * 80, 60 + rnd2() * 90); m.position.set(x, gH(x, z) + m.scale.y * 0.35, z); m.userData.kitProp = { kind: 'mesa' }; addTo(m); }
   D.firePts = glowPts(D.fires, 6, flameTex, 0xffa040);
   D.lantPts = glowPts(D.lants, 1.8, flameTex, 0xffe08a);
 

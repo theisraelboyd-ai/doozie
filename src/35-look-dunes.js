@@ -41,7 +41,7 @@ function lookDunesTick(dt, t) {
 
 function lookDunesDress(def) {
   const D = DUNES, L = LOOK_DUNES, rnd = lookRand('dunes-look');
-  L.hero = {}; L.sky = []; L.birds = []; L.carpet = null; L.glowMats = []; L.flags = []; L.built = false;
+  L.hero = {}; L.mesas = []; L.horizon = null; L.sky = []; L.birds = []; L.carpet = null; L.glowMats = []; L.flags = []; L.built = false;
   const root = new T.Group(); root.name = 'dunesLook'; trackGroup.add(root);           // big static pieces (always shown)
   const clutter = new T.Group(); clutter.userData.detail = true; trackGroup.add(clutter); // small pieces (hidden on Low)
   const gH = D.gH, kAt = d => ((Math.round(d / SPACING) % N) + N) % N, S = n => D.S[n];
@@ -66,100 +66,177 @@ function lookDunesDress(def) {
     return true;
   };
 
-  // ---------- materials ----------
-  const mat = lookMat({ roughness: 0.9 }), matGlow = lookMat({ roughness: 0.85 }), metalM = lookMat({ roughness: 0.35, metalness: 0.6 });
-  L.glowMats.push(matGlow, mat);
-  const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 6), C12 = new T.CylinderGeometry(1, 1, 1, 10), CN4 = new T.ConeGeometry(1, 1, 4), CN6 = new T.ConeGeometry(1, 1, 6);
-  const SPH = new T.SphereGeometry(1, 7, 5), ICO = new T.IcosahedronGeometry(1, 0), DOD = new T.DodecahedronGeometry(1, 0);
+  // ---------- materials (34b-look-hd.js: every part gets a real surface: stone, plaster, wood, cloth, gold, leaves) ----------
+  const mat = lookMatHD({ roughness: 0.9 }), matGlow = lookMatHD({ roughness: 0.85 }), metalM = lookMatHD({ roughness: 0.35, metalness: 0.6 });
+  const matBig = lookMatHD({ roughness: 0.9, ao: 0 }); // (big single sets: no ground darkening, their own feet are far below)
+  L.glowMats.push(matGlow, mat, matBig); L.hdMats = [mat, matGlow, metalM, matBig];
+  // the old primitive pieces, smoother (the hero sets below are built from these): softly bevelled boxes, rounder
+  // cylinders and spheres, lumpy rocks instead of dice
+  const B = hdRBox(1, 1, 1, 0.035, 1), C8 = new T.CylinderGeometry(1, 1, 1, 12), C12 = new T.CylinderGeometry(1, 1, 1, 18), CN4 = new T.ConeGeometry(1, 1, 4), CN6 = new T.ConeGeometry(1, 1, 12);
+  const SPH = new T.SphereGeometry(1, 14, 10), ICO = new T.IcosahedronGeometry(1, 1), DOD = hdRock(2, 2, 2, 5, 1, 0).translate(0, -0.9, 0);
+  // which surface a part gets when it doesn't say: by its colour (gold shines, browns are wood, greens leaves,
+  // bright colours and creams are cloth or paint, the rest is stone)
+  const surfOf = (c) => { const k = new T.Color(c), h = {}; k.getHSL(h); const H = h.h * 360;
+    if ((c === 0xffc93c || c === 0xe8a92a || c === 0xffd27a) || (H > 38 && H < 52 && h.s > 0.7 && h.l > 0.45)) return LOOK_SURF.metal;
+    if (H > 15 && H < 40 && h.l < 0.36) return LOOK_SURF.wood;
+    if (H > 65 && H < 170 && h.s > 0.2) return LOOK_SURF.leaf;
+    if (h.l > 0.86 || h.s > 0.55 && !(H > 15 && H < 45)) return LOOK_SURF.cloth;
+    if (h.l < 0.12) return LOOK_SURF.paint;
+    return LOOK_SURF.stone; };
+  const lookGeo = parts => lookGeoBase(parts.map(p => { const q = p.slice(); while (q.length < 6) q.push(q.length === 2 ? [0, 0, 0] : q.length === 3 ? [1, 1, 1] : q.length === 4 ? [0, 0, 0] : 0); if (q.length < 7) q.push(surfOf(q[1])); return q; }));
+  const S_ = LOOK_SURF, I3 = [1, 1, 1], Z3 = [0, 0, 0];
   const col = {
-    sand: 0xe7b878, stone: 0xd8bf94, stoneL: 0xe8d3a8, stoneD: 0xb19470, stoneDD: 0x8c7254, red: 0xc0301c, gold: 0xffc93c, gold2: 0xe8a92a,
-    blue: 0x2f6f8f, teal: 0x2a9d8f, cream: 0xf3e2c0, orange: 0xe0892c, wood: 0x8a5a2e, woodD: 0x4a2c14, palmT: 0x8a6238, palmT2: 0x6e4a28,
-    leaf: 0x3f7d2c, leaf2: 0x5a9a34, leaf3: 0x2f6a24, olive: 0x7d8a3c, dry: 0xa8904c, pot: 0xb5623a, pot2: 0xc98a52, camel: 0xb98450, camelD: 0x8f6235,
-    lapis: 0x2a4a9a, turq: 0x3fb8b0, pink: 0xff7aa8, white: 0xf7f2e8, black: 0x1d1510, purple: 0x7a3fa0, green: 0x3f9a4a,
+    sand: 0xe7b878, stone: 0xd8bf94, stoneL: 0xe8d3a8, stoneD: 0xb19470, stoneDD: 0x8c7254, red: 0xb52a18, gold: 0xffc93c, gold2: 0xe8a92a,
+    blue: 0x2f6f8f, teal: 0x2a8d80, cream: 0xefdcb6, orange: 0xd9822a, wood: 0x7a4e28, woodD: 0x45291a, palmT: 0x7d5a38, palmT2: 0x5e4128,
+    leaf: 0x4c7a2a, leaf2: 0x6a9233, leaf3: 0x355f22, olive: 0x6f7d38, dry: 0xa28a4a, pot: 0xb05e36, pot2: 0xc48452, camel: 0xc0905c, camelD: 0x8f6235,
+    lapis: 0x2a4a9a, turq: 0x3fb8b0, pink: 0xf07a9e, white: 0xf4efe4, black: 0x1d1510, purple: 0x6e3a92, green: 0x3f8a46, plaster: 0xdcb487, plaster2: 0xe8c79a, plaster3: 0xc99a68,
   };
+  const P_ = (geo, c, surf, p = Z3, r = Z3, g = 0) => [geo, c, p, I3, r, g, surf];
   // ---------- prop geometries ----------
   const G = {};
-  // palms: a curving ringed trunk, drooping fronds in two layers, coconuts
-  const palmGeo = (hgt, lean, fr) => {
-    const parts = []; let x = 0, y = 0; const n = 7;
-    for (let i = 0; i < n; i++) { const a = lean * i / n, r0 = 0.5 - i * 0.035; parts.push([C8, i % 2 ? col.palmT : col.palmT2, [x, y + hgt / n / 2, 0], [r0, hgt / n + 0.05, r0], [0, 0, -a]]); x += Math.sin(a) * hgt / n; y += Math.cos(a) * hgt / n; }
-    for (let i = 0; i < fr; i++) { const ry = i / fr * Math.PI * 2 + (i % 2) * 0.2, c = i % 3 === 0 ? col.leaf2 : i % 3 === 1 ? col.leaf : col.leaf3, dx = Math.sin(ry), dz = Math.cos(ry);
-      parts.push([B, c, [x + dx * 1.6, y + 0.35, dz * 1.6], [1.1, 0.12, 3.4], [-0.35, ry, 0]]);
-      parts.push([B, c, [x + dx * 4.4, y - 0.95, dz * 4.4], [0.8, 0.1, 3.2], [0.6, ry, 0]]);
-      }
-    for (let i = 0; i < 3; i++) parts.push([SPH, 0x6b4a22, [x + Math.cos(i * 1.6) * 0.5, y - 0.5, Math.sin(i * 1.6) * 0.5], [0.32, 0.36, 0.32]]);
-    parts.push([SPH, col.leaf3, [x, y + 0.2, 0], [0.7, 0.4, 0.7]]);
-    return lookGeo(parts);
-  };
-  G.palmA = palmGeo(11, 0.35, 9); G.palmB = palmGeo(14, 0.18, 10); G.palmC = palmGeo(8, 0.5, 8);
-  G.shrub = lookGeo([[ICO, col.olive, [0, 0.55, 0], [1.2, 0.8, 1.1]], [ICO, 0x6a7a30, [0.8, 0.4, 0.3], [0.8, 0.6, 0.8]], [ICO, 0x8f9a48, [-0.6, 0.35, -0.4], [0.7, 0.5, 0.7]]]);
-  G.dryShrub = lookGeo([[ICO, col.dry, [0, 0.5, 0], [1, 0.7, 1]], [ICO, 0x96803e, [0.7, 0.35, 0.2], [0.65, 0.5, 0.6]]]);
-  { const p = []; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; p.push([CN4, i % 2 ? 0xc9b46a : 0xb09a50, [Math.cos(a) * 0.25, 0.7, Math.sin(a) * 0.25], [0.12, 1.4, 0.12], [Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35]]); } G.tuft = lookGeo(p); }
-  G.rocks = lookGeo([[DOD, col.stoneD, [0, 0.6, 0], [1.6, 1.1, 1.3]], [DOD, col.stone, [1.4, 0.4, 0.6], [0.9, 0.7, 0.9]], [DOD, col.stoneDD, [-1.1, 0.3, -0.5], [0.7, 0.5, 0.6]]]);
-  G.boulder = lookGeo([[DOD, col.stoneD, [0, 1.6, 0], [3.2, 2.4, 2.8]], [DOD, 0xc49a6c, [2.2, 0.8, 1.4], [1.6, 1.2, 1.4]]]);
-  G.pots = lookGeo([[SPH, col.pot, [0, 0.7, 0], [0.6, 0.75, 0.6]], [C8, col.pot, [0, 1.35, 0], [0.25, 0.3, 0.25]], [SPH, col.pot2, [0.9, 0.5, 0.3], [0.45, 0.55, 0.45]], [C8, col.pot2, [0.9, 0.98, 0.3], [0.2, 0.2, 0.2]], [SPH, 0x8f4a2a, [-0.6, 0.4, 0.7], [0.4, 0.42, 0.4]]]);
-  G.crates = lookGeo([[B, col.wood, [0, 0.6, 0], [1.2, 1.2, 1.2]], [B, 0x9b6a3a, [1.3, 0.55, 0.2], [1.1, 1.1, 1.1], [0, 0.3, 0]], [B, 0x7d5030, [0.5, 1.75, 0.1], [1, 1, 1], [0, 0.6, 0]], [B, col.woodD, [0, 0.6, 0.61], [1.24, 0.12, 0.02]]]);
-  G.barrels = lookGeo([[C12, 0x7a4a26, [0, 0.7, 0], [0.55, 1.4, 0.55]], [C12, 0x3b3b3b, [0, 0.35, 0], [0.57, 0.08, 0.57]], [C12, 0x3b3b3b, [0, 1.05, 0], [0.57, 0.08, 0.57]], [C12, 0x8a5a2e, [1.1, 0.55, 0.3], [0.5, 1.1, 0.5], [Math.PI / 2, 0.4, 0]]]);
+  // palms: a curving ringed trunk, a collar of old frond bases, drooping fronds with leaflets, coconuts
+  const pc = { trunk: col.palmT, trunk2: col.palmT2, leaf: col.leaf, leaf2: col.leaf2, leaf3: col.leaf3 };
+  G.palmA = lookGeo(hdPalmParts(11, 0.35, 11, 1, pc)); G.palmB = lookGeo(hdPalmParts(14, 0.18, 12, 2, pc)); G.palmC = lookGeo(hdPalmParts(8, 0.5, 10, 3, pc));
+  G.shrub = lookGeo([P_(hdBush(2.4, 1.5, 1, 3), col.olive, S_.leaf)]);
+  G.dryShrub = lookGeo([P_(hdBush(2.0, 1.1, 3, 2), col.dry, S_.leaf)]);
+  // grass tufts: curved blades fanning out (two triangles each)
+  { const pos = [], r = lookRand('tuft');
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + r() * 0.5, l = 0.9 + r() * 0.8, lean = 0.35 + r() * 0.4, dx = Math.cos(a), dz = Math.sin(a), w = 0.07;
+      const tx = dx * lean * l, tz = dz * lean * l, mx = tx * 0.4, mz = tz * 0.4;
+      pos.push(-dz * w, 0, dx * w, dz * w, 0, -dx * w, mx + dz * w * 0.6, l * 0.55, mz - dx * w * 0.6, -dz * w, 0, dx * w, mx + dz * w * 0.6, l * 0.55, mz - dx * w * 0.6, tx, l, tz); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, nn.getX(i) * 0.3, 1, nn.getZ(i) * 0.3);
+    G.tuft = lookGeo([P_(g, 0xbfa95e, S_.leaf)]); }
+  G.rocks = lookGeo([P_(hdRock(3.2, 1.8, 2.6, 11, 1), col.stoneD, S_.stone), P_(hdRock(1.8, 1.2, 1.6, 12, 1), col.stone, S_.stone, [1.6, 0, 0.7], [0, 0.7, 0]), P_(hdRock(1.3, 0.8, 1.1, 13, 1), col.stoneDD, S_.stone, [-1.3, 0, -0.5])]);
+  G.boulder = lookGeo([P_(hdRock(6.4, 4.2, 5.6, 21, 2), 0xb98b62, S_.stone), P_(hdRock(3.2, 2.2, 2.8, 22, 1), 0xc49a6c, S_.stone, [3.0, 0, 1.6], [0, 1.1, 0])]);
+  // pots and jars, thrown on a wheel: a lathed body, a lip, painted bands
+  const potGeo = (h, w, neck) => hdLathe([[0.01, 0], [w * 0.45, 0.02], [w * 0.85, h * 0.25], [w, h * 0.5], [w * 0.8, h * 0.78], [neck, h * 0.9], [neck * 0.95, h], [neck * 1.25, h * 1.04], [neck * 1.1, h * 1.08]], 9);
+  G.pots = lookGeo([P_(potGeo(1.4, 0.6, 0.25), col.pot, S_.clay), P_(potGeo(1.0, 0.45, 0.2), col.pot2, S_.clay, [0.95, 0, 0.3]), P_(potGeo(0.75, 0.42, 0.22), 0x8f4a2a, S_.clay, [-0.6, 0, 0.7])]);
+  // trade crates: rounded planked boxes with battens
+  const crate = (s, c) => [P_(hdRBox(s, s, s, 0.05, 1), c, S_.wood, [0, s / 2, 0]), P_(new T.BoxGeometry(s + 0.04, 0.12, 0.14), col.woodD, S_.wood, [0, s * 0.2, s / 2]), P_(new T.BoxGeometry(s + 0.04, 0.12, 0.14), col.woodD, S_.wood, [0, s * 0.8, s / 2]), P_(new T.BoxGeometry(0.14, 0.12, s + 0.04), col.woodD, S_.wood, [s / 2, s * 0.5, 0], [0, 0, 0.9])];
+  G.crates = lookGeo([...crate(1.2, col.wood), ...crate(1.1, 0x8b5d33).map(p => (p[2] = [p[2][0] + 1.3, p[2][1], p[2][2] + 0.2], p)), ...crate(1.0, 0x6d4628).map(p => (p[2] = [p[2][0] + 0.5, p[2][1] + 1.2, p[2][2] + 0.1], p))]);
+  // barrels: staves bulge in the middle, iron hoops
+  const barrel = hdLathe([[0.01, 0], [0.46, 0], [0.56, 0.35], [0.6, 0.7], [0.56, 1.05], [0.46, 1.4], [0.01, 1.4]], 14);
+  const hoop = y => hdLathe([[0.6 * (1 - Math.abs(y - 0.7) * 0.32) + 0.02, y - 0.05], [0.6 * (1 - Math.abs(y - 0.7) * 0.32) + 0.03, y], [0.6 * (1 - Math.abs(y - 0.7) * 0.32) + 0.02, y + 0.05]], 14);
+  G.barrels = lookGeo([P_(barrel, 0x7a4a26, S_.wood), P_(hoop(0.2), 0x3b3530, S_.metal), P_(hoop(1.2), 0x3b3530, S_.metal), P_(barrel, 0x8a5a2e, S_.wood, [1.1, 0.55, 0.3], [Math.PI / 2, 0.4, 0])]);
   G.bones = lookGeo([[B, col.white, [0, 0.35, 0], [0.9, 0.6, 1.1]], [CN4, col.white, [0.75, 0.75, 0.1], [0.2, 1, 0.2], [0, 0, -0.9]], [CN4, col.white, [-0.75, 0.75, 0.1], [0.2, 1, 0.2], [0, 0, 0.9]], [B, col.black, [0.22, 0.4, 0.56], [0.2, 0.18, 0.02]], [B, col.black, [-0.22, 0.4, 0.56], [0.2, 0.18, 0.02]], [C8, 0xe8e0cc, [1.6, 0.12, -1.2], [0.1, 1.8, 0.1], [Math.PI / 2, 0.6, 0]], [C8, 0xe8e0cc, [-1.3, 0.12, -1.6], [0.1, 1.4, 0.1], [Math.PI / 2, -0.4, 0]]]);
-  // camels at rest (lying down) and standing: rounded body, hump, two-part neck, saddle blanket with tassels
+  // camels: a deep barrel body with one big hump, an S-shaped neck, a long head with a soft muzzle, legs with
+  // knobbly knees and splayed pads, a tasselled blanket. Lying ones fold their legs under.
   const camelGeo = (lying, blanket) => {
-    const y = lying ? -1.5 : 0, p = [[SPH, col.camel, [0, 3.4 + y, 0], [1.1, 1.0, 2.0]], [SPH, col.camel, [0, 4.4 + y, -0.3], [0.85, 0.85, 1.0]],
-      [C8, col.camel, [0, 4.4 + y, 1.9], [0.38, 1.9, 0.42], [-0.8, 0, 0]], [C8, col.camel, [0, 5.6 + y, 2.6], [0.33, 1.3, 0.35], [0.35, 0, 0]],
-      [B, col.camel, [0, 6.15 + y, 3.1], [0.55, 0.55, 1.2]], [B, col.camelD, [0, 6.0 + y, 3.72], [0.45, 0.42, 0.3]], [SPH, col.camelD, [0.25, 6.5 + y, 2.6], [0.12, 0.2, 0.12]], [SPH, col.camelD, [-0.25, 6.5 + y, 2.6], [0.12, 0.2, 0.12]],
-      [B, blanket, [0, 4.6 + y, -0.6], [2.3, 0.18, 1.7]], [B, col.gold, [0, 4.0 + y, -0.6], [2.32, 0.18, 1.72]], [C8, col.camelD, [0, 3.2 + y, -2.0], [0.1, 1.4, 0.1], [0.4, 0, 0]]];
-    for (let i = 0; i < 5; i++) p.push([SPH, i % 2 ? col.red : col.gold, [-1.18, 3.6 + y, -1.3 + i * 0.35], [0.1, 0.16, 0.1]], [SPH, i % 2 ? col.red : col.gold, [1.18, 3.6 + y, -1.3 + i * 0.35], [0.1, 0.16, 0.1]]);
-    if (lying) for (const [a, b] of [[-0.8, -1.3], [0.8, -1.3], [-0.8, 1.2], [0.8, 1.2]]) p.push([C8, col.camel, [a, 0.35, b], [0.28, 1.6, 0.28], [Math.PI / 2, 0, 0]]);
-    else for (const [a, b] of [[-0.6, -1.5], [0.6, -1.5], [-0.6, 1.5], [0.6, 1.5]]) p.push([C8, col.camel, [a, 2.0, b], [0.26, 1.4, 0.26]], [C8, col.camelD, [a, 0.65, b], [0.2, 1.3, 0.2]], [SPH, col.camelD, [a, 1.35, b], [0.24, 0.24, 0.24]]);
+    const y = lying ? -1.55 : 0, f = S_.fur, p = [];
+    p.push(P_(hdRock(2.3, 1.9, 4.2, 31, 2, 0), col.camel, f, [0, 1.95 + y, 0]));                 // body
+    p.push(P_(hdLathe([[1.1, 0], [1.05, 0.4], [0.75, 0.95], [0.3, 1.25], [0.01, 1.3]], 14), col.camel, f, [0, 3.35 + y, -0.25], [0, 0, 0]));   // hump
+    p.push(P_(hdTube([[0, 3.1 + y, 1.5], [0, 3.9 + y, 2.3], [0, 4.6 + y, 2.75], [0, 5.5 + y, 2.85], [0, 6.1 + y, 3.05]], [0.55, 0.45, 0.36, 0.3, 0.3], 10), col.camel, f));   // neck
+    p.push(P_(hdRock(0.62, 0.62, 1.4, 32, 1, 0), col.camel, f, [0, 5.95 + y, 3.5], [0, 0, 0]));   // head
+    p.push(P_(hdRock(0.5, 0.45, 0.6, 33, 1, 0), col.camelD, f, [0, 5.88 + y, 4.15]));               // muzzle
+    for (const sx of [-1, 1]) p.push(P_(new T.ConeGeometry(0.09, 0.3, 6), col.camelD, f, [sx * 0.25, 6.5 + y, 3.2], [0, 0, sx * 0.4]), P_(new T.SphereGeometry(0.07, 6, 5), col.black, S_.paint, [sx * 0.3, 6.1 + y, 3.75]));
+    p.push(P_(hdTube([[0, 3.0 + y, -1.9], [0, 2.4 + y, -2.2], [0, 1.7 + y, -2.25]], [0.12, 0.08, 0.05], 6), col.camelD, f));   // tail
+    // blanket over the hump, gold border, tassels
+    p.push(P_(hdCloth(2.7, 2.0, -0.55, 4, 6), blanket, S_.cloth, [0, 3.62 + y, -0.35]), P_(hdCloth(2.75, 2.05, -0.55, 2, 4), col.gold2, S_.cloth, [0, 3.55 + y, -0.35]));
+    for (let i = 0; i < 5; i++) for (const sx of [-1, 1]) p.push(P_(new T.SphereGeometry(0.1, 6, 5), i % 2 ? col.red : col.gold, S_.cloth, [sx * 1.3, 3.15 + y, -1.1 + i * 0.4], Z3));
+    const leg = (x, z, front) => lying
+      ? [P_(hdTube([[x, 0.3, z - 0.8], [x * 1.05, 0.25, z], [x, 0.3, z + 0.8]], [0.26, 0.3, 0.22], 8), col.camel, f)]
+      : [P_(hdTube([[x, 2.3, z], [x, 1.6, z + (front ? 0.05 : -0.1)], [x, 1.15, z], [x, 0.4, z + 0.05], [x, 0.12, z + 0.1]], [0.34, 0.22, 0.2, 0.14, 0.15], 8), col.camel, f),
+         P_(new T.SphereGeometry(0.22, 8, 6), col.camelD, f, [x, 1.15, z]), P_(hdRock(0.42, 0.22, 0.55, 34, 1, 0.5), col.camelD, f, [x, 0, z + 0.12])];
+    for (const [a, b, fr] of [[-0.6, -1.4, 0], [0.6, -1.4, 0], [-0.6, 1.35, 1], [0.6, 1.35, 1]]) p.push(...leg(a, b, fr));
     return lookGeo(p);
   };
   G.camelLie = camelGeo(true, col.lapis); G.camelStand = camelGeo(false, col.red);
   // sphinx: plinth, lion body, paws, head in a striped headdress
   const sphinxGeo = () => {
-    const p = [[B, col.stoneD, [0, 0.6, 0], [3.4, 1.2, 7.4]], [B, col.stoneL, [0, 1.25, 0], [3.5, 0.12, 7.5]], [SPH, col.stone, [0, 2.35, -0.8], [1.35, 1.1, 2.6]],
-      [B, col.stone, [-0.75, 1.65, 2.2], [0.7, 0.55, 2.6]], [B, col.stone, [0.75, 1.65, 2.2], [0.7, 0.55, 2.6]], [SPH, col.stone, [0, 3.1, 1.0], [1.05, 1.25, 1.0]],
-      [B, col.stone, [0, 4.35, 1.35], [1.05, 1.25, 0.95]], [CN4, col.gold2, [0, 4.55, 1.15], [1.25, 1.9, 1.05], [0, Math.PI / 4, 0]], [B, col.lapis, [0, 4.25, 1.85], [1.0, 0.18, 0.05]], [B, col.lapis, [0, 3.95, 1.85], [1.0, 0.12, 0.05]],
+    const p = [[B, col.stoneD, [0, 0.6, 0], [3.4, 1.2, 7.4]], [B, col.stoneL, [0, 1.25, 0], [3.5, 0.12, 7.5]], [hdRock(2.7, 2.2, 5.2, 41, 2, 0), col.stone, [0, 1.25, -0.8]],
+      [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [-0.75, 1.65, 2.2]], [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [0.75, 1.65, 2.2]], [SPH, col.stone, [0, 3.1, 1.0], [1.05, 1.25, 1.0]],
+      [hdRBox(1.05, 1.25, 0.95, 0.25, 2), col.stone, [0, 4.35, 1.35]], [CN4, col.gold2, [0, 4.55, 1.15], [1.25, 1.9, 1.05], [0, Math.PI / 4, 0]], [B, col.lapis, [0, 4.25, 1.85], [1.0, 0.18, 0.05]], [B, col.lapis, [0, 3.95, 1.85], [1.0, 0.12, 0.05]],
       [B, col.stoneL, [0, 4.25, 1.88], [0.82, 1.0, 0.1]], [B, col.black, [-0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.black, [0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.stoneD, [0, 4.1, 2.0], [0.16, 0.3, 0.12]],
-      [B, col.gold2, [-0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [B, col.gold2, [0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [C8, col.stone, [0, 2.2, -3.6], [0.2, 1.6, 0.2], [1.2, 0, 0]]];
-    return lookGeo(p);
+      [B, col.gold2, [-0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [B, col.gold2, [0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [hdTube([[0, 1.9, -3.2], [0.3, 1.5, -3.8], [0.8, 1.3, -3.9]], 0.18, 6), col.stone, Z3]];
+    return lookGeo(p.map(q => q.length === 3 ? [q[0], q[1], q[2], I3] : q));
   };
   G.sphinx = sphinxGeo();
   G.obelisk = lookGeo([[B, col.stoneD, [0, 0.8, 0], [3.2, 1.6, 3.2]], [B, col.stoneL, [0, 1.75, 0], [2.6, 0.3, 2.6]], [CN4, col.stone, [0, 8.5, 0], [2.1, 26, 2.1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 16.2, 0], [0.85, 2.0, 0.85], [0, Math.PI / 4, 0]],
     [B, col.stoneDD, [0, 7, 1.05], [0.25, 7, 0.05]], [B, col.stoneDD, [0, 7, -1.05], [0.25, 7, 0.05]], [B, col.stoneDD, [1.05, 7, 0], [0.05, 7, 0.25]], [B, col.stoneDD, [-1.05, 7, 0], [0.05, 7, 0.25]]]);
   // (the obelisk's cone is 26 tall centred at 8.5: it pokes below the plinth, a cheap way to taper only the top)
-  G.column = lookGeo([[C12, col.stoneD, [0, 0.4, 0], [1.6, 0.8, 1.6]], [C12, col.stone, [0, 6.3, 0], [1.15, 11, 1.15]], [C12, col.lapis, [0, 2.6, 0], [1.18, 0.35, 1.18]], [C12, col.red, [0, 3.1, 0], [1.18, 0.2, 1.18]],
-    [C12, col.teal, [0, 10.6, 0], [1.2, 0.3, 1.2]], [CN6, col.stoneL, [0, 12.6, 0], [2.2, 2.6, 2.2], [Math.PI, 0, 0]], [B, col.stoneD, [0, 14.2, 0], [3.4, 0.7, 3.4]]]);
-  G.brazier = lookGeo([[C8, col.woodD, [0.5, 1.2, 0], [0.08, 2.5, 0.08], [0, 0, 0.25]], [C8, col.woodD, [-0.25, 1.2, 0.45], [0.08, 2.5, 0.08], [-0.22, 0, -0.12]], [C8, col.woodD, [-0.25, 1.2, -0.45], [0.08, 2.5, 0.08], [0.22, 0, -0.12]],
-    [C12, col.gold2, [0, 2.5, 0], [0.9, 0.5, 0.9]], [SPH, 0xff9a3a, [0, 2.75, 0], [0.75, 0.25, 0.75], [0, 0, 0], 1]]);
-  G.well = lookGeo([[C12, col.stone, [0, 0.6, 0], [2.2, 1.2, 2.2]], [C12, 0x203040, [0, 1.15, 0], [1.8, 0.08, 1.8]], [B, col.wood, [-2, 2.2, 0], [0.3, 3.4, 0.3]], [B, col.wood, [2, 2.2, 0], [0.3, 3.4, 0.3]], [C8, col.woodD, [0, 3.6, 0], [0.12, 4.2, 0.12], [0, 0, Math.PI / 2]],
-    [B, col.red, [0, 4.25, 0], [5, 0.15, 3], [0.3, 0, 0]], [C8, col.wood, [0.6, 2.4, 0], [0.35, 0.5, 0.35]], [C8, 0x7a4a26, [-2.8, 0.4, 0.6], [0.8, 0.8, 0.5]]]);
-  G.tower = lookGeo([[B, 0xd9a066, [0, 6, 0], [6, 12, 6]], [B, 0xe8b27a, [0, 12.5, 0], [7, 1, 7]], ...[-1, 1].flatMap(a => [-1, 1].map(b => [B, 0xd9a066, [a * 2.9, 13.6, b * 2.9], [1.2, 1.4, 1.2]])),
-    [B, 0x3a2414, [0, 9, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x3a2414, [0, 5, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x3a2414, [3.02, 9, 0], [0.1, 1.8, 1.2], [0, 0, 0], 1], [B, 0x3a2414, [0, 1.3, 3.02], [1.8, 2.6, 0.1]],
-    [C8, col.woodD, [0, 16.5, 0], [0.1, 6, 0.1]], [B, col.red, [1.2, 18.6, 0], [2.4, 1.4, 0.06]], [C8, col.woodD, [3.2, 10, 0], [0.12, 0.12, 2.2], [Math.PI / 2, 0, 0]]]);
-  // a big Bedouin tent: striped fabric roof on poles, a back wall, rug and cushions out front
+  // a temple column: base, a fluted shaft with painted bands, a papyrus-bud capital, an abacus
+  const flute = (() => { const g = new T.CylinderGeometry(1, 1.06, 11, 24, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), k = 1 - 0.05 * Math.max(0, Math.cos(a * 12)); if (r > 0.5) p.setXYZ(i, x * k, p.getY(i), z * k); } g.computeVertexNormals(); return g; })();
+  G.column = lookGeo([P_(hdLathe([[1.7, 0], [1.7, 0.5], [1.35, 0.8], [1.25, 0.9]], 20), col.stoneD, S_.stone), P_(flute, col.stone, S_.stone, [0, 6.3, 0]),
+    P_(hdLathe([[1.19, 2.4], [1.22, 2.45], [1.22, 2.75], [1.19, 2.8]], 20), col.lapis, S_.paint), P_(hdLathe([[1.19, 3.0], [1.21, 3.05], [1.21, 3.2], [1.19, 3.25]], 20), col.red, S_.paint),
+    P_(hdLathe([[1.1, 11.7], [1.6, 12.4], [2.1, 13.3], [2.0, 13.8], [1.6, 13.9]], 20), col.stoneL, S_.stone), P_(hdLathe([[1.18, 10.5], [1.22, 10.55], [1.22, 10.85], [1.18, 10.9]], 20), col.teal, S_.paint), [B, col.stoneD, [0, 14.2, 0], [3.4, 0.7, 3.4]]]);
+  G.brazier = lookGeo([P_(hdTube([[0.55, 0, 0], [0.32, 1.3, 0], [0.42, 2.3, 0]], 0.07, 6), col.woodD, S_.metal), P_(hdTube([[-0.27, 0, 0.48], [-0.16, 1.3, 0.28], [-0.21, 2.3, 0.36]], 0.07, 6), col.woodD, S_.metal), P_(hdTube([[-0.27, 0, -0.48], [-0.16, 1.3, -0.28], [-0.21, 2.3, -0.36]], 0.07, 6), col.woodD, S_.metal),
+    P_(hdLathe([[0.3, 2.2], [0.55, 2.3], [0.85, 2.55], [0.95, 2.8], [0.9, 2.85], [0.8, 2.6], [0.3, 2.45]], 16), col.gold2, S_.metal), P_(hdRock(1.4, 0.4, 1.4, 51, 1, 0.5), 0xff8a2a, S_.paint, [0, 2.6, 0], Z3, 1)]);
+  G.well = lookGeo([P_(hdLathe([[2.2, 0], [2.25, 0.6], [2.2, 1.2], [1.85, 1.2], [1.8, 0.2]], 20), col.stone, S_.stone), P_(new T.CircleGeometry(1.8, 20).rotateX(-Math.PI / 2), 0x203040, S_.paint, [0, 1.0, 0]),
+    P_(hdRBox(0.3, 3.4, 0.3, 0.06, 1), col.wood, S_.wood, [-2, 2.2, 0]), P_(hdRBox(0.3, 3.4, 0.3, 0.06, 1), col.wood, S_.wood, [2, 2.2, 0]), P_(hdTube([[-2.1, 3.6, 0], [2.1, 3.6, 0]], 0.12, 8), col.woodD, S_.wood),
+    P_(hdCloth(5, 3, -0.25, 3, 5), col.red, S_.cloth, [0, 4.3, 0], [0.3, 0, 0]), P_(potGeo(0.6, 0.35, 0.18), col.wood, S_.wood, [0.6, 2.0, 0]), P_(barrel, 0x7a4a26, S_.wood, [-2.8, 0, 0.6], Z3)]);
+  // a mud-brick watchtower: soft plastered walls, a crenellated top, roof beams poking through, a banner
+  G.tower = lookGeo([P_(hdRBox(6, 12, 6, 0.5, 2), col.plaster, S_.plaster, [0, 6, 0]), P_(hdRBox(7, 1, 7, 0.3, 1), col.plaster2, S_.plaster, [0, 12.5, 0]), ...[-1, 1].flatMap(a => [-1, 1].map(b => P_(hdRBox(1.3, 1.5, 1.3, 0.3, 1), col.plaster, S_.plaster, [a * 2.9, 13.6, b * 2.9]))),
+    ...[-2, -1, 0, 1, 2].map(i => P_(hdTube([[i * 1.1, 11.4, 2.6], [i * 1.1, 11.5, 3.9]], 0.16, 6), col.woodD, S_.wood)),
+    [B, 0x2a180c, [0, 9, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x2a180c, [0, 5, 3.02], [1.2, 1.8, 0.1], [0, 0, 0], 1], [B, 0x2a180c, [3.02, 9, 0], [0.1, 1.8, 1.2], [0, 0, 0], 1], P_(hdRBox(1.9, 2.8, 0.3, 0.08, 1), col.woodD, S_.wood, [0, 1.4, 3.0]),
+    P_(hdTube([[0, 13, 0], [0, 19.5, 0]], 0.1, 6), col.woodD, S_.wood), P_(hdCloth(2.4, 1.4, 0.15, 2, 4), col.red, S_.cloth, [1.2, 18.6, 0], [Math.PI / 2, 0, 0])]);
+  // a big Bedouin tent: a striped woven roof sagging between poles, side walls, a rug and cushions out front
   const bigTentGeo = (c1, c2) => {
     const p = [];
-    for (let i = 0; i < 6; i++) p.push([B, i % 2 ? c1 : c2, [-5 + i * 2 + 1, 3.6 + (i === 2 || i === 3 ? 0.6 : i === 1 || i === 4 ? 0.3 : 0), 0], [2.02, 0.12, 7], [0, 0, (i < 3 ? 0.18 : -0.18)]]);
-    p.push([B, c2, [0, 2.0, -3.4], [12, 3.6, 0.12]], [B, c1, [-6, 2.0, -0.2], [0.12, 3.4, 6.6]], [B, c1, [6, 2.0, -0.2], [0.12, 3.4, 6.6]]);
-    for (const [a, b] of [[-5.8, 3.3], [5.8, 3.3], [-2, 3.3], [2, 3.3], [0, -1]]) p.push([C8, col.woodD, [a, 2.1, b], [0.12, 4.4 + (a === 0 ? 0.8 : 0), 0.12]]);
-    p.push([B, col.red, [0, 0.04, 5.0], [7, 0.06, 3.6]], [B, col.gold, [0, 0.05, 5.0], [6, 0.065, 2.8]], [B, col.lapis, [0, 0.06, 5.0], [4.6, 0.07, 1.6]]);
-    for (let i = 0; i < 4; i++) p.push([SPH, [col.teal, col.orange, col.purple, col.red][i], [-3 + i * 2, 0.4, 1.6 + (i % 2) * 0.5], [0.8, 0.4, 0.6]]);
-    p.push([B, 0x3a2414, [0, 1.5, -3.33], [3, 2.6, 0.05], [0, 0, 0], 1]);
+    for (let i = 0; i < 6; i++) p.push(P_(hdCloth(2.05, 7.2, 0.25, 4, 2, 0), i % 2 ? c1 : c2, S_.cloth, [-5 + i * 2, 3.6 + (i === 2 || i === 3 ? 0.6 : i === 1 || i === 4 ? 0.3 : 0), 0], [0, 0, i < 3 ? 0.18 : -0.18]));
+    p.push(P_(hdCloth(12, 3.6, 0.2, 3, 8).rotateX(Math.PI / 2), c2, S_.cloth, [0, 2.0, -3.4]), P_(hdCloth(6.6, 3.4, 0.25, 3, 4).rotateX(Math.PI / 2).rotateY(Math.PI / 2), c1, S_.cloth, [-6, 2.0, -0.2]), P_(hdCloth(6.6, 3.4, 0.25, 3, 4).rotateX(Math.PI / 2).rotateY(Math.PI / 2), c1, S_.cloth, [6, 2.0, -0.2]));
+    for (const [a, b] of [[-5.8, 3.3], [5.8, 3.3], [-2, 3.3], [2, 3.3], [0, -1]]) p.push(P_(hdTube([[a, 0, b], [a, 4.3 + (a === 0 ? 0.8 : 0), b]], 0.11, 6), col.woodD, S_.wood));
+    for (const [a, b] of [[-5.8, 3.3], [5.8, 3.3]]) p.push(P_(hdTube([[a, 4.2, b], [a * 1.3, 0, b + 2]], 0.02, 3, false), 0x8a7a5a, S_.cloth)); // guy ropes
+    p.push(P_(hdRBox(7, 0.06, 3.6, 0.02, 1), col.red, S_.cloth, [0, 0.04, 5.0]), P_(hdRBox(6, 0.065, 2.8, 0.02, 1), col.gold, S_.cloth, [0, 0.05, 5.0]), P_(hdRBox(4.6, 0.07, 1.6, 0.02, 1), col.lapis, S_.cloth, [0, 0.06, 5.0]));
+    for (let i = 0; i < 4; i++) p.push(P_(hdRBox(1.5, 0.6, 1.1, 0.25, 2), [col.teal, col.orange, col.purple, col.red][i], S_.cloth, [-3 + i * 2, 0.35, 1.6 + (i % 2) * 0.5], [0, i * 0.3, 0]));
+    p.push([B, 0x3a2414, [0, 1.5, -3.3], [3, 2.6, 0.05], [0, 0, 0], 1]);
     return lookGeo(p);
   };
   G.tentA = bigTentGeo(col.red, col.cream); G.tentB = bigTentGeo(col.blue, col.cream); G.tentC = bigTentGeo(col.orange, 0x5a2a1a);
-  // a market stall with hanging carpets, baskets and pots
-  G.stall = lookGeo([[B, col.wood, [0, 0.6, 0.6], [4.2, 1.2, 1.4]], ...[[-2, -1], [2, -1], [-2, 1.4], [2, 1.4]].map(([a, b]) => [C8, col.woodD, [a, 1.8, b], [0.1, 3.6, 0.1]]),
-    [B, col.teal, [0, 3.7, 0.2], [4.8, 0.14, 3.4], [0.15, 0, 0]], [B, col.red, [-1.2, 2.3, -1.05], [1.6, 2.6, 0.05]], [B, col.lapis, [0.6, 2.4, -1.05], [1.4, 2.4, 0.05]], [B, col.gold, [-1.2, 2.3, -1.03], [1.2, 0.2, 0.05]],
-    [SPH, col.pot, [-1.2, 1.5, 0.6], [0.4, 0.45, 0.4]], [SPH, col.pot2, [-0.3, 1.45, 0.6], [0.35, 0.4, 0.35]], [C8, 0xc9a050, [0.8, 1.45, 0.6], [0.5, 0.5, 0.5]], [SPH, 0xff8a2a, [0.8, 1.75, 0.6], [0.4, 0.15, 0.4]], [SPH, col.green, [1.6, 1.5, 0.6], [0.35, 0.3, 0.35]]]);
-  G.jars = lookGeo([[SPH, col.pot, [0, 0.9, 0], [0.8, 1.0, 0.8]], [C8, col.pot, [0, 1.95, 0], [0.32, 0.35, 0.32]], [B, col.lapis, [0, 1.1, 0], [1.65, 0.15, 1.65], [0, 0.785, 0]], [SPH, col.pot2, [1.4, 0.7, 0.2], [0.6, 0.75, 0.6]], [C8, col.pot2, [1.4, 1.5, 0.2], [0.25, 0.25, 0.25]]]);
-  G.wall = lookGeo([[B, 0xd9a066, [0, 1.1, 0], [6, 2.2, 0.8]], [B, 0xe8b27a, [-1.8, 2.5, 0], [2.4, 0.6, 0.85]], [B, 0xc98f58, [3.8, 0.7, 0.1], [1.6, 1.4, 0.8], [0, 0.2, 0]], [B, 0xd9a066, [4.6, 0.25, 0.9], [0.8, 0.5, 0.6], [0.3, 0.6, 0]], [B, 0xc98f58, [-3.6, 0.3, 0.7], [0.7, 0.6, 0.6], [0, 0.4, 0.3]]]);
-  G.cart = lookGeo([[B, col.wood, [0, 1.3, 0], [2.4, 0.3, 4]], [B, 0x7d5030, [-1.15, 1.8, 0], [0.12, 0.9, 4]], [B, 0x7d5030, [1.15, 1.8, 0], [0.12, 0.9, 4]], [C12, col.woodD, [1.3, 0.9, -1], [0.9, 0.15, 0.9], [0, 0, Math.PI / 2]], [C12, col.woodD, [-1.3, 0.9, -1], [0.9, 0.15, 0.9], [0, 0, Math.PI / 2]],
-    [C8, col.wood, [0, 1.1, 2.9], [0.08, 2.6, 0.08], [Math.PI / 2 - 0.25, 0, 0]], [SPH, col.dry, [0, 2.0, -0.5], [1, 0.6, 1.4]], [B, col.red, [0, 1.9, 1], [1.8, 0.4, 1]]]);
+  // a market stall: a timber counter, a sagging striped awning, hanging carpets, baskets of spice, pots, fruit
+  const stallGeo = (aw, aw2) => lookGeo([P_(hdRBox(4.2, 1.2, 1.4, 0.08, 1), col.wood, S_.wood, [0, 0.6, 0.6]), P_(hdRBox(4.4, 0.1, 1.6, 0.03, 1), col.woodD, S_.wood, [0, 1.22, 0.6]),
+    ...[[-2, -1], [2, -1], [-2, 1.4], [2, 1.4]].map(([a, b]) => P_(hdTube([[a, 0, b], [a, 3.7, b]], 0.09, 6), col.woodD, S_.wood)),
+    ...[0, 1, 2, 3, 4, 5].map(i => P_(hdCloth(0.82, 3.5, 0.18, 4, 1), i % 2 ? aw : aw2, S_.cloth, [-2.05 + i * 0.82, 3.75, 0.2], [0.15, 0, 0])),
+    P_(hdCloth(1.6, 2.6, 0.1, 4, 2).rotateX(Math.PI / 2), col.red, S_.cloth, [-1.2, 2.3, -1.05]), P_(hdCloth(1.4, 2.4, 0.1, 4, 2).rotateX(Math.PI / 2), col.lapis, S_.cloth, [0.6, 2.4, -1.05]),
+    P_(potGeo(0.7, 0.4, 0.2), col.pot, S_.clay, [-1.4, 1.25, 0.6]), P_(potGeo(0.55, 0.33, 0.16), col.pot2, S_.clay, [-0.55, 1.25, 0.6]),
+    P_(hdLathe([[0.45, 0], [0.5, 0.35], [0.5, 0.4]], 12), 0xb99550, S_.wood, [0.45, 1.25, 0.6]), P_(hdRock(0.85, 0.3, 0.85, 61, 1, 0.5), 0xd8721e, S_.sand, [0.45, 1.55, 0.6]),
+    P_(hdLathe([[0.45, 0], [0.5, 0.35], [0.5, 0.4]], 12), 0xb99550, S_.wood, [1.4, 1.25, 0.6]), P_(hdRock(0.85, 0.3, 0.85, 62, 1, 0.5), 0xb8301c, S_.sand, [1.4, 1.55, 0.6]),
+    ...[0, 1, 2, 3].map(i => P_(new T.SphereGeometry(0.16, 8, 6), i % 2 ? 0xe8a020 : 0x7aa03a, S_.paint, [1.0 + (i % 2) * 0.3, 1.38, 1.05 + (i > 1 ? 0.2 : 0)]))]);
+  G.stall = stallGeo(col.teal, col.cream); G.stall2 = stallGeo(col.red, col.cream); G.stall3 = stallGeo(0x3f7a3a, 0xe8c070);
+  G.jars = lookGeo([P_(potGeo(2.0, 0.8, 0.32), col.pot, S_.clay), P_(hdLathe([[0.82, 1.0], [0.84, 1.05], [0.84, 1.2], [0.82, 1.25]], 12), col.lapis, S_.paint), P_(potGeo(1.5, 0.6, 0.25), col.pot2, S_.clay, [1.4, 0, 0.2])]);
+  // a crumbling mud-brick wall: soft plaster, a broken top, fallen bricks
+  G.wall = lookGeo([P_(hdRBox(6, 2.2, 0.8, 0.25, 1), col.plaster, S_.plaster, [0, 1.1, 0]), P_(hdRBox(2.4, 0.7, 0.85, 0.2, 1), col.plaster2, S_.plaster, [-1.8, 2.45, 0]), P_(hdRBox(1.6, 1.4, 0.8, 0.25, 1), col.plaster3, S_.plaster, [3.8, 0.7, 0.1], [0, 0.2, 0]),
+    P_(hdRBox(0.8, 0.45, 0.55, 0.12, 1), col.plaster, S_.plaster, [4.6, 0.22, 0.9], [0.3, 0.6, 0]), P_(hdRBox(0.7, 0.5, 0.5, 0.12, 1), col.plaster3, S_.plaster, [-3.6, 0.25, 0.7], [0, 0.4, 0.3])]);
+  G.cart = lookGeo([P_(hdRBox(2.4, 0.3, 4, 0.06, 1), col.wood, S_.wood, [0, 1.3, 0]), P_(hdRBox(0.12, 0.9, 4, 0.03, 1), 0x6d4628, S_.wood, [-1.15, 1.8, 0]), P_(hdRBox(0.12, 0.9, 4, 0.03, 1), 0x6d4628, S_.wood, [1.15, 1.8, 0]),
+    ...[-1, 1].map(sd => P_(new T.TorusGeometry(0.85, 0.09, 6, 18), col.woodD, S_.wood, [sd * 1.3, 0.9, -1], [0, Math.PI / 2, 0])), ...[-1, 1].map(sd => P_(new T.CylinderGeometry(0.2, 0.2, 0.25, 8), col.woodD, S_.wood, [sd * 1.3, 0.9, -1], [0, 0, Math.PI / 2])),
+    ...[-1, 1].flatMap(sd => [0, 1, 2, 3].map(i => P_(hdRBox(0.07, 1.6, 0.07, 0.02, 1), col.woodD, S_.wood, [sd * 1.3, 0.9, -1], [i * Math.PI / 4, 0, 0]))),
+    P_(hdTube([[0, 1.3, 2], [0, 0.4, 4.3]], 0.08, 6), col.wood, S_.wood), P_(hdRock(2.0, 1.2, 2.8, 71, 1, 0.5), col.dry, S_.cloth, [0, 1.45, -0.5]), P_(hdRBox(1.8, 0.4, 1, 0.15, 2), col.red, S_.cloth, [0, 1.65, 1])]);
   // a wooden jetty and a little felucca for the oasis
-  G.boat = lookGeo([[SPH, 0x8a5a2e, [0, 0.2, 0], [1.2, 0.55, 3.2]], [B, 0x5a3a1e, [0, 0.45, 0], [2.0, 0.1, 5.4]], [C8, col.woodD, [0, 3.2, 0.4], [0.1, 6, 0.1]], [CN4, col.white, [0, 3.6, -0.2], [0.1, 5.6, 2.2], [0, 0, 0]]]);
-  // spectators: a robe and a head, arms up, in a few colours
-  const fan = c => lookGeo([[CN6, c, [0, 0.75, 0], [0.42, 1.5, 0.42]], [SPH, 0x8a5a36, [0, 1.7, 0], [0.24, 0.26, 0.24]], [SPH, c === col.white ? col.red : col.white, [0, 1.85, 0], [0.27, 0.15, 0.27]], [C8, c, [0.3, 1.8, 0], [0.06, 0.7, 0.06], [0, 0, -0.4]], [C8, c, [-0.3, 1.8, 0], [0.06, 0.7, 0.06], [0, 0, 0.4]]]);
-  G.fans = [col.red, col.blue, col.white, col.gold, col.teal, col.purple].map(fan);
+  G.boat = lookGeo([P_(hdRock(2.4, 1.1, 6.4, 81, 2, 0.4), 0x7a4e28, S_.wood, [0, -0.35, 0]), P_(hdRBox(2.0, 0.1, 5.4, 0.03, 1), 0x5a3a1e, S_.wood, [0, 0.45, 0]), P_(hdTube([[0, 0.4, 0.4], [0, 6.2, 0.4]], 0.1, 6), col.woodD, S_.wood),
+    P_(hdTube([[0, 6.0, 0.5], [0, 0.9, -2.4]], 0.05, 5), col.woodD, S_.wood), P_(new T.ShapeGeometry(new T.Shape([new T.Vector2(0, 0), new T.Vector2(2.8, -0.6), new T.Vector2(0.1, 5.2)])).rotateY(Math.PI / 2), col.white, S_.cloth, [0.02, 0.9, 0.4])]);
+  // people: a flowing robe over shoulders and arms, a face, a headscarf with a band, in a few colours
+  const fan = c => lookGeo([P_(hdLathe([[0.48, 0], [0.42, 0.5], [0.33, 1.05], [0.3, 1.35], [0.24, 1.5], [0.08, 1.56]], 12), c, S_.cloth),
+    P_(hdTube([[0.26, 1.42, 0], [0.42, 1.75, 0.05], [0.4, 2.1, 0.1]], [0.09, 0.08, 0.07], 6), c, S_.cloth), P_(hdTube([[-0.26, 1.42, 0], [-0.42, 1.75, 0.05], [-0.4, 2.1, 0.1]], [0.09, 0.08, 0.07], 6), c, S_.cloth),
+    P_(new T.SphereGeometry(0.07, 6, 5), 0x8a5a36, S_.fur, [0.4, 2.17, 0.1]), P_(new T.SphereGeometry(0.07, 6, 5), 0x8a5a36, S_.fur, [-0.4, 2.17, 0.1]),
+    P_(new T.SphereGeometry(0.2, 12, 9), 0x8a5a36, S_.fur, [0, 1.75, 0.02]), P_(new T.SphereGeometry(0.235, 12, 9, 0, Math.PI * 2, 0, 1.9), c === col.white ? col.red : col.white, S_.cloth, [0, 1.78, -0.02]),
+    P_(hdLathe([[0.24, -0.03], [0.245, 0], [0.245, 0.04], [0.24, 0.07]], 12), 0x2a1d14, S_.cloth, [0, 1.86, -0.02])]);
+  G.fans = [col.red, col.blue, col.white, col.gold2, col.teal, col.purple].map(fan);
+  // ---- for the kit's own props (03-x-kit-dunes.js: huts, stalls, ruins, tents, palms), modelled versions ----
+  // a mud-brick house, 1 x 1 x 1 (scaled to the kit's size): soft plaster walls, a parapet, roof beams out the
+  // front, a timber door frame and a curtain, little windows with shutters, steps up one side, a water jar
+  const hutGeo = (c, dome, steps) => { const p = [P_(hdRBox(1, 1, 1, 0.06, 2), c, S_.plaster, [0, 0.5, 0]), P_(hdRBox(1.06, 0.08, 1.06, 0.03, 1), col.plaster2, S_.plaster, [0, 1.03, 0])];
+    for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) p.push(P_(hdRBox(a ? 0.06 : 1.06, 0.12, b ? 0.06 : 1.06, 0.02, 1), c, S_.plaster, [a * 0.5, 1.12, b * 0.5]));
+    for (let i = 0; i < 5; i++) p.push(P_(hdTube([[-0.38 + i * 0.19, 0.93, 0.45], [-0.38 + i * 0.19, 0.94, 0.6]], 0.022, 5), col.woodD, S_.wood));
+    p.push(P_(hdRBox(0.26, 0.46, 0.04, 0.01, 1), 0x2a180c, S_.paint, [0, 0.23, 0.5], Z3, 1), P_(hdRBox(0.32, 0.05, 0.06, 0.01, 1), col.wood, S_.wood, [0, 0.48, 0.51]),
+      P_(hdRBox(0.04, 0.48, 0.05, 0.01, 1), col.wood, S_.wood, [-0.15, 0.24, 0.51]), P_(hdRBox(0.04, 0.48, 0.05, 0.01, 1), col.wood, S_.wood, [0.15, 0.24, 0.51]),
+      P_(hdCloth(0.24, 0.4, 0.03, 3, 2).rotateX(Math.PI / 2), [col.red, col.lapis, col.teal][(c >> 3) % 3], S_.cloth, [0, 0.25, 0.53]));
+    for (const sx of [-0.3, 0.3]) p.push(P_(hdRBox(0.14, 0.14, 0.03, 0.01, 1), 0x2a180c, S_.paint, [sx, 0.68, 0.5], Z3, 1), P_(hdRBox(0.05, 0.16, 0.03, 0.01, 1), 0x3f7a8a, S_.wood, [sx - 0.1, 0.68, 0.51]), P_(hdRBox(0.05, 0.16, 0.03, 0.01, 1), 0x3f7a8a, S_.wood, [sx + 0.1, 0.68, 0.51]));
+    p.push(P_(hdRBox(0.03, 0.15, 0.14, 0.01, 1), 0x2a180c, S_.paint, [0.5, 0.62, -0.1], Z3, 1));
+    if (steps) for (let i = 0; i < 5; i++) p.push(P_(hdRBox(0.22, 0.2 * (i + 1), 0.13, 0.03, 1), c, S_.plaster, [0.61, 0.1 * (i + 1), -0.38 + i * 0.15]));
+    if (dome) p.push(P_(new T.SphereGeometry(0.36, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), col.white, S_.plaster, [0, 1.02, -0.05]), P_(new T.ConeGeometry(0.03, 0.14, 6), col.gold, S_.metal, [0, 1.42, -0.05]));
+    return lookGeo(p); };
+  G.huts = [hutGeo(col.plaster, false, true), hutGeo(col.plaster2, true, false), hutGeo(col.plaster3, false, false), hutGeo(0xd6a77a, true, true)];
+  G.hutJar = lookGeo([P_(potGeo(1.1, 0.42, 0.18), col.pot, S_.clay)]);
+  // ruins: broken fluted columns on a cracked platform, fallen drums
+  G.ruinCol = lookGeo([P_(hdLathe([[1.25, 0], [1.25, 0.35], [1.05, 0.5]], 18), col.stoneD, S_.stone), P_(flute, col.stone, S_.stone, [0, 5.5, 0])]);
+  G.ruinBase = lookGeo([P_(hdRBox(16, 1.2, 4, 0.2, 2), col.stoneD, S_.stone, [0, 0.6, 0]), P_(hdRBox(5, 0.4, 3.6, 0.1, 1), col.stone, S_.stone, [-4, 1.3, 0.1], [0, 0, 0.03]),
+    P_(new T.CylinderGeometry(1.05, 1.05, 2.2, 18), col.stone, S_.stone, [5.5, 1.05, 2.6], [0, 0.5, Math.PI / 2]), P_(new T.CylinderGeometry(1.05, 1.05, 1.8, 18), col.stoneL, S_.stone, [2.6, 0.9, 3.2], [0, -0.4, Math.PI / 2]), P_(hdRock(1.5, 0.8, 1.2, 91, 1), col.stoneD, S_.stone, [-7, 0, 2.5])]);
+  // a Bedouin bell tent for the kit's camps: a pegged canvas cone with a sagging skirt, an open lit doorway
+  const tentHD = c => lookGeo([P_(hdLathe([[6.1, 0], [5.95, 1.5], [5.5, 2.0], [4.2, 3.3], [2.4, 5.0], [0.9, 6.5], [0.2, 7.2], [0.01, 7.3]], 18), c, S_.cloth),
+    P_(hdTube([[0, 7.0, 0], [0, 8.4, 0]], 0.08, 5), col.woodD, S_.wood), P_(new T.SphereGeometry(0.16, 8, 6), col.gold, S_.metal, [0, 8.4, 0]),
+    P_(hdRBox(2.0, 2.8, 0.3, 0.05, 1), 0xffcf6a, S_.paint, [0, 1.4, 5.0], [-0.3, 0, 0], 1), P_(hdCloth(1.4, 2.8, -0.2, 4, 2).rotateX(Math.PI / 2), c, S_.cloth, [-1.6, 1.5, 5.25], [-0.3, 0.6, 0]),
+    ...[0, 1, 2, 3, 4, 5].map(i => P_(hdTube([[Math.cos(i * 1.05) * 5.9, 0.4, Math.sin(i * 1.05) * 5.9], [Math.cos(i * 1.05) * 7.4, 0, Math.sin(i * 1.05) * 7.4]], 0.04, 3, false), 0x8a7a5a, S_.cloth))]);
+  G.tentHD = [0xc0301c, 0xf3e2c0, 0x2f6f8f, 0xe0892c].map(tentHD);
 
   // ---------- placing ----------
   const lists = {}; const add = (kind, x, z, ry, s, yOff = 0, sy) => { (lists[kind] || (lists[kind] = [])).push(sy != null ? [x, gH(x, z) + yOff, z, ry, s, sy, s] : [x, gH(x, z) + yOff, z, ry, s]); };
@@ -231,7 +308,7 @@ function lookDunesDress(def) {
       if (!free(q.x, q.z, 6, 5)) continue;
       const r = rnd(), ry = faceRoad(q.x, q.z, q.k);
       if (r < 0.35) { add(['tentA', 'tentB', 'tentC'][Math.floor(rnd() * 3)], q.x, q.z, ry, 0.9 + rnd() * 0.25); fires.push(q.x + Math.sin(ry) * 7, gH(q.x, q.z) + 1.2, q.z + Math.cos(ry) * 7); }
-      else if (r < 0.5) add('stall', q.x, q.z, ry, 1);
+      else if (r < 0.5) add(['stall', 'stall2', 'stall3'][Math.floor(rnd() * 3)], q.x, q.z, ry, 1);
       else if (r < 0.62) add(rnd() < 0.6 ? 'camelLie' : 'camelStand', q.x, q.z, rnd() * 6.28, 0.9 + rnd() * 0.15);
       else if (r < 0.72) add('cart', q.x, q.z, ry + 1.2, 1);
       else if (r < 0.8) add('well', q.x, q.z, rnd() * 6.28, 1);
@@ -247,7 +324,7 @@ function lookDunesDress(def) {
       const x = rnd() * (s.to - s.from), sd = rnd() < 0.5 ? -1 : 1, q = at(name, x, sd * (D.verge + 20 + rnd() * 45));
       if (!free(q.x, q.z, 10, 6)) continue;
       const ry = faceRoad(q.x, q.z, q.k), r = rnd();
-      add(r < 0.3 ? 'tower' : r < 0.5 ? 'well' : r < 0.7 ? 'cart' : r < 0.85 ? 'jars' : 'stall', q.x, q.z, ry, 1); claim(q.x, q.z, 8); n--;
+      add(r < 0.3 ? 'tower' : r < 0.5 ? 'well' : r < 0.7 ? 'cart' : r < 0.85 ? 'jars' : ['stall', 'stall2', 'stall3'][Math.floor(rnd() * 3)], q.x, q.z, ry, 1); claim(q.x, q.z, 8); n--;
     }
   }
   // ---- the avenue of sphinxes up to the pyramid (High plateau), braziers between them ----
@@ -392,26 +469,46 @@ function lookDunesDress(def) {
     }
     lookBatch(root, pole, mat, poles, { shadow: false });
   }
+  // ---- the kit's own huts, stalls, ruins, tents and palms: swapped for the modelled ones, same spots and sizes ----
+  {
+    const gone = [], push = (kind, q) => (lists[kind] || (lists[kind] = [])).push(q);
+    for (const o of trackGroup.children) { const kp = o.userData.kitProp; if (!kp) continue; if (kp.kind === 'mesa') { (L.mesas || (L.mesas = [])).push(o); continue; } gone.push(o); const { x, z } = kp, y = gH(x, z);
+      if (kp.kind === 'hut') { const v = (kp.dome ? 1 : 0) + (rnd() < 0.5 ? 2 : 0), ry = kp.ry; push('hut' + v, [x, y - 0.15, z, ry, kp.w, kp.h, kp.d]);
+        if (rnd() < 0.6) { const sd = rnd() < 0.5 ? -1 : 1, lx = sd * (kp.w / 2 - 0.6), lz = kp.d / 2 + 0.8; push('hutJar', [x + Math.cos(ry) * lx + Math.sin(ry) * lz, y, z - Math.sin(ry) * lx + Math.cos(ry) * lz, rnd() * 6, 0.8 + rnd() * 0.3]); } }
+      else if (kp.kind === 'stall') push(['stall', 'stall2', 'stall3'][Math.floor(rnd() * 3)], [x, y, z, kp.ry, 1]);
+      else if (kp.kind === 'ruin') { const n = Math.max(3, kp.n - 1), c = Math.cos(kp.ry), sn = Math.sin(kp.ry); push('ruinBase', [x, y - 0.1, z, kp.ry, 1]);
+        for (let i = 0; i < n; i++) { const lx = (i - 2) * 4, h = 3 + rnd() * 9; push('ruinCol', [x + lx * c, y + 1.1, z - lx * sn, rnd() * 6, 1, h / 11, 1]); } }
+      else if (kp.kind === 'tent') push('tentHD' + ['c0301c', 'f3e2c0', '2f6f8f', 'e0892c'].indexOf(kp.c.toString(16)), [x, y - 0.05, z, kp.ry, kp.s]);
+      else if (kp.kind === 'palm') push(['palmA', 'palmB', 'palmC'][Math.floor(rnd() * 3)], [x, y - 0.2, z, kp.ry, kp.s * 1.05]);
+    }
+    // the kit's faceted stones (campfire rings, the rubble by the statue): lumpy modelled rocks in their places
+    for (const o of trackGroup.children) if (o.isMesh && o.geometry && o.geometry.type === 'DodecahedronGeometry' && !o.userData.dynamic) {
+      const r = o.geometry.parameters.radius * o.scale.x; push('kitRock', [o.position.x, o.position.y - r * 0.55, o.position.z, o.rotation.y, r]); gone.push(o); }
+    G.kitRock = lookGeo([P_(hdRock(2.1, 1.5, 1.9, 101, 1), col.stoneD, S_.stone)]);
+    for (const o of gone) trackGroup.remove(o);
+    G.tentHD.forEach((g, i) => (G['tentHD' + i] = g)); G.huts.forEach((g, i) => (G['hut' + i] = g));
+    L.kitSwapped = gone.length;
+  }
   // ---- small stuff everywhere (hidden on Low graphics) ----
   scatter('wall', 260, 4, 22, 0.8, 1.3, 4, 3);
-  scatter('shrub', 900, 3, 70, 0.6, 1.3, 3, 1);
-  scatter('shrub', 900, 1.5, 18, 0.7, 1.4, 1.5, 1);
-  scatter('dryShrub', 700, 3, 90, 0.6, 1.4, 3, 1);
-  scatter('dryShrub', 600, 1.5, 18, 0.7, 1.4, 1.5, 1);
+  scatter('shrub', 650, 3, 70, 0.6, 1.3, 3, 1);
+  scatter('shrub', 650, 1.5, 18, 0.7, 1.4, 1.5, 1);
+  scatter('dryShrub', 500, 3, 90, 0.6, 1.4, 3, 1);
+  scatter('dryShrub', 450, 1.5, 18, 0.7, 1.4, 1.5, 1);
   scatter('tuft', 1600, 1.5, 50, 0.7, 1.4, 1.5, 0);
   scatter('tuft', 1800, 0.5, 12, 0.8, 1.5, 0.5, 0);
   scatter('rocks', 500, 3, 80, 0.5, 1.4, 3, 1);
   scatter('rocks', 500, 1, 14, 0.5, 1.2, 1, 1);
   scatter('boulder', 120, 15, 140, 0.8, 2.2, 8, 4);
   scatter('bones', 40, 4, 40, 0.8, 1.2, 3, 1);
-  scatter('pots', 400, 2, 30, 0.8, 1.2, 2, 1);
+  scatter('pots', 300, 2, 30, 0.8, 1.2, 2, 1);
   scatter('crates', 220, 3, 30, 0.9, 1.3, 2, 1);
   scatter('barrels', 220, 3, 30, 0.9, 1.2, 2, 1);
   scatter('jars', 120, 3, 30, 0.8, 1.1, 2, 1);
   const small = { wall: 1, jars: 1, shrub: 1, dryShrub: 1, tuft: 1, rocks: 1, bones: 1, pots: 1, crates: 1, barrels: 1 };
   for (const kd in lists) {
     const g = kd.startsWith('fan') ? G.fans[+kd.slice(3)] : G[kd]; if (!g) continue;
-    lookBatch(small[kd] ? clutter : root, g, kd === 'tower' || kd === 'brazier' || kd.startsWith('tent') ? matGlow : mat, lists[kd], { shadow: kd !== 'tuft', detail: !!small[kd] });
+    lookBatch(small[kd] ? clutter : root, g, kd === 'tower' || kd === 'brazier' || kd.startsWith('tent') || kd.startsWith('hut') ? matGlow : mat, lists[kd], { shadow: kd !== 'tuft', detail: !!small[kd] });
   }
   L.fire = lookGlowPts(root, fires, 5, 0xffa040, { opacity: 0.3 });
   L.lamps = lookGlowPts(root, lamps, 2.4, 0xffd27a, { opacity: 0 });
@@ -422,7 +519,7 @@ function lookDunesDress(def) {
     // (out past the farthest road in that direction: at 520 m the biggest one's base sat right over the end of the pyramid section and hid the track)
     const far = a => { let m = 0; for (const p of P) m = Math.max(m, (p.x - cx) * Math.cos(a) + (p.z - cz) * Math.sin(a)); return m; };
     const list = [[0, 140, 150], [0.09, 220, 120], [-0.08, 260, 95]].map(([da, r, h]) => { const a = 2.4 + da, rr = far(a) + r + h * 1.45, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
-    const m = lookMat({ roughness: 1 }); lookBatch(root, g, m, list, { shadow: false });
+    const m = lookMat({ roughness: 1 }); L.horizon = lookBatch(root, g, m, list, { shadow: false, cell: 1e6 }); // (39-dunes-sky.js hides these when the rendered sky has its own)
   }
   // ---------- in the sky: hot-air balloons, circling vultures, a flying carpet ----------
   {
@@ -467,7 +564,19 @@ function lookDunesDress(def) {
     const m = o.material; m.userData.rippled = true; m.userData.keep = true;
     m.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRipW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRipW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRipW;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vRipW;
+        float sh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float sn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          // real sand: big drifts of paler and deeper sand, darker grit in patches, a fine grain up close; a little less candy-orange
+          vec2 q = vRipW.xz; float d = length(vViewPosition);
+          float big = sn2(q * 0.012) * 0.6 + sn2(q * 0.04) * 0.4, grit = smoothstep(0.55, 0.8, sn2(q * 0.09 + 7.0)) * 0.5 + smoothstep(0.6, 0.9, sn2(q * 0.6)) * 0.5, grain = sn2(q * 3.1) * (1.0 - smoothstep(10.0, 45.0, d));
+          vec3 c = diffuseColor.rgb; c *= 0.86 + 0.26 * big - 0.12 * grit + 0.08 * (grain - 0.5);
+          float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 0.86);
+          diffuseColor.rgb = c;
+        }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec2 q = vRipW.xz; float w1 = sin(dot(q, vec2(0.62, 0.38)) * 1.1 + sin(q.y * 0.05 + q.x * 0.02) * 4.0);
@@ -485,5 +594,5 @@ function lookDunesDress(def) {
   if (typeof bakeColours === 'function') bakeColours(trackGroup, 160);
   L.built = true;
   lookDunesNight();
-  window.__lookDunes = { hero: L.hero, pool: [pool.x, pool.z], lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])), fires: fires.length / 3 };
+  window.__lookDunes = { swapped: L.kitSwapped, tris: Object.fromEntries(Object.entries(lists).map(([k, v]) => { const g = k.startsWith('fan') ? G.fans[+k.slice(3)] : G[k]; return [k, g ? Math.round(g.attributes.position.count / 3 * v.length / 1000) : -1]; })), hero: L.hero, pool: [pool.x, pool.z], lists: Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.length])), fires: fires.length / 3 };
 }
