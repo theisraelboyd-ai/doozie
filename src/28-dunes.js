@@ -11,10 +11,11 @@
 TUNING.dunes = {
   sandTop: 28,       // top speed on the sand verges (the road's top speed is TUNING.feel.topSpeed)
   cutTop: 30,        // top speed on the camel short cut (rough, so a little slower than the road)
-  padBoost: 1.4,     // boost pads: up to this much of top speed ...
-  padTime: 1.3,      // ... for this long (s)
-  superBoost: 1.75,  // big boost pads (the oasis)
-  superTime: 1.8,
+  padBoost: 1.7,     // boost pads: up to this much of top speed ... (Quentin 12-19: "a lot faster")
+  padTime: 2,        // ... for this long (s)
+  padPush: 150,      // how hard a pad shoves you up to that speed (m/s per s)
+  superBoost: 1.9,   // big boost pads (the oasis)
+  superTime: 2.2,
   waterTop: 12,      // top speed splashing through the oasis pool
   bounce: 0.45,      // how hard the dune banks bat you back
   dayPerLap: 2,      // quarters of a day per lap of the leader (2 = a new time of day every half lap: dawn, midday, sunset, night, daybreak...)
@@ -31,7 +32,7 @@ TUNING.dunes = {
 };
 TUNING_RANGES.dunes = {
   sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
-  padBoost: [1, 2.2, 0.05, 'Dunes: boost pad speed (x top speed)'], padTime: [0.2, 4, 0.1, 'Dunes: boost pad time (s)'],
+  padBoost: [1, 2.2, 0.05, 'Dunes: boost pad speed (x top speed)'], padTime: [0.2, 4, 0.1, 'Dunes: boost pad time (s)'], padPush: [20, 300, 5, 'Dunes: boost pad shove'],
   superBoost: [1, 2.5, 0.05, 'Dunes: pyramid super boost (x top speed)'], superTime: [0.2, 4, 0.1, 'Dunes: super boost time (s)'],
   waterTop: [4, 30, 1, 'Dunes: top speed in the oasis water'], bounce: [0, 1.5, 0.05, 'Dunes: dune bank bounce'],
   dayPerLap: [0, 4, 0.05, 'Dunes: quarter-days per lap'], storm: [0, 1, 1, 'Dunes: sandstorm at sunset'],
@@ -90,7 +91,8 @@ driveCar = function (car, inp, dt) {
     const fwd = Math.sin(car.h) * TAN[car.idx].x + Math.cos(car.h) * TAN[car.idx].z;
     if (fwd > 0.5) {
       const want = F.topSpeed * (pd.big ? C.superBoost : C.padBoost), vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
-      if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      if (vf < want) { const add = Math.min(want - vf, C.padPush * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      boostKick(car, pd.big ? C.superTime : C.padTime, pd.big ? 1.4 : 1);
       if (!(car.dBoost > 0.2)) { if (typeof sfx === 'function') sfx('boost.pad', car, pd.big ? 1 : 0.7); burst(car.pos.x, carY(car) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); }
       car.dBoost = pd.big ? C.superTime : C.padTime; car.dBig = pd.big;
     }

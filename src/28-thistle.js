@@ -26,8 +26,8 @@ TUNING.thistle = {
   // the courtyard (Quentin 12-18 19:02: "multiple routes... boosters on the outside, slower in the middle, weapons
   // in the middle", "more stalls, more stuff to blow up, more weapons")
   gardenTop: 26,    // top speed on the garden road through the middle, m/s
-  padBoost: 1.35,   // the boost pads round the outside: up to this much of top speed ...
-  padTime: 1.2,     // ... for this long
+  padBoost: 1.7,    // the boost pads round the outside: up to this much of top speed ... (Quentin 12-19: "a lot faster")
+  padTime: 1.8,     // ... for this long
   gardenAi: 0.4,    // share of computer cars that take the garden road
   grace: 150,       // in the courtyard nobody is knocked out for being off screen or behind unless this far behind (m)
   stallSlow: 0.86,  // speed kept smashing through a market stall
@@ -162,7 +162,8 @@ driveCar = function (car, inp, dt) {
     const fw = Math.sin(car.h) * TAN[car.idx].x + Math.cos(car.h) * TAN[car.idx].z;
     if (fw > 0.5) {
       const want = F.topSpeed * P2.padBoost, vf = car.vel.x * Math.sin(car.h) + car.vel.y * Math.cos(car.h);
-      if (vf < want) { const add = Math.min(want - vf, 90 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      if (vf < want) { const add = Math.min(want - vf, 150 * dt); car.vel.x += Math.sin(car.h) * add; car.vel.y += Math.cos(car.h) * add; }
+      boostKick(car, P2.padTime, 1);
       if (!(car.thBoost > 0.2)) { sfx('boost.pad', car, 0.7); burst(car.pos.x, (car.gy || 0) + 0.5, car.pos.z, 0xffb030, 10, 6, 3, 0.5); if (car.human) rumble(car, 0.3, 0.5, 120); }
       car.thBoost = P2.padTime;
     }
