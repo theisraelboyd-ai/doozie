@@ -1044,6 +1044,7 @@ function camPickPaint() {
 window.addEventListener('keydown', e => {
   if (typeof IS_DEV === 'undefined' || !IS_DEV || state === 'lab' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  return; // shot picker keys removed 12-19 (Quentin: no in-game camera controls)
   const m = /^Digit(\d)$/.exec(e.code); if (!m) return;
   const d = +m[1];
   if (d === 0) camPickSet(''); else if (PICK_SHOTS[d - 1]) camPickSet(PICK_SHOTS[d - 1]);
@@ -1073,7 +1074,7 @@ function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   let down = false;
   for (const p of ps || []) if (p && p.connected && p.buttons[11] && p.buttons[11].pressed) down = true;
-  if (down && !camPadWas && state !== 'lab') camCycle(); // in the Feel Lab the stick clicks restart the lap
+  // R3 no longer changes the camera (Quentin 12-19: no in-game camera controls)
   camPadWas = down;
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
     camBtn = document.createElement('button');
@@ -1083,14 +1084,14 @@ function camInputTick() {
     const row = document.createElement('div');
     row.style.cssText = 'position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:6px;align-items:center';
     document.body.appendChild(row);
-    camBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camCycle(); });
+    camBtn.style.pointerEvents = 'none'; // just a label now: the numbered section the leader is in
     // 🎬 opens the shot picker bar
     camPickBuild();
     const tg = camPick.toggle = document.createElement('button');
     tg.textContent = '🎬'; tg.title = 'Pick the shots yourself';
     tg.style.cssText = 'font:700 16px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:5px 12px;touch-action:manipulation';
     tg.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); camPick.open = !camPick.open; camPickPaint(); });
-    row.appendChild(tg); row.appendChild(camBtn);
+    row.appendChild(camBtn); // 🎬 shot picker no longer shown
     row.id = 'camRow';
     // 🗺 the next track (Quentin couldn't type ?track= on the TV): reloads straight into a race there
     const tb = document.createElement('button'); tb.id = 'camTrackBtn'; tb.style.cssText = tg.style.cssText + ';white-space:nowrap;font-size:14px';
@@ -1114,11 +1115,10 @@ function camInputTick() {
   }
   if (camBtn) {
     // dev builds: show the style, and in Director the shot it's on, so you can say which one you liked
-    let t = '🎥 ' + (CAM_NAMES[settings.cam] || settings.cam);
-    if (settings.cam === 'director' && state === 'race') t += ' · ' + (DIR_NAMES[camDir.shot] || '') + (camPick.shot ? ' ●' : '');
+    let t = '📍';
     // ...and the numbered section the leader is in, so a shot can be asked for by section ("7: low behind")
     const secs = curTrack && curTrack.sections, sf = camRailU >= 0 ? camRailU : -1;
-    if (secs && sf >= 0 && state === 'race') { const si = secs.findIndex(q => sf >= q.from && sf < q.to); if (si >= 0) t += ` · ${si + 1} ${secs[si].name}`; }
+    if (secs && sf >= 0 && state === 'race') { const si = secs.findIndex(q => sf >= q.from && sf < q.to); if (si >= 0) t += ` ${si + 1} ${secs[si].name}`; }
     if (camBtn.textContent !== t) camBtn.textContent = t;
   }
 }

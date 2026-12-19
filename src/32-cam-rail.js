@@ -371,7 +371,7 @@ window.addEventListener('keydown', e => {
   if (typeof IS_DEV === 'undefined' || !IS_DEV) return;
   if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) { if (camEd.open && e.code === 'Escape') document.activeElement.blur(); return; }
   if (!camEd.open) {
-    if (e.code === 'KeyK' && !e.ctrlKey && !e.metaKey && !e.altKey && state !== 'lab') { e.preventDefault(); e.stopImmediatePropagation(); camEdOpen(); }
+    // (K no longer opens the editor: Quentin 12-19 asked for every in-game camera control to go)
     return;
   }
   // while editing, the game doesn't see the keyboard
@@ -424,29 +424,11 @@ window.addEventListener('pointerup', () => { if (camEd.drag >= 0) { camEd.drag =
 const camEdBaseDraw = draw;
 draw = function () { if (camEd.open) camEdTick(); return camEdBaseDraw.apply(this, arguments); };
 const camEdBasePoll = pollPads;
-let camEdL3Was = {};
+// L3 (left-stick click) used to open the editor mid-race and freeze the game; removed 12-19 (Quentin)
 pollPads = function () {
   if (camEd.open) return;
-  if (typeof IS_DEV !== 'undefined' && IS_DEV && state !== 'lab') {
-    const ps = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (let i = 0; i < (ps ? ps.length : 0); i++) {
-      const p = ps[i]; if (!p || !p.connected) continue;
-      const down = pressed(p, 10);
-      if (down && !camEdL3Was[i]) { camEdL3Was[i] = true; camEdOpen(); if (camEd.open) return; }
-      camEdL3Was[i] = down;
-    }
-  }
   return camEdBasePoll.apply(this, arguments);
 };
-// the 🛤 button sits with the camera buttons (dev builds)
-setInterval(() => {
-  if (typeof IS_DEV === 'undefined' || !IS_DEV || document.getElementById('camEdBtn')) return;
-  const row = document.getElementById('camStyleBtn') && document.getElementById('camStyleBtn').parentElement; if (!row) return;
-  const b = document.createElement('button'); b.id = 'camEdBtn'; b.textContent = '🛤'; b.title = 'Camera track editor (L3 / K)';
-  b.style.cssText = 'font:700 16px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.7);border:2px solid rgba(255,255,255,.5);border-radius:18px;padding:5px 12px;touch-action:manipulation';
-  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (camEd.open) camEdClose(); else camEdOpen(); });
-  row.insertBefore(b, row.firstChild);
-}, 1000);
 function camEdDump() {
   const pt = f => { camRaceLine(f); return { x: Math.round(camRlP.x), y: +camRlP.y.toFixed(1), z: Math.round(camRlP.z), hdg: Math.round(Math.atan2(camRlT.x, camRlT.z) * 180 / Math.PI) }; };
   const secs = (curTrack.sections || []).map(s => ({ name: s.name, from: +s.from.toFixed(4), to: +s.to.toFixed(4), a: pt(s.from), m: pt((s.from + s.to) / 2) }));

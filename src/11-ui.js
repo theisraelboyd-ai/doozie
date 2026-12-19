@@ -189,7 +189,6 @@ function onKey(code) {
   // B / Z summon Bigfoot / the Ghost car during a race (for the host, or for testing)
   if (state === 'race' && code === 'KeyB') { if (spawnBigfoot()) toast('<b>BIGFOOT</b> summoned!'); return; }
   if (state === 'race' && code === 'KeyZ') { if (spawnGhost()) toast('The <b>Ghost car</b> is coming…'); return; }
-  if (code === 'KeyC') { cycleCam(); toast(`Camera: <b>${CAM_NAMES[settings.cam]}</b>`); return; }
   if (code === 'KeyV') { nextGfx(); applyGfx(); buildMenu(); toast(`Graphics: <b>${GFX_NAMES[settings.gfx]}</b>`); return; }
   if (code === 'KeyN') { toggleFps(); return; }
   if (state === 'menu') { if (code === 'Enter' || code === 'Space') startMatch(); return; }
