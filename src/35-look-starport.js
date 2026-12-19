@@ -46,7 +46,7 @@ function lookSpDress(def) {
     // (wrap the seam: fade the last strip into the first)
     const img = g.getImageData(0, 0, 24, h); g.globalAlpha = 0.5; g.putImageData(img, w - 24, 0); g.globalAlpha = 1;
   });
-  const nebula = new T.Mesh(new T.SphereGeometry(4700, 48, 24), new T.MeshBasicMaterial({ map: neb, side: T.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 1, blending: T.AdditiveBlending }));
+  const nebula = new T.Mesh(new T.SphereGeometry(4700, 48, 24), new T.MeshBasicMaterial({ map: neb, side: T.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0.18, blending: T.AdditiveBlending })); // (12-19: Quentin wants space darker)
   nebula.renderOrder = -20; nebula.frustumCulled = false; nebula.userData.dynamic = true;
   if (S.sky) S.sky.add(nebula); // (turns with the stars; never bent)
   // a bright far sun with a glow

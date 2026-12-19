@@ -146,13 +146,66 @@ function starportGround(x, z, k) {
   return base + Math.max(-6, L - SP_FALL * s, -SP_FALL * (g.len - s), edge);
 }
 
+// the world the halo orbits: its surface is worked out per pixel on the GPU from 3D noise (sharp at any size,
+// no seam, nothing to paint at load): oceans, coasts, land, mountains, ice caps, clouds and night-side city lights
+const SP_WORLD_FRAG = `
+  uniform vec3 uSun; uniform float uT; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV;
+  float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  float fbm(vec3 p, int o) { float a = 0.0, s = 0.5; for (int i = 0; i < 7; i++) { if (i >= o) break; a += vn(p) * s; p = p * 2.03 + 1.7; s *= 0.5; } return a; }
+  void main() {
+    vec3 p = normalize(vP), n = normalize(vN);
+    float e = fbm(p * 2.2 + 7.0, 7), m = fbm(p * 3.7 + 40.0, 4);
+    float cl = fbm(p * vec3(2.4, 3.4, 2.4) + vec3(uT, 0.0, uT * 0.6) + 90.0, 6);
+    float polar = abs(p.y), sea = 0.5;
+    vec3 deep = vec3(0.02, 0.07, 0.18), shal = vec3(0.05, 0.22, 0.38), sand = vec3(0.62, 0.55, 0.38);
+    vec3 grass = vec3(0.16, 0.33, 0.13), forest = vec3(0.07, 0.2, 0.09), dry = vec3(0.5, 0.38, 0.2), rock = vec3(0.38, 0.33, 0.28), ice = vec3(0.92, 0.95, 0.98);
+    vec3 c;
+    if (e < sea) c = mix(deep, shal, smoothstep(sea - 0.1, sea, e));
+    else { float t = (e - sea) / (1.0 - sea); vec3 land = mix(m > 0.5 ? forest : grass, dry, smoothstep(0.5, 0.0, polar) * smoothstep(0.48, 0.38, m));
+      c = mix(sand, land, smoothstep(0.0, 0.03, t)); c = mix(c, rock, smoothstep(0.25, 0.5, t)); }
+    c = mix(c, ice, smoothstep(0.8, 0.86, polar + (e - 0.5) * 0.4));
+    float cw = smoothstep(0.6, 0.8, cl); c = mix(c, vec3(0.96, 0.97, 1.0), cw * 0.9);
+    float l = dot(n, normalize(uSun)), day = smoothstep(-0.1, 0.2, l);
+    vec3 lit = c * (0.015 + 0.75 * day * (0.3 + 0.7 * max(l, 0.0)));
+    // a glint of sun off the sea
+    vec3 hv = normalize(normalize(uSun) + normalize(vV)); lit += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, hv), 0.0), 60.0) * 0.6 * step(e, sea) * (1.0 - cw) * day;
+    // city lights on the night side: coasts and lowlands, not under cloud
+    float city = step(sea, e) * step(e, sea + 0.08) * smoothstep(0.75, 0.5, polar) * step(0.82, vn(p * 180.0)) * (1.0 - cw);
+    lit += vec3(1.0, 0.72, 0.38) * city * (1.0 - smoothstep(-0.15, 0.02, l)) * 0.8;
+    float edge = pow(1.0 - max(dot(normalize(vVN), normalize(vV)), 0.0), 3.0);
+    lit = mix(lit, vec3(0.35, 0.6, 1.0) * (0.05 + day * 0.9), edge * (0.1 + 0.6 * day));
+    gl_FragColor = vec4(lit, 1.0);
+  }`;
+// the nearby world, added to the sky group (which follows the camera and turns with the ring)
+function spWorld(sky) {
+  const R = 2300, at = new T.Vector3(-400, 300, -3500); // off the side of the halo, filling a good part of that sky
+  const sun = new T.Vector3(1, 0.35, 0.55).normalize(); // lit from one side, so it shows a day side, a night side and the line between (more dramatic than full on)
+  const U = { uSun: { value: sun }, uRot: { value: new T.Matrix3() }, uT: { value: 0 } };
+  const vert = 'uniform mat3 uRot; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV; void main(){ vP = position; vN = uRot * normal; vVN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
+  const m = new T.Mesh(new T.SphereGeometry(R, 128, 96), new T.ShaderMaterial({ uniforms: U, fog: false, vertexShader: vert, fragmentShader: SP_WORLD_FRAG }));
+  m.position.copy(at); m.rotation.set(0.35, 0, 0.2); m.updateMatrix(); U.uRot.value.setFromMatrix4(m.matrix); m.frustumCulled = false; m.renderOrder = -10; sky.add(m);
+  // the air: a thin blue glow just round the edge, on the day side
+  const air = new T.Mesh(new T.SphereGeometry(R * 1.015, 96, 64), new T.ShaderMaterial({
+    uniforms: U, fog: false, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: vert,
+    fragmentShader: `uniform vec3 uSun; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV;
+      void main(){ float d = max(dot(normalize(vVN), normalize(vV)), 0.0), f = pow(1.0 - d, 5.0) * smoothstep(0.0, 0.08, d);
+        float day = smoothstep(-0.25, 0.35, dot(normalize(vN), normalize(uSun)));
+        gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * f * 1.4 * day, 1.0); }`,
+  }));
+  air.position.copy(at); air.frustumCulled = false; air.renderOrder = -9; sky.add(air);
+  return { m, air, U };
+}
 KITS.starport = function (def) {
   curTrack.fallText = 'fell off the halo';
   curTrack.sky = { fancy: 0x050818, simple: 0x0a1028, fogNear: 1400, fogFar: 4800 }; // deep space; the ring itself ignores fog
   // the ring arcs up kilometres overhead: see much further than usual on this track (28-starport.js puts it back elsewhere)
   camera.far = 5200; camera.updateProjectionMatrix();
   const S = STARPORT;
-  S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null; S.sweepShip = null;
+  S.gaps = []; S.wings = []; S.shuttles = []; S.beacons = []; S.warn = []; S.swarmWarn = []; S.rocks = []; S.hauler = null; S.mother = null; S.sweepShip = null; S.world = null;
   const edgeW = k => ROAD_W + SH[k];
   const secAt = (name, m) => { const s = (def.sections || []).find(x => x.name === name) || { from: 0 }; return s.from * def.length + m; };
   const kOf = d => ((Math.round(d / SPACING) % N) + N) % N;
@@ -576,9 +629,13 @@ KITS.starport = function (def) {
       const m = new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: t, fog: false })); m.position.set(x, y, z); m.rotation.set(0.3, 0, 0.35); sky.add(m);
       if (ring) { const rg = new T.Mesh(new T.RingGeometry(r * 1.3, r * 2, 64), new T.MeshBasicMaterial({ color: 0xe8d6b0, transparent: true, opacity: 0.5, side: T.DoubleSide, fog: false })); rg.position.copy(m.position); rg.rotation.set(1.2, 0.3, 0); sky.add(rg); }
     };
-    planet(900, ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'], 900, 1400, -3600, true);
+    planet(600, ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'], 1900, 2600, 2700, true);
     planet(500, ['#2f6f9f', '#3d86b8', '#5aa7c9', '#244d73', '#6fc0d8'], -2600, -1800, 2900, false);
     planet(260, ['#8a5fc9', '#a982e0', '#6c45a8', '#c3a6ef'], 3800, 300, 1500, false);
+    // the world the halo orbits (Quentin, 12-19: "a bigger model of a planet nearby, as if we're coasting in the
+    // orbit of a nearby world"): oceans, continents, ice caps and clouds, lit by the far sun with a soft line
+    // between day and night, city lights on the night side and a thin blue glow of air round the edge
+    S.world = spWorld(sky);
     S.sky = sky;
   }
   // ships out in space past the rims: freighters cruising alongside, fighters overtaking, some swooping over the top
