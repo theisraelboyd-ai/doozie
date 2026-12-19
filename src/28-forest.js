@@ -23,9 +23,12 @@ TUNING.forest = {
   herdNear: 80,       // a deer herd starts across the road when the leader is this far off (m)
   herdSpeed: 20,      // ... at this speed (m/s)
   magicTime: 30,      // Magic Mushroom: how long it lasts (s)
-  magicGrav: 0.4,     // ... gravity while it lasts (x normal)
+  magicGrav: 0.22,     // ... gravity while it lasts (x normal)
+  magicWave: 1,       // ... how wavy and trippy the picture goes (0 = only inverted colours)
   magicRest: 40,      // ... and after it wears off, this long before a Magic Mushroom grows back (s)
   seasonFade: 3,      // seconds for one season to fade into the next
+  dayPerLap: 2,       // times of day per lap of the leader (2 = a new one every half lap: morning, midday, dusk, night, morning...)
+  night: 1,           // how dark the night gets (0 = never dark)
   dusk: 0.65,         // how dark Firefly Hollow gets (0 = not at all)
   stuckGap: 140,      // a car this far behind the leader loses its secret-route knock-out protection (m)
 };
@@ -34,7 +37,7 @@ TUNING_RANGES.forest = {
   bankBounce: [0, 1.5, 0.05, 'Forest: bank bounce'],
   brookKick: [0, 25, 0.5, 'Forest: brook jump lift'], lionKick: [0, 25, 0.5, 'Forest: Lion Rock lift'], kickSpeed: [0, 40, 1, 'Forest: speed needed to fly'], cutAi: [0, 1, 0.05, 'Forest: computer cars through the oak'],
   herdNear: [20, 200, 5, 'Forest: deer cross when the leader is (m) away'], herdSpeed: [5, 40, 1, 'Forest: deer speed'],
-  magicTime: [5, 60, 1, 'Forest: Magic Mushroom time (s)'], magicGrav: [0.1, 1, 0.05, 'Forest: Magic Mushroom gravity'], magicRest: [0, 120, 5, 'Forest: Magic Mushroom regrow wait (s)'],
+  magicTime: [5, 60, 1, 'Forest: Magic Mushroom time (s)'], magicGrav: [0.05, 1, 0.01, 'Forest: Magic Mushroom gravity'], magicWave: [0, 2, 0.1, 'Forest: Magic Mushroom waviness'], magicRest: [0, 120, 5, 'Forest: Magic Mushroom regrow wait (s)'], dayPerLap: [0, 4, 0.25, 'Forest: times of day per lap'], night: [0, 1, 0.05, 'Forest: how dark the night is'],
   seasonFade: [0.2, 10, 0.1, 'Forest: season fade (s)'], dusk: [0, 1, 0.05, 'Forest: Firefly Hollow darkness'], stuckGap: [40, 400, 5, 'Forest: stuck car protection ends (m behind)'],
 };
 const forestOn = () => !!(curTrack && curTrack.id === 'forest' && FOREST.L);
@@ -68,12 +71,27 @@ edgeCheck = function (car, dt) {
 const forestMagic = { t: 0, by: null, rest: 0 };
 function forestMagicStart(car) {
   forestMagic.t = TUNING.forest.magicTime; forestMagic.by = car;
-  if (renderer && renderer.domElement) renderer.domElement.style.filter = 'invert(1)';
+  forestMagic.age = 0; forestMagicLook(0);
   if (typeof toast === 'function') toast(`${car && car.color ? `<b style="color:${car.color.css}">${car.color.name}</b>` : 'Someone'} ate a MAGIC MUSHROOM! Low gravity!`);
   if (typeof sfx === 'function') sfx('boost.pad', car, 1);
   if (car) burst(car.pos.x, carY(car) + 1.5, car.pos.z, 0xff7ad8, 40, 12, 10, 1);
 }
-function forestMagicStop() { forestMagic.t = 0; forestMagic.by = null; forestMagic.rest = 0; if (renderer && renderer.domElement && renderer.domElement.style.filter) renderer.domElement.style.filter = ''; }
+function forestMagicStop() { forestMagic.t = 0; forestMagic.by = null; forestMagic.rest = 0; forestMagic.k = 0; const el = renderer && renderer.domElement; if (el && (el.style.filter || el.style.transform)) { el.style.filter = ''; el.style.transform = ''; } }
+// the trip: inverted colours that keep cycling through the rainbow, and the whole picture swaying and warping
+// (CSS on the game canvas: cheap on the K16's graphics chip), with the camera breathing and rolling (forestMagicCam)
+function forestMagicLook(t) {
+  const M = forestMagic, C = TUNING.forest, el = renderer && renderer.domElement; if (!el) return;
+  const k = Math.min(1, M.age / 1.2, Math.max(0, M.t) / 2), w = k * C.magicWave; M.k = k;
+  el.style.filter = `invert(${k.toFixed(3)}) hue-rotate(${Math.round((t * 70) % 360)}deg) saturate(${(1 + 0.9 * k).toFixed(2)})`;
+  el.style.transform = `scale(${(1 + 0.15 * w).toFixed(3)}) rotate(${(Math.sin(t * 1.3) * 2.6 * w).toFixed(2)}deg) skew(${(Math.sin(t * 1.9) * 6 * w).toFixed(2)}deg, ${(Math.cos(t * 1.55) * 3.5 * w).toFixed(2)}deg)`;
+}
+const forestMagicCam = { fov: 0, roll: 0 };
+if (typeof updateCamera === 'function') { const forestBaseUpdateCamera = updateCamera; updateCamera = function (dt) {
+  const mc = forestMagicCam; if (mc.fov) { camera.fov -= mc.fov; mc.fov = 0; } if (mc.roll) { camera.rotateZ(-mc.roll); mc.roll = 0; }
+  const r = forestBaseUpdateCamera.apply(this, arguments);
+  if (forestOn() && forestMagic.t > 0 && forestMagic.k > 0) { const t = performance.now() / 1000, w = forestMagic.k * TUNING.forest.magicWave;
+    mc.fov = Math.sin(t * 2.1) * 9 * w; mc.roll = Math.sin(t * 1.4) * 0.09 * w; camera.fov += mc.fov; camera.rotateZ(mc.roll); }
+  camera.updateProjectionMatrix(); return r; }; }
 if (typeof ITEMS !== 'undefined') {
   ITEMS.magic = { icon: '🍄', name: 'Magic mushroom', ammo: 1 };
   for (const k of ['front', 'back', 'gold']) if (ROLL[k]) ROLL[k].magic = 0; // only ever found on the forest's own spots
@@ -158,8 +176,8 @@ setupCrates = function () {
   const F = FOREST, S = F.S, kd = d => ((Math.round(d / SPACING) % N) + N) % N;
   // over the brook jump, on a flying car's line
   { const k = kd(S['Babbling Brook'].from + F.kickEnd + 15); forestPickup(P[k].x, P[k].z, k, 'mortar', true, P[k].y + 9.5); } // (the jump peaks ~10 m over the ford)
-  // Magic Mushrooms: high over the last bouncy cap (only a bounce reaches it) and on the edge of Firefly Hollow
-  { const b = F.live.bouncers[F.live.bouncers.length - 1], k = kd(b.d + 8); forestPickup(P[k].x, P[k].z, k, 'magic', true, P[k].y + 3.6); }
+  // Magic Mushrooms: in the secret short cut through the Great Oak's roots (Quentin: the one over the last bouncy cap was too hard to get) and on the edge of Firefly Hollow
+  { const sO = S['Great Oak Bend'], k = kd(sO.from + 0.5 * (sO.to - sO.from)), lat = forestCutLat(0.5); forestPickup(P[k].x + NRM[k].x * lat, P[k].z + NRM[k].z * lat, k, 'magic', true); }
   { const k = kd(S['Firefly Hollow'].from + 150), lat = F.road + 4; forestPickup(P[k].x + NRM[k].x * lat, P[k].z + NRM[k].z * lat, k, 'magic', true); }
   if (typeof addHideout !== 'function') { const rnd = seededRand2('forest-hide'); for (const q of forestHideSpots()) forestPickup(q.x, q.z, q.k, PICKUPS.good[Math.floor(rnd() * PICKUPS.good.length)], true); }
 };
@@ -251,6 +269,37 @@ function forestApplySeason() {
 }
 function forestSeason() { const ck = forestClock, a = FOREST_SEASONS[ck.from], b = FOREST_SEASONS[ck.to], e = ck.f * ck.f * (3 - 2 * ck.f); return { a, b, e, name: (e > 0.5 ? b : a).name }; }
 
+// ----- the time of day: morning, midday, dusk, night, then morning again (a new one every half lap of the leader) -----
+const FOREST_TOD = [
+  { name: 'morning', sunC: 0xffe0b8, sunI: 0.95, hI: 0.95, sky: 0xffd6b0, skyK: 0.3, night: 0, exp: 1 },
+  { name: 'midday', sunC: 0xffffff, sunI: 1.05, hI: 1.05, sky: 0xbfe3ff, skyK: 0, night: 0, exp: 1 },
+  { name: 'dusk', sunC: 0xff7a40, sunI: 0.5, hI: 0.42, sky: 0xe0604e, skyK: 0.8, night: 0.3, exp: 0.72 },
+  { name: 'night', sunC: 0x8fa3ff, sunI: 0.16, hI: 0.16, sky: 0x0a1230, skyK: 0.95, night: 1, exp: 0.55 },
+].map(k => ({ ...k, sunC: new T.Color(k.sunC), sky: new T.Color(k.sky) }));
+const forestDayClock = { day: 0, lead: null, round: -1 };
+const fdOut = { sunC: new T.Color(), sky: new T.Color(), sunI: 1, hI: 1, skyK: 0, night: 0, exp: 1, name: 'morning' };
+function forestDay(x) {
+  const n = FOREST_TOD.length, v = (((x == null ? forestDayClock.day : x) % n) + n) % n, i = Math.floor(v), f0 = v - i, f = f0 * f0 * (3 - 2 * f0), a = FOREST_TOD[i], b = FOREST_TOD[(i + 1) % n];
+  fdOut.sunC.copy(a.sunC).lerp(b.sunC, f); fdOut.sky.copy(a.sky).lerp(b.sky, f);
+  for (const k of ['sunI', 'hI', 'skyK', 'night', 'exp']) fdOut[k] = a[k] + (b[k] - a[k]) * f;
+  // (the morning sky fades in from the night's, midday needs no tint: skyK 0 keeps the season's own sky)
+  if (b.skyK === 0) fdOut.sky.copy(a.sky); if (a.skyK === 0) fdOut.sky.copy(b.sky);
+  fdOut.name = (f < 0.5 ? a : b).name; return fdOut;
+}
+function forestDayTick(dt) {
+  const ck = forestDayClock;
+  if (state === 'menu') { ck.day = 0.8; ck.lead = null; return; }
+  if (state === 'countdown' && typeof roundNo !== 'undefined' && roundNo <= 1 && ck.round !== 1) ck.day = 0;
+  if (typeof roundNo !== 'undefined') ck.round = roundNo;
+  const run = activeCars().filter(c => c.alive && !c.falling);
+  if (!run.length || (state !== 'race' && state !== 'roundEnd')) { ck.lead = null; return; }
+  const lead = Math.max(...run.map(c => c.prog - (c.startProg || 0)));
+  if (ck.lead != null) { const d = (lead - ck.lead) / N; if (d > 0 && d < 0.2) ck.day = (ck.day + d * TUNING.forest.dayPerLap) % FOREST_TOD.length; }
+  ck.lead = lead;
+}
+// the track's own daylight (set by applyGfx) is what the times of day scale from
+if (typeof applyGfx === 'function') { const forestBaseApplyGfx = applyGfx; applyGfx = function () { forestBaseApplyGfx.apply(this, arguments); fBase.sun = null; }; }
+
 // ----- every frame -----
 const fO3 = new T.Object3D(), fDark = new T.Color(0x16203a), fBase = { sun: null, hemi: null };
 function forestTick(dt, t) {
@@ -258,19 +307,33 @@ function forestTick(dt, t) {
   const F = FOREST, C = TUNING.forest, L = F.live;
   forestSeasonTick(dt);
   // the Magic Mushroom wears off
-  if (forestMagic.t > 0) { forestMagic.t -= dt; if (forestMagic.t <= 0 || state === 'menu') { forestMagicStop(); forestMagic.rest = state === 'menu' ? 0 : TUNING.forest.magicRest; } }
+  if (forestMagic.t > 0) { forestMagic.t -= dt; forestMagic.age = (forestMagic.age || 0) + dt; forestMagicLook(t); if (forestMagic.t <= 0 || state === 'menu') { forestMagicStop(); forestMagic.rest = state === 'menu' ? 0 : TUNING.forest.magicRest; } }
   else if (forestMagic.rest > 0) forestMagic.rest -= dt;
   // no second Magic Mushroom while one is working, nor for a while after
   if (forestMagic.t > 0 || forestMagic.rest > 0) for (const c of crates) if (c.forest && c.base === 'magic') { c.gone = Math.max(c.gone, 0.5); c.m.visible = false; }
-  // sky and light: the season's sky, Firefly Hollow goes dusky round the camera
-  const H = F.hollow, cd = Math.hypot(camera.position.x - H.x, camera.position.z - H.z), dim = (1 - fsm(60, 160, cd)) * (camera.position.y < H.y + 45 ? 1 : 0) * C.dusk;
-  if (dim < 0.001 || fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; }
-  sun.intensity = fBase.sun * (1 - dim); hemi.intensity = fBase.hemi * (1 - dim * 0.8);
+  // sky and light: the season's sky, the time of day on top, and Firefly Hollow goes dusky round the camera
+  forestDayTick(dt);
+  const H = F.hollow, cd = Math.hypot(camera.position.x - H.x, camera.position.z - H.z), dim = (1 - fsm(60, 160, cd)) * C.dusk;
+  const D = forestDay(), night = D.night * C.night, dark = Math.max(dim, night);
+  if (fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; fBase.sunC = sun.color.clone(); fBase.hemiC = hemi.color.clone(); fBase.env = scene.environment; fBase.exp = renderer.toneMappingExposure; }
+  // (Fancy's sky reflections light everything up: they go out after dusk, and the exposure comes down)
+  scene.environment = night > 0.2 ? null : fBase.env; renderer.toneMappingExposure = fBase.exp * (1 - (1 - D.exp) * C.night) * (1 - dim * 0.25);
+  const nightK = 1 - (1 - D.sunI) * C.night, hemiK = 1 - (1 - D.hI) * C.night;
+  sun.intensity = fBase.sun * nightK * (1 - dim * 0.85); hemi.intensity = fBase.hemi * hemiK * (1 - dim * 0.7);
+  sun.color.copy(fBase.sunC).multiply(D.sunC); hemi.color.copy(fBase.hemiC).lerp(D.sky, 0.6 * D.skyK);
   const S2 = forestSeason();
-  fsC.copy(S2.a.skyC).lerp(S2.b.skyC, S2.e).lerp(fDark, dim);
+  fsC.copy(S2.a.skyC).lerp(S2.b.skyC, S2.e).lerp(D.sky, D.skyK * (D.night > 0.01 ? C.night : 1)).lerp(fDark, dim);
   if (scene.background && scene.background.isColor) scene.background.copy(fsC); else scene.background = fsC.clone();
-  if (scene.fog) { scene.fog.color.copy(S2.a.fogC).lerp(S2.b.fogC, S2.e).lerp(fDark, dim); }
-  if (L.fire) { const a = L.fire.geometry.attributes.position, b = L.fire.userData.base; for (let i = 0; i < a.count; i++) a.setXYZ(i, b[i * 3] + Math.sin(t * 0.7 + i) * 2, b[i * 3 + 1] + Math.sin(t * 1.1 + i * 2) * 1.2, b[i * 3 + 2] + Math.cos(t * 0.6 + i) * 2); a.needsUpdate = true; L.fire.material.opacity = (0.45 + 0.35 * Math.sin(t * 3)) * (0.5 + dim); }
+  if (scene.fog) { scene.fog.color.copy(S2.a.fogC).lerp(S2.b.fogC, S2.e).lerp(D.sky, D.skyK * 0.9 * (D.night > 0.01 ? C.night : 1)).lerp(fDark, dim); }
+  // after dark: fairy lights along the road, fireflies everywhere, lanterns brighter, headlights on
+  if (F.nightLights) { F.nightLights.visible = night > 0.05; F.nightLights.material.opacity = Math.min(1, night * 1.2); F.nightLights.material.size = 3.2 + Math.sin(t * 2) * 0.3; }
+  if (F.nightFlies) { const nf = F.nightFlies; nf.visible = night > 0.05; nf.material.opacity = night * (0.6 + 0.3 * Math.sin(t * 3));
+    if (nf.visible) { nf.position.set(Math.round(camera.position.x / 160) * 160, groundAt(camera.position.x, camera.position.z) + 0.5, Math.round(camera.position.z / 160) * 160);
+      const a = nf.geometry.attributes.position, b = nf.userData.base; for (let i = 0; i < a.count; i += 2) a.setXYZ(i, b[i * 3] + Math.sin(t * 0.7 + i) * 2, b[i * 3 + 1] + Math.sin(t * 1.1 + i) * 1, b[i * 3 + 2] + Math.cos(t * 0.6 + i) * 2); a.needsUpdate = true; } }
+  if (L.lant) L.lant.material.size = 4 * (1 + dark * 0.8);
+  const lights = night > 0.45 || dim > 0.5, fancy = settings.gfx === 'fancy';
+  for (const c of cars) { const hl = c.mesh && c.mesh.group.userData.headlight; if (hl && hl.visible !== lights) { hl.visible = lights; hl.intensity = lights ? (fancy ? 320 : 240) : 0; } }
+  if (L.fire) { const a = L.fire.geometry.attributes.position, b = L.fire.userData.base; for (let i = 0; i < a.count; i++) a.setXYZ(i, b[i * 3] + Math.sin(t * 0.7 + i) * 2, b[i * 3 + 1] + Math.sin(t * 1.1 + i * 2) * 1.2, b[i * 3 + 2] + Math.cos(t * 0.6 + i) * 2); a.needsUpdate = true; L.fire.material.opacity = (0.45 + 0.35 * Math.sin(t * 3)) * (0.5 + dark); }
   if (F.fallsM && F.fallsM.map) F.fallsM.map.offset.y -= dt * 1.2;
   // the cheering critters hop
   for (const { list, m } of L.crowd) { list.forEach((q, i) => { const h = Math.max(0, Math.sin(t * 5 + q.ph)) * (q.kind === 'hedgehog' ? 0.25 : 0.7); fO3.position.set(q.x, q.y + q.stump + h, q.z); fO3.rotation.set(0, q.face + Math.sin(t * 2 + q.ph) * 0.2, 0); fO3.scale.setScalar(q.s); fO3.updateMatrix(); m.setMatrixAt(i, fO3.matrix); }); m.instanceMatrix.needsUpdate = true; }
@@ -328,4 +391,4 @@ function forestDeerTick(dt, t) {
   }
   for (const { list, m } of F.live.deer) { list.forEach((q, i) => { fO3.position.set(q.x, F.gH(q.x, q.z) + q.h, q.z); fO3.rotation.set(q.h > 0 ? -q.vy * 0.03 : 0, q.face, 0); fO3.scale.setScalar(q.s); fO3.updateMatrix(); m.setMatrixAt(i, fO3.matrix); }); m.instanceMatrix.needsUpdate = true; }
 }
-window.__forestPlay = { clock: forestClock, magic: forestMagic, magicStart: forestMagicStart, magicStop: forestMagicStop, lanes: forestLanes, lat: forestLat, sec: forestIn, cutLat: forestCutLat, oakU: forestOakU, season: () => forestSeason().name };
+window.__forestPlay = { clock: forestClock, magic: forestMagic, magicStart: forestMagicStart, magicStop: forestMagicStop, lanes: forestLanes, lat: forestLat, sec: forestIn, cutLat: forestCutLat, oakU: forestOakU, season: () => forestSeason().name, day: forestDayClock, tod: () => forestDay().name };
