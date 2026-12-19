@@ -391,4 +391,4 @@ function forestDeerTick(dt, t) {
   }
   for (const { list, m } of F.live.deer) { list.forEach((q, i) => { fO3.position.set(q.x, F.gH(q.x, q.z) + q.h, q.z); fO3.rotation.set(q.h > 0 ? -q.vy * 0.03 : 0, q.face, 0); fO3.scale.setScalar(q.s); fO3.updateMatrix(); m.setMatrixAt(i, fO3.matrix); }); m.instanceMatrix.needsUpdate = true; }
 }
-window.__forestPlay = { clock: forestClock, magic: forestMagic, magicStart: forestMagicStart, magicStop: forestMagicStop, lanes: forestLanes, lat: forestLat, sec: forestIn, cutLat: forestCutLat, oakU: forestOakU, season: () => forestSeason().name, day: forestDayClock, tod: () => forestDay().name };
+window.__forestPlay = { applySeason: () => forestApplySeason(), clock: forestClock, magic: forestMagic, magicStart: forestMagicStart, magicStop: forestMagicStop, lanes: forestLanes, lat: forestLat, sec: forestIn, cutLat: forestCutLat, oakU: forestOakU, season: () => forestSeason().name, day: forestDayClock, tod: () => forestDay().name };
