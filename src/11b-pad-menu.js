@@ -80,6 +80,24 @@ function padMenu(i, p, now, hit) {
   if (document.getElementById('joinDlg').style.display === 'flex') return false; // typing a room code needs a keyboard
   // directions: d-pad presses, or the stick pushed past halfway; hold to repeat
   const ax = p.axes[0] || 0, ay = p.axes[1] || 0, t = performance.now();
+  const own = padSlot(i);
+  // picking a car on your own card: left / right change it, A, B or up / down finish
+  if (padPick.pad === i && (state !== 'menu' || padPick.slot !== own || settings.slots[own] === 'off')) padPickEnd(false);
+  if (padPick.pad === i) {
+    const ph = padNav.held[i] || (padNav.held[i] = {}), pr = padNav.rep[i] || (padNav.rep[i] = {});
+    const pd = { l: now[14] || ax < -0.55, r: now[15] || ax > 0.55, ud: now[12] || now[13] || Math.abs(ay) > 0.55 };
+    for (const d of ['l', 'r']) {
+      if (pd[d] && !ph[d]) { pr[d] = t + 380; cycleCar(own, d === 'l' ? -1 : 1); }
+      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; cycleCar(own, d === 'l' ? -1 : 1); }
+      ph[d] = pd[d];
+    }
+    if (hit(4)) cycleCar(own, -1);
+    if (hit(5)) cycleCar(own, 1);
+    if (hit(0) || hit(1) || (pd.ud && !ph.ud)) { padPickEnd(true); ph.u = ph.d = true; }
+    ph.ud = pd.ud;
+    padNavShow();
+    return true;
+  }
   const dirs = { u: now[12] || ay < -0.55, d: now[13] || ay > 0.55, l: now[14] || ax < -0.55, r: now[15] || ax > 0.55 };
   const held = padNav.held[i] || (padNav.held[i] = {}), rep = padNav.rep[i] || (padNav.rep[i] = {});
   for (const [d, on] of Object.entries(dirs)) {
@@ -89,11 +107,10 @@ function padMenu(i, p, now, hit) {
   }
   function go(d) { padNavMove(d === 'l' ? -1 : d === 'r' ? 1 : 0, d === 'u' ? -1 : d === 'd' ? 1 : 0); }
   if (now.some(Boolean)) padNav.on = true;
-  const own = padSlot(i);
   if (state === 'menu') {
     if (hit(4)) padNavStep(-1, own);
     if (hit(5)) padNavStep(1, own);
-    if (hit(0)) { if (own < 0) joinPad(i); else padNavPress(); }
+    if (hit(0)) { if (own < 0) joinPad(i); else if (padNav.key === 'slot:' + own) padPickStart(i, own); else padNavPress(); }
   } else if (hit(0)) padNavPress();
   if (hit(1) && document.getElementById('drawer').classList.contains('open')) { document.getElementById('drClose').click(); padNav.key = '#btnSettings'; padNavShow(); return true; }
   if (padNav.on) padNavShow(); // the lobby rebuilds its cards, so put the highlight back
@@ -101,3 +118,15 @@ function padMenu(i, p, now, hit) {
 }
 // mouse users don't need the pad highlight; it comes back with the next pad move
 window.addEventListener('mousemove', () => { padNav.on = false; for (const el of document.querySelectorAll('.padfocus')) el.classList.remove('padfocus'); });
+
+function padPickStart(pad, slot) {
+  audio(); sfx('ui.select');
+  padPick.pad = pad; padPick.slot = slot; padNav.key = 'slot:' + slot;
+  buildMenu();
+}
+function padPickEnd(sound) {
+  if (padPick.pad < 0) return;
+  padPick.pad = -1; padPick.slot = -1;
+  if (sound) { audio(); sfx('ui.select'); }
+  if (state === 'menu') buildMenu();
+}

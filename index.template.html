@@ -16,46 +16,53 @@
 <style>
   /*BADGEFONT*/
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1b2a; font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; }
+  /* ---- look: graphite panels, one amber accent, team colours only as stripes, Barlow type ---- */
+  :root { --bg: #0b0d10; --panel: rgba(17,19,23,.86); --panel-hi: rgba(28,31,37,.94); --line: rgba(255,255,255,.09); --line-hi: rgba(255,255,255,.2); --text: #ecebe6; --mute: #8e939b; --acc: #e3a83a; --acc-ink: #1a1306; --bad: #e5484d; --ui: 'Barlow', 'Segoe UI', system-ui, sans-serif; --disp: 'Barlow Condensed', 'Arial Narrow', 'Segoe UI', sans-serif; --r: 3px; --cut: 14px; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font-family: var(--ui); font-weight: 500; color: var(--text); user-select: none; -webkit-font-smoothing: antialiased; }
   #c { display: block; width: 100vw; height: 100vh; }
   .layer { position: fixed; inset: 0; pointer-events: none; }
-  #hud { position: fixed; top: 12px; left: 0; right: 0; display: none; justify-content: center; gap: 12px; pointer-events: none; }
-  .card { position: relative; min-width: 150px; background: rgba(10, 20, 35, .78); border: 3px solid; border-radius: 12px; padding: 6px 12px 8px; text-align: center; transition: transform .15s; }
-  .card .nm { font-weight: 800; letter-spacing: 1px; font-size: 15px; }
-  .card .nm small { font-size: 10px; opacity: .7; }
-  .card .pts { font-size: 30px; font-weight: 900; line-height: 1.05; }
-  .card .pips { display: flex; gap: 3px; justify-content: center; margin: 2px 0 5px; flex-wrap: wrap; max-width: 150px; }
-  .card .pips span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); }
-  .card .bst { height: 5px; background: rgba(255,255,255,.15); border-radius: 3px; overflow: hidden; }
-  .card .bst i { display: block; height: 100%; background: #ff9800; width: 100%; }
-  .card .itm { position: absolute; right: -14px; top: -14px; min-width: 36px; height: 36px; border-radius: 50%; background: rgba(10,20,35,.9); border: 2px solid rgba(255,255,255,.5); font-size: 20px; line-height: 32px; text-align: center; }
+  /* ---- race HUD: one slim timing card per car ---- */
+  #hud { position: fixed; top: 14px; left: 0; right: 0; display: none; justify-content: center; gap: 8px; pointer-events: none; }
+  .card { position: relative; min-width: 148px; background: var(--panel); border: 0 solid; border-top-width: 3px; border-radius: var(--r); padding: 7px 14px 9px; text-align: left; transition: transform .15s; box-shadow: 0 6px 18px rgba(0,0,0,.28); backdrop-filter: blur(6px); }
+  .card .nm { font-family: var(--disp); font-weight: 700; letter-spacing: 2px; font-size: 15px; text-transform: uppercase; }
+  .card .nm small { font-family: var(--ui); font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--mute); margin-left: 4px; }
+  .card .pts { font-family: var(--disp); font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); margin-top: 1px; }
+  .card .pips { display: flex; gap: 3px; margin: 5px 0 6px; flex-wrap: wrap; max-width: 150px; }
+  .card .pips span { width: 14px; height: 4px; border-radius: 1px; background: rgba(255,255,255,.14); }
+  .card .bst { height: 2px; background: rgba(255,255,255,.1); border-radius: 1px; overflow: hidden; }
+  .card .bst i { display: block; height: 100%; background: var(--acc); width: 100%; }
+  .card .itm { position: absolute; right: 8px; top: 8px; min-width: 34px; height: 34px; border-radius: var(--r); background: rgba(255,255,255,.07); border: 1px solid var(--line-hi); font-size: 19px; line-height: 32px; text-align: center; }
   .card .itm:empty { display: none; } .card .itm small { font-size: 10px; }
-  .slot .car { margin: 6px auto 2px; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 13px; font-weight: 800; cursor: pointer; }
-  .slot .car:hover { background: rgba(255,255,255,.22); }
-  .slot .car small { display: block; font-size: 10px; font-weight: 600; opacity: .7; }
-  .card .md { font-size: 12px; font-weight: 800; letter-spacing: .5px; min-height: 0; }
+  .card .md { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--mute); min-height: 0; margin: -2px 0 5px; text-transform: uppercase; }
   .card .md:empty { display: none; }
-  .card.flag { box-shadow: 0 0 0 3px #fff, 0 0 22px rgba(255,255,255,.6); }
-  .card .out { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.6); border-radius: 9px; font-weight: 900; font-size: 22px; letter-spacing: 3px; color: #ff5252; }
+  .card.flag { box-shadow: 0 0 0 1px var(--text), 0 6px 22px rgba(255,255,255,.25); }
+  .card .out { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,9,11,.78); border-radius: var(--r); font-family: var(--disp); font-weight: 700; font-size: 20px; letter-spacing: 5px; color: var(--bad); }
   .card.isout .out { display: flex; }
-  .card .lbl { font-size: 11px; opacity: .7; margin: -2px 0 5px; letter-spacing: 1px; }
+  .card .lbl { font-size: 10px; color: var(--mute); margin: 2px 0 5px; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; }
   body.aiming #c { cursor: crosshair; }
-  .card.warn { transform: scale(1.08); animation: shake .15s infinite; }
+  .card.warn { transform: translateY(2px); animation: shake .15s infinite; box-shadow: 0 0 0 1px var(--bad), 0 6px 18px rgba(229,72,77,.35); }
   @keyframes shake { 0%,100% { translate: 0 0; } 50% { translate: 2px 0; } }
-  #big { position: fixed; left: 0; right: 0; top: 34%; text-align: center; transition: opacity .25s; opacity: 0; pointer-events: none; }
-  #bigT { font-size: clamp(36px, 7vw, 84px); font-weight: 900; text-shadow: 0 4px 0 #000, 0 0 24px rgba(0,0,0,.6); -webkit-text-stroke: 2px #000; }
-  #bigS { margin-top: 10px; font-size: 22px; font-weight: 800; text-shadow: 0 2px 4px #000; }
-  #toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 20; white-space: nowrap; background: rgba(10,20,35,.88); border-radius: 999px; padding: 8px 22px; font-size: 22px; font-weight: 800; transition: opacity .3s; opacity: 0; pointer-events: none; }
+  /* ---- big messages: countdown, round and match results ---- */
+  #big { position: fixed; left: 0; right: 0; top: 32%; text-align: center; transition: opacity .25s; opacity: 0; pointer-events: none; padding: 18px 0 20px; background: linear-gradient(90deg, transparent, rgba(8,9,11,.5) 25%, rgba(8,9,11,.5) 75%, transparent); }
+  #bigT { font-family: var(--disp); font-style: italic; font-weight: 800; text-transform: uppercase; letter-spacing: 3px; font-size: clamp(40px, 6.5vw, 92px); line-height: 1; color: var(--text); text-shadow: 0 3px 18px rgba(0,0,0,.5); }
+  #bigS { margin-top: 12px; font-size: 20px; font-weight: 600; color: #d4d3cf; letter-spacing: .3px; }
+  #bigS small { display: block; margin-top: 10px; font-size: 13px; color: var(--mute); letter-spacing: .5px; }
+  .standings { width: min(420px, 90vw); margin: 4px auto 6px; text-align: left; }
+  .sd-row { display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-bottom: 1px solid var(--line); font-family: var(--disp); font-size: 22px; font-weight: 700; letter-spacing: 2px; }
+  .sd-row:first-child { background: rgba(255,255,255,.06); }
+  .sd-row b { width: 22px; color: var(--mute); font-weight: 700; } .sd-row span { flex: 1; border-left: 3px solid var(--c); padding-left: 10px; } .sd-row i { font-style: normal; font-variant-numeric: tabular-nums; }
+  #toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 20; white-space: nowrap; background: var(--panel-hi); border-left: 3px solid var(--acc); border-radius: var(--r); padding: 9px 20px 9px 16px; font-size: 19px; font-weight: 700; letter-spacing: .2px; transition: opacity .3s; opacity: 0; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
   body.playing #toast { top: auto; bottom: 60px; }
   body.playing.touchplay #toast { top: 64px; bottom: auto; font-size: 16px; }
   #help { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 13px; opacity: .75; text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #menu, #pause { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 60%, rgba(13,27,42,.35), rgba(8,16,28,.9)); }
-  #pause { display: none; }
+  /* ---- lobby ---- */
+  #menu, #pause { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(8,9,11,.55), rgba(8,9,11,.82) 60%, rgba(8,9,11,.92)); backdrop-filter: blur(3px) saturate(.7); }
+  #pause { display: none; z-index: 30; background: rgba(8,9,11,.86); }
   #menu { justify-content: flex-start; padding: min(18px, 2vh) 28px 18px; gap: 0; }
-  h1 { margin: 0; font-size: clamp(56px, 9vw, 112px); font-weight: 900; letter-spacing: 4px; color: #ffca28; text-shadow: 0 6px 0 #c62828, 0 10px 20px rgba(0,0,0,.5); transform: rotate(-3deg); line-height: 1; }
-  .tag { margin: 6px 0 22px; font-size: 20px; font-weight: 700; opacity: .9; }
+  h1 { margin: 0; font-family: var(--disp); font-style: italic; font-weight: 800; font-size: clamp(48px, 7vw, 92px); letter-spacing: 6px; text-transform: uppercase; color: var(--text); line-height: 1; }
+  .tag { margin: 8px 0 22px; font-size: 16px; font-weight: 600; color: var(--mute); }
   .lb-top { position: relative; width: 100%; max-width: 1180px; display: flex; justify-content: center; align-items: flex-start; }
-  .lb-logo { width: min(270px, 31vh); height: min(270px, 31vh); margin-top: -6px; filter: drop-shadow(0 12px 24px rgba(0,0,0,.45)); }
+  .lb-logo { width: min(190px, 22vh); height: min(190px, 22vh); margin-top: -4px; filter: drop-shadow(0 10px 22px rgba(0,0,0,.55)); }
   .lb-logo .badge { width: 100%; height: 100%; display: block; overflow: visible; }
   .lb-top #phoneJoin { position: absolute; top: 0; right: 0; }
   /* the badge's engine: each cylinder fires like a piston */
@@ -72,79 +79,106 @@
   @keyframes pop { 0% { opacity: .95; transform: scale(.3); } 100% { opacity: 0; transform: translateY(-34px) scale(1.5); } }
   @keyframes shiver { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(1.5px, -1px); } 75% { transform: translate(-1.5px, 1px); } }
   @media (prefers-reduced-motion: reduce) { .badge .cyl .piston, .badge .cyl .pop, .badge .mascot { animation: none !important; } }
-  .lb-sub { margin: 10px 0 0 26px; font-size: 18px; font-style: italic; font-weight: 700; color: #ffe082; opacity: .85; transform: rotate(-3deg); letter-spacing: .5px; }
-  #netBanner { display: none; margin-top: 8px; padding: 8px 18px; border-radius: 999px; background: rgba(41,121,255,.25); border: 2px solid rgba(130,177,255,.6); font-weight: 800; font-size: 15px; }
+  .lb-sub { margin: 10px 0 0 26px; font-size: 18px; font-weight: 600; color: var(--mute); letter-spacing: .5px; }
+  #netBanner { display: none; margin-top: 10px; padding: 8px 18px; border-radius: var(--r); background: var(--panel); border-left: 3px solid var(--acc); font-weight: 600; font-size: 15px; }
   body.netclient #netBanner { display: block; }
-  #slots { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: min(18px, 2vh); }
-  .slot { --c: #888; position: relative; width: 210px; padding: 0 0 12px; background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.04)); border: 2px solid rgba(255,255,255,.14); border-radius: 18px; color: #fff; font: inherit; cursor: pointer; overflow: hidden; transition: transform .12s, border-color .12s, background .12s; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-  .slot:hover { transform: translateY(-4px); border-color: var(--c); }
-  .slot .st-band { background: var(--c); color: #fff; font-weight: 900; font-size: 18px; letter-spacing: 3px; padding: 7px 0 6px; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
-  .slot .st-car { font-size: 52px; line-height: 1; margin: 14px 0 4px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.4)); }
-  .slot .st-carname { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 900; font-size: 17px; }
-  .slot .st-carname span { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.12); font-size: 20px; line-height: 1; }
-  .slot .st-carname span:hover { background: rgba(255,255,255,.3); }
-  .slot .st-blurb { font-size: 12px; opacity: .7; margin-top: 3px; min-height: 15px; }
-  .slot .st-who { margin: 12px auto 0; display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,.3); font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: #ffca28; }
-  .slot .st-keys { font-size: 11px; margin-top: 6px; opacity: .65; min-height: 14px; padding: 0 8px; }
-  .slot.off { background: rgba(255,255,255,.03); border-style: dashed; box-shadow: none; }
-  .slot.off .st-band { background: rgba(255,255,255,.08); color: rgba(255,255,255,.5); }
-  .slot.off .st-add { margin: 40px 0 48px; font-size: 15px; font-weight: 800; opacity: .55; }
-  .slot.me { box-shadow: 0 0 0 3px #fff, 0 10px 30px rgba(0,0,0,.3); }
+  .lb-sec { width: min(1100px, 96vw); display: flex; align-items: center; gap: 14px; margin: min(18px, 2vh) auto 0; font-family: var(--disp); font-weight: 700; font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: var(--mute); }
+  .lb-sec::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  #slots { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+  .slot { --c: #888; position: relative; width: clamp(170px, calc((100vw - 110px) / 4), 260px); padding: 0 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: transform .12s, border-color .12s, background .12s; box-shadow: 0 10px 28px rgba(0,0,0,.3); clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+  .slot::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+  .slot:hover { transform: translateY(-3px); border-color: var(--line-hi); background: var(--panel-hi); }
+  .slot .st-band { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px 0; font-family: var(--disp); font-weight: 700; font-size: 18px; letter-spacing: 3px; color: var(--text); }
+  .slot .st-band em { font-style: normal; font-size: 13px; color: var(--c); letter-spacing: 1px; }
+  .slot .st-car { position: relative; height: clamp(64px, 12vh, 128px); margin: 2px 6px 0; display: flex; align-items: center; justify-content: center; }
+  .slot .st-car img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .slot .st-car .st-q { position: absolute; font-family: var(--disp); font-weight: 800; font-style: italic; font-size: 54px; color: rgba(255,255,255,.55); }
+  .slot .st-car .st-emoji { font-size: 56px; }
+  .slot .st-carname { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; font-family: var(--disp); font-weight: 700; font-size: 24px; letter-spacing: 2px; text-transform: uppercase; }
+  .slot .st-carname span { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); font-size: 18px; line-height: 1; color: var(--mute); }
+  .slot .st-carname span:hover { background: rgba(255,255,255,.16); color: var(--text); }
+  .slot .st-blurb { font-size: 12px; color: var(--mute); margin-top: 1px; min-height: 15px; text-align: center; letter-spacing: .3px; }
+  .slot .st-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; padding: 9px 16px 0; min-height: 40px; }
+  .st-stat { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--mute); }
+  .st-stat span { width: 42px; }
+  .st-stat i { flex: 1; height: 3px; background: rgba(255,255,255,.1); border-radius: 1px; overflow: hidden; } .st-stat b { display: block; height: 100%; background: #c9c7c1; }
+  .slot .st-who { display: flex; align-items: center; justify-content: space-between; margin: 11px 16px 0; padding-top: 9px; border-top: 1px solid var(--line); font-family: var(--disp); font-size: 14px; font-weight: 700; letter-spacing: 2px; color: var(--text); }
+  .slot .st-who small { font-family: var(--ui); font-size: 11px; font-weight: 600; letter-spacing: .2px; color: var(--mute); text-align: right; }
+  .slot .st-keys { display: none; }
+  .slot.off { background: rgba(17,19,23,.45); border-style: dashed; box-shadow: none; }
+  .slot.off::before { opacity: .35; }
+  .slot.off .st-band { color: var(--mute); }
+  .slot.off .st-add { display: flex; align-items: center; justify-content: center; height: clamp(150px, 25vh, 262px); font-family: var(--disp); font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--mute); }
+  .slot.me { border-color: var(--text); }
+  .slot.picking { border-color: var(--acc); background: var(--panel-hi); }
+  .slot.picking .st-carname span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
+  .slot.picking .st-carname span.car-prev { animation-name: nudgeL; }
+  @keyframes nudge { 50% { transform: translateX(3px); } } @keyframes nudgeL { 50% { transform: translateX(-3px); } }
   body.netclient .slot { cursor: default; } body.netclient .slot:hover { transform: none; }
-  .lb-picks { display: flex; gap: 16px; margin-top: min(16px, 2vh); flex-wrap: wrap; justify-content: center; }
-  .pick { display: flex; align-items: stretch; width: 430px; max-width: 92vw; border-radius: 16px; background: rgba(10,20,35,.6); border: 2px solid rgba(255,255,255,.14); overflow: hidden; }
-  .pick .arr { width: 52px; border: 0; background: rgba(255,255,255,.06); color: #fff; font-size: 34px; cursor: pointer; font-family: inherit; }
-  .pick .arr:hover { background: rgba(255,202,40,.25); }
-  .pk-body { flex: 1; padding: 10px 12px; text-align: center; cursor: pointer; }
-  .pk-lbl { font-size: 11px; font-weight: 900; letter-spacing: 3px; opacity: .55; }
-  .pk-val { font-size: 24px; font-weight: 900; color: #ffca28; margin-top: 2px; }
-  .pk-sub { font-size: 13px; opacity: .8; margin-top: 3px; min-height: 17px; }
+  .lb-picks { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+  .pick { display: flex; align-items: stretch; width: clamp(300px, calc((100vw - 110px) / 2), 524px); max-width: 92vw; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+  .pick .arr { width: 54px; border: 0; background: transparent; color: var(--mute); font-size: 30px; cursor: pointer; font-family: var(--ui); }
+  .pick .arr:hover { background: rgba(255,255,255,.06); color: var(--text); }
+  .pk-body { flex: 1; padding: 10px 12px 11px; text-align: center; cursor: pointer; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .pk-lbl { font-family: var(--disp); font-size: 12px; font-weight: 700; letter-spacing: 4px; color: var(--mute); }
+  .pk-val { font-family: var(--disp); font-size: 28px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--text); margin-top: 1px; line-height: 1.05; }
+  .pk-sub { font-size: 13px; color: var(--mute); margin-top: 3px; min-height: 17px; }
   body.netclient .pick .arr { visibility: hidden; } body.netclient .pk-body { cursor: default; }
-  #go { margin-top: min(18px, 2.2vh); font: inherit; font-size: 30px; font-weight: 900; letter-spacing: 6px; padding: 14px 70px; border-radius: 18px; border: 0; background: linear-gradient(180deg, #ffd54f, #ffb300); color: #2a1c00; cursor: pointer; box-shadow: 0 7px 0 #b37800, 0 14px 30px rgba(255,179,0,.25); }
-  #go:hover { transform: translateY(-2px); } #go:active { transform: translateY(4px); box-shadow: 0 3px 0 #b37800; }
-  .lb-hint { margin-top: 14px; font-size: 13px; opacity: .6; } .lb-hint b { color: #ffca28; font-weight: 800; }
-  .lb-bar { position: fixed; left: 18px; bottom: 16px; display: flex; gap: 10px; }
-  .lb-btn { font: inherit; font-size: 14px; font-weight: 800; padding: 9px 16px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: rgba(10,20,35,.7); color: #fff; cursor: pointer; }
-  .lb-btn:hover { border-color: #ffca28; color: #ffca28; }
+  #go { margin-top: min(16px, 2vh); font-family: var(--disp); font-style: italic; font-size: 30px; font-weight: 800; letter-spacing: 6px; text-transform: uppercase; padding: 13px 86px 13px 80px; border-radius: 0; border: 0; background: var(--acc); color: var(--acc-ink); cursor: pointer; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: transform .1s, filter .1s; }
+  #go:hover { filter: brightness(1.08); } #go:active { transform: translateY(2px); }
+  .lb-hint { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--mute); display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .lb-hint > span { display: inline-flex; align-items: center; gap: 6px; }
+  .pb { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; border: 1px solid var(--line-hi); background: rgba(255,255,255,.06); font-family: var(--disp); font-size: 12px; font-weight: 700; letter-spacing: .5px; color: var(--text); }
+  .pb.sq { border-radius: var(--r); }
+  .lb-bar { position: fixed; left: 18px; bottom: 16px; display: flex; gap: 8px; }
+  .lb-btn { font: inherit; font-family: var(--disp); font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 9px 16px; border-radius: var(--r); border: 1px solid var(--line-hi); background: var(--panel); color: var(--text); cursor: pointer; }
+  .lb-btn:hover { border-color: var(--acc); color: var(--acc); }
   /* the controller's highlight (src/11b-pad-menu.js) */
-  .padfocus { outline: 4px solid #ffca28 !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(255,202,40,.25), 0 0 30px rgba(255,202,40,.55) !important; }
-  .slot.padfocus { transform: translateY(-4px); border-color: var(--c); }
+  .padfocus { outline: 2px solid var(--acc) !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(227,168,58,.16), 0 10px 30px rgba(0,0,0,.4) !important; }
+  .slot.padfocus { transform: translateY(-3px); border-color: var(--acc); outline: 0 !important; background: var(--panel-hi); }
+  .slot.padfocus::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--acc); pointer-events: none; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
+  #go.padfocus { outline: 0 !important; box-shadow: none !important; filter: brightness(1.12) drop-shadow(0 0 14px rgba(227,168,58,.55)); }
   #btnLeave { display: none; } body.netclient #btnLeave { display: inline-block; } body.netclient #btnJoin, body.netclient #phoneJoin { display: none; }
-  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 340px; max-width: 92vw; z-index: 40; background: rgba(10,18,30,.97); border-left: 2px solid rgba(255,255,255,.12); padding: 16px 18px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.4); }
+  /* ---- settings drawer ---- */
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 92vw; z-index: 40; background: rgba(13,15,18,.97); border-left: 1px solid var(--line); padding: 20px 22px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.45); }
   #drawer.open { transform: none; }
-  .dr-head { display: flex; justify-content: space-between; align-items: center; font-size: 22px; font-weight: 900; margin-bottom: 6px; }
-  .dr-head button { border: 0; background: rgba(255,255,255,.1); color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 16px; cursor: pointer; }
-  .dr-group { font-size: 11px; font-weight: 900; letter-spacing: 3px; opacity: .5; margin: 16px 0 6px; text-transform: uppercase; }
-  .opt { display: flex; width: 100%; justify-content: space-between; align-items: center; margin: 0 0 6px; background: rgba(255,255,255,.06); border: 0; border-radius: 10px; color: #fff; font: inherit; padding: 11px 14px; cursor: pointer; font-size: 15px; text-align: left; }
-  .opt:hover { background: rgba(255,255,255,.14); }
-  .opt b { color: #ffca28; margin-left: 10px; }
+  .dr-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--disp); font-size: 26px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 4px; }
+  .dr-head button { border: 1px solid var(--line-hi); background: transparent; color: var(--text); width: 36px; height: 36px; border-radius: var(--r); font-size: 14px; cursor: pointer; }
+  .dr-group { font-family: var(--disp); font-size: 12px; font-weight: 700; letter-spacing: 4px; color: var(--mute); margin: 20px 0 4px; text-transform: uppercase; }
+  .opt { display: flex; width: 100%; justify-content: space-between; align-items: center; margin: 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--text); font: inherit; font-weight: 600; padding: 12px 6px; cursor: pointer; font-size: 15px; text-align: left; }
+  .opt:hover { background: rgba(255,255,255,.04); }
+  .opt b { font-family: var(--disp); font-weight: 700; font-size: 16px; letter-spacing: 1px; text-transform: uppercase; color: var(--acc); margin-left: 10px; }
+  .opt b::before { content: '‹ '; color: var(--mute); } .opt b::after { content: ' ›'; color: var(--mute); }
+  #drawer .padfocus { outline-offset: -2px; }
   body.netclient #drawer .opt.hostonly { display: none; }
-  .dr-help { margin-top: 18px; font-size: 13px; line-height: 1.5; opacity: .9; } .dr-help summary { cursor: pointer; font-weight: 800; font-size: 15px; } .dr-help p { margin: 8px 0; }
-  #joinDlg { position: fixed; inset: 0; z-index: 45; display: none; align-items: center; justify-content: center; background: rgba(5,10,18,.7); }
-  .jd-box { width: 380px; max-width: 92vw; background: #13233a; border: 2px solid rgba(255,255,255,.15); border-radius: 18px; padding: 22px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-  .jd-title { font-size: 26px; font-weight: 900; } .jd-sub { font-size: 14px; opacity: .75; margin: 4px 0 14px; }
-  #joinName { display: block; width: 220px; margin: 0 auto 10px; font: inherit; font-size: 18px; font-weight: 800; text-align: center; padding: 8px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.3); color: #fff; outline: none; user-select: text; }
-  #joinCode { width: 220px; font: inherit; font-size: 40px; font-weight: 900; letter-spacing: 12px; text-align: center; text-transform: uppercase; padding: 8px; border-radius: 12px; border: 2px solid rgba(255,202,40,.6); background: rgba(0,0,0,.3); color: #ffca28; outline: none; user-select: text; }
-  .jd-btns { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
-  .jd-btns button { font: inherit; font-size: 18px; font-weight: 900; padding: 10px 26px; border-radius: 12px; border: 0; cursor: pointer; background: #ffca28; color: #222; }
-  .jd-btns button + button { background: rgba(255,255,255,.15); color: #fff; }
-  #joinStatus { margin-top: 12px; font-size: 13px; opacity: .85; min-height: 18px; }
+  .dr-help { margin-top: 20px; font-size: 13px; line-height: 1.55; color: #c9c8c3; } .dr-help summary { cursor: pointer; font-family: var(--disp); font-weight: 700; font-size: 15px; letter-spacing: 2px; text-transform: uppercase; color: var(--text); } .dr-help p { margin: 8px 0; } .dr-help b { color: var(--text); }
+  #joinDlg { position: fixed; inset: 0; z-index: 45; display: none; align-items: center; justify-content: center; background: rgba(5,6,8,.75); }
+  .jd-box { width: 400px; max-width: 92vw; background: var(--panel-hi); border: 1px solid var(--line); border-top: 3px solid var(--acc); border-radius: var(--r); padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .jd-title { font-family: var(--disp); font-size: 28px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; } .jd-sub { font-size: 14px; color: var(--mute); margin: 4px 0 16px; }
+  #joinName { display: block; width: 240px; margin: 0 auto 10px; font: inherit; font-size: 18px; font-weight: 600; text-align: center; padding: 9px; border-radius: var(--r); border: 1px solid var(--line-hi); background: rgba(0,0,0,.35); color: var(--text); outline: none; user-select: text; }
+  #joinCode { width: 240px; font-family: var(--disp); font-size: 42px; font-weight: 700; letter-spacing: 14px; text-align: center; text-transform: uppercase; padding: 6px; border-radius: var(--r); border: 1px solid var(--acc); background: rgba(0,0,0,.35); color: var(--text); outline: none; user-select: text; }
+  .jd-btns { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+  .jd-btns button { font-family: var(--disp); font-size: 18px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 10px 28px; border-radius: var(--r); border: 0; cursor: pointer; background: var(--acc); color: var(--acc-ink); }
+  .jd-btns button + button { background: transparent; border: 1px solid var(--line-hi); color: var(--text); }
+  #joinStatus { margin-top: 12px; font-size: 13px; color: var(--mute); min-height: 18px; }
   /* ---- phone join panel ---- */
-  #phoneJoin { display: flex; gap: 10px; align-items: center; background: rgba(10,20,35,.75); border: 2px solid rgba(255,255,255,.25); border-radius: 12px; padding: 8px 12px 8px 8px; font-size: 13px; line-height: 1.35; }
+  #phoneJoin { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 14px 8px 8px; font-size: 13px; line-height: 1.4; color: #c9c8c3; }
+  #phoneJoin b { color: var(--text); }
   #phoneJoin:empty { display: none; }
-  #liveJoin { display: none; position: fixed; right: 12px; bottom: 12px; z-index: 12; background: rgba(10,20,35,.72); border: 2px solid rgba(255,255,255,.2); border-radius: 12px; padding: 6px 6px 4px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .5px; pointer-events: none; }
+  #liveJoin { display: none; position: fixed; right: 12px; bottom: 12px; z-index: 12; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 6px 4px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .5px; pointer-events: none; }
   body.playing #liveJoin:not(:empty) { display: block; }
   body.is-touch #liveJoin, body.netclient #liveJoin, body.noliveqr #liveJoin { display: none !important; }
-  .lj-qr { width: 92px; height: 92px; background: #fff; border-radius: 6px; padding: 2px; margin-bottom: 3px; } .lj-qr svg { width: 100%; height: 100%; display: block; }
-  .pj-share { margin-top: 4px; font: inherit; font-size: 12px; font-weight: 900; padding: 5px 10px; border-radius: 8px; border: 0; background: #ffca28; color: #222; cursor: pointer; }
+  .lj-qr { width: 92px; height: 92px; background: #fff; border-radius: 2px; padding: 2px; margin-bottom: 3px; } .lj-qr svg { width: 100%; height: 100%; display: block; }
+  .pj-share { margin-top: 4px; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: var(--r); border: 0; background: var(--acc); color: var(--acc-ink); cursor: pointer; }
   body.netclient #btnTouch { display: none !important; }
-  .pj-qr { width: 104px; height: 104px; background: #fff; border-radius: 6px; padding: 2px; }
+  .pj-qr { width: 104px; height: 104px; background: #fff; border-radius: 2px; padding: 3px; }
   .pj-qr svg { width: 100%; height: 100%; display: block; }
-  .pj-code { font-size: 20px; font-weight: 900; letter-spacing: 3px; color: #ffca28; }
-  /* ---- buttons in messages ---- */
-  .bigbtns { display: flex; gap: 14px; justify-content: center; margin-top: 14px; }
-  .bigbtns button { pointer-events: auto; font: inherit; font-size: 20px; font-weight: 800; padding: 10px 26px; border-radius: 12px; border: 0; background: #ffca28; color: #222; cursor: pointer; }
-  .bigbtns button + button { background: rgba(255,255,255,.18); color: #fff; }
+  .pj-code { font-family: var(--disp); font-size: 24px; font-weight: 700; letter-spacing: 5px; color: var(--text); }
+  /* ---- buttons in messages and on the pause screen ---- */
+  .bigbtns { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+  .bigbtns button { pointer-events: auto; font-family: var(--disp); font-size: 20px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; padding: 11px 34px; border-radius: var(--r); border: 0; background: var(--acc); color: var(--acc-ink); cursor: pointer; min-width: 180px; }
+  .bigbtns button + button { background: rgba(255,255,255,.08); border: 1px solid var(--line-hi); color: var(--text); }
+  #pause h1 { font-size: 72px; }
   /* ---- touch pad (shared by the screen's own touch mode and the phone controller page) ---- */
   #touchpad, #tpPause { display: none; }
   body.touchplay #touchpad { display: flex; position: fixed; inset: auto 0 0 0; height: 46vh; pointer-events: none; z-index: 15; }
@@ -162,7 +196,7 @@
   .tp-fire { width: min(16vw, 110px); height: 40px; background: rgba(171,71,188,.65); font-size: 13px; }
   .touchonly { display: none; }
   body.is-touch .touchonly { display: inline-block; }
-  #btnTouch { margin-top: 10px; font: inherit; font-size: 18px; font-weight: 800; padding: 10px 22px; border-radius: 12px; border: 2px solid #ffca28; background: rgba(255,202,40,.12); color: #ffca28; }
+  #btnTouch { margin-top: 10px; font-family: var(--disp); font-size: 16px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 10px 22px; border-radius: var(--r); border: 1px solid var(--acc); background: rgba(227,168,58,.1); color: var(--acc); }
   #rotate, #pc-rotate { display: none !important; }
   /* portrait: the game fills the top of the screen, a slim control strip sits underneath */
   @media (orientation: portrait) {
@@ -181,14 +215,15 @@
   #rotate, #pc-rotate { display: none !important; }
   /* portrait: the game fills the top of the screen, a solid control panel sits underneath */
   #rotate, #pc-rotate { position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; background: rgba(13,27,42,.95); font-size: 26px; font-weight: 900; color: #ffca28; text-align: center; padding: 20px; }
+  @media (max-width: 1150px), (max-height: 760px) { .slot .st-who small { display: none; } .slot .st-stats { gap: 4px 10px; padding: 7px 12px 0; } .st-stat span { width: 36px; } .slot .st-carname { font-size: 20px; } .lb-hint { display: none; } .lb-logo { width: min(150px, 18vh); height: min(150px, 18vh); } .lb-sec { margin-top: 8px; } }
   /* ---- small screens ---- */
   @media (max-height: 520px), (max-width: 700px) {
     h1 { font-size: 46px; } .tag { margin: 2px 0 8px; font-size: 14px; }
-    #menu { padding: 8px 10px 12px; } #slots { margin-top: 8px; gap: 8px; } .slot { width: 150px; padding-bottom: 6px; } .slot .st-band { font-size: 13px; padding: 4px 0; } .slot .st-car { font-size: 30px; margin: 6px 0 2px; } .slot .st-carname { font-size: 13px; } .slot .st-who { margin-top: 6px; font-size: 10px; } .slot .st-keys, .slot .st-blurb { display: none; } .slot.off .st-add { margin: 18px 0; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 17px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
-    #go { font-size: 20px; padding: 8px 36px; margin-top: 10px; }
-    .lb-top { flex-direction: column; align-items: center; gap: 8px; } .lb-logo { width: 170px; height: 170px; margin: 0; } .lb-top #phoneJoin { position: static; } #phoneJoin { padding: 5px 8px; font-size: 11px; } .pj-qr { width: 70px; height: 70px; } body.is-touch .pj-qr, .pj-long { display: none; } .pj-code { font-size: 16px; }
-    #hud { gap: 5px; top: 6px; } .card { min-width: 74px; padding: 3px 6px 5px; border-width: 2px; } .card .nm { font-size: 11px; } .card .pts { font-size: 18px; } .card .pips span { width: 6px; height: 6px; } .card .lbl { display: none; }
-    #bigT { font-size: 40px; } #bigS { font-size: 15px; }
+    #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    #go { font-size: 20px; padding: 8px 44px; margin-top: 10px; }
+    .lb-top { flex-direction: column; align-items: center; gap: 8px; } .lb-logo { width: 120px; height: 120px; margin: 0; } .lb-top #phoneJoin { position: static; } #phoneJoin { padding: 5px 8px; font-size: 11px; } .pj-qr { width: 70px; height: 70px; } body.is-touch .pj-qr, .pj-long { display: none; } .pj-code { font-size: 16px; }
+    #hud { gap: 4px; top: 6px; } .card { min-width: 74px; padding: 3px 7px 5px; } .card .nm { font-size: 11px; letter-spacing: 1px; } .card .nm small { display: none; } .card .pts { font-size: 20px; } .card .pips span { width: 7px; height: 3px; } .card .lbl { display: none; } .card .itm { width: 24px; min-width: 24px; height: 24px; line-height: 22px; font-size: 14px; top: 4px; right: 4px; }
+    #bigT { font-size: 40px; } #bigS { font-size: 15px; } #big { padding: 12px 0 14px; }
   }
   /* ---- phone controller page ---- */
   body.controller { --car: #555; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--car) 55%, #0d1b2a), #0d1b2a); touch-action: none; overscroll-behavior: none; }
@@ -255,18 +290,20 @@
     <div id="phoneJoin"></div>
   </div>
   <div id="netBanner"></div>
+  <div class="lb-sec">Drivers</div>
   <div id="slots"></div>
+  <div class="lb-sec">Race</div>
   <div class="lb-picks">
     <div class="pick" id="pickTrack"><button class="arr" id="trackPrev" aria-label="Previous track">&#8249;</button><div class="pk-body" id="btnTrack"><div class="pk-lbl">TRACK</div><div class="pk-val" id="optTrack"></div><div class="pk-sub" id="trackSub"></div></div><button class="arr" id="trackNext" aria-label="Next track">&#8250;</button></div>
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
   <button id="go">START</button>
-  <div class="lb-hint" id="lbHint">Controllers: <b>A</b> to join · <b>D-pad / stick</b> move · <b>A</b> select · <b>LB / RB</b> change car, track or mode · <b>START</b> to begin</div>
+  <div class="lb-hint" id="lbHint"><span><i class="pb">A</i> join · select</span><span><i class="pb sq">D-pad</i> move</span><span><i class="pb sq">LB</i><i class="pb sq">RB</i> change car, track or mode</span><span><i class="pb">A</i> on your own card · pick a car</span><span><i class="pb sq">START</i> race</span></div>
   <div class="lb-bar">
-    <button class="lb-btn" id="btnSettings">&#9881; Settings</button>
-    <button class="lb-btn" id="btnJoin">&#128279; Join a game</button>
-    <button class="lb-btn" id="btnLeave">&#10005; Leave game</button>
-    <button id="btnTouch" class="lb-btn touchonly">&#128241; Play on this phone</button>
+    <button class="lb-btn" id="btnSettings">Settings</button>
+    <button class="lb-btn" id="btnJoin">Join a game</button>
+    <button class="lb-btn" id="btnLeave">Leave game</button>
+    <button id="btnTouch" class="lb-btn touchonly">Play on this phone</button>
   </div>
 </div>
 <div id="drawer">
@@ -304,7 +341,7 @@
     <div id="joinStatus"></div>
   </div>
 </div>
-<div id="pause"><h1 style="font-size:72px">PAUSED</h1><div class="tag">Esc or START to carry on · M or B for menu · D-pad and A pick a button</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
+<div id="pause"><h1>Paused</h1><div class="tag">Esc or START to carry on · M or B for the menu</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
 <div id="touchpad"></div>
 <button id="tpPause">II</button>
 <div id="rotate">Turn your phone sideways ↻</div>

@@ -145,8 +145,8 @@ function endMatch(champ) {
   if (settings.mode === 'teams') return endTeamMatch(champ);
   state = 'matchEnd'; camFocus = champ;
   const order = activeCars().slice().sort((a, b) => b.points - a.points);
-  bigMsg(`<span style="color:${champ.color.css}">${champ.color.name}</span> is the CHAMPION!`,
-    order.map((c, k) => `<span style="color:${c.color.css}">${k + 1}. ${c.color.name} ${c.points}</span>`).join(' &nbsp; ') +
+  bigMsg(`<span style="color:${champ.color.css}">${champ.color.name}</span> wins the match`,
+    '<div class="standings">' + order.map((c, k) => `<div class="sd-row" style="--c:${c.color.css}"><b>${k + 1}</b><span>${c.color.name}</span><i>${c.points}</i></div>`).join('') + '</div>' +
     '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');
   cheer(1.6);

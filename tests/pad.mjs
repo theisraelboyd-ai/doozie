@@ -75,6 +75,17 @@ try {
   !after.drawer ? pass('B closes Settings') : fail('B did not close Settings');
   const stillIn = await page.evaluate(() => window.__shunt.settings.padOf.includes(0));
   stillIn ? pass('Closing Settings with B does not drop your car') : fail('B closing Settings also left the car');
+  // A on your own card opens the car picker: D-pad left / right flips cars, A closes it, and you keep your seat
+  for (let k = 0; k < 5 && !/^slot:/.test((await focus()) || ''); k++) await tap(12);
+  for (let k = 0; k < 4 && (await focus()) !== 'slot:0'; k++) await tap(14);
+  before = await S(); await tap(0);
+  const picking = await page.evaluate(() => !!document.querySelector('#slots > .slot.picking'));
+  picking && (await S()).slots[0] === 'pad' ? pass('A on your own card opens the car picker') : fail('A on your own card did not open the car picker (focus ' + await focus() + ')');
+  await tap(15); after = await S();
+  after.carOf[0] !== before.carOf[0] ? pass(`D-pad right in the car picker changes your car (${before.carOf[0]} -> ${after.carOf[0]})`) : fail('D-pad right in the car picker did nothing');
+  await tap(0);
+  const picked = await page.evaluate(() => !document.querySelector('#slots > .slot.picking') && window.__shunt.settings.slots[0] === 'pad');
+  picked ? pass('A closes the car picker and you keep your car') : fail('A did not close the car picker');
   await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'cpu', 'cpu']; s.padOf = [0, null, null, null]; s.track = 'test'; });
 
   await page.evaluate(() => { window.__shunt.settings.mode = 'knockout'; window.__shunt.startMatch(); });

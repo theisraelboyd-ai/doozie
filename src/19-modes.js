@@ -191,7 +191,7 @@ function endTeamRound() {
 function endTeamMatch(champ) {
   state = 'matchEnd'; camFocus = champ;
   const w = teamOf(champ), names = activeCars().filter(c => teamOf(c) === w).map(c => `<span style="color:${c.color.css}">${c.color.name}</span>`).join(' &amp; ');
-  bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> are the CHAMPIONS!`,
+  bigMsg(`<span style="color:${TEAMS[w].css}">${TEAMS[w].name}</span> win the match`,
     `${names} · ${teamPts[w]} to ${teamPts[1 - w]}` +
     '<br><small>A picks · START or ENTER plays again · B or M for menu</small><div class="bigbtns"><button data-act="again">Play again</button><button data-act="menu">Menu</button></div>');
   sfx('match.win');

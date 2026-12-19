@@ -75,13 +75,21 @@ function buildMenu() {
     const who = lob ? (lob.names && lob.names[i]) : (s === 'net' || s === 'phone') && phoneForSlot(i) && phoneForSlot(i).name;
     const d = document.createElement('button');
     d.className = 'slot ' + s + (mine ? ' me' : ''); d.style.setProperty('--c', c.css);
-    if (s === 'off') d.innerHTML = `<div class="st-band">${c.name}</div><div class="st-add">${nc ? 'Empty' : '+ Add a car'}</div>`;
-    else d.innerHTML = `<div class="st-band">${c.name}</div>
-      <div class="st-car">${ct.icon}</div>
-      <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : ''}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : ''}</div>
+    d.dataset.slot = i;
+    if (padPick.slot === i) d.classList.add('picking');
+    const band = `<div class="st-band"><em>0${i + 1}</em>${c.name}</div>`;
+    if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
+    else {
+      const pic = carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
+      const art = pic ? `<img alt="" src="${pic}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
+      const hint = lob ? '' : padPick.slot === i ? 'D-pad ◀ ▶ · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
+      d.innerHTML = `${band}
+      <div class="st-car">${art}</div>
+      <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : '<i></i>'}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-blurb">${ct.blurb}</div>
-      <div class="st-who">${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</div>
-      <div class="st-keys">${lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'B to leave · A or click to change') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : ''}</div>`;
+      <div class="st-stats">${carStatBars(ct)}</div>
+      <div class="st-who"><span>${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
+    }
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
@@ -107,7 +115,7 @@ function buildMenu() {
   document.getElementById('optMode').textContent = MODE_NAMES[mode] || 'Knockout';
   document.getElementById('modeTag').innerHTML = MODE_TAGS[mode] || '';
   document.getElementById('netBanner').innerHTML = nc ? `Connected to room <b>${nc.code}</b>${nc.slot >= 0 ? ` · you're <b style="color:${COLORS[nc.slot].css}">${COLORS[nc.slot].name}</b>` : ''} · the host picks the track and mode` : '';
-  document.getElementById('go').textContent = nc ? 'READY · START' : 'START';
+  document.getElementById('go').textContent = nc ? 'Ready' : 'Start race';
   document.getElementById('optTarget').textContent = settings.target;
   document.getElementById('optSkill').textContent = SKILL_NAMES[settings.skill];
   document.getElementById('optWater').textContent = settings.water === 'deadly' ? 'Fall = out' : 'Bouncy';

@@ -15,9 +15,12 @@ const three = readFileSync('vendor/three-bundle.min.js', 'utf8');
 const net = readFileSync('vendor/net-bundle.min.js', 'utf8');
 const badge = readFileSync('assets/badge.svg', 'utf8');
 const font = readFileSync('assets/bungee-doozie.woff2').toString('base64');
+// menu / HUD type: Barlow + Barlow Condensed (SIL Open Font License), latin subset, embedded
+const UI_FONTS = [['Barlow', 500, 'normal', 'barlow-500'], ['Barlow', 700, 'normal', 'barlow-700'], ['Barlow Condensed', 600, 'normal', 'barlowc-600'], ['Barlow Condensed', 700, 'normal', 'barlowc-700'], ['Barlow Condensed', 800, 'italic', 'barlowc-800i']]
+  .map(([fam, w, st, f]) => `@font-face{font-family:'${fam}';font-weight:${w};font-style:${st};font-display:block;src:url(data:font/woff2;base64,${readFileSync(`assets/ui-fonts/${f}.woff2`).toString('base64')}) format('woff2')}`).join('');
 const html = readFileSync('index.template.html', 'utf8')
   .replace('<!--BADGE-->', () => badge)
-  .replace('/*BADGEFONT*/', () => `@font-face{font-family:DoozieBungee;src:url(data:font/woff2;base64,${font}) format('woff2')}`)
+  .replace('/*BADGEFONT*/', () => `@font-face{font-family:DoozieBungee;src:url(data:font/woff2;base64,${font}) format('woff2')}` + UI_FONTS)
   .replace('<script>/*THREE*/</script>', () => `<script>${three}</script>`)
   .replace('<script>/*NET*/</script>', () => `<script>${net}</script>`)
   .replace('<script>/*GAME*/</script>', () => `<script>${game}</script>`);
