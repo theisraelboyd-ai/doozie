@@ -92,7 +92,7 @@ try {
   await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'cpu', 'cpu']; s.padOf = [0, null, null, null]; s.track = 'test'; });
 
   await page.evaluate(() => { window.__shunt.settings.mode = 'knockout'; window.__shunt.startMatch(); });
-  await page.waitForTimeout(5000); // countdown
+  await page.waitForFunction(() => window.__shunt.state === 'race', null, { timeout: 30000 }); await page.waitForTimeout(500); // the countdown, however slow the machine
   const last = () => page.evaluate(() => { const l = window.__flag.log.filter(e => e.i === 0); return l[l.length - 1] || null; });
   const hold = async (set, ms = 600) => { await page.evaluate(set => { window.__padClear(); for (const [i, v] of set) window.__padSet(i, v); }, set); await page.waitForTimeout(ms); return last(); };
 
