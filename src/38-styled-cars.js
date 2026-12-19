@@ -265,6 +265,7 @@ function styledLauncher(g) {
   for (const key in geos) { const m = new T.Mesh(geos[key], mats[key]); m.castShadow = true; holder.add(m); }
   const lamp = new T.Mesh(new T.BoxGeometry(0.08, 0.08, 0.06), WM_STY.lamp); lamp.position.set(0.45, 0.85, 0.66); holder.add(lamp);
   g.userData.blink = lamp;
+  g.userData.kick = holder; g.userData.kickHome = holder.position.clone(); g.userData.muzzle = new T.Vector3(0, 0.6 * k, 0.75 * k); // (38c-styled-weapons.js animates)
 }
 WEAPON_MODEL.missile = g => (TUNING.models.styled ? styledLauncher : _wmMissile)(g);
 let _sbLauncherWas = -1;
