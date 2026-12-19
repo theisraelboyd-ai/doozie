@@ -161,13 +161,13 @@ def nebula(name, centre, size, cols, dens, emis, seed, stars):
     rnd = random.Random(seed)
     for i in range(stars):
         lo = [centre[j] + (rnd.random() - 0.5) * size[j] * 0.45 for j in range(3)]
-        lt = bpy.data.lights.new(f'{name}s{i}', 'POINT'); lt.energy = rnd.uniform(0.6, 2.0) * 6e5 * (size[0] / 500) ** 2; lt.shadow_soft_size = 2
+        lt = bpy.data.lights.new(f'{name}s{i}', 'POINT'); lt.energy = rnd.uniform(0.6, 2.0) * 1.2e5 * (size[0] / 500) ** 2; lt.shadow_soft_size = 2
         lt.color = rnd.choice([(0.7, 0.8, 1.0), (1.0, 0.95, 0.9), (0.6, 0.7, 1.0)])
         lo_ = bpy.data.objects.new(f'{name}s{i}', lt); lo_.location = t2b(*lo); sc.collection.objects.link(lo_)
 def nrm(x, y, z, r): l_ = math.sqrt(x * x + y * y + z * z); return (x / l_ * r, y / l_ * r, z / l_ * r)
 if 'nebula' in PARTS:
-    nebula('veilA', nrm(-0.45, 0.70, 0.55, 1100), (2200, 1500, 1900), [(0.25, (0.10, 0.30, 1.0)), (0.5, (0.55, 0.16, 0.95)), (0.75, (1.0, 0.20, 0.40))], 0.002, 0.003, 1.0, 4)
-    nebula('emberB', nrm(0.60, -0.15, -0.78, 1100), (2000, 1400, 1700), [(0.3, (1.0, 0.40, 0.10)), (0.55, (0.95, 0.12, 0.20)), (0.8, (0.20, 0.80, 0.90))], 0.002, 0.003, 7.3, 3)
+    nebula('veilA', nrm(-0.45, 0.70, 0.55, 1100), (2200, 1500, 1900), [(0.25, (0.10, 0.30, 1.0)), (0.5, (0.55, 0.16, 0.95)), (0.75, (1.0, 0.20, 0.40))], 0.0012, 0.0006, 1.0, 3)
+    nebula('emberB', nrm(0.60, -0.15, -0.78, 1100), (2000, 1400, 1700), [(0.3, (1.0, 0.40, 0.10)), (0.55, (0.95, 0.12, 0.20)), (0.8, (0.20, 0.80, 0.90))], 0.0012, 0.0005, 7.3, 2)
 sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
 print('wrote', OUT)
