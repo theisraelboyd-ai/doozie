@@ -127,6 +127,8 @@ function tyreGripAt(slipDeg) {
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
   carVerticalTick(car, dt);
+  // on the start grid during 3, 2, 1 the handbrake is on: hills can't roll the cars back
+  if (state === 'countdown') { car.vel.set(0, 0); car.steer = 0; return; }
   // hills: gravity along the slope, only with the wheels on the road
   if (!car.air && F.slopePull) {
     const gr = carGrade(car);
