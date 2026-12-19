@@ -40,6 +40,15 @@ TUNING_RANGES.weapons = {
   ring: [0, 2, 0.05, 'Blast shockwave ring size'],
   scorch: [0, 30, 1, 'Scorch mark time (s)'],
 };
+// Flamethrower afterburner (Quentin 12-19: the flamethrower "should actually speed up the car as well"):
+// the jet of fire out of the back pushes the car along, and it can go faster than its normal top speed.
+TUNING.flame = { time: 1.8, kick: 14, push: 22, top: 1.35 };
+TUNING_RANGES.flame = {
+  time: [0.5, 4, 0.1, 'Flamethrower: how long it burns (s)'],
+  kick: [0, 40, 1, 'Flamethrower: speed kick when lit (m/s)'],
+  push: [0, 60, 1, 'Flamethrower: push while burning (m/s²)'],
+  top: [1, 2, 0.05, 'Flamethrower: top speed while burning (×)'],
+};
 // Smart pickups: what a pickup on the road turns into depends on who's driving up to it.
 TUNING.pickups = {
   look: 45,         // metres: a road pickup shows the weapon for the nearest car coming up to it within this
@@ -526,7 +535,7 @@ function resetWeapons() {
   shots.length = 0; hazards.length = 0; clearWeaponFx();
   for (const p of pops) scene.remove(p.sp); pops.length = 0;
   for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); attach(c, 'gloveL', false); attach(c, 'gloveR', false); c.bumpT = 0; c.punchT = 0; }
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.lastRoad = null; c.firePrev = false; c.chargeT = -1; showArc(c, null); showBtLock(c, null); c.btT = null; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.jetMul = 1; c.holdT = 0; c.lastRoad = null; c.firePrev = false; c.chargeT = -1; showArc(c, null); showBtLock(c, null); c.btT = null; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
@@ -1065,7 +1074,7 @@ function useItem(car, opts) {
       break;
     }
     case 'gun': car.gunT = 1.2; car.gunHits = 0; wsfx('fire.gun', car, 1); break;
-    case 'flame': car.flameT = 1.4; break;
+    case 'flame': car.flameT = TUNING.flame.time; car.vel.x += f.x * TUNING.flame.kick; car.vel.y += f.z * TUNING.flame.kick; rumble(car, 0.5, 0.6, 250); tone(110, 0.5, 'sawtooth', 0.08, 260); break;
     case 'mortar': {
       const tgt = bt || rivalInCone(car, 1, 70, 0.3);
       const tx = tgt ? tgt.pos.x + tgt.vel.x * 0.8 : car.pos.x + f.x * 35, tz = tgt ? tgt.pos.z + tgt.vel.y * 0.8 : car.pos.z + f.z * 35;
@@ -1170,7 +1179,7 @@ function updateWeapons(dt, now) {
     attach(car, 'flame', car.flameT > 0 && car.alive && !car.falling);
     if (car.arc && (!car.alive || car.falling || state !== 'race' || !THROWABLE[car.item])) { showArc(car, null); car.chargeT = -1; }
     if (car.btLock && (!car.alive || car.falling || state !== 'race')) { showBtLock(car, null); car.btT = null; }
-    if (!car.alive || car.falling) { car.gunT = car.flameT = 0; if (car.laser) lockOn(car, null); continue; }
+    if (!car.alive || car.falling) { car.gunT = car.flameT = 0; car.jetMul = 1; if (car.laser) lockOn(car, null); continue; }
     // scenery lock-on, for players holding a weapon that can reach it
     car.btT = car.human && car.item && BT_WEAPONS[car.item] && state === 'race' ? breakAhead(car) : null;
     showBtLock(car, car.btT, dt);
@@ -1196,8 +1205,12 @@ function updateWeapons(dt, now) {
         tone(1500, 0.03, 'square', 0.025);
       }
     }
-    if (car.flameT > 0) { // flamethrower: a cone of fire behind the car
+    car.jetMul = car.flameT > 0 ? TUNING.flame.top : 1;
+    if (car.flameT > 0) { // flamethrower: a cone of fire behind the car, and it shoves the car along like an afterburner
       car.flameT -= dt;
+      if (!car.air) { car.vel.x += f.x * TUNING.flame.push * dt; car.vel.y += f.z * TUNING.flame.push * dt; }
+      const sx = f.z, sz = -f.x; // speed streaks down both sides
+      for (const sd of [-1, 1]) if (Math.random() < 0.7) burst(car.pos.x + sx * sd * 1.4 - f.x * (1 + Math.random() * 2), cy + 0.4 + Math.random() * 0.6, car.pos.z + sz * sd * 1.4 - f.z * (1 + Math.random() * 2), Math.random() < 0.5 ? 0xffffff : 0xffe082, 1, 1, 1, 0.2);
       for (let k = 0; k < 3; k++) burst(car.pos.x - f.x * (3 + Math.random() * 9), cy + 0.9, car.pos.z - f.z * (3 + Math.random() * 9), Math.random() < 0.6 ? 0xff6d00 : 0xffd54f, 1, 3, 2, 0.35);
       if (Math.random() < 0.3) noise(0.08, 0.08, 1500);
       for (const o of aliveOthers(car)) {

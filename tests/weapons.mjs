@@ -257,6 +257,16 @@ try {
   if (pn.v > 20) pass(`The side punch knocks the car alongside sideways at ${pn.v.toFixed(0)} m/s`); else fail('Side punch too weak or missed: ' + JSON.stringify(pn));
   if (pn.ammo === 1) pass('The side punch has a second go left'); else fail('Punch ammo wrong: ' + JSON.stringify(pn));
 
+  // 14b) the flamethrower is an afterburner too: a kick of speed, then a push, past normal top speed
+  const fl = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const c = s.cars.filter(q => q.active && q.alive && !q.falling)[0], f = { x: Math.sin(c.h), z: Math.cos(c.h) };
+    c.vel.set(0, 0); c.item = null; W.giveItem(c, 'flame'); c.holdT = 99; W.useItem(c);
+    const v0 = c.vel.x * f.x + c.vel.y * f.z; await fr(); await fr();
+    return { v0, jet: c.jetMul, want: s.tuning.flame.top, kick: s.tuning.flame.kick, flame: W.attached.some(a => a.car === c.i && a.flame) };
+  });
+  if (fl.v0 >= fl.kick - 0.5 && Math.abs(fl.jet - fl.want) < 1e-6 && fl.flame) pass(`The flamethrower kicks the car forward ${fl.v0.toFixed(0)} m/s and lifts its top speed ×${fl.jet} while the fire trails behind`);
+  else fail('Flamethrower afterburner wrong: ' + JSON.stringify(fl));
   // 15) bombs: hold fire to aim (an arc shows), let go to throw it ahead; a tap still drops it behind
   const th = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));

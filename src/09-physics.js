@@ -141,7 +141,7 @@ function driveTick(car, inp, dt) {
   const onVerge = Math.abs(lat) > ROAD_W;
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
-  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1) * (car.jetMul || 1); // jetMul: flamethrower afterburner (18-weapons.js)
   if (inp.thr > 0) vf += F.accel * st8.acc * inp.thr * dt * (vf < maxv ? 1 : 0);
   else if (inp.thr < 0) vf += (vf > 0 ? -F.brake : -F.accel * F.reverseAccel) * -inp.thr * dt;
   if (vf < -F.reverseMax) vf = -F.reverseMax;
@@ -176,7 +176,7 @@ function driveTickTyres(car, inp, dt) {
   const onVerge = Math.abs(lat) > ROAD_W;
   const skillMul = car.human ? 1 : SKILL_SPEED[settings.skill], st8 = car.stats || CAR_TYPES.classic;
   const inMud = !onVerge && MUD[car.idx] > 0.5;
-  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1);
+  const maxv = (onVerge ? F.vergeTop : inMud ? F.mudTop : F.topSpeed * st8.top) * skillMul * (car.burn > 0 ? 0.65 : 1) * (car.ram > 0 ? 1.3 : 1) * (car.jetMul || 1); // jetMul: flamethrower afterburner (18-weapons.js)
   const flying = car.air && car.y > 0.15; // a hop of a few centimetres doesn't count
   const load = flying ? 0 : Math.min(1.3, car.air || car.load == null ? 1 : car.load); // light over crests
   const drive = flying ? 0 : Math.min(1, 0.35 + load * 0.65);
