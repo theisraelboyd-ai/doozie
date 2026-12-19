@@ -821,18 +821,14 @@ KITS.thistle = function (def) {
     G.kIn = nearestOnTrack(...gp(G.sIn, 0)).i; G.kOut = nearestOnTrack(...gp(G.sOut, 0)).i;
     const k = G.kA, dx = P[k].x - TW.x, dz = P[k].z - TW.z; TB.outSide = Math.sign(dx * NRM[k].x + dz * NRM[k].z) || -1; // which side of the lane is away from the garden
   }
-  // boost pads on the outside of the lane round the courtyard (the long way round, made quick)
+  // boost pads on the lane round the courtyard (the long way round, made quick): road-wide strips that follow
+  // the lane (12-19, 03-b-boost-strip.js)
   {
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
-    g.strokeStyle = '#ffd23f'; g.lineWidth = 10; g.lineJoin = 'round'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(8, 40 + i * 36); g.lineTo(32, 14 + i * 36); g.lineTo(56, 40 + i * 36); g.stroke(); }
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
-    const pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xffb030 }); pm.userData.keep = true;
     TB.pads = [];
     for (const [px, pz] of TB.PADS) {
-      const k = nearestOnTrack(px, pz).i, lat = TB.outSide * 6.5, len = 14, w = 7;
-      const m = new T.Mesh(new T.PlaneGeometry(w, len), pm); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, Math.atan2(TAN[k].x, TAN[k].z) + Math.PI, 0);
-      m.position.set(P[k].x + NRM[k].x * lat, P[k].y + 0.16, P[k].z + NRM[k].z * lat); m.renderOrder = 3; m.userData.dynamic = true; addTo(m);
-      TB.pads.push({ k0: ((k - Math.round(len / 2 / SPACING)) % N + N) % N, len: Math.round(len / SPACING), lat, w: w / 2 + 0.6, m });
+      const k = nearestOnTrack(px, pz).i, len = 22, n = Math.round(len / SPACING), k0 = ((k - Math.round(n / 2)) % N + N) % N;
+      const m = boostStrip({ k0, n, half: ROAD_W - 0.5 }); addTo(m);
+      TB.pads.push({ k0, len: n, lat: 0, w: ROAD_W + 0.6, m });
     }
   }
   if (typeof thistleBuilt === 'function') thistleBuilt(def);

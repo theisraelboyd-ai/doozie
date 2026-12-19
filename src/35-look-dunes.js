@@ -419,7 +419,9 @@ function lookDunesDress(def) {
   // ---------- on the horizon: three great pyramids ----------
   {
     const cx = (D.box.x0 + D.box.x1) / 2, cz = (D.box.z0 + D.box.z1) / 2, g = lookGeo([[CN4, 0xe2b77a, [0, 0.5, 0], [1, 1, 1], [0, Math.PI / 4, 0]], [CN4, col.gold, [0, 0.965, 0], [0.07, 0.07, 0.07], [0, Math.PI / 4, 0]]]);
-    const list = [[0, 520, 240], [0.09, 600, 190], [-0.08, 640, 150]].map(([da, r, h]) => { const a = 2.4 + da, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
+    // (out past the farthest road in that direction: at 520 m the biggest one's base sat right over the end of the pyramid section and hid the track)
+    const far = a => { let m = 0; for (const p of P) m = Math.max(m, (p.x - cx) * Math.cos(a) + (p.z - cz) * Math.sin(a)); return m; };
+    const list = [[0, 140, 150], [0.09, 220, 120], [-0.08, 260, 95]].map(([da, r, h]) => { const a = 2.4 + da, rr = far(a) + r + h * 1.45, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; return [x, -2, z, a, h * 1.45, h, h * 1.45]; });
     const m = lookMat({ roughness: 1 }); lookBatch(root, g, m, list, { shadow: false });
   }
   // ---------- in the sky: hot-air balloons, circling vultures, a flying carpet ----------
