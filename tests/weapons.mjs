@@ -23,10 +23,14 @@ try {
     const c = s.cars.find(q => q.active && q.alive);
     const x = c.pos.x, z = c.pos.z, gy = W.groundAt(x, z, c.idx);
     W.blast(x, z, 9, 0);
-    return { gy, fx: W.fx, shake: W.camShake };
+    const F = window.__fx; // stylised effects (src/38b-styled-fx.js): fireball, smoke and debris are particles
+    return { gy, fx: W.fx, shake: W.camShake, styled: !!(F && F.tuning.on), parts: F ? F.count() : 0, debris: F ? F.FX.debris.filter(d => d.live).length : 0 };
   });
   const kinds = new Set(b.fx.map(f => f.kind));
-  if (kinds.has('flash') && kinds.has('ring') && kinds.has('scorch')) pass('A blast shows a flash, a shockwave ring and a scorch mark');
+  if (b.styled) {
+    if (kinds.has('scorch') && b.parts > 40 && b.debris > 0) pass(`A blast shows a fireball, smoke and sparks (${b.parts} particles), ${b.debris} bits of debris and a scorch mark`);
+    else fail(`Blast effects missing: ${[...kinds].join(',')}, ${b.parts} particles, ${b.debris} debris`);
+  } else if (kinds.has('flash') && kinds.has('ring') && kinds.has('scorch')) pass('A blast shows a flash, a shockwave ring and a scorch mark');
   else fail('Blast effects missing: ' + [...kinds].join(','));
   const sc = b.fx.find(f => f.kind === 'scorch');
   if (sc && Math.abs(sc.y - b.gy) < 0.5) pass(`The scorch mark sits on the road (road ${b.gy.toFixed(1)} m, scorch ${sc.y.toFixed(1)} m)`);
