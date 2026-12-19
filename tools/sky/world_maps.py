@@ -8,7 +8,7 @@ outd, W, SPP = a[0], int(a[1]), int(a[2])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = SPP; sc.cycles.use_denoising = False
 sc.cycles.max_bounces = 0; sc.render.resolution_x = W; sc.render.resolution_y = W // 2
-sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '32'; sc.view_settings.view_transform = 'Standard'
+sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '16'; sc.render.image_settings.exr_codec = 'ZIP'; sc.view_settings.view_transform = 'Standard'
 cam = bpy.data.cameras.new('c'); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'
 co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; co.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
 sc.world = bpy.data.worlds.new('w')
