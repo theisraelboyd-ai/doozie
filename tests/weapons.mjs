@@ -101,14 +101,19 @@ try {
 
   // 7) machine gun: a burst aimed a little wide at a rival parked 14 m ahead still lands (aim assist).
   //    Fixed setup, timed in game time: both cars are held in place for the whole burst.
+  //    Starts from a fresh race with every car alive and on the ground (an earlier check can end the round).
+  await page.evaluate(() => window.__shunt.startMatch());
+  await waitFor(page, () => { const s = window.__shunt; return s.state === 'race' && s.raceT > 0.5 && s.cars.filter(c => c.active && c.alive && !c.falling && !c.air).length >= 2; }, null, 30000, 'fresh race for the gun check');
   const gn = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt;
     const al = s.cars.filter(c => c.active && c.alive && !c.falling);
     const me = al[0], tg = al[1];
-    const h = me.h, px = me.pos.x, pz = me.pos.z;
+    // the target goes on the road 14 m further on (not just straight ahead, which can be off a bend)
+    let K = me.idx; for (let q = 1; q < 200; q++) { const P = W.sample((me.idx + q) % s.N); if (P && Math.hypot(P.x - me.pos.x, P.z - me.pos.z) >= 14) { K = (me.idx + q) % s.N; break; } }
+    const TP = W.sample(K), h = Math.atan2(TP.x - me.pos.x, TP.z - me.pos.z), px = me.pos.x, pz = me.pos.z, mi = me.idx;
     const hold = () => {
-      me.pos.x = px; me.pos.z = pz; me.h = h + 0.15; tg.shield = 0; tg.ghostT = 0; me.ghostT = 0; tg.y = me.y = 0; tg.vy = me.vy = 0; me.vel.set(0, 0);
-      tg.pos.x = px + Math.sin(h) * 14; tg.pos.z = pz + Math.cos(h) * 14; tg.vel.set(0, 0);
+      me.pos.x = px; me.pos.z = pz; me.idx = mi; me.h = h + 0.15; tg.shield = 0; tg.ghostT = 0; me.ghostT = 0; tg.y = me.y = 0; tg.vy = me.vy = 0; me.vel.set(0, 0);
+      tg.pos.x = TP.x; tg.pos.z = TP.z; tg.idx = K; tg.h = h; tg.vel.set(0, 0);
       for (const o of s.cars) o.off = Math.min(o.off, -60);
     };
     hold();
@@ -153,7 +158,7 @@ try {
   const pu = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, list = W.pickups;
     const plain = new Set(['oil', 'mine', 'drum', 'shield', 'gun']);
-    const goodOk = list.filter(p => p.good).every(p => !plain.has(p.item)), plainOk = list.filter(p => !p.good).every(p => plain.has(p.item));
+    const goodOk = list.filter(p => p.good).every(p => !plain.has(p.item)), plainOk = list.filter(p => !p.good).every(p => plain.has(p.base)) // base: a road pickup shows a weapon picked for the car coming up to it (mix);
     // take one: park an empty-handed car on it
     const c = s.cars.filter(q => q.active && q.alive && !q.falling).sort((a, b) => b.prog - a.prog)[0], spot = W.crateObjs().find(q => q.item && q.m.visible && !q.gold);
     c.item = null; c.ammo = 0;
