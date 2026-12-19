@@ -524,5 +524,4 @@ KITS.beach = function (def) {
 };
 
 window.__bsign = { bsign, breakables, newMatch: () => { bsign.newMatch = true; tsunamiReset(); }, signRow: () => crates.filter(c => c.signRow).length, lockOn: i => { const t = breakAhead(cars[i]); return t ? t.name : null; }, spacing: SPACING, hit: d => bsignHit(d == null ? 1 : d), ramp: bsignRampAt, local: bsignLocal, missile: i => addShot('missile', cars[i], { speed: 70, life: 2.2 }), blast: (x, z) => blast(x, z, 7, 18), gy: (x, z, k) => groundYAt(x, z, k), fire: i => useItem(cars[i]), row: () => crates.filter(c => c.signRow).map(c => ({ x: c.x, z: c.z, y: c.y, gone: c.gone, beam: !!(c.beam && c.beam.parent) })), edge: k => ROAD_W + SH[k], sec: k => { const f = k / N; let n = ''; for (const s of curTrack.sections || []) if (f >= s.from) n = s.name; return n; } }; // for tests
-// the first track was built before this file loaded (03-z-first-track.js): build the beach again so it has its houses
-if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
+// (the first beach build ran before these hooks: src/29-d-beach-shanties.js, the last beach file, rebuilds it)
