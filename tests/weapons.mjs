@@ -211,6 +211,17 @@ try {
   if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
   else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
   if (sm.mounds === 0) pass('No raised mounds (good weapons hide inside props beside the road now; see scenery-weapons)'); else fail('Mounds still built: ' + JSON.stringify(sm));
+  // 12b) road pickups suit your position (Quentin 12-19: cars behind kept getting oil and mines)
+  const mix = await page.evaluate(() => {
+    const W = window.__weapons, s = window.__shunt;
+    const al = s.cars.filter(c => c.active && c.alive && !c.falling).sort((a, b) => b.prog - a.prog);
+    const lead = al[0], last = al[al.length - 1];
+    const drops = o => ['oil', 'mine', 'drum'].reduce((a, k) => a + (o[k] || 0), 0), shoot = o => ['missile', 'homing', 'mortar', 'flame', 'shock', 'gun'].reduce((a, k) => a + (o[k] || 0), 0), tot = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const L = W.mixSample(lead.i), B = W.mixSample(last.i);
+    return { lead: L, last: B, leadDrop: drops(L) / tot(L), lastDrop: drops(B) / tot(B), lastShoot: shoot(B) / tot(B), kinds: Object.keys(B).length };
+  });
+  if (mix.lastDrop < 0.15 && mix.lastShoot > 0.5 && mix.leadDrop > 0.3 && mix.kinds >= 6) pass(`Road pickups suit your position: the last car gets ${(mix.lastShoot * 100).toFixed(0)}% things to shoot (${mix.kinds} kinds), the leader ${(mix.leadDrop * 100).toFixed(0)}% things to drop`);
+  else fail('Road pickup mix wrong: ' + JSON.stringify(mix));
   // 13) the nuke: a big red target round the leader, then a very big bang
   const nk = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, c = s.cars.find(q => q.active && q.alive && !q.falling);
