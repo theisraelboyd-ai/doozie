@@ -4325,7 +4325,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":164,"date":"2026-12-18","name":"Starport and Sunfall Dunes get a big look upgrade: space stations, traffic, nebula and lit halo walls on Starport; sphinx avenue, carved pyramid, colossi, flamingos, balloons and thousands of props on the Dunes"};
+const BUILD = {"n":165,"date":"2026-12-19","name":"Guests can switch between 💣 bomb, 🎁 throw a car a weapon and ⚡ boost a car; their tallies show on the phone and the TV"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -12416,6 +12416,8 @@ function onPhoneMessage(p, m) {
   else if (m.t === 'drop' && p.chopper) chopperDrop(p, m); // chopper riders (src/26-chopper.js)
   else if (m.t === 'heliNext' && p.chopper) chopperNext(p);
   else if (m.t === 'chase' && p.chopper) chopperChase(p, m);
+  else if (m.t === 'give' && p.chopper) chopperGive(p, m); // 🎁 throw a car a weapon
+  else if (m.t === 'zap' && p.chopper) chopperZap(p, m);   // ⚡ boost a car
   else if (m.t === 'bye' && p.chopper) p.heard = 0;
 }
 
@@ -15245,7 +15247,7 @@ function onHostMessage(m) {
   else if (m.t === 'lobby') { nc.lobby = m; if (state === 'menu') buildMenu(); }
   else if (m.t === 'setup') applySetup(m);
   else if (m.t === 'snap') onSnap(m);
-  else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
+  else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || m.t === 'gave' || m.t === 'zapped' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
   else if (m.t === 'buzz') { const pad = getPad(0); if (pad) rumblePad(0, 0.4, 0.8, m.ms || 120); }
 }
 function applySetup(m) {
@@ -16213,6 +16215,9 @@ TUNING.chopper = {
   power: 24,       // how hard the blast throws cars
   maxLive: 4,      // most bombs falling at once (all riders together)
   assist: 0.2,     // a tap this close to a car (fraction of screen height) aims at that car
+  giftCd: 9,       // seconds between one rider's weapon throws (🎁: a weapon for the car you tap)
+  boostCd: 6,      // seconds between one rider's boosts (⚡: a speed kick for the car you tap)
+  boostKick: 20,   // how hard a boost shoves the car forward, m/s
 };
 TUNING_RANGES.chopper = {
   perRider: [1, 6, 1, 'Riders per chopper'],
@@ -16229,6 +16234,9 @@ TUNING_RANGES.chopper = {
   power: [5, 60, 1, 'Bomb blast power'],
   maxLive: [1, 8, 1, 'Most bombs at once'],
   assist: [0, 0.5, 0.01, 'Tap help: snap to a car'],
+  giftCd: [1, 30, 0.5, 'Guest weapon throw cooldown (s)'],
+  boostCd: [1, 30, 0.5, 'Guest boost cooldown (s)'],
+  boostKick: [4, 50, 1, 'Guest boost strength'],
 };
 const HELI_COLORS = [0xff7043, 0x29b6f6, 0xffca28, 0x66bb6a, 0xab47bc, 0xec407a];
 const HELI_NAMES = ['Orange', 'Blue', 'Yellow', 'Green', 'Purple', 'Pink'];
@@ -16360,7 +16368,7 @@ function choppersTick(dt) {
   const want = riders.length ? Math.max(1, Math.min(C.max, Math.ceil(riders.length / C.perRider))) : 0;
   while (choppers.length < want) addChopper(choppers.length);
   while (choppers.length > want) removeChopper(choppers.pop());
-  if (!choppers.length && !drops.length && !waves.length) { if (heliTvSaid) heliTvPanel([]); return; }
+  if (!choppers.length && !drops.length && !waves.length && !gifts.length) { if (heliTvSaid) heliTvPanel([]); return; }
   // put every rider in a chopper (the emptiest one)
   const load = choppers.map(() => 0);
   for (const p of riders) { if (p.heli >= 0 && p.heli < choppers.length) load[p.heli]++; else p.heli = -1; }
@@ -16434,6 +16442,7 @@ function choppersTick(dt) {
     h.shadow.scale.setScalar(Math.max(0.5, 1.4 - (h.pos.y - floor) / 60));
   }
   dropsTick(dt);
+  giftsTick(dt);
 }
 const tmpHeli = new T.Vector3();
 // TV corner: who's up there and how many cars they've hit
@@ -16445,7 +16454,7 @@ function heliTvPanel(riders) {
     document.body.appendChild(heliTvEl);
   }
   const icon = heliIsShip() ? '🚀' : '🚁';
-  const html = state === 'menu' ? '' : riders.map(p => `<div style="background:${heliCss(p.heli)};color:#111;border:3px solid #fff;border-radius:999px;padding:3px 14px;box-shadow:0 3px 0 rgba(0,0,0,.4)">${icon} ${riderName(p).toUpperCase()}${p.hits ? ' · 💥 ' + p.hits : ''}</div>`).join('');
+  const html = state === 'menu' ? '' : riders.map(p => `<div style="background:${heliCss(p.heli)};color:#111;border:3px solid #fff;border-radius:999px;padding:3px 14px;box-shadow:0 3px 0 rgba(0,0,0,.4)">${icon} ${riderName(p).toUpperCase()}${p.hits ? ' · 💥' + p.hits : ''}${p.gifts ? ' 🎁' + p.gifts : ''}${p.boosts ? ' ⚡' + p.boosts : ''}</div>`).join('');
   if (html !== heliTvSaid) { heliTvSaid = html; heliTvEl.innerHTML = html; }
 }
 
@@ -16514,6 +16523,56 @@ function heliPulse(u) {
   const on = Math.floor(performance.now() / (u > 0.6 ? 70 : 140)) % 2 === 0;
   tgtRingMat.color.setHex(on ? 0xff1744 : 0xffffff);
 }
+// 🎁 a rider threw a weapon to a car: it flies over from the chopper and lands in the car's hands
+const gifts = []; // { m, car, id, t, sx, sy, sz, p, k }
+function chopperGive(p, m) {
+  const C = TUNING.chopper, h = choppers[p.heli], i = Math.floor(Number(m.car)), c = cars[i];
+  if (!h || !heliCarOk(i)) return;
+  const now = performance.now() / 1000;
+  if (state !== 'race') { phoneSend(p, { t: 'msg', text: 'Weapons can be thrown once the race is on' }); return; }
+  if (!settings.weapons) { phoneSend(p, { t: 'msg', text: 'Weapons are switched off for this match' }); return; }
+  if ((p.giftCd || 0) > now) return;
+  const id = rollItem(c, true), w = netMark(makeWeaponModel(id), 'lobm:' + id);
+  w.scale.setScalar(1.6); w.position.copy(h.pos); scene.add(w);
+  gifts.push({ m: w, car: c, id, t: 0, sx: h.pos.x, sy: h.pos.y - 1, sz: h.pos.z, p, k: h.k });
+  sfx('ui.select');
+  p.giftCd = now + C.giftCd;
+  phoneSend(p, { t: 'cool', k: 'gift', s: C.giftCd });
+}
+function giftsTick(dt) {
+  for (let i = gifts.length - 1; i >= 0; i--) {
+    const g = gifts[i]; g.t += dt;
+    const u = Math.min(1, g.t / 0.8), c = g.car, cy = carY(c) + 1.5;
+    // an arc from the chopper to the car (chasing it as it drives)
+    g.m.position.set(g.sx + (c.pos.x - g.sx) * u, g.sy + (cy - g.sy) * u + Math.sin(u * Math.PI) * 6, g.sz + (c.pos.z - g.sz) * u);
+    g.m.rotation.y += dt * 8;
+    if (u < 1 && state === 'race') continue;
+    scene.remove(g.m); gifts.splice(i, 1);
+    if (state !== 'race' || !c.alive || c.falling) continue;
+    giveItem(c, g.id);
+    burst(c.pos.x, cy, c.pos.z, 0xffd54f, 14, 6, 5, 0.5);
+    g.p.gifts = (g.p.gifts || 0) + 1;
+    phoneSend(g.p, { t: 'gave', car: c.i, id: g.id, icon: ITEMS[g.id].icon, name: ITEMS[g.id].name, gifts: g.p.gifts });
+    toast(`🎁 <b style="color:${heliCss(g.k)}">${riderName(g.p)}</b> threw <b style="color:${c.color.css}">${c.color.name}</b> a ${ITEMS[g.id].icon} ${ITEMS[g.id].name}!`);
+  }
+}
+// ⚡ a rider boosted a car: a shove forward and sparks
+function chopperZap(p, m) {
+  const C = TUNING.chopper, h = choppers[p.heli], i = Math.floor(Number(m.car)), c = cars[i];
+  if (!h || !heliCarOk(i)) return;
+  const now = performance.now() / 1000;
+  if (state !== 'race') { phoneSend(p, { t: 'msg', text: 'Boosts work once the race is on' }); return; }
+  if ((p.zapCd || 0) > now) return;
+  c.vel.x += Math.sin(c.h) * C.boostKick; c.vel.y += Math.cos(c.h) * C.boostKick;
+  burst(c.pos.x, carY(c) + 1, c.pos.z, 0x40c4ff, 22, 8, 6, 0.7);
+  burst(h.pos.x, h.pos.y - 1, h.pos.z, 0x40c4ff, 8, 4, 3, 0.4);
+  sfx('boost', c, 0.9); rumble(c, 0.3, 0.6, 200);
+  p.zapCd = now + C.boostCd;
+  p.boosts = (p.boosts || 0) + 1;
+  phoneSend(p, { t: 'cool', k: 'boost', s: C.boostCd });
+  phoneSend(p, { t: 'zapped', car: i, boosts: p.boosts });
+  toast(`⚡ <b style="color:${heliCss(h.k)}">${riderName(p)}</b> boosted <b style="color:${c.color.css}">${c.color.name}</b>!`);
+}
 function chopperNext(p) {
   if (!choppers.length) return;
   p.heli = ((p.heli < 0 ? 0 : p.heli) + 1) % choppers.length; p.heliSaid = '';
@@ -16521,7 +16580,8 @@ function chopperNext(p) {
 
 // ===== rider side (this phone is flying a chopper) =====
 const heliView = {
-  k: 0, n: 0, name: '', riders: 1, mates: [], car: -1, ship: false, hits: 0, cool: 0, ui: false,
+  k: 0, n: 0, name: '', riders: 1, mates: [], car: -1, ship: false, hits: 0, gifts: 0, boosts: 0, ui: false,
+  mode: 'bomb', cd: { bomb: 0, gift: 0, boost: 0 }, // which power is picked, and when each one is ready again
   me: String(URLQ.get('name') || '').replace(/[^\w '\-]/g, '').slice(0, 12) || 'Guest',
   cp: new T.Vector3(), lp: new T.Vector3(), camOn: false, aim: null, zone: null,
   drops: 0, idle: 0, said: {}, phase: '', guideT: 0, chipKey: '', confirm: false,
@@ -16548,9 +16608,12 @@ function chopperRiderStart() {
   #heli-sure > div { background: #13233a; border: 3px solid #fff; border-radius: 20px; padding: 18px 22px; text-align: center; font-weight: 900; font-size: 20px; }
   #heli-sure button { font: 900 18px system-ui; border: 0; border-radius: 14px; padding: 12px 22px; margin: 12px 6px 0; }
   #heli-stay { background: #66bb6a; color: #111; } #heli-go { background: #546e7a; color: #fff; }
-  #heli-bomb { position: absolute; right: 14px; bottom: 14px; width: 104px; height: 104px; border-radius: 50%; border: 4px solid #fff; background: conic-gradient(#ff1744 var(--fill, 100%), #37474f 0); color: #fff; font: 900 14px system-ui; box-shadow: 0 6px 0 rgba(0,0,0,.4), 0 0 26px rgba(255,23,68,.5); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
-  #heli-bomb b { font-size: 40px; } #heli-bomb.cool { box-shadow: 0 6px 0 rgba(0,0,0,.4); color: #cfd8dc; }
-  #heli-chips { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+  #heli-powers { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+  .hl-pow { --pc: #ff1744; width: 74px; height: 74px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); background: conic-gradient(var(--pc) var(--fill, 100%), #37474f 0); color: #fff; font: 900 11px system-ui; box-shadow: 0 5px 0 rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; opacity: .75; transition: transform .15s, opacity .15s; }
+  .hl-pow b { font-size: 30px; } .hl-pow.on { opacity: 1; border: 4px solid #fff; transform: scale(1.22); box-shadow: 0 5px 0 rgba(0,0,0,.4), 0 0 22px var(--pc); margin-right: 8px; }
+  .hl-pow.cool { color: #cfd8dc; }
+  #heli-pow-gift { --pc: #ffb300; } #heli-pow-boost { --pc: #00b0ff; }
+  #heli-chips { position: absolute; left: 50%; bottom: 10px; transform: translateX(-54%); display: flex; gap: 8px; align-items: center; }
   #heli-chips .lbl { font-weight: 900; font-size: 13px; background: rgba(10,20,35,.7); border-radius: 999px; padding: 4px 10px; }
   .hl-chip { border: 3px solid rgba(255,255,255,.35); border-radius: 16px; padding: 6px 12px 6px 8px; background: rgba(10,20,35,.75); color: #fff; font: 900 14px system-ui; display: flex; align-items: center; gap: 6px; min-height: 44px; }
   .hl-chip i { width: 22px; height: 22px; border-radius: 50%; background: var(--c); border: 2px solid #fff; display: inline-block; }
@@ -16583,7 +16646,11 @@ function chopperRiderStart() {
     <div id="heli-me"><span class="hl-name" id="heli-name">🚁 ${heliView.me.toUpperCase()}</span><span class="hl-hits" id="heli-hits">💥 0</span></div>
     <button id="heli-leave" aria-label="Leave">✕</button>
     <div id="heli-chips"></div>
-    <button id="heli-bomb"><b>💣</b>DROP</button>
+    <div id="heli-powers">
+      <button class="hl-pow on" id="heli-pow-bomb" data-k="bomb"><b>💣</b><span>BOMB</span></button>
+      <button class="hl-pow" id="heli-pow-gift" data-k="gift"><b>🎁</b><span>WEAPON</span></button>
+      <button class="hl-pow" id="heli-pow-boost" data-k="boost"><b>⚡</b><span>BOOST</span></button>
+    </div>
     <div id="heli-guide" class="hide"><span class="pilot">🧑‍✈️</span><span class="say" id="heli-say"></span></div>
     <div id="heli-finger">👆</div>
     <div id="heli-hit"></div>
@@ -16597,7 +16664,14 @@ function chopperRiderStart() {
   const $ = id => document.getElementById(id);
   // TAP to drop a bomb there
   $('heli-look').addEventListener('pointerdown', e => { audio(); heliTap(e.clientX, e.clientY); });
-  $('heli-bomb').addEventListener('pointerdown', e => { e.preventDefault(); audio(); heliDropOnCar(); });
+  // pick a power; tapping the picked one again uses it on the car you're chasing
+  document.querySelectorAll('.hl-pow').forEach(b => b.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio(); const k = b.dataset.k;
+    if (heliView.mode === k) { heliUseOnCar(); return; }
+    heliView.mode = k; heliView.idle = 0;
+    document.querySelectorAll('.hl-pow').forEach(x => x.classList.toggle('on', x.dataset.k === k));
+    heliSay(HELI_POW[k].pick, 3000);
+  }));
   $('heli-leave').onclick = () => { $('heli-sure').style.display = 'flex'; };
   $('heli-stay').onclick = () => { $('heli-sure').style.display = 'none'; };
   $('heli-go').onclick = () => {
@@ -16630,6 +16704,11 @@ function heliSay(text, ms = 4000, once) {
   g.classList.remove('hide', 'pop'); void g.offsetWidth; g.classList.add('pop');
   heliView.guideT = performance.now() + ms;
 }
+const HELI_POW = {
+  bomb: { icon: '💣', label: 'BOMB', pick: '💣 <b>Bombs!</b> Tap a car to drop one on it.', idle: 'Your bomb is ready! Tap a car! 👆' },
+  gift: { icon: '🎁', label: 'WEAPON', pick: '🎁 <b>Weapons!</b> Tap a car to throw it a weapon – help your favourite!', idle: 'Tap a car to throw it a weapon 🎁' },
+  boost: { icon: '⚡', label: 'BOOST', pick: '⚡ <b>Boosts!</b> Tap a car to give it a burst of speed!', idle: 'Tap a car to boost it ⚡' },
+};
 function heliCarName(i) { return (hudNames[i] || (COLORS[i] && COLORS[i].name) || 'a car'); }
 function heliCarTag(i) { const c = COLORS[i]; return c ? `<b style="color:${c.css}">${heliCarName(i)}</b>` : 'a car'; }
 function heliMsg(m) {
@@ -16640,13 +16719,23 @@ function heliMsg(m) {
     const icon = m.ship ? '🚀' : '🚁';
     document.getElementById('heli-name').textContent = `${icon} ${heliView.me.toUpperCase()}${heliView.mates.length ? ' & ' + heliView.mates.join(' & ').toUpperCase() : ''}`;
     document.getElementById('heli').style.setProperty('--heli', heliCss(m.k));
-    document.getElementById('heli-hits').textContent = '💥 ' + heliView.hits;
+    heliTally();
     if (was !== heliView.car && heliView.car >= 0 && heliView.phase === 'race' && heliView.drops) heliSay(`Now chasing ${heliCarTag(heliView.car)}!`, 2500);
-  } else if (m.t === 'cool' && m.k === 'drop') heliView.cool = performance.now() + m.s * 1000;
+  } else if (m.t === 'cool' && (m.k === 'drop' || m.k === 'gift' || m.k === 'boost')) heliView.cd[m.k === 'drop' ? 'bomb' : m.k] = performance.now() + m.s * 1000;
+  else if (m.t === 'gave') {
+    heliView.gifts = m.gifts || heliView.gifts + 1;
+    heliSay(`${String(m.icon || '🎁')} ${heliCarTag(m.car)} caught a <b>${clean(m.name || 'weapon')}</b>! Thanks, ${heliView.me}!`, 3000);
+    heliTally();
+  } else if (m.t === 'zapped') {
+    heliView.boosts = m.boosts || heliView.boosts + 1;
+    heliSay(['⚡ ZOOM!', `⚡ ${heliCarTag(m.car)} is flying!`, '⚡ Whoosh! Go go go!'][heliView.boosts % 3], 2000);
+    heliTally();
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+  }
   else if (m.t === 'msg') heliSay(clean(m.text), 2500);
   else if (m.t === 'hit') {
     heliView.hits = m.hits != null ? m.hits : heliView.hits + (m.n || 0);
-    document.getElementById('heli-hits').textContent = '💥 ' + heliView.hits;
+    heliTally();
     const who = (m.cars || []).map(heliCarTag);
     hit.textContent = m.n ? `💥 BOOM! GOT ${(m.cars || []).map(i => heliCarName(i).toUpperCase()).join(' + ') || m.names.map(String).join(' + ').toUpperCase()}!` : 'So close!';
     hit.style.color = m.n ? '#ffeb3b' : '#b0bec5';
@@ -16656,6 +16745,7 @@ function heliMsg(m) {
     try { if (m.n && navigator.vibrate) navigator.vibrate([60, 40, 160]); } catch (e) {}
   }
 }
+function heliTally() { document.getElementById('heli-hits').textContent = `💥 ${heliView.hits}` + (heliView.gifts ? `  🎁 ${heliView.gifts}` : '') + (heliView.boosts ? `  ⚡ ${heliView.boosts}` : ''); }
 // the "chase" buttons: one per car in the race
 function heliChips() {
   const box = document.getElementById('heli-chips'), list = cars.filter(c => c.active);
@@ -16691,14 +16781,19 @@ function heliUiTick() {
     heliView.idle += 0.2;
     if (heliView.drops >= 3) heliSay('Psst… tap a car at the bottom to <b>chase someone else</b> 🎯', 4500, 'chips');
     if (heliView.drops >= 6 && heliView.ship) heliSay('Starport is FAST – aim well ahead of them! 🚀', 4000, 'fast');
-    if (heliView.idle > 14 && heliView.cool < now) { heliView.idle = 0; heliSay(['Your bomb is ready! Tap a car! 👆', 'Go on, bomb someone! 😈', `Tap ${heliCarTag(heliView.car)} – I dare you!`][Math.floor(Math.random() * 3)], 3500); }
+    if (heliView.drops >= 2) heliSay('Try 🎁 and ⚡ on the right – you can <b>help</b> a car too!', 4500, 'powers');
+    if (heliView.idle > 14 && heliView.cd[heliView.mode] < now) { heliView.idle = 0; heliSay(heliView.mode === 'bomb' ? ['Your bomb is ready! Tap a car! 👆', 'Go on, bomb someone! 😈', `Tap ${heliCarTag(heliView.car)} – I dare you!`][Math.floor(Math.random() * 3)] : HELI_POW[heliView.mode].idle, 3500); }
   }
   if (heliView.guideT < now) $('heli-guide').classList.add('hide');
-  // bomb button fills up as it reloads
-  const left = Math.max(0, heliView.cool - now) / 1000, b = $('heli-bomb');
-  b.style.setProperty('--fill', (100 - (left / C.cooldown) * 100).toFixed(0) + '%');
-  b.classList.toggle('cool', left > 0);
-  b.innerHTML = left > 0 ? `<b>${Math.ceil(left)}</b>reloading` : '<b>💣</b>DROP';
+  // each power button fills up as it reloads
+  const full = { bomb: C.cooldown, gift: C.giftCd, boost: C.boostCd };
+  for (const k of ['bomb', 'gift', 'boost']) {
+    const left = Math.max(0, heliView.cd[k] - now) / 1000, b = $('heli-pow-' + k);
+    b.style.setProperty('--fill', (100 - (left / full[k]) * 100).toFixed(0) + '%');
+    b.classList.toggle('cool', left > 0);
+    b.innerHTML = left > 0 ? `<b>${Math.ceil(left)}</b><span>${HELI_POW[k].label}</span>` : `<b>${HELI_POW[k].icon}</b><span>${HELI_POW[k].label}</span>`;
+  }
+  $('heli-powers').style.display = live ? '' : 'none';
   $('heli-chips').style.display = live ? '' : 'none';
   if (live) heliChips();
 }
@@ -16710,13 +16805,15 @@ function heliLead(c, out) {
   return out.set(x, sf.y, z);
 }
 function heliCarOkHere(c) { return c && c.active && c.alive && !c.falling && c.mesh.group.visible; }
-// a tap on the view: drop a bomb on that spot – or, near a car, where that car is about to be
+// a tap on the view uses the picked power. A bomb lands on that spot – or, near a car, where that car
+// is about to be. A weapon or a boost goes to the car nearest the tap.
 function heliTap(sx, sy) {
   if (!netClient || !netClient.live || state !== 'race') return;
   heliView.idle = 0;
-  if (heliView.cool > performance.now()) { heliSay('Reloading… nearly there! ⏳', 1500); return; }
+  const mode = heliView.mode;
+  if (heliView.cd[mode] > performance.now()) { heliSay('Reloading… nearly there! ⏳', 1500); return; }
   const W = innerWidth, H = innerHeight;
-  let best = null, bd = H * TUNING.chopper.assist;
+  let best = null, bd = H * TUNING.chopper.assist * (mode === 'bomb' ? 1 : 2);
   for (const c of cars) {
     if (!heliCarOkHere(c)) continue;
     for (const p of [c.mesh.group.position, heliLead(c, hvW)]) {
@@ -16726,6 +16823,10 @@ function heliTap(sx, sy) {
       if (d < bd) { bd = d; best = c; }
     }
   }
+  if (mode !== 'bomb') {
+    if (!best) { heliSay(`Tap right on a car to ${mode === 'gift' ? 'throw it a weapon 🎁' : 'boost it ⚡'}`, 2000); return; }
+    heliRipple(sx, sy); heliUse(mode, best); return;
+  }
   let g = null;
   if (best) g = heliLead(best, hvV);
   else { hvDir.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize(); g = rayGround(camera.position, hvDir, hvV); }
@@ -16733,17 +16834,24 @@ function heliTap(sx, sy) {
   heliRipple(sx, sy);
   heliSend(g);
 }
-function heliDropOnCar() {
+// the picked power's button pressed again: use it on the car you're chasing
+function heliUseOnCar() {
   if (!netClient || !netClient.live || state !== 'race') return;
   heliView.idle = 0;
-  if (heliView.cool > performance.now()) { heliSay('Reloading… nearly there! ⏳', 1500); return; }
+  if (heliView.cd[heliView.mode] > performance.now()) { heliSay('Reloading… nearly there! ⏳', 1500); return; }
   const c = cars[heliView.car];
   if (!heliCarOkHere(c)) return;
+  if (heliView.mode !== 'bomb') { heliUse(heliView.mode, c); return; }
   const g = heliLead(c, hvV); if (g) heliSend(g);
+}
+function heliUse(mode, c) {
+  netSend({ t: mode === 'gift' ? 'give' : 'zap', car: c.i });
+  heliView.cd[mode] = performance.now() + 400; // until the host says how long the reload is
+  if (mode === 'gift') heliSay(`🎁 Catch, ${heliCarTag(c.i)}!`, 1500);
 }
 function heliSend(g) {
   netSend({ t: 'drop', x: r2(g.x), z: r2(g.z), y: r2(g.y) });
-  heliView.cool = performance.now() + 400; // until the host says how long the reload is
+  heliView.cd.bomb = performance.now() + 400; // until the host says how long the reload is
   heliView.drops++;
   if (heliView.drops === 1) heliSay('Bombs away! 💣 Watch the <b>red circle</b>…', 2500);
 }
@@ -16785,8 +16893,8 @@ function chopperCamera(rdt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, rdt * 6); camera.updateProjectionMatrix(); }
   // the finger shows new riders where to tap (until they've dropped a couple), and comes back when they go quiet
   const f = document.getElementById('heli-finger');
-  const showF = state === 'race' && heliView.cool < performance.now() && (heliView.drops < 2 || heliView.idle > 10) && heliCarOkHere(c);
-  if (showF && heliLead(c, hvS)) {
+  const showF = state === 'race' && heliView.cd[heliView.mode] < performance.now() && (heliView.drops < 2 || heliView.idle > 10) && heliCarOkHere(c);
+  if (showF && (heliView.mode === 'bomb' ? heliLead(c, hvS) : hvS.copy(c.mesh.group.position))) {
     hvS.project(camera);
     if (hvS.z < 1 && Math.abs(hvS.x) < 0.95 && Math.abs(hvS.y) < 0.95) { f.style.display = 'block'; f.style.left = ((hvS.x + 1) / 2 * innerWidth).toFixed(0) + 'px'; f.style.top = ((1 - hvS.y) / 2 * innerHeight).toFixed(0) + 'px'; }
     else f.style.display = 'none';
@@ -16796,7 +16904,7 @@ function chopperCamera(rdt) {
     heliView.zone = new T.Mesh(new T.RingGeometry(0.85, 1, 40), new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.85, depthWrite: false, side: T.DoubleSide }));
     heliView.zone.rotation.x = -Math.PI / 2; heliView.zone.renderOrder = 3; scene.add(heliView.zone);
   }
-  const z = heliView.zone, ready = state === 'race' && heliView.cool < performance.now() && heliCarOkHere(c);
+  const z = heliView.zone, ready = state === 'race' && heliView.mode === 'bomb' && heliView.cd.bomb < performance.now() && heliCarOkHere(c);
   z.visible = ready && !!heliLead(c, hvS);
   if (z.visible) { z.position.set(hvS.x, hvS.y + 0.3, hvS.z); z.scale.setScalar(TUNING.chopper.radius * (0.9 + Math.sin(performance.now() / 160) * 0.08)); }
 }
