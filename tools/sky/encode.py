@@ -1,5 +1,6 @@
-# Turn an HDR render (EXR) into what the game loads: a JPG holding t = x / (1 + x) per channel (sRGB-free),
-# which the game turns back into light with x = t / (1 - t), so bright parts still bloom.
+# Turn an HDR render (EXR) into what the game loads: a JPG holding t = (x / (1 + x)) ^ (1 / 2.2) per channel,
+# which the game turns back into light (r = t ^ 2.2, x = r / (1 - r)), so bright stars still bloom and the
+# faint Milky Way keeps enough steps not to band.
 #   blender-python tools/sky/encode.py <in.exr> <out.jpg> [width] [quality] [--preview out.png exposure]
 import bpy, sys, numpy as np
 from PIL import Image
@@ -8,7 +9,7 @@ src, dst = a[0], a[1]; W = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; Q 
 im = bpy.data.images.load(src); w, h = im.size
 px = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)[::-1, :, :3]
 px = np.maximum(px, 0)
-t = px / (1 + px)
+t = np.power(px / (1 + px), 1 / 2.2)
 img = Image.fromarray(np.clip(t * 255 + 0.5, 0, 255).astype(np.uint8))
 if W and W != w: img = img.resize((W, W * h // w), Image.LANCZOS)
 img.save(dst, quality=Q, subsampling=0 if Q >= 90 else 2, optimize=True)

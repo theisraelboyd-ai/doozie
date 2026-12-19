@@ -59,7 +59,7 @@ if 'sun' in PARTS or 'planets' in PARTS:
     so = bpy.data.objects.new('sun', ld); sc.collection.objects.link(so)
     so.rotation_euler = (-SUN).to_track_quat('-Z', 'Y').to_euler()
 if 'sun' in PARTS:   # the sun's disc, far out: very bright so it blooms in game (camera rays only)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=40, location=SUN * 9000); o = bpy.context.object
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=380, location=SUN * 40000); o = bpy.context.object
     m, n, l = mat('sundisc'); e = n.new('ShaderNodeEmission'); e.inputs[0].default_value = (1, 0.96, 0.9, 1); e.inputs[1].default_value = 400
     oo = n.new('ShaderNodeOutputMaterial'); l.new(e.outputs[0], oo.inputs[0]); o.data.materials.append(m); o.visible_shadow = False; o.visible_diffuse = False
 
@@ -83,16 +83,20 @@ def planet(name, pos, r, kind, tilt=(0.3, 0.0, 0.35)):
         band = nz(n, l, ad.outputs[0], 1.0, 14, 0.62, 0.4)
         col = ramp(n, l, band.outputs['Fac'], [(0.30, (0.45, 0.18, 0.06)), (0.42, (0.78, 0.45, 0.18)), (0.52, (0.92, 0.78, 0.55)), (0.62, (0.65, 0.30, 0.10)), (0.72, (0.35, 0.14, 0.05))])
         l.new(col, bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.9
-    elif kind == 'ice':   # pale blue ice world with cracks and thin haze
-        c1 = nz(n, l, p, 2.2 / r * 1.0 * 1.0, 12, 0.6, 0.3); vr = n.new('ShaderNodeTexVoronoi'); vr.feature = 'DISTANCE_TO_EDGE'; l.new(p, vr.inputs['Vector']); vr.inputs['Scale'].default_value = 5.0 / r
-        mx = n.new('ShaderNodeMath'); mx.operation = 'MULTIPLY'; l.new(c1.outputs['Fac'], mx.inputs[0]); mr = n.new('ShaderNodeMapRange'); l.new(vr.outputs['Distance'], mr.inputs['Value']); mr.inputs['From Max'].default_value = 0.03; l.new(mr.outputs['Result'], mx.inputs[1])
-        col = ramp(n, l, mx.outputs[0], [(0.0, (0.10, 0.22, 0.35)), (0.25, (0.45, 0.66, 0.80)), (0.6, (0.80, 0.90, 0.96))])
-        l.new(col, bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.35; bs.inputs['Coat Weight'].default_value = 0.3
+    elif kind == 'ice':   # pale blue ice world: long wandering cracks (warped ridged noise, never tiles) and frosted plains
+        base = nz(n, l, p, 2.0 / r, 12, 0.62, 0.6)
+        crk = nz(n, l, p, 3.5 / r, 10, 0.55, 2.2)
+        ab = n.new('ShaderNodeMath'); ab.operation = 'SUBTRACT'; l.new(crk.outputs['Fac'], ab.inputs[0]); ab.inputs[1].default_value = 0.5
+        ab2 = n.new('ShaderNodeMath'); ab2.operation = 'ABSOLUTE'; l.new(ab.outputs[0], ab2.inputs[0])
+        cr = n.new('ShaderNodeMapRange'); l.new(ab2.outputs[0], cr.inputs['Value']); cr.inputs['From Min'].default_value = 0.0; cr.inputs['From Max'].default_value = 0.03; cr.inputs['To Min'].default_value = 0.0; cr.inputs['To Max'].default_value = 1.0
+        mx = n.new('ShaderNodeMath'); mx.operation = 'MULTIPLY'; l.new(base.outputs['Fac'], mx.inputs[0]); l.new(cr.outputs['Result'], mx.inputs[1])
+        col = ramp(n, l, mx.outputs[0], [(0.0, (0.12, 0.25, 0.40)), (0.3, (0.50, 0.70, 0.84)), (0.62, (0.84, 0.92, 0.97))])
+        l.new(col, bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.4; bs.inputs['Coat Weight'].default_value = 0.3
     else:                 # cratered purple moon
         vr = n.new('ShaderNodeTexVoronoi'); l.new(p, vr.inputs['Vector']); vr.inputs['Scale'].default_value = 9.0 / r
         c1 = nz(n, l, p, 4.0 / r, 12, 0.62, 0.2)
         mx = n.new('ShaderNodeMix'); mx.data_type = 'FLOAT'; mx.inputs[0].default_value = 0.35; l.new(c1.outputs['Fac'], mx.inputs[2]); l.new(vr.outputs['Distance'], mx.inputs[3])
-        col = ramp(n, l, mx.outputs[0], [(0.2, (0.20, 0.13, 0.30)), (0.5, (0.45, 0.33, 0.58)), (0.8, (0.70, 0.60, 0.80))])
+        col = ramp(n, l, mx.outputs[0], [(0.2, (0.38, 0.28, 0.50)), (0.5, (0.62, 0.50, 0.76)), (0.8, (0.86, 0.78, 0.94))])
         l.new(col, bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.95
         bump = n.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.4; l.new(mx.outputs[0], bump.inputs['Height']); l.new(bump.outputs[0], bs.inputs['Normal'])
     o.data.materials.append(m)
@@ -161,13 +165,14 @@ def nebula(name, centre, size, cols, dens, emis, seed, stars):
     rnd = random.Random(seed)
     for i in range(stars):
         lo = [centre[j] + (rnd.random() - 0.5) * size[j] * 0.45 for j in range(3)]
-        lt = bpy.data.lights.new(f'{name}s{i}', 'POINT'); lt.energy = rnd.uniform(0.6, 2.0) * 1.2e5 * (size[0] / 500) ** 2; lt.shadow_soft_size = 2
+        lt = bpy.data.lights.new(f'{name}s{i}', 'POINT'); lt.energy = rnd.uniform(0.6, 2.0) * 1.2e5 * (size[0] / 500) ** 2; lt.shadow_soft_size = 40 * size[0] / 2000
         lt.color = rnd.choice([(0.7, 0.8, 1.0), (1.0, 0.95, 0.9), (0.6, 0.7, 1.0)])
         lo_ = bpy.data.objects.new(f'{name}s{i}', lt); lo_.location = t2b(*lo); sc.collection.objects.link(lo_)
 def nrm(x, y, z, r): l_ = math.sqrt(x * x + y * y + z * z); return (x / l_ * r, y / l_ * r, z / l_ * r)
+NK = 12.0  # the nebulae sit far behind the planets: everything about them scaled out by this
 if 'nebula' in PARTS:
-    nebula('veilA', nrm(-0.45, 0.70, 0.55, 1100), (2200, 1500, 1900), [(0.25, (0.10, 0.30, 1.0)), (0.5, (0.55, 0.16, 0.95)), (0.75, (1.0, 0.20, 0.40))], 0.0012, 0.0006, 1.0, 3)
-    nebula('emberB', nrm(0.60, -0.15, -0.78, 1100), (2000, 1400, 1700), [(0.3, (1.0, 0.40, 0.10)), (0.55, (0.95, 0.12, 0.20)), (0.8, (0.20, 0.80, 0.90))], 0.0012, 0.0005, 7.3, 2)
+    nebula('veilA', nrm(0.15, 0.25, 0.95, 1100 * NK), (2200 * NK, 1500 * NK, 1900 * NK), [(0.25, (0.10, 0.30, 1.0)), (0.5, (0.55, 0.16, 0.95)), (0.75, (1.0, 0.20, 0.40))], 0.0012 / NK, 0.0006 / NK, 1.0, 3)
+    nebula('emberB', nrm(0.60, -0.15, -0.78, 1100 * NK), (2000 * NK, 1400 * NK, 1700 * NK), [(0.3, (1.0, 0.40, 0.10)), (0.55, (0.95, 0.12, 0.20)), (0.8, (0.20, 0.80, 0.90))], 0.0012 / NK, 0.0005 / NK, 7.3, 2)
 sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
 print('wrote', OUT)

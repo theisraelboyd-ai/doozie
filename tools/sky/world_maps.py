@@ -56,12 +56,12 @@ pw = V('ADD', p, V('SCALE', V('SUBTRACT', wn.outputs['Color'], (0.5, 0.5, 0.5)),
 cont = nz(pw, 1.5, 12, 0.58, 0.25)
 ridge = M('POWER', M('SUBTRACT', 1.0, M('ABSOLUTE', M('SUBTRACT', M('MULTIPLY', nz(V('ADD', pw, (4, 2, 1)), 4.5, 10, 0.55), 2.0), 1.0))), 4.0)
 hgt = M('ADD', cont, M('MULTIPLY', ridge, M('MULTIPLY', SM(cont, 0.5, 0.65), 0.12)))
-SEA = 0.535
+SEA = 0.555
 land = SM(hgt, SEA, SEA + 0.004)
 # climate: moisture noise + latitude bands (deserts in the subtropics, forests at the equator and mid latitudes)
 moist = M('ADD', nz(V('ADD', pw, (9, 1, 5)), 2.5, 8, 0.55), M('MULTIPLY', M('SUBTRACT', M('ABSOLUTE', M('SUBTRACT', lat, 0.38)), 0.15), 0.9))
 elev = SM(hgt, SEA + 0.01, 0.78)
-veg = RAMP(moist, [(0.30, (0.62, 0.48, 0.30)), (0.42, (0.50, 0.42, 0.26)), (0.52, (0.24, 0.30, 0.13)), (0.66, (0.08, 0.18, 0.07))])
+veg = RAMP(moist, [(0.28, (0.66, 0.50, 0.30)), (0.38, (0.46, 0.38, 0.22)), (0.46, (0.20, 0.30, 0.10)), (0.60, (0.05, 0.16, 0.05))])
 rock = RAMP(elev, [(0.0, (0, 0, 0)), (0.35, (0.36, 0.32, 0.27)), (0.75, (0.48, 0.45, 0.42))])
 landc = MIX(SM(elev, 0.25, 0.6), veg, rock)
 landc = MIX(M('MULTIPLY', SM(nz(V('ADD', pw, (2, 8, 3)), 40, 6, 0.6), 0.3, 0.75), 0.25), landc, (0.18, 0.15, 0.11))   # fine variation
