@@ -72,6 +72,13 @@ try {
   if (race.moved.every(m => m > 400)) pass(`Computer cars race on (${race.moved.join(', ')} m in 30 s)`); else fail('AI race: ' + JSON.stringify(race));
   const season = await page.evaluate(async () => { const s = window.__shunt; window.__forestPlay.clock.lap += 1; await window.__h.wait(5); return window.__forestPlay.season(); });
   if (season !== season0) pass(`Seasons change as the leader laps (${season0} -> ${season})`); else fail(`Season stuck at ${season}`);
+  const tod = await page.evaluate(async () => { const s = window.__shunt, Q = window.__forestPlay, F = window.__forest; const sunI = () => s.scene.children.find(o => o.isDirectionalLight).intensity;
+    Q.day.day = 1; await window.__h.wait(1); const noon = sunI(); Q.day.day = 3; await window.__h.wait(1);
+    return { noon: +noon.toFixed(2), night: +sunI().toFixed(2), name: Q.tod(), lights: F.nightLights.visible, d0: Q.day.day }; });
+  if (tod.name === 'night' && tod.night < tod.noon * 0.4 && tod.lights) pass(`Time of day: night falls (sun ${tod.noon} -> ${tod.night}) and the fairy lights come on`); else fail('Time of day: ' + JSON.stringify(tod));
+  const shroom = await page.evaluate(() => { const F = window.__forest, Q = window.__forestPlay, s = window.__shunt; const m = window.__weapons.crateObjs().filter(c => c.base === 'magic');
+    return m.map(c => { const k = c.k, u = Q.oakU(k); return { u: +u.toFixed(2), lat: +Q.lat(c.x, c.z, k).toFixed(1) }; }); });
+  if (shroom.some(q => q.u > 0.4 && q.u < 0.6 && q.lat > 40)) pass(`A Magic Mushroom waits in the secret short cut through the Great Oak (${JSON.stringify(shroom)})`); else fail('Magic spot: ' + JSON.stringify(shroom));
   if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors in the page');
 } catch (e) { fail(String(e && e.message || e)); }
 await browser.close(); site.close();

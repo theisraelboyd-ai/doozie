@@ -448,6 +448,14 @@ KITS.forest = function (def) {
     ff.userData.dynamic = true; ff.userData.base = fa.slice(); ff.frustumCulled = false; addTo(ff); F.live.fire = ff;
     const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(F.live.glow, 3));
     const lp = new T.Points(lg, new T.PointsMaterial({ map: glowTex, color: 0xffc860, size: 4, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); lp.userData.dynamic = true; addTo(lp);
+    F.live.lant = lp;
+    // night: fairy lights floating along both verges all the way round, and fireflies round the camera (28-forest.js fades them in after dusk)
+    const na = [], nc = [], cc = new T.Color(); for (let k = 0; k < N; k += 14) for (const sd of [-1, 1]) { const e = sd * (F.road + 3 + rnd2() * 4); na.push(P[k].x + NRM[k].x * e, P[k].y + 2.5 + rnd2() * 2.5, P[k].z + NRM[k].z * e); cc.setHex([0xffd27a, 0xff9ad8, 0x9fe8ff, 0xc9ff9a][(k / 14 + (sd > 0 ? 1 : 0)) % 4]); nc.push(cc.r, cc.g, cc.b); }
+    const ng = new T.BufferGeometry(); ng.setAttribute('position', new T.Float32BufferAttribute(na, 3)); ng.setAttribute('color', new T.Float32BufferAttribute(nc, 3));
+    const nl = new T.Points(ng, new T.PointsMaterial({ map: glowTex, vertexColors: true, size: 3.2, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); nl.userData.dynamic = true; nl.frustumCulled = false; nl.visible = false; addTo(nl); F.nightLights = nl;
+    const fn = low ? 250 : 500, fb = new Float32Array(fn * 3); for (let q = 0; q < fn; q++) fb.set([(rnd2() - 0.5) * 160, rnd2() * 14, (rnd2() - 0.5) * 160], q * 3);
+    const fgg = new T.BufferGeometry(); fgg.setAttribute('position', new T.BufferAttribute(fb, 3));
+    const nf = new T.Points(fgg, new T.PointsMaterial({ map: glowTex, color: 0xeaff8a, size: 1.1, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); nf.userData.dynamic = true; nf.userData.base = fb.slice(); nf.frustumCulled = false; nf.visible = false; addTo(nf); F.nightFlies = nf;
     // flowers along the verges and over the meadow and village green
     const FL = [];
     for (let q = 0; q < 30000 && FL.length < (low ? 1500 : 3500); q++) { const k = Math.floor(rnd2() * N), mead = forestIn(k, 'Deer Meadow') >= 0 || inVillage(k), sd = rnd2() < 0.5 ? -1 : 1, e = sd * (F.verge + 0.5 + rnd2() * (mead ? 90 : 7)), x = P[k].x + NRM[k].x * e + TAN[k].x * (rnd2() - 0.5) * 4, z = P[k].z + NRM[k].z * e + TAN[k].z * (rnd2() - 0.5) * 4;
