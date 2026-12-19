@@ -376,7 +376,10 @@ driveCar = function (car, inp, dt) {
         const add = Math.min(want - f, 120 * dt); car.vel.x += fx * add; car.vel.y += fz * add;
         if (!car.spPad) { car.spPad = true; spSfx('boost.pad', car); }
       }
-      if (Math.sin(car.h) * fx + Math.cos(car.h) * fz > 0.5) boostKick(car, pd.full ? 1.1 : 0.8, pd.full ? 1.2 : 0.8);
+      // turbo flames and sparks only on the big launch strips into the halo jumps, where you really are boosted
+      // (12-19: on every kicker run-in too, cars spent a fifth of the race spitting sparks: "every car has sparks
+      // out the back, which looks strange"); the run-ins only bring you up to top speed
+      if (pd.full && Math.sin(car.h) * fx + Math.cos(car.h) * fz > 0.5 && typeof boostKick === 'function') boostKick(car, 1.1, 1.2);
       break;
     }
     if (car.spPad && !STARPORT.pads.some(pd => { let d = car.idx - pd.k0; if (d < 0) d += N; return d <= pd.len; })) car.spPad = false;
