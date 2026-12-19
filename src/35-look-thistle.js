@@ -464,9 +464,10 @@ function thTreeGeos() {
 // ---------- the sky: a Blender panorama (tools/sky/thistle_sky.py -> thistle_encode.py) ----------
 // The JPG holds t = x / (1 + x) of the light x (already scaled to game brightness), so the bright sun and cloud
 // tops still bloom; the shader turns it back. The fog takes the colour of the far haze in the picture, so the
-// game's own fields fade into the painted countryside without a seam. Size: 8k on Fancy, 4k otherwise, 2k on Low.
+// game's own fields fade into the painted countryside without a seam. Size: 4k, 2k on Low.
 const TH_SKY = { mesh: null, tex: {}, haze: null, env: null, url: '' };
-function thSkyFile() { const g = settings.gfx; return 'models/thistle/sky_' + (g === 'fancy' && Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) > 1700 ? '8k' : g === 'low' ? '2k' : '4k') + '.jpg'; }
+// (4k at most: the K16's Radeon 680M ran out of memory with 8k skies on Starport, 12-19. 4k is 32 MB on the GPU; the detail textures add ~22 MB)
+function thSkyFile() { return 'models/thistle/sky_' + (settings.gfx === 'low' ? '2k' : '4k') + '.jpg'; }
 function thLookSky() {
   const S = TH_SKY;
   if (!S.mesh) {

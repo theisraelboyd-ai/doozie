@@ -561,6 +561,15 @@ KITS.thistle = function (def) {
       for (let i = 0; i < 4; i++) for (const yy of [1.5, 5.5, 9]) blk(0x2c3440, s * (half + 3 + i * 4.6), yy, 8.1, 1.4, 1.7, 0.15, 0, g, { emissive: 0xffb74d, emissiveIntensity: 0.15 });
     }
     blk(0xece0c4, 0, 8, 0, half * 2, 4, 16, 0, g); // the room over the arch
+    if (LOOK) { // (look pass) timber framing, a stone plinth, chimneys and dormers on the inn
+      for (const s of [-1, 1]) { blk(0xa79f8e, s * (half + 10), 0, 0, 20.4, 0.9, 16.4, 0, g);
+        for (const e of [-1, 1]) for (let i = 0; i <= 6; i++) { const x = s * (half + 0.2 + i * 3.27); blk(0x3e2c1e, x, 0.9, e * 8.07, 0.3, 11.1, 0.2, 0, g);
+          if (i < 6 && i % 2 === 0) for (const yy of [4.2, 8.2]) { const b = blk(0x3e2c1e, x + s * 1.63, yy, e * 8.08, 0.18, 4.2, 0.12, 0, g); b.rotation.z = s * 0.66; } }
+        for (const e of [-1, 1]) blk(0x3e2c1e, s * (half + 20.07), 0.9, e * 4, 0.2, 11.1, 0.3, 0, g);
+        blk(0xa08f7c, s * (half + 16), 12, -2, 1.6, 9, 1.4, 0, g); blk(0x8f8070, s * (half + 16), 21, -2, 1.9, 0.4, 1.7, 0, g);
+        for (const xx of [6, 12]) { const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
+      }
+    }
     const roof = put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
     blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
     const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
