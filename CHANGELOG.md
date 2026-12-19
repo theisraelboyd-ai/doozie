@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B204 · 2026-12-19 · Thistlebridge gets its Blender-rendered sky, with fog matching the haze and reflections taken from the sky
 - B203 · 2026-12-19 · Thistlebridge look pass: real surface detail on stone, plaster, timber, tiles, slate, cobbles and grass, and modelled houses, inn, stalls, townsfolk, army, props, trees, castle walls, towers, gatehouses and the bridge arch (far fewer draw calls, too)
 - B202 · 2026-12-19 · Starport's photo sky is back on (4K, checked on the TV), with a safety net: if the graphics card ever runs out, the game reloads with the old sky
 - B201 · 2026-12-19 · Magical Forest squirrels, rabbits, hedgehogs and deer are smooth and round instead of faceted
