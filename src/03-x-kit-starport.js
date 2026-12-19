@@ -584,32 +584,19 @@ KITS.starport = function (def) {
     // boost pads (Quentin, 12-17: "flat and painted on the floor, think chevrons that glow, pulse or flash in
     // sequence"): flat glowing chevrons on the road that light up in a wave running forwards. Driving over them
     // pushes you up to boost speed (28-starport.js). They sit on the run-in to every kicker and up each warp turn.
+    // (12-19: every boost area is a road-wide strip that follows the road, pulsing forwards: 03-b-boost-strip.js)
     {
-      const sh = new T.Shape(); // a flat chevron pointing forwards (+z), 5 m wide
-      sh.moveTo(-2.6, -0.6); sh.lineTo(0, 1.4); sh.lineTo(2.6, -0.6); sh.lineTo(2.6, -1.8); sh.lineTo(0, 0.2); sh.lineTo(-2.6, -1.8); sh.closePath();
-      const geo = new T.ShapeGeometry(sh); geo.rotateX(Math.PI / 2); geo.scale(1, 1, -1); // lie flat, point along +z
-      const list = [], order = [], dm = new T.Object3D(); S.pads = [];
+      S.pads = [];
       const zone = (k0, k1, full) => {
         S.pads.push({ k0: ((k0 % N) + N) % N, len: k1 - k0, full });
-        let row = 0;
-        for (let k = k0; k <= k1; k += Math.max(1, Math.round(4 / SPACING)), row++) {
-          const kk = ((k % N) + N) % N, yaw = Math.atan2(TAN[kk].x, TAN[kk].z), pitch = -Math.atan(GRADE[kk]);
-          for (const lat of [-3.4, 3.4]) {
-            const p = trackPoint(kk, lat, 0.1);
-            dm.position.copy(p); dm.rotation.order = 'YXZ'; dm.rotation.set(pitch, yaw, 0); dm.scale.set(1, 1, 1); dm.updateMatrix();
-            list.push(dm.matrix.clone()); order.push(row);
-          }
-        }
+        addTo(boostStrip({ k0, n: k1 - k0, half: ROAD_W - 0.3, color: full ? 0xffd23f : 0xffb020 }));
       };
       for (const name of ['Halo jump', 'Home jump']) { // the launch strip into each jump
         const sc = (def.sections || []).find(x => x.name === name); if (!sc) continue;
         zone(Math.round(sc.from * N) - Math.round(90 / SPACING), Math.round(sc.from * N), true);
       }
       for (const g of S.gaps) zone(g.k0 - Math.round((S.kick + 34) / SPACING), g.k0 - Math.round((S.kick + 4) / SPACING), false); // kicker run-ins: up to full speed, no more (faster cars spun out over the gaps)
-      const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), list.length);
-      const c = new T.Color(0xffd23f); list.forEach((m, n) => { im.setMatrixAt(n, m); im.setColorAt(n, c); });
-      im.userData.dynamic = true; addTo(im);
-      S.chev = { im, order };
+      S.chev = null;
     }
     // the halo jump: a dotted line of light across space shows where the tractor line carries you, a launch
     // lip at the end of the road and a landing deck glowing on the other halo

@@ -70,7 +70,7 @@ function dunesPadAt(car) {
   const lat = dunesCarLat(car), cy = carY(car);
   for (const pd of DUNES.pads || []) {
     let d = car.idx - pd.k0; if (d < 0) d += N;
-    if (d <= pd.len && Math.abs(lat - pd.lat) < pd.w && Math.abs(cy - pd.y) < 3) return pd;
+    if (d <= pd.len && Math.abs(lat - (pd.latF ? pd.latF(car.idx) : pd.lat)) < pd.w && Math.abs(cy - pd.y) < 3) return pd;
   }
   return null;
 }
