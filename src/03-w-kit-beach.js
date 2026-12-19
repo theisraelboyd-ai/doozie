@@ -242,15 +242,16 @@ KITS.beach = function (def) {
 
   // beach huts: a striped box with a pitched roof, facing the road
   const roofGeo = new T.ConeGeometry(2.3, 1.4, 4); roofGeo.rotateY(Math.PI / 4);
-  function hut(x, z, yaw, colour) {
-    const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; addTo(g);
+  function hut(x, z, yaw, colour, size = 1, y = groundH(x, z)) {
+    const g0 = new T.Group(); g0.position.set(x, y, z); g0.rotation.y = yaw; addTo(g0);
+    const g = new T.Group(); g.scale.setScalar(size); g0.add(g); // (the outer group's own scale is the smash lane's pop-up)
     const body = mat(colour), trim = mat(0xffffff);
     mesh(boxGeo, body, 0, 1.6, 0, g).scale.set(3, 3.2, 3);
     for (const sx of [-0.9, 0.9]) mesh(boxGeo, trim, sx, 1.6, 0, g).scale.set(0.35, 3.22, 3.02);
     mesh(boxGeo, mat(0x6d4c41), 0, 1.2, 1.52, g).scale.set(1.1, 2.1, 0.05); // door
     mesh(roofGeo, mat(0xf5f0e8), 0, 3.9, 0, g).scale.set(1, 1, 1.05);
     mesh(boxGeo, mat(0xd7b98a), 0, 0.1, 1.9, g).scale.set(3.2, 0.2, 1.2); // little deck
-    return g;
+    return g0;
   }
   // palm tree: a leaning trunk of rings and a crown of leaves
   const ringGeo = new T.CylinderGeometry(0.32, 0.4, 1.3, 7), leafGeo = new T.BoxGeometry(0.9, 0.12, 4.2), nutGeo = new T.SphereGeometry(0.32, 6, 5);
@@ -370,12 +371,22 @@ KITS.beach = function (def) {
   // beach-hut alley: a row of huts on each side, close to the road
   const ha = sec('Beach-hut alley'), hutStart = Math.round(ha.from * N), hutEnd = Math.round(sec('Round the bay').from * N + 0.25 * (sec('Round the bay').to - sec('Round the bay').from) * N);
   let hc = 0;
-  // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, land side only, spaced out
-  for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) for (const s of [1]) {
-    const w = s * (edgeW(k) + 2.9), p = trackPoint(k, w);
-    const h = hut(p.x, p.z, yawAt(k) + (s > 0 ? -Math.PI / 2 : Math.PI / 2), pastel[(hc++) % pastel.length]);
-    // every other hut can be torn loose by the wave (kept out of the merge so it can move)
-    if (hc % 2 === 0) { h.userData.dynamic = true; BEACH.looseHuts.push({ g: h, home: h.position.clone(), yaw: h.rotation.y }); }
+  // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, spaced out.
+  // (12-19: "move those more onto the beach side... the users never meet them... more on the outside layer,
+  // a bit bigger, more interactive") now on the sea-side verge, where a car going wide smashes through them
+  // (src/29-d-beach-shanties.js); every one can be smashed and torn loose by the wave. None near the start
+  // of the seabed shortcut, so the way onto the sand stays open.
+  const hutGap = Math.max(3, Math.round(15 / SPACING)), hutSize = 1.35;
+  BEACH.hutLat = k => -(ROAD_W + 3.4); // across the road (sea side is -)
+  const hutFrom = Math.round(secAt('Seafront promenade', 0.22)), hutTo = Math.round(sec('Lifeguard cliff jump').from * N) - Math.round(25 / SPACING); // the whole beach front: promenade, alley, round the bay
+  for (let k = hutFrom; k < hutTo; k += hutGap) {
+    const p = trackPoint(k, BEACH.hutLat(k));
+    if (BEACH.cut) {
+      const rx = p.x - BEACH.cut.a.x, rz = p.z - BEACH.cut.a.z, along = rx * BEACH.cut.dx + rz * BEACH.cut.dz, off = Math.abs(-rx * BEACH.cut.dz + rz * BEACH.cut.dx);
+      if (Math.hypot(rx, rz) < 34 || (along > 0 && along < BEACH.cut.len && off < 10)) continue;
+    }
+    const h = hut(p.x, p.z, yawAt(k) + Math.PI / 2, pastel[(hc++) % pastel.length], hutSize, P[k].y);
+    h.userData.dynamic = true; BEACH.looseHuts.push({ g: h, home: h.position.clone(), yaw: h.rotation.y, k, size: hutSize });
   }
   // promenade: palms and blue lamp posts on the land side, a white sea rail on the sand side
   const lampM = mat(0x1e5aa8), globeM = mat(0xfffbe6, { emissive: 0xfff3c4, emissiveIntensity: 1.2 });
@@ -410,7 +421,7 @@ KITS.beach = function (def) {
     else if (r < 0.8) gull(p.x, groundH(p.x, p.z), p.z, false);
   }
   // gulls on the hut roofs and the rail, and a few circling over the bay
-  for (let n = 0; n < 4; n++) { const k = hutStart + Math.floor(rnd() * (hutEnd - hutStart)), p = trackPoint(k, edgeW(k) + 2.9); gull(p.x, groundH(p.x, p.z) + 4.4, p.z, false); }
+  for (let n = 0; n < 4 && BEACH.looseHuts.length; n++) { const h = BEACH.looseHuts[Math.floor(rnd() * BEACH.looseHuts.length)], p = trackPoint(h.k, BEACH.hutLat(h.k) - 5 - rnd() * 3); gull(p.x, groundH(p.x, p.z) + 0.2, p.z, false); } // on the sand behind the huts (a smashed hut would leave one in the air)
   const bayMid = trackPoint(secAt('Round the bay', 0.5), -60);
   for (let n = 0; n < 7; n++) gull(bayMid.x, 18 + rnd() * 10, bayMid.z, true);
 
@@ -540,7 +551,7 @@ KITS.beach = function (def) {
   }
   {
     const pts = [];
-    for (let k = hutStart + 4; k < hutEnd; k += Math.max(3, Math.round(9 / SPACING))) { const p = trackPoint(k, edgeW(k) + 2.9); pts.push({ x: p.x, y: groundH(p.x, p.z) + 4.5, z: p.z }); }
+    for (const h of BEACH.looseHuts) pts.push({ x: h.g.position.x, y: h.g.position.y + 6, z: h.g.position.z });
     bunting(pts);
     for (const [f0, f1] of promo) {
       const lp = [];
