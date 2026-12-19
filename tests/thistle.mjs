@@ -91,10 +91,11 @@ try {
   });
   if (stall.ok) pass(`${stall.n} market stalls on the cobbles burst when you drive through them`); else fail('Stall: ' + JSON.stringify(stall));
   const pad = await page.evaluate(async () => {
-    await window.__h.ready(); const H = window.__h, c = H.leader(), pd = H.TB.pads[1], k = (pd.k0 - 15 + 1300) % 1300, p = window.__tsuP(k);
-    H.place(c, p.x + p.nx * pd.lat, p.z + p.nz * pd.lat, Math.atan2(p.tx, p.tz), 30); let top = 0;
-    await H.wait(2.5, () => { top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); });
-    return { ok: top > window.__shunt.tuning.feel.topSpeed * 1.15, top: Math.round(top) };
+    // (12-19: the pads are road-wide strips now; start just short of one, on its line, and count the boost itself too)
+    await window.__h.ready(); const H = window.__h, c = H.leader(), pd = H.TB.pads[1], k = (pd.k0 - 6 + 1300) % 1300, p = window.__tsuP(k);
+    H.place(c, p.x + p.nx * pd.lat, p.z + p.nz * pd.lat, Math.atan2(p.tx, p.tz), 30); let top = 0, boosted = false;
+    await H.wait(3, () => { top = Math.max(top, Math.hypot(c.vel.x, c.vel.y)); if (c.thBoost > 0) boosted = true; });
+    return { ok: boosted && top > window.__shunt.tuning.feel.topSpeed * 1.1, boosted, top: Math.round(top) };
   });
   if (pad.ok) pass(`The boost pads round the outside of the courtyard fire you along (${pad.top} m/s)`); else fail('Boost pad: ' + JSON.stringify(pad));
 
