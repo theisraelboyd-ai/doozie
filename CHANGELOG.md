@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B201 · 2026-12-19 · Magical Forest squirrels, rabbits, hedgehogs and deer are smooth and round instead of faceted
 - B200 · 2026-12-19 · Sunfall Dunes look pass: modelled props with real surfaces (palms, mud-brick houses, tents, stalls, camels, people, pots, rocks, columns) and a Blender-rendered sky for each time of day
 - B199 · 2026-12-19 · Magical Forest skies use half the graphics memory (only the two times of day being blended are kept on the card)
 - B198 · 2026-12-19 · Magical Forest look pass: Blender-rendered photo skies for morning, midday, dusk and night (snowy peaks and wooded hills), and rebuilt trees, grass, ferns, toadstools, rocks, flowers, village houses, Great Oak, Lion Rock, road and ground. (Starport's photo sky can be tried at 4K by adding ?skyphoto to the address)
