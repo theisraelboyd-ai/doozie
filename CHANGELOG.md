@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B167 · 2026-12-19 · First real 3D models: a desert market corner on Test Hill, loaded in the background (blocky stand-ins until they arrive)
 - B166 · 2026-12-19 · Grown-up menus and HUD: dark panels with one amber accent, a proper racing typeface, real 3D car pictures with handling bars in car select, and controllers pick a car by pressing A on their own card then D-pad left/right
 - B165 · 2026-12-19 · Guests can switch between 💣 bomb, 🎁 throw a car a weapon and ⚡ boost a car; their tallies show on the phone and the TV
 - B164 · 2026-12-18 · Starport and Sunfall Dunes get a big look upgrade: space stations, traffic, nebula and lit halo walls on Starport; sphinx avenue, carved pyramid, colossi, flamingos, balloons and thousands of props on the Dunes
