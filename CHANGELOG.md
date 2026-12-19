@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B174 · 2026-12-19 · Tsunami Beach: each row of mansions is one continuous roof with glass bridges over the gaps, and a safe run-off past the end of each roof route
 - B173 · 2026-12-19 · Starport Loop: Hard computer cars stop running away (they boost only to catch up, never in the lead), respawned cars come back at race speed with 2 s grace, and the big planet hangs over the open side of whichever halo you're on
 - B172 · 2026-12-19 · Starport Loop: the road is a smooth curve, so fast cars stop making tiny hops every few metres, and jump sounds play only for real flights (fixes erratic jumps and distorted sound)
 - B171 · 2026-12-19 · Guest phones go full screen on the first tap (no more address bar)

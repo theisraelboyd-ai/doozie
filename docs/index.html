@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":173,"date":"2026-12-19","name":"Starport Loop: Hard computer cars stop running away (they boost only to catch up, never in the lead), respawned cars come back at race speed with 2 s grace, and the big planet hangs over the open side of whichever halo you're on"};
+const BUILD = {"n":174,"date":"2026-12-19","name":"Tsunami Beach: each row of mansions is one continuous roof with glass bridges over the gaps, and a safe run-off past the end of each roof route"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -20012,7 +20012,7 @@ function roofsPlace() {
     const mid = roofRoadNear(A.x + ux * len / 2, A.z + uz * len / 2), mx = A.x + ux * len / 2, mz = A.z + uz * len / 2;
     const roadSide = Math.sign(-(P[mid.k].x - mx) * uz + (P[mid.k].z - mz) * ux) || 1, reach = Math.ceil(Math.hypot(P[mid.k].x - mx, P[mid.k].z - mz) + 4);
     const W = Math.ceil(C.half + C.safe + 2), lo = roadSide > 0 ? -W : -Math.max(W, reach), hi = roadSide > 0 ? Math.max(W, reach) : W;
-    const ns = Math.ceil(len) + 11, nl = hi - lo + 1;
+    const ns = Math.ceil(len) + 41, nl = hi - lo + 1; // (to 35 m past the end: a car that lands across the road and runs off its far side is still safe)
     r.terr = new Float32Array(ns * nl); r.edge = new Float32Array(ns * nl); r.ns = ns; r.nl = nl; r.W = -lo; r.lo = lo; r.hi = hi; r.roadSide = roadSide;
     // the garden, eased up to the road surface over the last few metres before the road edge, so driving
     // on or off the route never meets a step (any step, even 0.7 m, throws a car into the sky)
@@ -20048,7 +20048,7 @@ function roofAt(x, z) {
   const W = TUNING.roofs.half + TUNING.roofs.safe; // the roofs and the gardens either side
   for (const r of mansions.routes) {
     const [s, l] = roofLocal(r, x, z);
-    if (s > -2 && s < r.len + 2 && roofOpen(r) && (Math.abs(l) < W || (l * r.roadSide > 0 && Math.abs(l) < Math.abs(r.roadSide > 0 ? r.hi : r.lo) - 1))) return { r, s, l };
+    if (s > -2 && s < r.len + 32 && roofOpen(r) && (Math.abs(l) < W || (l * r.roadSide > 0 && Math.abs(l) < Math.abs(r.roadSide > 0 ? r.hi : r.lo) - 1))) return { r, s, l };
   }
   return null;
 }
@@ -20058,15 +20058,19 @@ function roofAt(x, z) {
 function roofBuilt(r, s, l) {
   const C = TUNING.roofs; let h = -1e9;
   const side = Math.abs(l) - C.half; if (side > 1.6) return h; // off the side of the roofs: the garden (steep edge, never a sheer step)
-  r.mans.forEach((m, n) => {
-    if (s >= m.a && s <= m.b) h = Math.max(h, m.Y + C.lip * smooth01((s - (m.b - 4)) / 4)); // the roof, kicking up at its far end
-    else if (s > m.b && s < m.b + 8) h = Math.max(h, m.Y + C.lip - (s - m.b) * 4); // its far edge (steep, but never a sheer step)
-    else if (s < m.a) {
-      if (n === 0 && r.start === 'drive' && s > m.a - r.ramp * 3) h = Math.max(h, m.Y - (m.a - s) * (C.roofH + 0.7) / r.ramp); // the drive-up ramp
-      else if (n > 0 && s > m.a - 20) h = Math.max(h, m.Y - (m.a - s) * 0.95); // a canvas awning up from the garden
-    }
-  });
+  // (Quentin 12-19: "make it just a continuous roof over the top of them... the cars keep spazzing out
+  // as they go over the jumps") one roof from the first mansion to the last, bridged across the gaps,
+  // in a straight line; the kick to fly back onto the road is at the very end
+  const m0 = r.mans[0], m1 = r.mans[r.mans.length - 1], Y1 = roofLine(r, m1.b);
+  if (s >= m0.a && s <= m1.b) h = roofLine(r, s) + C.lip * smooth01((s - (m1.b - 4)) / 4);
+  else if (s > m1.b && s < m1.b + 8) h = Y1 + C.lip - (s - m1.b) * 4; // the far edge (steep, but never a sheer step)
+  else if (s < m0.a && r.start === 'drive' && s > m0.a - r.ramp * 3) h = m0.Y - (m0.a - s) * (C.roofH + 0.7) / r.ramp; // the drive-up ramp
   return side > 0 ? h - side * 5 : h;
+}
+// the roof's height at s: a straight line from the first mansion's roof to the last one's
+function roofLine(r, s) {
+  const m0 = r.mans[0], m1 = r.mans[r.mans.length - 1], u = m1.b > m0.a ? Math.max(0, Math.min(1, (s - m0.a) / (m1.b - m0.a))) : 0;
+  return m0.Y + (m1.Y - m0.Y) * u;
 }
 // ground on a route: the built height or the garden, whichever is higher; null on the road itself
 function roofGround(x, z, k) {
@@ -20113,17 +20117,25 @@ function roofsBuild() {
       } }
     r.mans.forEach((m, i) => {
       const mid = (m.a + m.b) / 2, L = m.b - m.a, W = C.half * 2 + 2, base = Math.min(roofTerr(r, m.a, 0), roofTerr(r, m.b, 0), roofTerr(r, mid, C.half), roofTerr(r, mid, -C.half)) - 2;
-      const wall = M(pastel[n++ % pastel.length]), hgt = m.Y - 0.3 - base;
+      const ya = roofLine(r, m.a), yb = roofLine(r, m.b), ym = (ya + yb) / 2, tilt = Math.atan2(yb - ya, L);
+      const wall = M(pastel[n++ % pastel.length]), hgt = Math.min(ya, yb) - 0.3 - base;
       box(wall, mid, 0, base + hgt / 2, W, hgt, L);
-      box(roofM, mid, 0, m.Y - 0.15, W + 0.6, 0.3, L + 0.6); // the flat roof you drive on
-      for (const side of [-1, 1]) for (let f = 0; f < 2; f++) box(glassM, mid, side * (W / 2 + 0.05), m.Y - 2.2 - f * 2.6, 0.2, 1.4, L * 0.8); // glass bands down each side
-      box(glassM, m.b + 0.05, 0, m.Y - 2.2, W * 0.8, 1.4, 0.2);
-      box(poolM, mid - L * 0.15, C.half * 0.55, m.Y + 0.02, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
-      const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, m.Y + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); // the kick
+      box(roofM, mid, 0, ym - 0.15, W + 0.6, 0.3, L / Math.cos(tilt) + 0.6, -tilt); // the roof you drive on
+      // a roofed bridge on to the next mansion: the roof carries straight on
+      const nx = r.mans[i + 1];
+      if (nx) {
+        const ga = m.b, gb = nx.a, gm = (ga + gb) / 2, gl = gb - ga, y0 = roofLine(r, ga), y1 = roofLine(r, gb), gt = Math.atan2(y1 - y0, gl);
+        box(roofM, gm, 0, (y0 + y1) / 2 - 0.15, W + 0.6, 0.3, gl / Math.cos(gt) + 0.6, -gt);
+        for (const sd of [-1, 1]) box(glassM, gm, sd * (W / 2), (y0 + y1) / 2 - 1.6, 0.25, 2.6, gl + 0.6); // its glass sides
+        const gbase = Math.min(roofTerr(r, ga, 0), roofTerr(r, gb, 0)) - 2; box(wall, gm, 0, gbase + (Math.min(y0, y1) - 3.2 - gbase) / 2, 3, Math.min(y0, y1) - 3.2 - gbase, gl); // and a pillar under it
+      }
+      for (const side of [-1, 1]) for (let f = 0; f < 2; f++) box(glassM, mid, side * (W / 2 + 0.05), ym - 2.2 - f * 2.6, 0.2, 1.4, L * 0.8); // glass bands down each side
+      if (!nx) box(glassM, m.b + 0.05, 0, yb - 2.2, W * 0.8, 1.4, 0.2);
+      box(poolM, mid - L * 0.15, C.half * 0.55, ym + 0.12, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
+      if (!nx) { const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, yb + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); } // the kick, at the very end
       if (i === 0 && r.start === 'drive') { const rise = C.roofH + 0.7, ang = Math.atan(rise / r.ramp); box(rampM, m.a - r.ramp / 2, 0, m.Y - rise / 2 - 0.2, W - 2, 0.5, r.ramp / Math.cos(ang), -ang); }
       // a big arrow painted along the roof
-      { const tx = roofTextures(), pl = new T.Mesh(new T.PlaneGeometry(C.half * 1.1, L * 0.8), new T.MeshBasicMaterial({ map: tx.arrow, transparent: true, depthWrite: false })); const p = at(mid, 0); pl.position.set(p.x, m.Y + 0.06, p.z); pl.rotation.order = 'YXZ'; pl.rotation.set(-Math.PI / 2, yaw + Math.PI, 0); trackGroup.add(pl); }
-      if (i > 0) for (let st = 0; st < 6; st++) { const ang = Math.atan(0.95), wd = (W - 2) / 6; box(st % 2 ? awnA : awnB, m.a - 3.5, -(W - 2) / 2 + wd * (st + 0.5), m.Y - 3.4, wd, 0.2, 7 / Math.cos(ang), -ang); } // striped awning
+      { const tx = roofTextures(), pl = new T.Mesh(new T.PlaneGeometry(C.half * 1.1, L * 0.8), new T.MeshBasicMaterial({ map: tx.arrow, transparent: true, depthWrite: false })); const p = at(mid, 0); pl.position.set(p.x, ym + 0.08, p.z); pl.rotation.order = 'YXZ'; pl.rotation.set(-Math.PI / 2, yaw + Math.PI, 0); trackGroup.add(pl); }
     });
   }
 }
@@ -20180,7 +20192,7 @@ aiInput = function (car, dt) { const o = rfBaseAiInput(car, dt); if (car.roofLin
 const rfBaseStartMatch = startMatch;
 startMatch = function (...a) { mansions.greedy.clear(); return rfBaseStartMatch(...a); };
 
-window.__roofs = { sections: () => (curTrack.sections || []).map(x => x.name), roofs: mansions, roofAt, roofBuilt, roofTerr, roofLocal, ground: roofGround };
+window.__roofs = { line: (n, s) => roofLine(mansions.routes[n], s), sections: () => (curTrack.sections || []).map(x => x.name), roofs: mansions, roofAt, roofBuilt, roofTerr, roofLocal, ground: roofGround };
 
 // ===== src/29-beach-smash.js =====
 // ---------- Tsunami Beach: spectators smash the scenery ----------
