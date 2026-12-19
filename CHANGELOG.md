@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B169 · 2026-12-19 · Starport Loop: a big nearby planet and darker space, and the U-turns are smooth (no more bumping on the tractor line, so no judder of sound, sparks and rumble, and the turn shot stays on one car)
 - B168 · 2026-12-19 · Boost pads on every track are now road-wide pulsing chevron strips that follow the road; on the Dunes the horizon pyramid no longer sits over the track after the jumps, and the three-road fork widens then divides
 - B167 · 2026-12-19 · First real 3D models: a desert market corner on Test Hill, loaded in the background (blocky stand-ins until they arrive)
 - B166 · 2026-12-19 · Grown-up menus and HUD: dark panels with one amber accent, a proper racing typeface, real 3D car pictures with handling bars in car select, and controllers pick a car by pressing A on their own card then D-pad left/right
