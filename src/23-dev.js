@@ -267,15 +267,18 @@ async function devCheckNewer() {
   } catch (e) {}
   devBar();
   const racing = state === 'race' || state === 'countdown' || state === 'lab' || devMenuOpen;
-  if (devNewer && !racing) devLoadNewest();
+  if (devNewer && !racing && IS_DEV) devLoadNewest(); // the live game only lights the button up
 }
-// two small buttons under the build tag: Update and Full screen
+// two small buttons under the build tag: Update and Full screen. The live game shows them too
+// (fainter, top left), so the TV can pick up a new build; guest phones never do.
+const SHOW_UPDATE = IS_DEV || !JOIN_CODE;
 let devBarEl = null;
 function devBar() {
-  if (!IS_DEV) return;
+  if (!SHOW_UPDATE) return;
   if (!devBarEl) {
     devBarEl = document.createElement('div');
-    devBarEl.style.cssText = 'position:fixed;left:8px;top:30px;z-index:40;display:flex;gap:6px';
+    devBarEl.style.cssText = 'position:fixed;left:8px;top:' + (IS_DEV ? 30 : 8) + 'px;z-index:40;display:flex;gap:6px' + (IS_DEV ? '' : ';opacity:.45');
+    if (!IS_DEV) { devBarEl.onmouseenter = () => devBarEl.style.opacity = '1'; devBarEl.onmouseleave = () => devBarEl.style.opacity = '.45'; }
     const mk = (id, txt, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = txt; b.style.cssText = 'font:700 12px system-ui,sans-serif;color:#fff;background:rgba(10,20,40,.75);border:1px solid rgba(255,255,255,.45);border-radius:6px;padding:3px 9px;cursor:pointer'; b.addEventListener('click', e => { e.stopPropagation(); fn(); b.blur(); }); devBarEl.appendChild(b); return b; };
     mk('devUpdate', '⟳ Update', () => { if (devNewer) devLoadNewest(); else { toast('Checking for a newer build…'); devCheckNewer().then(() => { if (!devNewer) toast(`B${BUILD.n} is the newest build`); else devLoadNewest(); }); } });
     mk('devFull', '⛶ Full screen', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Press F11 for full screen')); });
@@ -285,7 +288,7 @@ function devBar() {
   const t = devNewer ? `⟳ Load ${devNewer.n ? 'B' + devNewer.n : 'the new build'}` : '⟳ Update';
   if (u.textContent !== t) { u.textContent = t; u.style.background = devNewer ? '#2e7d32' : 'rgba(10,20,40,.75)'; }
 }
-if (IS_DEV) { devBar(); setInterval(devCheckNewer, 20000); setTimeout(devCheckNewer, 4000); }
+if (SHOW_UPDATE) { devBar(); setInterval(devCheckNewer, IS_DEV ? 20000 : 60000); setTimeout(devCheckNewer, 4000); }
 try { const was = sessionStorage.getItem('doozie-dev-updated'); if (was) { sessionStorage.removeItem('doozie-dev-updated'); setTimeout(() => toast(`New build: B${BUILD.n} loaded (was B${was})`), 600); } } catch (e) {}
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };

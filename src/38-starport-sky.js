@@ -10,7 +10,9 @@
 // line and the thin blue air on top. Until the pictures arrive (or with TUNING.skyPhoto.on = 0) the old
 // painted sky stays, so nothing is ever missing.
 // Cost: one big sphere drawn first, no depth (cheaper than the dome, star points and planets it replaces).
-TUNING.skyPhoto = { on: 1, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25, big: 0 };
+TUNING.skyPhoto = { on: 0, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25, big: 0 }; // (off since B197 until checked on the K16)
+// ?photosky=4 (or 2, 8) in the address turns it on for that visit at that size, to test on the K16
+if (URLQ.has('photosky')) { TUNING.skyPhoto.on = 1; TUNING.skyPhoto.force = Number(URLQ.get('photosky')) || 4; }
 TUNING_RANGES.skyPhoto = {
   on: [0, 1, 1, 'Starport: photo sky (0 = old painted sky)'],
   exposure: [0.2, 8, 0.1, 'Starport: sky brightness'],
@@ -23,6 +25,7 @@ const SKYP = { mesh: null, tex: null, size: null, env: null, old: [], worldMat: 
 // which picture: the 8K one only where it pays (Fancy, a big screen, a GPU that takes it)
 function skypSize() {
   const max = renderer.capabilities.maxTextureSize || 4096, touch = matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (TUNING.skyPhoto.force) return [2, 4, 8].includes(TUNING.skyPhoto.force) ? TUNING.skyPhoto.force : 4;
   if (settings.gfx === 'low') return 2;
   // (B195: the 8K sky + 8K world maps, ~450 MB of graphics memory, crashed the K16's GPU into a white page; 8K only by choice now)
   if (TUNING.skyPhoto.big && settings.gfx === 'fancy' && max >= 8192 && !touch && Math.max(innerWidth, innerHeight) * devicePixelRatio >= 1200) return 8;
@@ -77,7 +80,7 @@ function skypBuild() {
     } catch (e) { console.warn('photo sky reflections:', e); }
     SKYP.ready = true;
   });
-  if (TUNING.skyPhoto.world && S.world) skypWorld(S.world, built, Math.min(want, 4));
+  if (TUNING.skyPhoto.world && S.world) skypWorld(S.world, built, TUNING.skyPhoto.force ? want : Math.min(want, 4));
 }
 
 // ---- the big world with Blender maps ----

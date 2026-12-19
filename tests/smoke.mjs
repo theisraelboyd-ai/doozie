@@ -71,6 +71,7 @@ try {
   await live.goto(`${site.url}?live&peerhost=127.0.0.1&peerport=${peers.port}`);
   await waitFor(live, () => !!window.__dev, null, 30000, 'live page did not load');
   if (await live.evaluate(() => !document.getElementById('devTag'))) pass('No dev tag on the live game'); else fail('Dev tag showed on the live game');
+  if (await live.evaluate(() => !!document.getElementById("devUpdate"))) pass("Live game has the Update button"); else fail("No Update button on the live game");
 
   if (errors.length) fail('Console errors:\n      ' + errors.join('\n      ')); else pass('No console errors');
 } catch (e) { console.log('      stopped: ' + e.message); }

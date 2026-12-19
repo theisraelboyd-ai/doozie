@@ -4,6 +4,13 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B197 · 2026-12-19 · Starport's new photo sky switched off for now (it blanked the screen on the TV); the old Starport sky is back while it's fixed
+- B196 · 2026-12-19 · The live game gets a faint ⟳ Update and ⛶ Full screen button top left (bright on hover); Update lights up green when a newer build is out. Guest phones don't show it
+- B195 · 2026-12-19 · Starport: a photoreal Blender sky, with the real NASA Milky Way, rendered planets and nebulae, Blender maps on the big world, sun lens glare, a sharper sky and a deck that reflects it
+- B194 · 2026-12-19 · At night, headlights light the road but no longer blow out the car in front to white
+- B193 · 2026-12-19 · Cars and weapons no longer go near-black on Beach, Dunes and at night; the rocket launcher is slate grey, roof weapons are sized to each car, the buggy's weapons clear its light bar, the flamethrower no longer whites out your own car, and missile smoke is lighter
+- B192 · 2026-12-19 · Every weapon redesigned in the new look with its own moment: the nuke gets a warning circle, sky beam, white flash and mushroom cloud; mines pop spikes, ping and throw shrapnel; oil splashes and catches fire when something explodes on it (burning oil sets cars alight); the roof machine gun throws out brass and its barrels glow hot
+- B191 · 2026-12-19 · New stylised bodies for all 5 cars and a new missile launcher, with bigger weapon effects: missile smoke trails, tracers, a particle flamethrower and fireball explosions with smoke and debris
 - B190 · 2026-12-19 · Magical Forest: the Magic Mushroom sits in the Great Oak short cut with lighter gravity and a trippier wavy screen, and the time of day moves on every half lap (dusk, then dark night with fairy lights and headlights)
 - B189 · 2026-12-19 · Starport Loop: turbo flames and sparks show only on the big launch strips into the halo jumps, not on every small run-in pad
 - B188 · 2026-12-19 · Tsunami Beach: roof jumps no longer fling cars sky-high at boost speed; the ramps lift you gently onto the roofs and the jump off the last roof is controlled
