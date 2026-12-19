@@ -135,6 +135,13 @@ function starportTick(dt, t) {
     m.position.set(c.pos.x + NRM[k].x * (l2 - lat), (c.gy || 0) + y2, c.pos.z + NRM[k].z * (l2 - lat));
     const side = Math.cos(c.h) * NRM[k].x - Math.sin(c.h) * NRM[k].z; // the car's own +x against the road's left
     m.rotation.z = th * (side >= 0 ? 1 : -1); c.spRolled = true;
+    // the weapon on the roof goes round with the car (Quentin, 12-19: they stayed in the middle of the tube):
+    // it rides the car's body, so set it again from the rolled body (the weapons code placed it before the roll)
+    if (c.mount) {
+      const b = m.userData.body; m.updateMatrixWorld(true);
+      if (b) { b.matrixWorld.decompose(c.mount.position, c.mount.quaternion, c.mount.scale); c.mount.scale.set(1, 1, 1); }
+      else { c.mount.position.copy(m.position); c.mount.quaternion.copy(m.quaternion); }
+    }
     c.mesh.shadow.visible = false; c.mesh.ring.visible = false;
   }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }

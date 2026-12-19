@@ -190,18 +190,21 @@ function spWorld(sky) {
   const sun = new T.Vector3(1, 0.35, -0.55).normalize(); // lit from one side, so it shows a day side, a night side and the line between (more dramatic than full on)
   const U = { uSun: { value: sun }, uRot: { value: new T.Matrix3() }, uT: { value: 0 } };
   const vert = 'uniform mat3 uRot; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV; void main(){ vP = position; vN = uRot * normal; vVN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }';
-  const m = new T.Mesh(new T.SphereGeometry(R, 128, 96), new T.ShaderMaterial({ uniforms: U, fog: false, vertexShader: vert, fragmentShader: SP_WORLD_FRAG }));
-  m.position.copy(at); m.rotation.set(0.35, 0, 0.2); m.updateMatrix(); U.uRot.value.setFromMatrix4(m.matrix); m.frustumCulled = false; m.renderOrder = -10; sky.add(m);
+  // (painted on the background, never a thing in the scene: drawn first, with no depth, so every car, ship and
+  // piece of the halo is always in front of it, whatever the camera does. Quentin, 12-19: in the U-turn shot
+  // it swallowed the cars)
+  const m = new T.Mesh(new T.SphereGeometry(R, 128, 96), new T.ShaderMaterial({ uniforms: U, fog: false, vertexShader: vert, fragmentShader: SP_WORLD_FRAG, depthTest: false, depthWrite: false }));
+  m.position.copy(at); m.rotation.set(0.35, 0, 0.2); m.updateMatrix(); U.uRot.value.setFromMatrix4(m.matrix); m.frustumCulled = false; m.renderOrder = -19; sky.add(m);
   // the air: a thin blue glow just round the edge, on the day side
   const air = new T.Mesh(new T.SphereGeometry(R * 1.015, 96, 64), new T.ShaderMaterial({
-    uniforms: U, fog: false, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: U, fog: false, transparent: false, depthWrite: false, depthTest: false, blending: T.AdditiveBlending, // (drawn with the background, before anything else)
     vertexShader: vert,
     fragmentShader: `uniform vec3 uSun; varying vec3 vP; varying vec3 vN; varying vec3 vVN; varying vec3 vV;
       void main(){ float d = max(dot(normalize(vVN), normalize(vV)), 0.0), f = pow(1.0 - d, 5.0) * smoothstep(0.0, 0.08, d);
         float day = smoothstep(-0.25, 0.35, dot(normalize(vN), normalize(uSun)));
         gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * f * 1.4 * day, 1.0); }`,
   }));
-  air.position.copy(at); air.frustumCulled = false; air.renderOrder = -9; sky.add(air);
+  air.position.copy(at); air.frustumCulled = false; air.renderOrder = -18; sky.add(air);
   return { m, air, U, side: -1 };
 }
 KITS.starport = function (def) {
@@ -626,12 +629,12 @@ KITS.starport = function (def) {
       c.setHSL(0.55 + rnd() * 0.15, 0.5, 0.6 + rnd() * 0.4); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
-    const stars = new T.Points(g, new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false })); stars.frustumCulled = false; sky.add(stars);
+    const stars = new T.Points(g, new T.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false })); stars.frustumCulled = false; stars.renderOrder = -21; sky.add(stars); // (background: drawn before the near world, which covers them)
     const planet = (r, cols, x, y, z, ring) => {
       const pc = document.createElement('canvas'); pc.width = 512; pc.height = 256;
       const px = pc.getContext('2d'); for (let yy = 0; yy < 256; yy += 8) { px.fillStyle = cols[(yy / 8 + Math.floor(Math.sin(yy * 0.13) * 2 + 2)) % cols.length]; px.fillRect(0, yy, 512, 8 + Math.sin(yy) * 3); }
       const t = new T.CanvasTexture(pc); t.colorSpace = T.SRGBColorSpace;
-      const m = new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: t, fog: false })); m.position.set(x, y, z); m.rotation.set(0.3, 0, 0.35); sky.add(m);
+      const m = new T.Mesh(new T.SphereGeometry(r, 48, 32), new T.MeshBasicMaterial({ map: t, fog: false })); m.position.set(x, y, z); m.rotation.set(0.3, 0, 0.35); m.renderOrder = -21; sky.add(m);
       if (ring) { const rg = new T.Mesh(new T.RingGeometry(r * 1.3, r * 2, 64), new T.MeshBasicMaterial({ color: 0xe8d6b0, transparent: true, opacity: 0.5, side: T.DoubleSide, fog: false })); rg.position.copy(m.position); rg.rotation.set(1.2, 0.3, 0); sky.add(rg); }
     };
     planet(600, ['#c97a4a', '#e0a46c', '#b5653b', '#f0c48c', '#9c5331', '#d98f5a'], 1900, 2600, 2700, true);
