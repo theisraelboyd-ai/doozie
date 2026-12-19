@@ -125,6 +125,7 @@
   .pk-sub { font-size: 13px; color: var(--mute); margin-top: 3px; min-height: 17px; }
   body.netclient .pick .arr { visibility: hidden; } body.netclient .pk-body { cursor: default; }
   #go { margin-top: min(16px, 2vh); font-family: var(--disp); font-style: italic; font-size: 30px; font-weight: 800; letter-spacing: 6px; text-transform: uppercase; padding: 13px 86px 13px 80px; border-radius: 0; border: 0; background: var(--acc); color: var(--acc-ink); cursor: pointer; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: transform .1s, filter .1s; }
+  #go:not(.padfocus):not(:hover) { background: rgba(227,168,58,.16); color: var(--acc); box-shadow: inset 0 0 0 2px var(--acc); }
   #go:hover { filter: brightness(1.08); } #go:active { transform: translateY(2px); }
   .lb-hint { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--mute); display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; align-items: center; }
   .lb-hint > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -137,7 +138,14 @@
   .padfocus { outline: 2px solid var(--acc) !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(227,168,58,.16), 0 10px 30px rgba(0,0,0,.4) !important; }
   .slot.padfocus { transform: translateY(-3px); border-color: var(--acc); outline: 0 !important; background: var(--panel-hi); }
   .slot.padfocus::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--acc); pointer-events: none; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
-  #go.padfocus { outline: 0 !important; box-shadow: none !important; filter: brightness(1.12) drop-shadow(0 0 14px rgba(227,168,58,.55)); }
+  /* START is amber all the time, so its highlight is a white frame round it plus side markers */
+  .go-wrap { position: relative; display: inline-block; margin-top: min(16px, 2vh); padding: 6px; }
+  .go-wrap #go { margin-top: 0; }
+  .go-wrap::before { content: ''; position: absolute; inset: 0; border: 3px solid #fff; opacity: 0; transform: scale(.96); transition: opacity .12s, transform .12s; pointer-events: none; border-radius: var(--r); }
+  .go-wrap::after { content: '▶'; position: absolute; left: -34px; top: 50%; transform: translateY(-50%); color: #fff; font-size: 22px; opacity: 0; transition: opacity .12s; }
+  .go-wrap:has(#go.padfocus)::before { opacity: 1; transform: none; }
+  .go-wrap:has(#go.padfocus)::after { opacity: 1; animation: nudge .9s ease-in-out infinite; }
+  #go.padfocus { outline: 0 !important; box-shadow: none !important; filter: brightness(1.15); transform: scale(1.03); }
   #btnLeave { display: none; } body.netclient #btnLeave { display: inline-block; } body.netclient #btnJoin, body.netclient #phoneJoin { display: none; }
   /* ---- settings drawer ---- */
   #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 92vw; z-index: 40; background: rgba(13,15,18,.97); border-left: 1px solid var(--line); padding: 20px 22px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.45); }
@@ -297,7 +305,7 @@
     <div class="pick" id="pickTrack"><button class="arr" id="trackPrev" aria-label="Previous track">&#8249;</button><div class="pk-body" id="btnTrack"><div class="pk-lbl">TRACK</div><div class="pk-val" id="optTrack"></div><div class="pk-sub" id="trackSub"></div></div><button class="arr" id="trackNext" aria-label="Next track">&#8250;</button></div>
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
-  <button id="go">START</button>
+  <div class="go-wrap"><button id="go">START</button></div>
   <div class="lb-hint" id="lbHint"><span><i class="pb">A</i> join · select</span><span><i class="pb sq">D-pad</i> move</span><span><i class="pb sq">LB</i><i class="pb sq">RB</i> change car, track or mode</span><span><i class="pb">A</i> on your own card · pick a car</span><span><i class="pb sq">START</i> race</span></div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">Settings</button>
