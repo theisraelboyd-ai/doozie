@@ -5,6 +5,11 @@ let roomCode = '', peerHost = null, phoneStateT = 0, viewerCount = 0;
 const touchInput = { st: 0, thr: 0, boost: false, fire: false };
 const CHEERS = ['👏', '😂', '😱', '🔥', '👻', '🦶'];
 const POWER_CD = { rocket: 12, boost: 10, bigfoot: 20, ghost: 20 };
+// "Rocket the leader" from a watching phone isn't a sure hit (Quentin 12-19: unfair on the kid in front):
+// it's aimed where the leader is heading, off by up to `rocketSpread` metres, and doesn't home in
+TUNING.viewer = { rocketSpread: 10, rocketLead: 0.6 };
+TUNING_RANGES.viewer = { rocketSpread: [0, 25, 0.5, 'Viewer rocket: how far off it can land (m)'], rocketLead: [0, 1.2, 0.05, 'Viewer rocket: how well it leads the car'] };
+function viewerName(p) { return p.name || 'Viewer ' + (p.viewerNo || ''); }
 
 function slotTaken(t) { return t === 'pad' || t === 'phone' || t === 'touch' || t === 'net'; }
 function remoteSlot(t) { return t === 'phone' || t === 'net'; }
@@ -24,7 +29,7 @@ function seatPhone(p) {
   buildMenu();
 }
 function sayHello(p) {
-  if (p.role === 'viewer') phoneSend(p, { t: 'hello', role: 'viewer', name: 'VIEWER ' + p.viewerNo, css: '#7e57c2' });
+  if (p.role === 'viewer') phoneSend(p, { t: 'hello', role: 'viewer', name: viewerName(p).toUpperCase(), css: '#7e57c2' });
   else phoneSend(p, { t: 'hello', role: 'player', name: COLORS[p.slot].name, css: COLORS[p.slot].css });
   phoneSend(p, { t: 'state', s: state, free: freeCars(), viewers: viewers().length });
   if (p.net) { phoneSend(p, netLobbyMsg()); if (state !== 'menu') netSendSetup(p); }
@@ -37,7 +42,8 @@ function unseatPhone(p, kicked) {
 function seatWaitingPhones() { while (phoneWaiting.length) { const p = phoneWaiting.shift(); if (p.conn && p.role === 'player') seatPhone(p); } }
 function makeViewer(p) {
   if (p.slot >= 0) unseatPhone(p, false);
-  p.role = 'viewer'; if (!p.viewerNo) p.viewerNo = ++viewerCount;
+  const was = p.role; p.role = 'viewer'; if (!p.viewerNo) p.viewerNo = ++viewerCount;
+  if (was !== 'viewer' && !p.chopper) toast(`👀 <b>${viewerName(p)}</b> is watching`);
   sayHello(p); setJoinPanelCount();
 }
 
@@ -218,6 +224,7 @@ window.addEventListener('resize', applyViewShift);
 function showCheer(e, p) {
   const el = document.createElement('div');
   el.className = 'cheer'; el.textContent = e;
+  if (p) { const n = document.createElement('div'); n.textContent = viewerName(p); n.style.cssText = 'font:900 16px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 2px 0 #000;margin-top:-6px'; el.appendChild(n); } // who sent it
   el.style.left = (8 + Math.random() * 84) + '%';
   el.style.setProperty('--drift', ((Math.random() - 0.5) * 120) + 'px');
   document.body.appendChild(el);
@@ -230,14 +237,17 @@ function viewerPower(p, k) {
   if (state !== 'race') { phoneSend(p, { t: 'msg', text: 'Powers work during a race' }); return; }
   const alive = activeCars().filter(c => c.alive && !c.falling);
   if (!alive.length) return;
-  const who = `<b style="color:#b39ddb">Viewer ${p.viewerNo}</b>`;
+  const who = `👀 <b style="color:#b39ddb">${viewerName(p)}</b>`;
   if (k === 'bigfoot' || k === 'ghost') {
     if (creature) { phoneSend(p, { t: 'msg', text: 'Another creature is on the track – try again in a moment' }); return; }
     if (!(k === 'bigfoot' ? spawnBigfoot() : spawnGhost())) return;
     toast(k === 'bigfoot' ? `${who} sent in <b>BIGFOOT</b>!` : `${who} summoned the <b>Ghost car</b>!`);
   } else if (k === 'rocket') {
     const lead = alive.reduce((a, b) => (b.prog > a.prog ? b : a));
-    spawnRocket(lead, null, false, 0x7e57c2, 0x651fff, 0.9);
+    const V = TUNING.viewer, dur = 0.9, a = Math.random() * Math.PI * 2, r = V.rocketSpread * Math.sqrt(Math.random());
+    const x = lead.pos.x + lead.vel.x * dur * V.rocketLead + Math.cos(a) * r, z = lead.pos.z + lead.vel.y * dur * V.rocketLead + Math.sin(a) * r;
+    const sf = surfaceAt(x, z, carY(lead) + 2);
+    spawnRocket(null, new T.Vector3(x, sf.y, z), false, 0x7e57c2, 0x651fff, dur);
     toast(`${who} fired a rocket at <b style="color:${lead.color.css}">${lead.color.name}</b>!`);
   } else if (k === 'boost') {
     const back = alive.reduce((a, b) => (b.prog < a.prog ? b : a));
