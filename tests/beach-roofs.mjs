@@ -61,6 +61,27 @@ try {
     else fail('Roof route: ' + JSON.stringify(r));
     if (r.vmax > r.topSpeed * 1.1) pass(`${r.name}: the boost strips on the roofs push you past top speed (${r.vmax} m/s, top speed ${r.topSpeed})`); else fail('Roof boost: ' + JSON.stringify(r));
   }
+  // (Quentin 12-19 15:35: "they throw players super high into the air when we go over the mansions") flat out
+  // at full boost speed a car stays on the roofs instead of flying over the first ones
+  const fast = await page.evaluate(async () => {
+    const s = window.__shunt, R = window.__roofs, P = window.__tsuP, out = [];
+    for (const n of [0, 1]) {
+      const rt = R.roofs.routes[n], c = s.cars[1], V = 46, s0 = rt.mans[0].a - 30, h = Math.atan2(rt.ux, rt.uz);
+      const x = rt.A.x + rt.ux * s0, z = rt.A.z + rt.uz * s0;
+      c.alive = true; c.falling = false; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0; c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * V, Math.cos(h) * V);
+      let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
+      let worst = 0; const t1 = performance.now(), m0 = rt.mans[0], mL = rt.mans[rt.mans.length - 1];
+      while (performance.now() - t1 < 5000 && c.alive && !c.falling) {
+        await new Promise(r => setTimeout(r, 20));
+        const [ss] = R.roofLocal(rt, c.pos.x, c.pos.z); c.h = h; if (Math.hypot(c.vel.x, c.vel.y) < V) c.vel.set(Math.sin(h) * V, Math.cos(h) * V);
+        if (ss > m0.a + 2 && ss < mL.b - 6) worst = Math.max(worst, c.y || 0);
+        if (ss > mL.b) break;
+      }
+      out.push({ name: rt.name, worst: +worst.toFixed(1), alive: c.alive && !c.falling });
+    }
+    return out;
+  });
+  if (fast.every(f => f.alive && f.worst < 2)) pass(`Flat out at boost speed, cars stay on the roofs (highest hop ${Math.max(...fast.map(f => f.worst))} m)`); else fail('Thrown off the roofs: ' + JSON.stringify(fast));
   // (Quentin 18:50) landing short between two mansions, or beside them, is safe
   const short = await page.evaluate(async () => {
     const s = window.__shunt, R = window.__roofs, rt = R.roofs.routes[1], c = s.cars[1], m = rt.mans[1]; window.__tsu.ko.maxGap = 0; window.__tsu.ko.offGrace = 99;

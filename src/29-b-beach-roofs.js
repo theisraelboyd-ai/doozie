@@ -25,11 +25,13 @@ TUNING.roofs = {
   rampLen: 16,    // the drive-up ramps: metres long, curving gently onto the roof so they don't throw you over it
   safe: 9,        // (Quentin 18:50: "if you land short... you die") metres of garden either side of a route that are safe to land on
   aiShare: 0.35,  // share of computer cars that go for a roof route each lap
+  maxLift: 2.5,   // (Quentin 12-19 15:35: "they throw players super high into the air when we go over the mansions") fastest a ramp or roof may throw you upwards on a route (m/s)
+  lipLift: 6,     // ... and at the kick at the end of the last roof, the jump back to the road (m/s)
 };
 TUNING_RANGES.roofs = {
   padBoost: [1, 2, 0.05, 'Mansions: roof boost (x top speed)'], padTime: [0.2, 4, 0.1, 'Mansions: roof boost time (s)'], rampLen: [8, 40, 1, 'Mansions: drive-up ramp length (m)'],
   roofH: [3, 10, 0.5, 'Mansions: roof height'], half: [5, 10, 0.5, 'Mansions: roof half width'],
-  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], safe: [0, 15, 0.5, 'Mansions: safe garden either side (m)'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
+  lip: [0, 2, 0.1, 'Mansions: kick at the roof end'], maxLift: [0, 20, 0.5, 'Mansions: most a ramp throws you up (m/s)'], lipLift: [0, 20, 0.5, 'Mansions: jump off the last roof (m/s)'], safe: [0, 15, 0.5, 'Mansions: safe garden either side (m)'], aiShare: [0, 1, 0.05, 'Mansions: computer cars that take a roof route'],
 };
 // Each route: a straight line from road sample kA to kB (section name + metres in), mansions at [from, to]
 // metres along it, how you get onto the first roof ('sign' = only once the sign is down, 'drive' = a ramp).
@@ -221,6 +223,18 @@ const rfBaseEdgeCheck = edgeCheck;
 edgeCheck = function (car, dt) {
   if (mansions.routes.length && roofAt(car.pos.x, car.pos.z)) return; // on a route: fine (off its side is the usual drop)
   rfBaseEdgeCheck(car, dt);
+};
+// At boost speed a ramp or a rise between roofs pitched cars 8 m into the air, clean over the first two mansions:
+// the ground following hands the car the ramp's whole upward speed as it leaves it. On a route, a car leaving
+// the ground keeps only a little of that, so it stays on the roofs; the kick at the end is a real (smaller) jump.
+const rfBaseVertical = carVerticalTick;
+carVerticalTick = function (car, dt) {
+  const wasAir = car.air;
+  rfBaseVertical(car, dt);
+  if (!car.air || wasAir || !mansions.routes.length || !(car.vy > 0)) return;
+  const at = roofAt(car.pos.x, car.pos.z); if (!at) return;
+  const C = TUNING.roofs, last = at.r.mans[at.r.mans.length - 1], lip = at.s > last.b - 6 && at.s < last.b + 4;
+  car.vy = Math.min(car.vy, lip ? C.lipLift : C.maxLift);
 };
 // the roof boost strips: on a roof, heading along it, you're pushed up to padBoost x top speed
 const rfBaseDriveCar = driveCar;
