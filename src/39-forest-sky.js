@@ -5,7 +5,8 @@
 // forest's day clock turns (28-forest.js), the seasons tint it (golden autumn, pale winter), and Firefly
 // Hollow dims it. The sun's light comes from where the sun is in each picture, low and golden in the morning
 // and at dusk, high at midday, and the moon at night. The fog takes the colour of the horizon in the
-// direction you look, so the far forest fades into the hills. Files: docs/models/forest/sky_<tod>_4k|2k.jpg.
+// direction you look, so the far forest fades into the hills. Files: docs/models/forest/sky_<tod>_4k|2k.jpg
+// (4K is ~32 MB on the graphics card each; only the two being shown are kept there).
 // Nothing here changes how the track drives. While the pictures load (or if they can't), the old plain sky shows.
 TUNING.forestSky = {
   on: 1,         // 0 = the old plain-colour sky
@@ -92,7 +93,11 @@ function forestSkyTick(dt, t) {
   if (!on) { SUN_OFF.copy(S.sunBase); return; }
   const n = S.tods.length, v = ((forestDayClock.day % n) + n) % n, i = Math.floor(v), j = (i + 1) % n, f0 = v - i, f = f0 * f0 * (3 - 2 * f0);
   const U = S.mat.uniforms, rot = k => (S.sunU[k] - 0.5) - gAz / (Math.PI * 2);
-  U.tA.value = S.tex[i]; U.tB.value = S.tex[j]; U.mixF.value = f; U.rotA.value = rot(i); U.rotB.value = rot(j);
+  U.tA.value = S.tex[i]; U.tB.value = S.tex[j];
+  // only the two pictures being shown stay on the graphics card (the K16 shares its memory): the others are
+  // let go and uploaded again from the loaded picture when their turn comes
+  S.tex.forEach((tx, k) => { if (k !== i && k !== j && tx.userData.onGpu) { tx.dispose(); tx.userData.onGpu = false; } });
+  S.tex[i].userData.onGpu = S.tex[j].userData.onGpu = true; U.mixF.value = f; U.rotA.value = rot(i); U.rotB.value = rot(j);
   // seasons: autumn a touch warmer, winter paler and cooler
   const ss = forestSeason(), tw = k => [[1, 1, 1, 1], [1.06, 0.98, 0.88, 0.95], [0.97, 1.0, 1.06, 0.62]][FOREST_SEASONS.indexOf(k)] || [1, 1, 1, 1];
   const ta = tw(ss.a), tb = tw(ss.b), m4 = k => ta[k] + (tb[k] - ta[k]) * ss.e;
