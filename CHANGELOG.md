@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B184 · 2026-12-19 · Thistlebridge: the Coaching Inn walls are solid, house roofs are no longer see-through, the army marches out from the start line, and on lap 2 the dragon flies across the level, lands on the road in the castle square and breathes fire there
 - B183 · 2026-12-19 · Boosts on every track are a lot faster, with turbo flames, motion blur and wind streaks (the flamethrower shows them too); the Sunfall Dunes statue arm follows its road, so no stone pokes through the ramp
 - B182 · 2026-12-19 · Tsunami Beach mansions: a glowing row of sign rockets on the cliff top that always home onto the sign, smoother ramps onto the first roof, real boost strips on the roofs, a steady landing off the roof, and a soft wall beside the low beach road
 - B181 · 2026-12-19 · Cars on a hilly start grid stay put during 3, 2, 1 instead of rolling back
