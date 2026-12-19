@@ -125,6 +125,7 @@
   .pk-sub { font-size: 13px; color: var(--mute); margin-top: 3px; min-height: 17px; }
   body.netclient .pick .arr { visibility: hidden; } body.netclient .pk-body { cursor: default; }
   #go { margin-top: min(16px, 2vh); font-family: var(--disp); font-style: italic; font-size: 30px; font-weight: 800; letter-spacing: 6px; text-transform: uppercase; padding: 13px 86px 13px 80px; border-radius: 0; border: 0; background: var(--acc); color: var(--acc-ink); cursor: pointer; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: transform .1s, filter .1s; }
+  #go:not(.padfocus):not(:hover) { background: rgba(227,168,58,.16); color: var(--acc); box-shadow: inset 0 0 0 2px var(--acc); }
   #go:hover { filter: brightness(1.08); } #go:active { transform: translateY(2px); }
   .lb-hint { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--mute); display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; align-items: center; }
   .lb-hint > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -137,7 +138,14 @@
   .padfocus { outline: 2px solid var(--acc) !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(227,168,58,.16), 0 10px 30px rgba(0,0,0,.4) !important; }
   .slot.padfocus { transform: translateY(-3px); border-color: var(--acc); outline: 0 !important; background: var(--panel-hi); }
   .slot.padfocus::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--acc); pointer-events: none; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); }
-  #go.padfocus { outline: 0 !important; box-shadow: none !important; filter: brightness(1.12) drop-shadow(0 0 14px rgba(227,168,58,.55)); }
+  /* START is amber all the time, so its highlight is a white frame round it plus side markers */
+  .go-wrap { position: relative; display: inline-block; margin-top: min(16px, 2vh); padding: 6px; }
+  .go-wrap #go { margin-top: 0; }
+  .go-wrap::before { content: ''; position: absolute; inset: 0; border: 3px solid #fff; opacity: 0; transform: scale(.96); transition: opacity .12s, transform .12s; pointer-events: none; border-radius: var(--r); }
+  .go-wrap::after { content: '▶'; position: absolute; left: -34px; top: 50%; transform: translateY(-50%); color: #fff; font-size: 22px; opacity: 0; transition: opacity .12s; }
+  .go-wrap:has(#go.padfocus)::before { opacity: 1; transform: none; }
+  .go-wrap:has(#go.padfocus)::after { opacity: 1; animation: nudge .9s ease-in-out infinite; }
+  #go.padfocus { outline: 0 !important; box-shadow: none !important; filter: brightness(1.15); transform: scale(1.03); }
   #btnLeave { display: none; } body.netclient #btnLeave { display: inline-block; } body.netclient #btnJoin, body.netclient #phoneJoin { display: none; }
   /* ---- settings drawer ---- */
   #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 92vw; z-index: 40; background: rgba(13,15,18,.97); border-left: 1px solid var(--line); padding: 20px 22px 24px; overflow-y: auto; transform: translateX(105%); transition: transform .22s ease; box-shadow: -20px 0 40px rgba(0,0,0,.45); }
@@ -340,7 +348,7 @@
     <div class="pick" id="pickTrack"><button class="arr" id="trackPrev" aria-label="Previous track">&#8249;</button><div class="pk-body" id="btnTrack"><div class="pk-lbl">TRACK</div><div class="pk-val" id="optTrack"></div><div class="pk-sub" id="trackSub"></div></div><button class="arr" id="trackNext" aria-label="Next track">&#8250;</button></div>
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
-  <button id="go">START</button>
+  <div class="go-wrap"><button id="go">START</button></div>
   <div class="lb-hint" id="lbHint"><span><i class="pb">A</i> join · select</span><span><i class="pb sq">D-pad</i> move</span><span><i class="pb sq">LB</i><i class="pb sq">RB</i> change car, track or mode</span><span><i class="pb">A</i> on your own card · pick a car</span><span><i class="pb sq">START</i> race</span></div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">Settings</button>
@@ -4362,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":169,"date":"2026-12-19","name":"Starport Loop: a big nearby planet and darker space, and the U-turns are smooth (no more bumping on the tractor line, so no judder of sound, sparks and rumble, and the turn shot stays on one car)"};
+const BUILD = {"n":170,"date":"2026-12-19","name":"Lobby on the controller moves row by row (down from any car goes to track/mode, then START); START is outlined until highlighted, then fills with a white frame"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -11019,8 +11027,35 @@ function padNavShow(items) {
   return cur;
 }
 // move to the nearest item in that direction, by where things are on screen
+// the lobby moves row by row (cards, then track + mode, then START, then the buttons along the bottom),
+// so down always goes to the next row whatever is nearest on screen
+function padLobbyRow(key) {
+  if (key.startsWith('slot:')) return 0;
+  if (key === '#pickTrack' || key === '#pickMode') return 1;
+  if (key === '#go') return 2;
+  return 3;
+}
 function padNavMove(dx, dy) {
   const items = padNavItems(), cur = padNavShow(items); if (!cur) return;
+  if (state === 'menu' && !document.getElementById('drawer').classList.contains('open') && items.every(it => /^(slot:|#)/.test(it.key))) {
+    const row = padLobbyRow(cur.key), cx = it => { const r = it.el.getBoundingClientRect(); return r.left + r.width / 2; };
+    let best = null;
+    if (dy) {
+      // nearest row above / below that has something in it, then the item closest across
+      for (let r = row + dy; r >= 0 && r <= 3 && !best; r += dy) {
+        const inRow = items.filter(it => padLobbyRow(it.key) === r); if (!inRow.length) continue;
+        const x0 = cx(cur); best = inRow.reduce((a, it) => Math.abs(cx(it) - x0) < Math.abs(cx(a) - x0) ? it : a);
+      }
+    } else {
+      const inRow = items.filter(it => padLobbyRow(it.key) === row).sort((a, b) => cx(a) - cx(b));
+      best = inRow[inRow.indexOf(cur) + dx] || null;
+    }
+    if (!best) return;
+    padNav.key = best.key; padNavShow(items);
+    best.el.scrollIntoView && best.el.scrollIntoView({ block: 'nearest' });
+    audio(); sfx('ui.move');
+    return;
+  }
   const r0 = cur.el.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
   let best = null, bestS = Infinity;
   for (const it of items) {
