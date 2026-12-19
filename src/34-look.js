@@ -9,18 +9,20 @@ const _lkM = new T.Matrix4(), _lkQ = new T.Quaternion(), _lkE = new T.Euler(), _
 function lookGeo(parts) {
   const geos = [];
   let total = 0;
-  for (const [geo, colour, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], emis] of parts) {
+  let anySurf = false;
+  for (const [geo, colour, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], emis, surf] of parts) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (!g.attributes.normal) g.computeVertexNormals();
     _lkE.set(r[0], r[1], r[2], 'YXZ'); _lkQ.setFromEuler(_lkE);
     _lkM.compose(_lkV.set(p[0], p[1], p[2]), _lkQ, _lkS.set(s[0], s[1], s[2]));
     g.applyMatrix4(_lkM);
-    geos.push([g, _lkC.set(colour).clone(), emis || 0]); total += g.attributes.position.count;
+    if (surf) anySurf = true;
+    geos.push([g, _lkC.set(colour).clone(), emis || 0, surf || 0]); total += g.attributes.position.count;
   }
-  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3), glo = new Float32Array(total);
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3), glo = new Float32Array(total), srf = new Float32Array(total);
   let off = 0, anyGlow = false;
-  for (const [g, c, e] of geos) {
-    const n = g.attributes.position.count;
+  for (const [g, c, e, sf] of geos) {
+    const n = g.attributes.position.count; if (sf) srf.fill(sf, off, off + n);
     pos.set(g.attributes.position.array, off * 3); nor.set(g.attributes.normal.array, off * 3);
     for (let i = 0; i < n; i++) { col[(off + i) * 3] = c.r; col[(off + i) * 3 + 1] = c.g; col[(off + i) * 3 + 2] = c.b; glo[off + i] = e; }
     if (e) anyGlow = true;
@@ -29,6 +31,7 @@ function lookGeo(parts) {
   const out = new T.BufferGeometry();
   out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('color', new T.BufferAttribute(col, 3));
   if (anyGlow) out.setAttribute('glow', new T.BufferAttribute(glo, 1));
+  if (anySurf) out.setAttribute('surf', new T.BufferAttribute(srf, 1)); // (34b-look-hd.js: which surface each part has)
   out.computeBoundingSphere();
   return out;
 }

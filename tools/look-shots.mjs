@@ -14,6 +14,7 @@ await page.addStyleTag({ content: 'body > *:not(canvas){display:none!important}'
 await page.evaluate(t => { const s = window.__shunt; s.settings.gfx = 'fancy'; s.settings.track = t; s.settings.mode = 'knockout'; s.settings.weapons = true; s.settings.target = 99; s.settings.slots = ['ai', 'ai', 'ai', 'ai']; s.startMatch();
   const g = () => { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); requestAnimationFrame(g); }; g(); }, track);
 await page.waitForFunction(() => window.__shunt.state === 'race', null, { timeout: 300000, polling: 250 });
+await page.waitForFunction(() => !window.__dskyInfo || window.__dskyInfo().ready || window.__dskyInfo().failed, null, { timeout: 60000, polling: 250 }).catch(() => {}); await page.waitForTimeout(500);
 for (const [name, frac, opts] of JSON.parse(list)) {
   const url = await page.evaluate(([f, o]) => window.__look.snap(f, o), [frac, opts || {}]);
   const info = await page.evaluate(() => window.__look.info());
