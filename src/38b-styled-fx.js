@@ -195,7 +195,7 @@ function fxTick(dt) {
     const d = prev.distanceTo(m.position), n = Math.min(24, Math.ceil(d / 0.45 / Math.max(0.3, TUNING.fx.amount)));
     if (sm > 0) for (let i = 1; i <= n; i++) {
       const u = i / n, x = prev.x + (m.position.x - prev.x) * u - _fxF.x * 1.2, y = prev.y + (m.position.y - prev.y) * u, z = prev.z + (m.position.z - prev.z) * u - _fxF.z * 1.2;
-      fxEmit({ kind: 'puff', x, y, z, vx: fxR(-0.4, 0.4), vy: fxR(-0.1, 0.7), vz: fxR(-0.4, 0.4), drag: 0.3, life: fxR(0.8, 1.2) * sm, s0: 0.6, s1: 1.5, c0: 0xffffff, c1: 0xf2f6fb, a0: 0.85 });
+      fxEmit({ kind: 'puff', x, y, z, vx: fxR(-0.4, 0.4), vy: fxR(-0.1, 0.7), vz: fxR(-0.4, 0.4), drag: 0.3, life: fxR(0.52, 0.78) * sm, s0: 0.6, s1: 1.5, c0: 0xffffff, c1: 0xf2f6fb, a0: 0.45 });
     }
   }
   // tracers: a flash at the muzzle when one appears, sparks and a puff of dust where it ends
@@ -214,9 +214,9 @@ function fxTick(dt) {
     g.userData.acc = (g.userData.acc || 0) + dt * 190 * TUNING.fx.amount;
     while (g.userData.acc >= 1) {
       g.userData.acc -= 1; const sp = fxR(19, 26), side = fxR(-1.6, 1.6);
-      fxEmit({ add: true, kind: 'fire', x: tx + fxR(-0.1, 0.1), y: ty + fxR(-0.1, 0.1), z: tz + fxR(-0.1, 0.1), vx: vx * 0.85 - fx * sp + fz * side, vy: fxR(-0.4, 1.4), vz: vz * 0.85 - fz * sp - fx * side, drag: 0.18, life: fxR(0.32, 0.5), s0: 0.45, s1: fxR(2.2, 3.4), c0: 0xfff6d0, c1: 0xff4a10, a0: 0.75 });
+      fxEmit({ add: true, kind: 'fire', x: tx + fxR(-0.1, 0.1), y: ty + fxR(-0.1, 0.1), z: tz + fxR(-0.1, 0.1), vx: vx * 0.85 - fx * sp + fz * side, vy: fxR(-0.4, 1.4), vz: vz * 0.85 - fz * sp - fx * side, drag: 0.18, life: fxR(0.32, 0.5), s0: 0.4, s1: fxR(1.5, 2.3), c0: 0xffc060, c1: 0xb81c00, a0: 0.55 }); // warm, not white: many additive blobs over the car added up to white
     }
-    fxEmit({ add: true, kind: 'glow', x: tx, y: ty, z: tz, life: dt * 1.6, s0: 1.6, s1: 1.2, c0: 0xfff8e0, c1: 0xffc060 });
+    fxEmit({ add: true, kind: 'glow', x: tx, y: ty, z: tz, life: dt * 1.6, s0: 0.9, s1: 0.7, c0: 0xffe0a0, c1: 0xffa040 });
   }
   fxStep(FX.add, dt); fxStep(FX.norm, dt);
   for (const d of FX.debris) {

@@ -65,12 +65,14 @@ function sbMerge(parts) {
 const SB_MAT = {
   trim: new T.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.55, metalness: 0.2 }),
   glass: new T.MeshPhysicalMaterial({ color: 0x0d141c, metalness: 0.1, roughness: 0.04, clearcoat: 1 }),
-  chrome: new T.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.18 }),
+  chrome: new T.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 0.75, roughness: 0.22 }),
   white: new T.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.4 }),
   head: new T.MeshStandardMaterial({ color: 0xfff9e0, emissive: 0xfff3c4, emissiveIntensity: 3 }),
   tail: new T.MeshStandardMaterial({ color: 0xff5252, emissive: 0xff1744, emissiveIntensity: 2.5 }),
 };
-const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 });
+// low metalness: on tracks with no sky reflections (Beach, Dunes, night) metallic paint went near-black; a faint glow of the
+// car's own colour keeps it readable at night
+const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
 const PI = Math.PI;
 
 // ----- the five bodies. Each returns parts in the car's own frame (floor at 0, nose along +z) -----
@@ -114,20 +116,20 @@ const STYLED = {
       P.push([sideBody(s => { s.moveTo(0.15, 1.32); s.lineTo(-0.47, 1.34); s.lineTo(-0.48, 1.41); s.lineTo(0.17, 1.39); s.lineTo(0.15, 1.32); }, 1.36, 0.04), 'paint']);
       for (const x of [-1, 1]) {
         P.push([sbBox(0.08, 0.26, 0.8, 0.04), 'trim', [x * 1.0, 0.7, -0.45]]); // side intakes
-        P.push([sbBox(0.42, 0.08, 0.06, 0.03), 'head', [x * 0.62, 0.46, 2.33], [-0.5, 0, 0]]);
+        P.push([sbBox(0.42, 0.08, 0.06, 0.03), 'head', [x * 0.62, 0.46, 2.36], [-0.5, 0, 0]]);
         P.push([sbBar([x * 0.6, 1.1, -1.9], [x * 0.6, 1.48, -2.0], 0.045, 8), 'trim']); // wing posts
         P.push([sbBox(0.06, 0.32, 0.5, 0.02), 'trim', [x * 1.06, 1.48, -2.0]]); // wing end plates
         P.push([new T.CylinderGeometry(0.07, 0.08, 0.25, 14), 'chrome', [x * 0.22, 0.42, -2.33], [PI / 2, 0, 0]]);
         P.push([sbBox(0.15, 0.09, 0.05, 0.02), 'paint', [x * 0.78, 1.05, 0.65]]); // mirrors
       }
       P.push([sbBox(2.1, 0.06, 0.48, 0.03), 'paint', [0, 1.52, -2.0], [0.08, 0, 0]]); // big rear wing
-      P.push([sbBox(1.6, 0.08, 0.05, 0.03), 'tail', [0, 0.98, -2.31]]);
+      P.push([sbBox(1.82, 0.1, 0.06, 0.03), 'tail', [0, 0.98, -2.34]]);
       P.push([sbBox(2.0, 0.05, 0.32, 0.02), 'trim', [0, 0.2, 2.18]], [sbBox(1.7, 0.2, 0.3, 0.06), 'trim', [0, 0.32, -2.2]]); // splitter, diffuser
       return P;
     },
   },
   buggy: {
-    wheels: { f: { x: 1.05, z: 1.25, r: 0.45, w: 0.4 }, r: { x: 1.15, z: -1.25, r: 0.62, w: 0.6 } }, roof: { y: 2.42, z: -0.15 },
+    wheels: { f: { x: 1.05, z: 1.25, r: 0.45, w: 0.4 }, r: { x: 1.15, z: -1.25, r: 0.62, w: 0.6 } }, roof: { y: 2.57, z: -0.15 },
     parts() {
       const P = [];
       P.push([sideBody(s => { s.moveTo(1.78, 0.58); s.lineTo(1.6, 0.36); s.lineTo(-1.6, 0.36); s.lineTo(-1.76, 0.62); s.lineTo(-1.7, 0.95); s.lineTo(-0.7, 0.98); s.lineTo(0.35, 0.86); s.quadraticCurveTo(1.3, 0.95, 1.78, 0.58); }, 1.5, 0.08), 'paint']);
@@ -166,7 +168,7 @@ const STYLED = {
         }
         P.push([sbBar([x * 0.85, 1.02 + L, -0.55], [x * 0.85, 1.55 + L, -0.75], 0.06), 'trim']); // roll bar
         P.push([new T.CylinderGeometry(0.15, 0.15, 0.08, 18), 'head', [x * 0.7, 0.8 + L, 2.02], [PI / 2, 0, 0]]);
-        P.push([sbBox(0.32, 0.16, 0.05, 0.03), 'tail', [x * 0.78, 0.82 + L, -2.06]]);
+        P.push([sbBox(0.32, 0.16, 0.05, 0.03), 'tail', [x * 0.78, 0.82 + L, -2.09]]);
         P.push([new T.BoxGeometry(0.02, 0.1, 3.4), 'white', [x * 1.06, 0.62 + L, 0.05]]);
       }
       P.push([sbBar([-0.85, 1.55 + L, -0.75], [0.85, 1.55 + L, -0.75], 0.06), 'trim']);
@@ -189,8 +191,8 @@ const STYLED = {
         P.push([sbBox(0.04, 0.55, 0.75, 0.03), 'glass', [x * 1.07, 1.8, 0.75]]); // cab windows
         P.push([sbBox(0.04, 0.5, 2.3, 0.03), 'glass', [x * 1.07, 1.82, -1.15]]); // side windows
         P.push([new T.BoxGeometry(0.02, 0.18, 4.0), 'white', [x * 1.065, 1.05, -0.05]]); // side stripe
-        P.push([new T.CylinderGeometry(0.13, 0.13, 0.06, 18), 'head', [x * 0.72, 1.0, 2.22], [PI / 2, 0, 0]]);
-        P.push([sbBox(0.2, 0.5, 0.05, 0.03), 'tail', [x * 0.9, 1.0, -2.38]]);
+        P.push([new T.CylinderGeometry(0.13, 0.13, 0.06, 18), 'head', [x * 0.72, 1.0, 2.25], [PI / 2, 0, 0]]);
+        P.push([sbBox(0.2, 0.5, 0.05, 0.03), 'tail', [x * 0.9, 1.0, -2.41]]);
         P.push([sbBox(0.16, 0.12, 0.08, 0.03), 'trim', [x * 1.16, 1.55, 1.3]]); // mirrors
         P.push([sbBar([x * 0.8, 2.32, 0.6], [x * 0.8, 2.32, -1.9], 0.04), 'trim']); // roof rails
       }
@@ -243,7 +245,7 @@ carBodyPose = function (c) {
 
 // ----- missile launcher: a bevelled pod with four tubes on a turntable (roof mount and pickup) -----
 const WM_STY = {
-  pod: new T.MeshPhysicalMaterial({ color: 0x59616b, metalness: 0.6, roughness: 0.35, clearcoat: 0.6 }),
+  pod: new T.MeshPhysicalMaterial({ color: 0x7a828c, metalness: 0.3, roughness: 0.38, clearcoat: 0.6 }),
   band: new T.MeshStandardMaterial({ color: 0xffb020, roughness: 0.35, metalness: 0.2 }),
   hole: new T.MeshStandardMaterial({ color: 0x08090a, roughness: 0.9 }),
   lamp: new T.MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2a1a, emissiveIntensity: 2 }),
@@ -253,7 +255,7 @@ function styledLauncher(g) {
   const k = 0.87; // the roof mount scales weapons by 1.15
   const parts = [
     [sbBox(0.62, 0.14, 0.7, 0.05), 'trim', [0, 0.07, 0]], [new T.CylinderGeometry(0.14, 0.18, 0.18, 20), 'trim', [0, 0.22, 0]],
-    [sbBox(1.15, 0.6, 1.35, 0.12, 4), 'pod', [0, 0.6, 0]], [sbBox(1.18, 0.62, 0.14, 0.05), 'band', [0, 0.6, -0.35]],
+    [sbBox(1.15, 0.6, 1.35, 0.12, 4), 'pod', [0, 0.6, 0]], [sbBox(1.18, 0.62, 0.22, 0.05), 'band', [0, 0.6, -0.35]],
   ];
   for (const [x, y] of [[-0.27, 0.13], [0.27, 0.13], [-0.27, -0.14], [0.27, -0.14]]) {
     parts.push([new T.CylinderGeometry(0.17, 0.17, 0.12, 20, 1, true), 'chrome', [x, 0.6 + y, 0.7], [PI / 2, 0, 0]]);
