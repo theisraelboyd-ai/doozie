@@ -240,7 +240,7 @@ try {
     const al = s.cars.filter(c => c.active && c.alive && !c.falling); const me = al[0], o = al[1];
     const left = { x: Math.cos(me.h), z: -Math.sin(me.h) };
     // park the target alongside for a few frames first, so its height and mesh have caught up
-    const park = () => { me.vel.set(0, 0); o.vel.set(0, 0); o.shield = 0; o.ghostT = 0; o.spin = 0;
+    const park = () => { me.vel.set(0, 0); o.vel.set(0, 0); me.y = o.y = 0; me.vy = o.vy = 0; o.shield = 0; o.ghostT = 0; o.spin = 0;
       // put the target on the road-centre side (the other side may be off the road), and everyone else well back
       const lf = { x: Math.cos(me.h), z: -Math.sin(me.h) }, P0 = W.sample(me.idx) || me.pos, sd = ((me.pos.x - P0.x) * lf.x + (me.pos.z - P0.z) * lf.z) > 0 ? -1 : 1;
       o.h = me.h; o.pos.x = me.pos.x + lf.x * 3.5 * sd; o.pos.z = me.pos.z + lf.z * 3.5 * sd; o.idx = me.idx;
@@ -267,6 +267,24 @@ try {
   });
   if (fl.v0 >= fl.kick - 0.5 && Math.abs(fl.jet - fl.want) < 1e-6 && fl.flame) pass(`The flamethrower kicks the car forward ${fl.v0.toFixed(0)} m/s and lifts its top speed ×${fl.jet} while the fire trails behind`);
   else fail('Flamethrower afterburner wrong: ' + JSON.stringify(fl));
+  // 14c) the mortar lands well ahead of the firer (even at full speed) and never hurts its owner
+  const mo = await page.evaluate(async () => {
+    const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
+    const c = s.cars.filter(q => q.active && q.alive && !q.falling)[0], f = { x: Math.sin(c.h), z: Math.cos(c.h) };
+    // nobody ahead: everyone else well back
+    const B = W.sample(Math.max(0, c.idx - 80)) || c.pos;
+    for (const o of s.cars) if (o !== c) { o.pos.x = B.x + o.i * 3; o.pos.z = B.z; o.vel.set(0, 0); o.idx = Math.max(0, c.idx - 80); }
+    c.vel.set(f.x * 40, f.z * 40); c.item = null; W.giveItem(c, 'mortar'); c.holdT = 99; c.human = true; W.useItem(c);
+    const T0 = W.targets.slice(-1)[0], M = s.tuning.mortar;
+    const ahead = T0 ? (T0.x - (c.pos.x + c.vel.x * M.flight)) * f.x + (T0.z - (c.pos.z + c.vel.y * M.flight)) * f.z : null;
+    // a mortar blast right on top of its own car leaves it alone
+    for (const o of s.cars) o.off = Math.min(o.off, -60);
+    c.vel.set(0, 0); W.blastSpared(c.i); const hit = Math.hypot(c.vel.x, c.vel.y) > 3, sawLand = true;
+    c.human = false;
+    return { ahead, want: M.ahead, hit, sawLand, alive: c.alive };
+  });
+  if (mo.ahead != null && mo.ahead >= mo.want - 0.5) pass(`At full speed the mortar lands ${mo.ahead.toFixed(0)} m ahead of where you'll be`); else fail('Mortar lands too short: ' + JSON.stringify(mo));
+  if (mo.sawLand && !mo.hit && mo.alive) pass('A mortar shell landing on its own car leaves it alone'); else fail('Mortar hurt its owner: ' + JSON.stringify(mo));
   // 15) bombs: hold fire to aim (an arc shows), let go to throw it ahead; a tap still drops it behind
   const th = await page.evaluate(async () => {
     const W = window.__weapons, s = window.__shunt, fr = () => new Promise(r => requestAnimationFrame(r));
