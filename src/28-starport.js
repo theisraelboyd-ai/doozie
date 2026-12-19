@@ -26,7 +26,8 @@ TUNING.starport = {
   dropTime: 1.3,     // seconds for a crate to fall from the mothership to the road
   berm: 5,           // height of the banked berm on the outside of the warp turns, metres
   bermPush: 26,      // how hard the berm turns a car back in (m/s² per unit of slope)
-  padBoost: 1.25,    // boost pads push you up to this much of top speed
+  padBoost: 1.5,     // boost pads push you up to this much of top speed (Quentin 12-19: "a lot faster")
+  padPlain: 1.2,     // ... and the plain (orange) strips up to this much
   speed: 1.35,       // top speed and acceleration on this track (x normal): it's the fast one
   launchMin: 24,     // the kicker ramps are launch pads: a car pointing forwards leaves the lip at least this fast, m/s (0 = off)
   slingSpeed: 80,    // halo jump: the tractor line carries you across space this fast, m/s
@@ -42,7 +43,7 @@ TUNING_RANGES.starport = {
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
-  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
+  dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], padPlain: [1, 2, 0.05, 'Starport: plain boost strip speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
   slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], aiBleed: [0, 60, 1, 'Starport: computer cars slow back to top speed'], airRail: [0, 1, 1, 'Starport: no falling off the edge mid-air'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [], kos: [] }; // lost: who dropped into which gap, for tests
@@ -370,11 +371,12 @@ driveCar = function (car, inp, dt) {
       if (d > pd.len) continue;
       const lat = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z;
       if (Math.abs(lat) > ROAD_W) break;
-      const fx = TAN[k].x, fz = TAN[k].z, f = car.vel.x * fx + car.vel.y * fz, want = F2.topSpeed * C.speed * (pd.full ? C.padBoost : 1);
+      const fx = TAN[k].x, fz = TAN[k].z, f = car.vel.x * fx + car.vel.y * fz, want = F2.topSpeed * C.speed * (pd.full ? C.padBoost : C.padPlain);
       if (Math.sin(car.h) * fx + Math.cos(car.h) * fz > 0.5 && f < want) {
-        const add = Math.min(want - f, 70 * dt); car.vel.x += fx * add; car.vel.y += fz * add;
+        const add = Math.min(want - f, 120 * dt); car.vel.x += fx * add; car.vel.y += fz * add;
         if (!car.spPad) { car.spPad = true; spSfx('boost.pad', car); }
       }
+      if (Math.sin(car.h) * fx + Math.cos(car.h) * fz > 0.5) boostKick(car, pd.full ? 1.1 : 0.8, pd.full ? 1.2 : 0.8);
       break;
     }
     if (car.spPad && !STARPORT.pads.some(pd => { let d = car.idx - pd.k0; if (d < 0) d += N; return d <= pd.len; })) car.spPad = false;

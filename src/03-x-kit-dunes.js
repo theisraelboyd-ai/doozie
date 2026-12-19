@@ -507,8 +507,19 @@ KITS.dunes = function (def) {
     const A = new T.Vector3(P[k0].x, P[k0].y, P[k0].z), B = new T.Vector3(P[k1].x, P[k1].y, P[k1].z), len = A.distanceTo(B);
     const arm = new T.Group(); arm.position.copy(A).add(B).multiplyScalar(0.5); arm.lookAt(B); addTo(arm);
     const part = (geo, m, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0) => { const o = new T.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.castShadow = o.receiveShadow = true; arm.add(o); return o; };
-    part(new T.CylinderGeometry(D.armW + 0.6, D.armW + 0.9, len, 12), stoneM, 0, -D.armW - 0.4, 0, 1, 1, 1, Math.PI / 2);
-    for (const sd of [-1, 1]) part(boxGeo, stoneD, sd * (D.armW + 0.4), 0.5, 0, 0.8, 1.2, len); // parapets on the arm
+    // the arm and its parapets are built in short pieces that follow the curved road up the arm,
+    // always a little under the road surface (one straight cylinder poked up through the middle of the road)
+    {
+      const R = D.armW + 0.6, armGeo = new T.CylinderGeometry(R, R + 0.3, 1, 12), up = new T.Vector3(0, 1, 0);
+      const seg = (geo, m, a, b, over, sx, sy) => { const o = new T.Mesh(geo, m), d = b.clone().sub(a), L = d.length() + over; o.position.copy(a).add(b).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(up, d.normalize()); o.scale.set(sx, L, sy); o.castShadow = o.receiveShadow = true; addTo(o); };
+      const span = ((k1 - k0) % N + N) % N, step = 2;
+      for (let i = 0; i < span; i += step) {
+        const ka = (k0 + i) % N, kb = (k0 + Math.min(span, i + step)) % N;
+        const a = trackPoint(ka, 0, -R - 0.35), b = trackPoint(kb, 0, -R - 0.35);
+        seg(armGeo, stoneM, a, b, 0.6, 1, 1);
+        for (const sd of [-1, 1]) seg(boxGeo, stoneD, trackPoint(ka, sd * (D.armW + 0.4), 0.6), trackPoint(kb, sd * (D.armW + 0.4), 0.6), 0.15, 0.8, 1.2); // parapets
+      }
+    }
     // the open hand at the lip: fingers either side, the palm under the road
     part(boxGeo, stoneD, 0, -1.6, len / 2 + 2, D.armW * 2 + 3, 3.4, 6);
     for (let f = 0; f < 4; f++) part(boxGeo, stoneM, -D.armW - 1.6 + (f < 2 ? 0 : D.armW * 2 + 3.2), 1.4, len / 2 + 1 + (f % 2) * 3.4, 2.2, 2.2 + (f % 2), 2.8, -0.3);
