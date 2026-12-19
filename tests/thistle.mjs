@@ -125,6 +125,15 @@ try {
   if (inn.ok) pass('A car smashes the inn doors and drives through the carriage passage'); else fail('Inn: ' + JSON.stringify(inn));
 
   // hay bales burst
+  // the inn itself is solid: drive at its wing from the fields and you bounce off
+  const innWall = await page.evaluate(async () => {
+    await window.__h.ready(); const H = window.__h, c = H.leader(), fr = H.TB.innFrame, cs = Math.cos(fr.ry), sn = Math.sin(fr.ry);
+    const lx = fr.half + 10, lz = -30, x = fr.x + lx * cs + lz * sn, z = fr.z - lx * sn + lz * cs, h = fr.ry; // 30 m in front of a wing, driving at it
+    H.place(c, x, z, h, 25); let minAz = 99;
+    await H.wait(3, () => { c.h = h; const dx = c.pos.x - fr.x, dz = c.pos.z - fr.z, ax = Math.abs(dx * cs - dz * sn), az = Math.abs(dx * sn + dz * cs); if (ax > fr.half + 1 && ax < fr.half + 19) minAz = Math.min(minAz, az); });
+    return { ok: c.alive && minAz > 8, minAz: +minAz.toFixed(1) };
+  });
+  if (innWall.ok) pass(`The Coaching Inn's walls are solid (a car driven at it stops ${innWall.minAz} m from its middle)`); else fail('Inn wall: ' + JSON.stringify(innWall));
   const hay = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, c = H.leader(), o = H.TB.smash.find(o => o.kind === 'hay' && o.alive);
     const a = H.at(o.x, o.z, 0), back = 25; H.place(c, o.x - a.tx * back, o.z - a.tz * back, a.h, 22);
@@ -147,14 +156,14 @@ try {
   // the story: the army marches across the Country Lanes and a car can knock soldiers flying
   const army = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, T2 = window.__thistle; T2.story(2); // fires + the army out
-    T2.TH.story.armyD = 150; await H.wait(0.5);
+    { const W = H.TB.ARMY_OUT.concat([H.TB.ARMY[0]]); let L = 0; for (let i = 0; i < W.length - 1; i++) L += Math.hypot(W[i + 1][0] - W[i][0], W[i + 1][1] - W[i][1]); T2.TH.story.armyD = L + 30 + 12 * T2.tuning.armyGap; } await H.wait(0.5); // (out of the courtyard, through the North Gate, onto the march loop)
     const men = H.TB.army.men.filter(m => !m.hidden && Math.abs(m.x + 10) < 12); if (!men.length) return { ok: false, why: 'no soldier on the road', xs: H.TB.army.men.slice(0, 5).map(m => [Math.round(m.x), Math.round(m.z)]) };
     const m = men[0], c = H.leader(), a = H.at(m.x, m.z, 0); H.place(c, m.x - a.tx * 30, m.z - a.tz * 30, a.h, 22);
     let down = false; await H.wait(3, () => { c.h = Math.atan2(m.x - c.pos.x, m.z - c.pos.z); if (m.down > 0) { down = true; return false; } });
     return { ok: down && c.alive, down };
   });
-  if (army.ok) pass('Lap 2: the army marches across the Country Lanes, and a car can knock a soldier flying'); else fail('Army: ' + JSON.stringify(army));
-  // the dragon on the gorge's edge breathes fire across the bridge approach: it sets cars alight but never knocks them out
+  if (army.ok) pass('The army marches out of the square and across the Country Lanes, and a car can knock a soldier flying'); else fail('Army: ' + JSON.stringify(army));
+  // the dragon lands in the castle square and breathes fire across the courtyard: it sets cars alight but never knocks them out
   const dragon = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, T2 = window.__thistle, D = H.TB.dragon; T2.story(5);
     const c = H.leader(); let burnt = false, breathed = false;
@@ -167,7 +176,7 @@ try {
     }
     return { ok: breathed && burnt && c.alive && !c.falling, breathed, burnt };
   });
-  if (dragon.ok) pass('The dragon breathes fire across the bridge approach and sets a car alight (it keeps racing)'); else fail('Dragon: ' + JSON.stringify(dragon));
+  if (dragon.ok) pass('The dragon in the castle square breathes fire across the courtyard and sets a car alight (it keeps racing)'); else fail('Dragon: ' + JSON.stringify(dragon));
   const last = await page.evaluate(async () => { const T2 = window.__thistle; T2.story(8); await window.__h.wait(1); return { burnt: T2.TB.burn.filter(b => b.state === 2).length, wreck: T2.TB.wreck.g.visible, ports: T2.TB.ports.every(p => p.g.visible), crowd: T2.TH.story.crowd }; });
   if (last.burnt > 5 && last.wreck && last.ports && last.crowd === 0) pass(`Lap 3: ${last.burnt} buildings burnt out, the courtyard wrecked and empty, the portcullis coming down`); else fail('Last lap: ' + JSON.stringify(last));
   await page.evaluate(() => window.__thistle.story(0));
@@ -183,7 +192,7 @@ try {
   await page.evaluate(() => window.__thistle.story(0));
 
   // a full lap: computer cars get round without falling off (fresh laps race)
-  await page.evaluate(() => { window.__shunt.tuning.thistle.gardenAi = 0.5; });
+  await page.evaluate(() => { window.__shunt.tuning.thistle.gardenAi = 0.7; });
   await start('laps', true);
   const lap = await page.evaluate(async () => {
     const s = window.__shunt, H = window.__h, G = H.TB.GROAD; let falls = 0, rung = false, minLap = 99;

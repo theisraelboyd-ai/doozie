@@ -31,7 +31,12 @@ const THISTLE = {
   POND: [372, -222, 30],
   HILLC: [180, -545],
   WINDMILL: [175, -535],
-  DRAGON: [281, -531],  // where the dragon lands, on the gorge's edge above the Big Bridge approach (lap 2 on)
+  DRAGON: [281, -531],  // the dragon flies over here on its way across the middle of the level (the trees round it burn)
+  // Quentin 12-19: "the dragon comes through the middle of the level, and then it ends in the castle square right at
+  // the end... shooting flames in the castle square, and you have to dodge around it"
+  DRAGON_SQ: [-156, 175],  // where it lands: on the lane itself just before the start line (the chase camera only sees the road), facing the cars
+  DRAGON_FLY: [[900, 150, -820], [560, 95, -520], [300, 70, -260], [210, 60, -60], [340, 60, 120], [160, 55, 60], [60, 48, 210]], // its flight (x, y, z)
+  ARMY_OUT: [[-30, -135]], // the army marches out along the inside edge of the lane from the start line (the kit adds those points), out of the North Gate to here
   ARMY: [[-40, -255], [32, -255], [32, -315], [-40, -315]], // the army's march, out of the North Gate then back and forth across the Country Lanes
   BELL: [-38, 92], FOUNTAIN: [28, 150], // (the bell tower is moved onto the garden road's line below)
   // Quentin 12-18 19:02: "a shortcut through the central pillar or multiple routes... like the pyramid": the garden
@@ -146,7 +151,7 @@ KITS.thistle = function (def) {
     const tri = (p, q, r, z) => v.push(p[0], p[1], z, q[0], q[1], z, r[0], r[1], z);
     tri(A, B, C, 0.5); tri(B, A, C, -0.5);
     const quad = (p, q, z0, z1) => v.push(p[0], p[1], z0, q[0], q[1], z0, q[0], q[1], z1, p[0], p[1], z0, q[0], q[1], z1, p[0], p[1], z1);
-    quad(C, A, 0.5, -0.5); quad(B, C, 0.5, -0.5); quad(A, B, 0.5, -0.5);
+    quad(A, C, 0.5, -0.5); quad(C, B, 0.5, -0.5); quad(B, A, 0.5, -0.5); // (wound to face outwards: roofs were see-through)
     g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
   })();
   const put = (geo, c, x, y, z, sx, sy, sz, ry = 0, parent, o) => {
@@ -326,7 +331,7 @@ KITS.thistle = function (def) {
     for (let a = 0; a < Math.PI * 2; a += 4 / TB.ISLE) { const x = TW.x + Math.cos(a) * (TB.ISLE + 0.4), z = TW.z + Math.sin(a) * (TB.ISLE + 0.4); if (thOnGRoad(x, z, 1.5)) continue; blk(0xa79f8e, x, 0, z, 1.4, 1.6, 4.3, -a); }
     const fp = thGR(TB.FOUNTAIN[0], TB.FOUNTAIN[1]).p, hallSide = fp > 0 ? -1 : 1, hall = gp(G.sC, hallSide * (G.w + 17));
     for (let n = 0; n < 34; n++) { const a = rnd() * 6.283, r = 20 + rnd() * (TB.ISLE - 28), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
-      if (Math.hypot(x - TB.BELL[0], z - TB.BELL[1]) < 16 || Math.hypot(x - TB.FOUNTAIN[0], z - TB.FOUNTAIN[1]) < 14 || Math.hypot(x - hall[0], z - hall[1]) < 18 || thOnGRoad(x, z, 6)) continue;
+      if (Math.hypot(x - TB.BELL[0], z - TB.BELL[1]) < 16 || Math.hypot(x - TB.FOUNTAIN[0], z - TB.FOUNTAIN[1]) < 14 || Math.hypot(x - hall[0], z - hall[1]) < 18 || Math.hypot(x - TB.DRAGON_SQ[0], z - TB.DRAGON_SQ[1]) < 26 || thOnGRoad(x, z, 6)) continue;
       const s = 0.8 + rnd() * 0.6; put(cyl6, 0x6b4a2a, x, GY + 2 * s, z, 0.5 * s, 4 * s, 0.5 * s); put(new T.SphereGeometry(1, 8, 6), 0x3f7f35, x, GY + 6 * s, z, 3.6 * s, 3.4 * s, 3.6 * s); }
     // the garden road itself: gravel, edged in stone, all the way from lane to lane (so you can see where it goes),
     // with low box hedges either side through the garden and stone gate posts where it goes through the wall
@@ -437,7 +442,7 @@ KITS.thistle = function (def) {
       TB.stalls = [];
       for (let n = 0, tries = 0; n < 24 && tries < 400; tries++) {
         const a = rnd() * 6.283, r = TB.ISLE + 10 + rnd() * (TB.CY - TB.ISLE - 18), x = TW.x + Math.cos(a) * r, z = TW.z + Math.sin(a) * r;
-        if (nearLane(x, z, 7) || thOnGRoad(x, z, 9) || thInStand(x, z, 9) || !clear(x, z, 7)) continue;
+        if (nearLane(x, z, 7) || thOnGRoad(x, z, 9) || thInStand(x, z, 9) || !clear(x, z, 7) || Math.hypot(x - TB.DRAGON_SQ[0], z - TB.DRAGON_SQ[1]) < 24) continue;
         placed.push([x, z, 7]);
         const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = rnd() * 6.283; g.userData.dynamic = true; addTo(g);
         const col = STALL[n % STALL.length];
@@ -733,6 +738,12 @@ KITS.thistle = function (def) {
       n, legs: mk(boxGeo, 0x2b2b2b), body: mk(boxGeo, 0xb71c1c), head: mk(new T.SphereGeometry(1, 8, 6), 0x9e9e9e), shield: mk(cyl, 0x1e4fa0), spear: mk(cyl6, 0x6b4a2a),
       men: Array.from({ length: n }, (_, i) => ({ i, x: 0, z: 0, y: 0, h: 0, s: 0, down: 0, flee: 0, vx: 0, vz: 0, gone: false, ph: rnd() * 6 })),
     };
+    // its way out: along the inside edge of the road from just past the start line to the North Gate, where the
+    // chase camera sees it (Quentin 12-19: "when you start, the armies in the square start heading out")
+    if (!TB.ARMY_OUT0) TB.ARMY_OUT0 = TB.ARMY_OUT.slice();
+    { const out = [], kN = nearestOnTrack(-30, -75).i, ins = k => -Math.sign((P[k].x - TW.x) * NRM[k].x + (P[k].z - TW.z) * NRM[k].z) || 1;
+      for (let k = Math.round(15 / SPACING); k <= kN; k += Math.round(25 / SPACING)) { const lat = ins(k) * (TB.HALF - 2.5); out.push([P[k].x + NRM[k].x * lat, P[k].z + NRM[k].z * lat]); }
+      TB.ARMY_OUT = out.concat(TB.ARMY_OUT0); }
     // the march loop's length
     const A = TB.ARMY; let L = 0; for (let i = 0; i < A.length; i++) { const a = A[i], b = A[(i + 1) % A.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); } TB.army.loopLen = L;
   }
@@ -773,10 +784,14 @@ KITS.thistle = function (def) {
     const bo = new T.Mesh(new T.ConeGeometry(1, 1, 14, 1, true), new T.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
     const bi = new T.Mesh(new T.ConeGeometry(1, 1, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
     for (const c of [bo, bi]) { c.geometry.translate(0, -0.5, 0); c.rotation.x = -Math.PI / 2; breath.add(c); } // apex at the mouth, opening along +z
-    const [dx, dz] = TB.DRAGON, kB = nearestOnTrack(dx, dz).i;
-    TB.dragon = { g: D, neck, head, glow, tails, wings, breath, bo, bi, x: dx, z: dz, y: terrainY(dx, dz), face: Math.atan2(P[kB].x - dx, P[kB].z - dz) };
-    // where the breath sweeps: across the approach to the bridge (lane samples kA..kC)
-    TB.dragon.kA = (kBridge - Math.round(95 / SPACING) + N) % N; TB.dragon.kC = (kBridge - Math.round(40 / SPACING) + N) % N;
+    // it sits on the inside half of the road (drive round it on the outside), facing the oncoming cars
+    const kB = nearestOnTrack(TB.DRAGON_SQ[0], TB.DRAGON_SQ[1]).i, ins = -Math.sign((P[kB].x - TW.x) * NRM[kB].x + (P[kB].z - TW.z) * NRM[kB].z) || 1;
+    const dx = P[kB].x + NRM[kB].x * ins * 5, dz = P[kB].z + NRM[kB].z * ins * 5, kF = (kB - Math.round(50 / SPACING) + N) % N;
+    TB.dragon = { g: D, neck, head, glow, tails, wings, breath, bo, bi, x: dx, z: dz, y: 0.1, face: Math.atan2(P[kF].x - dx, P[kF].z - dz), k: kB, ins };
+    // where the breath sweeps: the road in front of it, towards the cars coming at it (lane samples kA..kC)
+    TB.dragon.kA = (kB - Math.round(110 / SPACING) + N) % N; TB.dragon.kC = (kB - Math.round(25 / SPACING) + N) % N;
+    TB.dragon.path = new T.CatmullRomCurve3(TB.DRAGON_FLY.map(([x, y, z]) => new T.Vector3(x, y, z)), false, 'centripetal');
+    void kBridge;
   }
   // a portcullis in each gatehouse, hanging up inside the arch until the last lap
   TB.ports = [];
