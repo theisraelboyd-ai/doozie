@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B181 · 2026-12-19 · Cars on a hilly start grid stay put during 3, 2, 1 instead of rolling back
 - B180 · 2026-12-19 · The mortar can't blow you up any more: shells land at least 30 m ahead of where you'll be, lead their target by the whole flight, and never hurt the car that fired them
 - B179 · 2026-12-19 · The flamethrower is an afterburner too: lighting it kicks the car forward, it keeps pushing while it burns (1.8 s), the car can go 35% over top speed, with speed streaks down both sides
 - B178 · 2026-12-19 · Starport Loop: roof weapons roll round the corkscrew with their car, and the big planet is painted on the background so it never appears in front of the cars

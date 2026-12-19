@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":180,"date":"2026-12-19","name":"The mortar can't blow you up any more: shells land at least 30 m ahead of where you'll be, lead their target by the whole flight, and never hurt the car that fired them"};
+const BUILD = {"n":181,"date":"2026-12-19","name":"Cars on a hilly start grid stay put during 3, 2, 1 instead of rolling back"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -10315,6 +10315,8 @@ function tyreGripAt(slipDeg) {
 function driveTick(car, inp, dt) {
   const F = TUNING.feel;
   carVerticalTick(car, dt);
+  // on the start grid during 3, 2, 1 the handbrake is on: hills can't roll the cars back
+  if (state === 'countdown') { car.vel.set(0, 0); car.steer = 0; return; }
   // hills: gravity along the slope, only with the wheels on the road
   if (!car.air && F.slopePull) {
     const gr = carGrade(car);
