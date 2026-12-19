@@ -98,6 +98,7 @@ window.__look = {
     camera.position.set(P[kb].x + NRM[kb].x * lat, gy(kb) + up, P[kb].z + NRM[kb].z * lat);
     if (o.pos) camera.position.set(...o.pos);
     camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0);
+    if (o.lookDir) { const d = new T.Vector3(...o.lookDir).normalize(), sd = new T.Vector3().crossVectors(d, camera.up).normalize(); d.addScaledVector(sd, o.off || 0); o = { ...o, look: camera.position.clone().addScaledVector(d, 100).toArray() }; } // (aim along a direction, e.g. at the sun)
     camera.lookAt(o.look ? new T.Vector3(...o.look) : new T.Vector3(P[ka].x + NRM[ka].x * (o.aimLat || 0), gy(ka) + 1.5 + (o.aimUp || 0), P[ka].z + NRM[ka].z * (o.aimLat || 0)));
     if (themeTick) themeTick(0.016, wt);
     if (o.day != null && typeof dunesApplyDay === 'function' && curTrack.id === 'dunes') { dunesClock.day = o.day; dunesApplyDay(o.day, o.storm || 0); if (typeof lookDunesNight === 'function') lookDunesNight(); }
