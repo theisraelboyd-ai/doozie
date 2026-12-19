@@ -40,7 +40,7 @@ for (const track of ['beach', 'volcano', 'starport']) {
     // a far-away hideout (no car near it yet)
     const c = s.cars[0], far = list0.filter(o => !o.broken && Math.hypot(o.x - c.pos.x, o.z - c.pos.z) > 60);
     const a = far[0], b = far[1];
-    const hidden = a && !a.on && a.propOn;
+    const hidden = a && a.on && a.propOn; // the weapon floats above its prop like a sign
     // drive car 0 into hideout a
     s.cars.forEach(o => { o.off = Math.min(o.off, -60); });
     c.item = null; c.holdT = 0;
@@ -62,8 +62,8 @@ for (const track of ['beach', 'volcano', 'starport']) {
     for (let f = 0; f < 900 && a; f++) { await fr(); s.cars.forEach(o => { o.off = Math.min(o.off, -60); }); const now = W.hideouts.find(o => o.ci === a.ci); if (now.gone <= 0 && !now.broken && now.propOn) { mended = true; break; } }
     return { n: list0.length, mounds, hidden, smashed, speedCut, got, item: a && a.item, blasted, mended };
   });
-  if (h.n >= 3 && h.mounds === 0 && h.hidden) pass(`${track}: ${h.n} good weapons hidden inside props beside the road, no mounds`); else fail(`${track}: hideouts missing: ` + JSON.stringify(h));
-  if (h.smashed && h.got === h.item) pass(`${track}: driving into one smashes it open and you get the ${h.got}`); else fail(`${track}: drive-in failed: ` + JSON.stringify(h));
+  if (h.n >= 3 && h.mounds === 0 && h.hidden) pass(`${track}: ${h.n} good weapons in props on the road edge, each shown floating above its prop, no mounds`); else fail(`${track}: hideouts missing: ` + JSON.stringify(h));
+  if (h.smashed && h.got === h.item && h.speedCut > 15) pass(`${track}: driving into one smashes it open and you get the ${h.got}, with no slow-down`); else fail(`${track}: drive-in failed: ` + JSON.stringify(h));
   if (h.blasted) pass(`${track}: a car weapon blast smashes one open too`); else fail(`${track}: blast did not open a hideout: ` + JSON.stringify(h));
   if (h.mended && h.smashed) pass(`${track}: the prop is back when the weapon comes back`); else fail(`${track}: prop did not come back: ` + JSON.stringify(h));
 }
