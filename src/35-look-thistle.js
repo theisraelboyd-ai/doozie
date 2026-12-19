@@ -13,7 +13,7 @@ const TH_LOOK = {
   K: { none: 0, stone: 1, plaster: 2, wood: 3, tile: 4, slate: 5, leaf: 6, straw: 7, grass: 8, dirt: 9, flag: 10, cobble: 11, cloth: 12, iron: 13, rock: 14 },
   // metres per texture repeat, and bump strength, per kind
   scale: [1, 4, 3, 2.4, 2.4, 2.4, 2.6, 1.6, 7, 8, 6, 5.5, 1.2, 2, 9, 40],
-  bump: [0, 1.6, 0.5, 1.2, 1.8, 1.4, 1.6, 1.0, 0.7, 0.8, 1.4, 2.0, 0.4, 0.6, 1.4, 0],
+  bump: [0, 1.6, 0.5, 1.2, 1.8, 1.4, 1.6, 1.0, 0.5, 0.35, 1.4, 2.0, 0.4, 0.6, 1.4, 0],
   tex: null,
 };
 TUNING.thistleLook = { on: 1, detail: 1, bump: 1, sky: 1, skyExp: 1, merge: 1 };
@@ -94,10 +94,10 @@ function thLookTextures() {
     [K.leaf]: (u, v) => { const [f1, f2, id] = worley(u, v, 22, 61), w2 = worley(u, v, 48, 62), lit = 1 - cl(f1 * 1.4);
       return [0.45 + 0.45 * lit * (0.7 + 0.3 * id) + 0.1 * (1 - cl(w2[0] * 1.5)), 0.15 + 0.8 * lit, 0.9]; },
     [K.straw]: (u, v) => { const s = fbm(u * 1.0, v, 64, 71, 2), st = 0.5 + 0.5 * Math.sin((u * 220 + s * 12)); return [0.7 + 0.22 * st + 0.08 * (vn(u, v, 16, 72) - 0.5), 0.3 + 0.5 * st, 0.95]; },
-    [K.grass]: (u, v) => { const n = fbm(u, v, 8, 81), f = vn(u, v, 128, 82), f2 = vn(u, v, 256, 83); return [0.7 + 0.2 * (n - 0.5) * 2 + 0.08 * (f - 0.5) + 0.05 * (f2 - 0.5), 0.3 + 0.4 * f2 + 0.3 * f, 0.95]; },
+    [K.grass]: (u, v) => { const n = fbm(u, v, 8, 81), f = vn(u, v, 64, 82), f2 = vn(u, v, 128, 83); return [0.7 + 0.2 * (n - 0.5) * 2 + 0.07 * (f - 0.5) + 0.03 * (f2 - 0.5), 0.3 + 0.4 * f2 + 0.3 * f, 0.95]; },
     [K.dirt]: (u, v) => { // packed earth with pebbles
-      const n = fbm(u, v, 8, 91), [f1, , id] = worley(u, v, 40, 92), peb = id > 0.6 ? 1 - sm(0.18, 0.34, f1) : 0, f = vn(u, v, 192, 93);
-      return [0.74 + 0.16 * (n - 0.5) * 2 + 0.04 * (f - 0.5) + 0.08 * peb * (id - 0.6) * 2.5 - 0.03 * peb, 0.35 + 0.1 * f + 0.45 * peb, 0.9 - 0.15 * peb];
+      const n = fbm(u, v, 8, 91), [f1, , id] = worley(u, v, 40, 92), peb = id > 0.8 ? 1 - sm(0.18, 0.34, f1) : 0, f = fbm(u, v, 32, 93, 2);
+      return [0.74 + 0.16 * (n - 0.5) * 2 + 0.04 * (f - 0.5) + 0.08 * peb * (id - 0.6) * 2.5 - 0.03 * peb, 0.35 + 0.15 * f + 0.2 * peb, 0.9 - 0.1 * peb];
     },
     [K.flag]: (u, v) => { const b = courses(u, v, 5, 4, 101), e = Math.min(Math.min(b.fu, 1 - b.fu) * 6 / 4, Math.min(b.fv, 1 - b.fv) * 6 / 5), gap = sm(0.015, 0.05, e), n = fbm(u, v, 16, 102);
       return [(0.7 + 0.22 * b.id + 0.1 * (n - 0.5)) * (0.5 + 0.5 * gap), 0.1 + 0.8 * gap - 0.1 * sm(0.05, 0.3, e) * (n - 0.5), 0.8]; },
@@ -105,7 +105,7 @@ function thLookTextures() {
       return [(0.7 + 0.25 * id + 0.05 * n) * (0.55 + 0.45 * dome), 0.05 + 0.9 * dome, 0.7 + 0.3 * (1 - dome)]; },
     [K.cloth]: (u, v) => { const w = 0.5 + 0.25 * Math.sin(u * 2 * Math.PI * 96) + 0.25 * Math.sin(v * 2 * Math.PI * 96), n = fbm(u, v, 8, 121); return [0.82 + 0.1 * w + 0.12 * (n - 0.5), 0.4 + 0.3 * w, 0.95]; },
     [K.iron]: (u, v) => { const n = fbm(u, v, 16, 131), r = sm(0.55, 0.75, fbm(u, v, 8, 132)); return [0.75 + 0.2 * (n - 0.5) + 0.25 * r, 0.5 + 0.2 * n, 0.5 + 0.4 * r]; },
-    [K.rock]: (u, v) => { const n = fbm(u, v, 6, 141, 5), [f1, f2] = worley(u, v, 10, 142), cr = sm(0.0, 0.08, f2 - f1); return [(0.66 + 0.3 * (n - 0.5) * 2) * (0.6 + 0.4 * cr), 0.2 + 0.5 * n + 0.3 * cr, 0.95]; },
+    [K.rock]: (u, v) => { const n = fbm(u, v, 6, 141, 5), w = fbm(u, v, 3, 143, 3), st = 0.5 + 0.5 * Math.sin((v + w * 0.15) * 6.283 * 7), cr = sm(0.05, 0.25, st); return [(0.68 + 0.28 * (n - 0.5) * 2) * (0.7 + 0.3 * cr), 0.2 + 0.4 * n + 0.4 * cr, 0.95]; },
     15: (u, v) => { const n = fbm(u, v, 4, 151, 4); return [n, n, 0.5]; }, // big soft blotches (breaks up repeats)
   };
   for (let L = 0; L < LAYERS; L++) {
@@ -127,7 +127,7 @@ function thLookTextures() {
 // ---------- the shader patch: world-space detail from three sides, bump, roughness ----------
 const TH_LOOK_U = { detail: { value: 1 }, bump: { value: 1 } };
 function thLook(m, kind = 0) {
-  if (!TUNING.thistleLook.on || !m || m.userData.thLook) return m;
+  if (!TUNING.thistleLook.on || !m || m.userData.thLook || (typeof settings !== 'undefined' && settings.gfx === 'low')) return m;
   const tex = thLookTextures();
   m.userData.thLook = true; m.userData.lkKind = kind;
   const prev = m.onBeforeCompile;
@@ -150,13 +150,13 @@ uniform highp sampler2DArray uLkTex; uniform float uLkS[16]; uniform float uLkB[
 varying vec3 vLkW; varying vec3 vLkN; varying float vLkK;
 vec3 lkPerturb(vec3 sp, vec3 sn, vec2 dh, float fd) {
   vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx); float det = dot(sx, r1) * fd;
-  vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(abs(det) * sn - g);
+  vec3 g = sign(det) * (dh.x * r1 + dh.y * r2), o = abs(det) * sn - g; float ol = length(o); return ol > 1e-8 ? o / ol : sn;
 }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
   float lkK = floor(vLkK + 0.5); int lki = int(lkK); vec4 lkD = vec4(0.77, 0.5, 0.5, 1.0); float lkBs = 0.0;
   if (lkK > 0.5) {
-    float s = 1.0 / uLkS[lki]; vec3 bw = pow(abs(normalize(vLkN)), vec3(6.0)); bw /= (bw.x + bw.y + bw.z);
-    vec3 lkn = normalize(vLkN);
+    float s = 1.0 / uLkS[lki]; vec3 lkn0 = vLkN + vec3(0.0, 1e-4, 0.0), bw = pow(abs(normalize(lkn0)), vec3(6.0)); bw /= (bw.x + bw.y + bw.z + 1e-6);
+    vec3 lkn = normalize(lkn0);
     if ((lki == 4 || lki == 5) && abs(lkn.y) > 0.12 && abs(lkn.y) < 0.97) { // roofs: tiles laid along the slope of each face
       vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), lkn)), rb = cross(lkn, rt);
       lkD = texture(uLkTex, vec3(dot(vLkW, rt) * s, -dot(vLkW, rb) * s, lkK));
@@ -169,7 +169,7 @@ vec3 lkPerturb(vec3 sp, vec3 sn, vec2 dh, float fd) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.7 + 0.6 * lkD.b, uLkDetail), 0.04, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  { float lkH = lkD.g; vec2 lkdh = vec2(dFdx(lkH), dFdy(lkH)) * lkBs; if (lkBs > 0.0) normal = lkPerturb(-vViewPosition, normal, lkdh, faceDirection); }`);
+  { float lkH = lkD.g; vec2 lkdh = vec2(dFdx(lkH), dFdy(lkH)) * lkBs; if (lkBs > 0.0) { vec3 nn = lkPerturb(-vViewPosition, normal, lkdh, faceDirection); if (nn == nn) normal = nn; } }`);
   };
   m.customProgramCacheKey = () => 'thlook';
   m.needsUpdate = true;
@@ -248,6 +248,8 @@ KITS.thistle = function (def) {
   try { if (typeof thLookDress === 'function') thLookDress(def); } catch (e) { console.warn('thistle look dress:', e); }
   try { if (TUNING.thistleLook.merge) TH_LOOK.saved = thLookMerge(trackGroup); } catch (e) { console.warn('thistle look merge:', e); }
   try { if (TUNING.thistleLook.sky && typeof thLookSky === 'function') thLookSky(); } catch (e) { console.warn('thistle sky:', e); }
+  const baseTick = themeTick;
+  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); thLookSkyTick(); };
 };
 
 // ---------- modelled props: many simple pieces merged into one vertex-coloured, kind-tagged geometry ----------
@@ -422,7 +424,7 @@ function thArmyGeos() {
   const G = TH_G, B = G.box, K = TH_LOOK.K;
   return {
     legs: thGeo([[B, 0x3a3a3a, [-0.24, 0, 0], [0.42, 1, 0.8], null, K.cloth], [B, 0x3a3a3a, [0.24, 0, 0], [0.42, 1, 0.8], null, K.cloth], [B, 0x2a2018, [-0.24, -0.45, 0.1], [0.44, 0.12, 1], null, 0], [B, 0x2a2018, [0.24, -0.45, 0.1], [0.44, 0.12, 1], null, 0]]),
-    body: thGeo([[B, 0x9a9a9a, [0, 0, 0], [1, 1, 1], null, K.iron], [B, 0xb71c1c, [0, -0.05, 0.03], [0.92, 1.05, 1.02], null, K.cloth], [B, 0xfdd835, [0, 0.1, 0.53], [0.3, 0.3, 0.04], null, 0],
+    body: thGeo([[B, 0xb71c1c, [0, 0, 0], [1, 1, 1], null, K.cloth], [B, 0x8a8e92, [0, 0.42, 0], [1.04, 0.18, 1.04], null, K.iron], [B, 0xfdd835, [0, 0.1, 0.53], [0.3, 0.3, 0.04], null, 0],
       [B, 0x4a3424, [0, -0.36, 0], [1.05, 0.12, 1.05], null, K.wood], [G.sph6, 0x9a9a9a, [-0.55, 0.38, 0], [0.22, 0.2, 0.4], null, K.iron], [G.sph6, 0x9a9a9a, [0.55, 0.38, 0], [0.22, 0.2, 0.4], null, K.iron]]),
     head: thGeo([[G.sph, 0xe0b48a, [0, -0.15, 0.1], [0.75, 0.75, 0.75], null, 0], [G.sph, 0xa0a4a8, [0, 0.12, 0], [0.95, 0.75, 0.95], null, K.iron], [G.cyl, 0xa0a4a8, [0, -0.05, 0], [1.25, 0.1, 1.25], null, K.iron], [B, 0x8a8e92, [0, -0.15, 0.85], [0.15, 0.6, 0.12], null, K.iron]]),
     shield: thGeo([[G.cyl, 0x1e4fa0, [0, 0, 0], [1, 1, 1], null, K.wood], [G.cyl, 0xfdd835, [0, 0.52, 0], [0.32, 0.1, 0.32], null, K.iron], [B, 0xfdd835, [0, 0.51, 0], [0.12, 0.04, 1.8], null, 0], [B, 0xfdd835, [0, 0.51, 0], [1.8, 0.04, 0.12], null, 0]]),
@@ -459,6 +461,62 @@ function thTreeGeos() {
   for (let i = 0; i < 7; i++) { const z = -0.45 + i * 0.15; hed.push([G.ico0, [0x3f6d2a, 0x467a30, 0x3a6527][i % 3], [(r() - 0.5) * 0.1, 0.12 + r() * 0.1, z], [0.55, 0.42, 0.12], [r(), r(), r()], K.leaf]); }
   return { conifer: thGeo(con), oak: thGeo(oak), hedge: thGeo(hed) };
 }
+// ---------- the sky: a Blender panorama (tools/sky/thistle_sky.py -> thistle_encode.py) ----------
+// The JPG holds t = x / (1 + x) of the light x (already scaled to game brightness), so the bright sun and cloud
+// tops still bloom; the shader turns it back. The fog takes the colour of the far haze in the picture, so the
+// game's own fields fade into the painted countryside without a seam. Size: 8k on Fancy, 4k otherwise, 2k on Low.
+const TH_SKY = { mesh: null, tex: {}, haze: null, env: null, url: '' };
+function thSkyFile() { const g = settings.gfx; return 'models/thistle/sky_' + (g === 'fancy' && Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) > 1700 ? '8k' : g === 'low' ? '2k' : '4k') + '.jpg'; }
+function thLookSky() {
+  const S = TH_SKY;
+  if (!S.mesh) {
+    const u = { map: { value: null }, exp: { value: 1 }, on: { value: 0 } };
+    const m = new T.ShaderMaterial({
+      uniforms: u, depthWrite: false, depthTest: false, side: T.BackSide, fog: false, toneMapped: true,
+      vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D map; uniform float exp; uniform float on; varying vec3 vD;
+        void main() { vec3 d = normalize(vD); vec2 uv = vec2(0.5 + atan(d.z, d.x) / 6.2831853, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.1415927);
+          vec3 t = min(texture2D(map, uv).rgb, vec3(0.996)); vec3 x = t / (1.0 - t) * exp;
+          gl_FragColor = vec4(x, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    S.mesh = new T.Mesh(new T.SphereGeometry(800, 48, 24), m); S.mesh.renderOrder = -100; S.mesh.frustumCulled = false; S.u = u;
+  }
+  S.mesh.userData.dynamic = true; S.mesh.visible = false; trackGroup.add(S.mesh);
+  const url = thSkyFile();
+  const done = tex => {
+    if (!curTrack || curTrack.id !== 'thistle') return;
+    S.u.map.value = tex; S.u.on.value = 1; S.mesh.visible = true; S.u.exp.value = TUNING.thistleLook.skyExp;
+    if (!S.haze) S.haze = thSkyHaze(tex.image);
+    if (S.haze) { // the fog = the far haze (linear light), and the sky colour behind everything
+      const h = S.haze, k = TUNING.thistleLook.skyExp, c = new T.Color(h[0] * k, h[1] * k, h[2] * k);
+      curTrack.sky.fancy = curTrack.sky.simple = c.getHex(); scene.fog.color.copy(c); if (scene.background && scene.background.isColor) scene.background.copy(c);
+    }
+    if (!S.env && S.envData) { const pm = new T.PMREMGenerator(renderer); const dt = new T.DataTexture(S.envData.d, S.envData.w, S.envData.h, T.RGBAFormat, T.FloatType); dt.mapping = T.EquirectangularReflectionMapping; dt.needsUpdate = true; S.env = pm.fromEquirectangular(dt).texture; pm.dispose(); dt.dispose(); }
+    if (S.env) { curTrack.env = S.env; if (settings.gfx === 'fancy') scene.environment = S.env; }
+  };
+  if (S.tex[url]) return done(S.tex[url]);
+  new T.TextureLoader().load(url, tex => { tex.colorSpace = T.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter; S.tex[url] = tex; done(tex); },
+    undefined, () => console.warn('thistle sky: no', url));
+}
+// the far haze colour (just below the horizon, all the way round) and a small float copy for reflections
+function thSkyHaze(img) {
+  try {
+    const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data, dec = v => { const t = Math.min(v / 255, 0.996); return t / (1 - t); };
+    let r = 0, gg = 0, b = 0, n = 0;
+    for (let y = Math.floor(H / 2) + 1; y <= Math.floor(H / 2) + 1; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; r += dec(px[i]); gg += dec(px[i + 1]); b += dec(px[i + 2]); n++; }
+    const w2 = 256, h2 = 128, c2 = document.createElement('canvas'); c2.width = w2; c2.height = h2; c2.getContext('2d').drawImage(img, 0, 0, w2, h2);
+    const px2 = c2.getContext('2d').getImageData(0, 0, w2, h2).data, d = new Float32Array(w2 * h2 * 4);
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = (y * w2 + x) * 4, j = ((h2 - 1 - y) * w2 + x) * 4; d[j] = Math.min(dec(px2[i]), 60); d[j + 1] = Math.min(dec(px2[i + 1]), 60); d[j + 2] = Math.min(dec(px2[i + 2]), 60); d[j + 3] = 1; }
+    TH_SKY.envData = { d, w: w2, h: h2 };
+    return [r / n, gg / n, b / n];
+  } catch (e) { console.warn('thistle sky haze:', e); return null; }
+}
+function thLookSkyTick() { const S = TH_SKY; if (S.mesh && S.mesh.visible) { S.mesh.position.copy(camera.position); S.u.exp.value = TUNING.thistleLook.skyExp; } }
+
 // tests and tools: what the track costs to draw (biggest meshes first)
 window.__thLook = {
   top(n = 15) { const out = []; trackGroup.traverse(o => { if (!o.isMesh) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3, c = o.isInstancedMesh ? o.count : 1; out.push([o.isInstancedMesh ? 'inst' : 'mesh', Math.round(t * c), c, Math.round(t), o.frustumCulled ? '' : 'nocull', o.visible ? '' : 'hidden']); }); out.sort((a, b) => b[1] - a[1]); return out.slice(0, n); },

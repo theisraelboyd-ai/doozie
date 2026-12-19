@@ -490,12 +490,28 @@ KITS.thistle = function (def) {
       const am = a + seg / 2, x = TW.x + Math.cos(am) * wr, z = TW.z + Math.sin(am) * wr, ry = -am;
       blk(0xb3a993, x, 0, z, 5, TB.WALL_H, 6.3, ry);
       for (const s of [-1, 1]) { const [mx, mz] = [TW.x + Math.cos(am) * (wr + s * 2.1), TW.z + Math.sin(am) * (wr + s * 2.1)]; blk(0xa89e88, mx, TB.WALL_H, mz, 0.9, 1.6, 2.4, ry); }
+      if (LOOK) { // (look pass) a battered plinth, a string course, a parapet both sides with merlons and corbels under the outer one
+        const at = (d, u = 0) => [TW.x + Math.cos(am) * (wr + d) - Math.sin(am) * u, TW.z + Math.sin(am) * (wr + d) + Math.cos(am) * u];
+        const Wb = (c, d, u, y, sx, sy, sz) => { const [px, pz] = at(d, u); blk(c, px, y, pz, sx, sy, sz, ry); };
+        Wb(0x9a9080, 0.6, 0, 0, 6.4, 2.4, 6.35); Wb(0x968c7c, 0.3, 0, 2.4, 5.7, 0.5, 6.35);
+        Wb(0xa89e88, 0, 0, TB.WALL_H - 2.6, 5.5, 0.45, 6.35);
+        for (const sd of [-1, 1]) { const [px, pz] = at(sd * 2.25); blk(0xa89e88, px, TB.WALL_H - 0.2, pz, 0.8, 0.9, 6.35, ry);
+          for (const u of [-1.6, 1.6]) { const [qx, qz] = at(sd * 2.25, u); blk(0xb3a993, qx, TB.WALL_H + 0.7, qz, 0.85, 1.3, 1.5, ry); } }
+        for (const u of [-2.1, 0, 2.1]) { const [cx, cz] = at(2.75, u); blk(0x968c7c, cx, TB.WALL_H - 1.4, cz, 0.7, 0.9, 0.8, ry); }
+      }
     }
     for (let a = 0.12; a < 6.283; a += 0.3) {
       if (nearGate(a) || gates.some(g => { let d = Math.abs(((a - g.ang) % 6.283 + 6.283) % 6.283); d = Math.min(d, 6.283 - d); return d < gateHalf + 0.06; })) continue;
       const x = TW.x + Math.cos(a) * wr, z = TW.z + Math.sin(a) * wr;
       put(cyl, 0xb9ae98, x, (TB.WALL_H + 7) / 2, z, 6.5, TB.WALL_H + 7, 6.5);
       put(cone, 0x5a5f6b, x, TB.WALL_H + 7 + 4.5, z, 7.4, 9, 7.4);
+      if (LOOK) { // (look pass) a sloped base, a corbelled ring under the roof, arrow slits, a finial and a pennant
+        const TH2 = TB.WALL_H + 7, ao = a;
+        put(new T.CylinderGeometry(1, 1.18, 1, 16), 0x9a9080, x, 1.5, z, 6.6, 3, 6.6);
+        put(cyl, 0xa89e88, x, TH2 - 0.6, z, 7.1, 1.2, 7.1); put(cyl, 0x968c7c, x, TH2 - 1.5, z, 6.8, 0.6, 6.8);
+        for (let i = 0; i < 3; i++) for (const da of [-0.5, 0.5, Math.PI]) { const b = ao + da; blk(0x2a2622, x + Math.cos(b) * 6.45, 4 + i * 5.5, z + Math.sin(b) * 6.45, 0.4, 2.2, 0.5, -b + Math.PI / 2, undefined, { roughness: 1 }); }
+        put(cyl6, 0x4a3424, x, TH2 + 9 + 2, z, 0.12, 4, 0.12); blk(0xd32f2f, x + 0.9, TH2 + 11.6, z, 1.8, 1, 0.08, 0);
+      }
     }
     const flagC = [0xd32f2f, 0x1e88e5, 0xfdd835, 0x43a047];
     for (const g of gates) {
@@ -508,6 +524,16 @@ KITS.thistle = function (def) {
         blk(flagC[(gates.indexOf(g) * 2 + (s + 1) / 2) % 4], tx + Math.sin(-b) * 1.6, 34, tz + Math.cos(-b) * 1.6, 0.15, 2, 3.2, -b);
       }
       blk(0xb3a993, x, 22, z, 10, 6, (TB.HALF + 5.5) * 2, ry); // the arch over the lane (high: the camera rides under it)
+      if (LOOK) { // (look pass) gate towers get plinths, string courses, machicolations and arrow slits; the arch gets a moulded edge and shields
+        for (const sd of [-1, 1]) { const b = a + sd * (TB.HALF + 5.5) / wr, tx = TW.x + Math.cos(b) * wr, tz = TW.z + Math.sin(b) * wr;
+          blk(0x9a9080, tx, 0, tz, 13.4, 2.6, 11.4, -b); blk(0xa89e88, tx, 12, tz, 12.4, 0.5, 10.4, -b); blk(0xa89e88, tx, 26.2, tz, 12.8, 0.7, 10.8, -b);
+          for (const e of [-1, 1]) for (let i = -2; i <= 2; i++) { blk(0x968c7c, tx + Math.cos(b) * e * 6.3 - Math.sin(b) * i * 2.2, 25.2, tz + Math.sin(b) * e * 6.3 + Math.cos(b) * i * 2.2, 0.8, 1, 0.8, -b); }
+          for (const yy of [6, 16]) for (const e of [-1, 1]) blk(0x2a2622, tx + Math.cos(b) * e * 6.05, yy, tz + Math.sin(b) * e * 6.05, 0.3, 2.6, 0.5, -b); }
+        for (const e of [-1, 1]) { const fx = x + Math.cos(a) * e * 5.1, fz = z + Math.sin(a) * e * 5.1;
+          blk(0x968c7c, fx, 21.4, fz, 0.5, 0.8, (TB.HALF + 5.5) * 2, ry);
+          for (const u of [-6, 6]) { const sx = fx - Math.sin(a) * u, sz = fz + Math.cos(a) * u; put(cyl, flagC[(u > 0 ? 1 : 0) + gates.indexOf(g) * 2 & 3], sx + Math.cos(a) * e * 0.2, 25, sz + Math.sin(a) * e * 0.2, 1.3, 0.25, 1.6, 0).rotation.set(0, 0, Math.PI / 2); }
+        }
+      }
       for (let i = -5; i <= 5; i++) blk(0x3b3026, x - Math.sin(a) * i * 2.4, 20.2, z + Math.cos(a) * i * 2.4, 0.5, 1.8, 0.4, ry); // portcullis teeth (raised)
       const sign = new T.Mesh(new T.PlaneGeometry(16, 4), new T.MeshBasicMaterial({ map: signTexture(['THISTLEBRIDGE'], '#7b1f1f', '#f5e6b0'), side: T.DoubleSide }));
       // read the right way round by the cars driving through: face back along the road towards them
@@ -613,7 +639,17 @@ KITS.thistle = function (def) {
       const p = trackPoint(km + s * Math.round(TB.GORGE * 1.15 / SPACING), 0);
       put(boxGeo, 0x968c7c, p.x, (p.y - 16) / 2 + 0.0 - 1, p.z, (TB.BRIDGE.deck + 1.6) * 2, p.y + 16, 6, ry);
     }
-    for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) { const p = trackPoint(km + Math.round(i * 5 / SPACING), s * (TB.BRIDGE.deck + 1.6 + 1)); put(cyl6, 0x968c7c, p.x, p.y - 9, p.z, 1.1, 16, 1.1); }
+    if (!LOOK) for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) { const p = trackPoint(km + Math.round(i * 5 / SPACING), s * (TB.BRIDGE.deck + 1.6 + 1)); put(cyl6, 0x968c7c, p.x, p.y - 9, p.z, 1.1, 16, 1.1); }
+    if (LOOK) { // (look pass) a proper stone arch across the gorge: arched spandrel walls both sides, a ring of voussoirs, cutwaters
+      const R = TB.GORGE * 1.1, L = TB.GORGE * 2.3 + 6, top = -2.3, cy = top - R - 0.6, bot = -18;
+      const sh = new T.Shape(); sh.moveTo(-L / 2, bot); sh.lineTo(L / 2, bot); sh.lineTo(L / 2, top); sh.lineTo(-L / 2, top); sh.lineTo(-L / 2, bot);
+      const hole = new T.Path(); hole.moveTo(-R, bot - 1); hole.lineTo(-R, cy); hole.absarc(0, cy, R, Math.PI, 0, true); hole.lineTo(R, bot - 1); hole.lineTo(-R, bot - 1); sh.holes.push(hole);
+      const ag = new T.ExtrudeGeometry(sh, { depth: (TB.BRIDGE.deck + 1.6) * 2, bevelEnabled: false, curveSegments: 24 }); ag.translate(0, 0, -(TB.BRIDGE.deck + 1.6));
+      const am = new T.Mesh(ag, mat(0x9a9080)); am.position.set(P[km].x, y0, P[km].z); am.rotation.y = ry - Math.PI / 2; am.castShadow = am.receiveShadow = true; addTo(am);
+      for (let i = 0; i <= 16; i++) { const t = Math.PI * i / 16, vx = Math.cos(t) * (R + 0.7), vy = cy + Math.sin(t) * (R + 0.7);
+        for (const s of [-1, 1]) { const p = trackPoint(km + Math.round(vx / SPACING), s * (TB.BRIDGE.deck + 1.7)); const v = put(boxGeo, i % 2 ? 0xa39a8a : 0x8f8676, p.x, y0 + vy, p.z, 0.4, 1.5, 1.6, ry); v.rotation.set(0, ry, 0); v.rotateX(-(t - Math.PI / 2)); } }
+      for (const s of [-1, 1]) for (let i = -6; i <= 6; i += 3) { const p = trackPoint(km + Math.round(i * 4 / SPACING), s * (TB.BRIDGE.deck + 0.9)); blk(0x8f8676, p.x, p.y + 1.3, p.z, 1.7, 0.25, 1.7, ry); } // coping stones
+    }
     // fence posts with rope along the gorge edges beside the bridge, so the drop is easy to see
     for (let k = km - Math.round(80 / SPACING); k < km + Math.round(80 / SPACING); k += 2) {
       for (const s of [-1, 1]) for (let lat = TB.BRIDGE.deck + 4; lat < TB.HALF + TB.FIELD; lat += 3.2) {

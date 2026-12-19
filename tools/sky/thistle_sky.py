@@ -11,7 +11,8 @@ from mathutils import Vector
 a = sys.argv[sys.argv.index('--') + 1:]
 OUT, W, SPP = a[0], int(a[1]), int(a[2]); DEV = a[3] if len(a) > 3 else 'cpu'
 PARTS = set((a[4] if len(a) > 4 else 'clouds,land').split(','))
-HAZE = (0.62, 0.74, 0.90)  # (linear, before the sun's strength) the far haze; the game reads it back from the image
+HAZE = (0.62, 0.74, 0.90)
+CLOUDGLOW = 11.0  # see the cumulus below  # (linear, before the sun's strength) the far haze; the game reads it back from the image
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = SPP
 sc.cycles.use_denoising = True
@@ -27,7 +28,7 @@ if DEV == 'gpu':
     for d in pr.devices: d.use = d.type != 'CPU'
     sc.cycles.device = 'GPU'; print('device', pr.compute_device_type, [d.name for d in pr.devices if d.use])
 sc.render.resolution_x = W; sc.render.resolution_y = W // 2; sc.render.resolution_percentage = 100
-sc.cycles.max_bounces = 4; sc.cycles.volume_bounces = 1 if DEV == 'cpu' else 3; sc.cycles.volume_step_rate = 6.0; sc.cycles.volume_max_steps = 96
+sc.cycles.max_bounces = 4; sc.cycles.volume_bounces = 1 if DEV == 'cpu' else 3; sc.cycles.volume_step_rate = 8.0; sc.cycles.volume_max_steps = 64
 sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '16'; sc.render.image_settings.exr_codec = 'ZIP'
 sc.view_settings.view_transform = 'Standard'
 cam = bpy.data.cameras.new('c'); cam.type = 'PANO'; cam.panorama_type = 'EQUIRECTANGULAR'; cam.clip_end = 1e6
@@ -54,7 +55,7 @@ rnd = random.Random(7)
 if 'clouds' in PARTS:
     m, n, l = mat('cloud')
     out = n.new('ShaderNodeOutputMaterial'); vol = n.new('ShaderNodeVolumePrincipled'); l.new(vol.outputs[0], out.inputs['Volume'])
-    vol.inputs['Color'].default_value = (1, 1, 1, 1); vol.inputs['Anisotropy'].default_value = 0.55
+    vol.inputs['Color'].default_value = (1, 1, 1, 1); vol.inputs['Anisotropy'].default_value = 0.25
     tc = n.new('ShaderNodeTexCoord'); ob = tc.outputs['Object']
     # shape: distance from the centre, squashed flat underneath
     sep = n.new('ShaderNodeSeparateXYZ'); l.new(ob, sep.inputs[0])
@@ -83,6 +84,10 @@ if 'clouds' in PARTS:
     dk = n.new('ShaderNodeMath'); dk.operation = 'MULTIPLY'; l.new(rp.outputs[0], dk.inputs[0]); dk.inputs[1].default_value = 0.025
     dk2 = n.new('ShaderNodeMath'); dk2.operation = 'MULTIPLY'; l.new(dk.outputs[0], dk2.inputs[0]); l.new(base.outputs[0], dk2.inputs[1]); dk = dk2
     l.new(dk.outputs[0], vol.inputs['Density'])
+    # (cheap stand-in for the light bouncing around inside a cloud, which keeps real cumulus white even in shade:
+    # a faint glow in proportion to density, saturating at ~CLOUDGLOW x the sky's brightness)
+    eg = n.new('ShaderNodeMath'); eg.operation = 'MULTIPLY'; l.new(dk.outputs[0], eg.inputs[0]); eg.inputs[1].default_value = CLOUDGLOW
+    l.new(eg.outputs[0], vol.inputs['Emission Strength']); vol.inputs['Emission Color'].default_value = (0.92, 0.95, 1.0, 1)
     for i in range(110):
         ang = rnd.random() * math.tau; r = 1800 + (rnd.random() ** 0.7) * 16000
         x, y = math.cos(ang) * r, math.sin(ang) * r
