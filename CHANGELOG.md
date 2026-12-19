@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B179 · 2026-12-19 · The flamethrower is an afterburner too: lighting it kicks the car forward, it keeps pushing while it burns (1.8 s), the car can go 35% over top speed, with speed streaks down both sides
 - B178 · 2026-12-19 · Starport Loop: roof weapons roll round the corkscrew with their car, and the big planet is painted on the background so it never appears in front of the cars
 - B177 · 2026-12-19 · Every car gets modelled wheels (tyre tread, alloy rim, brake disc), and the wheels now roll
 - B176 · 2026-12-19 · Guest viewer: pick In front / Side / Behind, cars stay on the road on the phone (and for online players), no music on the phone, and Leave works
