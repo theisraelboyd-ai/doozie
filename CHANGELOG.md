@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B190 · 2026-12-19 · Magical Forest: the Magic Mushroom sits in the Great Oak short cut with lighter gravity and a trippier wavy screen, and the time of day moves on every half lap (dusk, then dark night with fairy lights and headlights)
 - B189 · 2026-12-19 · Starport Loop: turbo flames and sparks show only on the big launch strips into the halo jumps, not on every small run-in pad
 - B188 · 2026-12-19 · Tsunami Beach: roof jumps no longer fling cars sky-high at boost speed; the ramps lift you gently onto the roofs and the jump off the last roof is controlled
 - B187 · 2026-12-19 · No camera controls in races: clicking the left stick (or right stick, K, C, 1-9) no longer freezes the game or changes the view; chase cam all race
