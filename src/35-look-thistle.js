@@ -16,7 +16,7 @@ const TH_LOOK = {
   bump: [0, 1.6, 0.5, 1.2, 1.8, 1.4, 1.6, 1.0, 0.5, 0.35, 1.4, 2.0, 0.4, 0.6, 1.4, 0],
   tex: null,
 };
-TUNING.thistleLook = { on: 1, detail: 1, bump: 1, sky: 0, skyExp: 1, merge: 1 }; // (sky: on once docs/models/thistle/sky_*.jpg land)
+TUNING.thistleLook = { on: 1, detail: 1, bump: 1, sky: 1, skyExp: 0.72, merge: 1 };
 TUNING_RANGES.thistleLook = {
   on: [0, 1, 1, 'Thistlebridge look pass (rebuild track to apply)'], detail: [0, 1.5, 0.05, 'Surface detail strength'],
   bump: [0, 2, 0.05, 'Bump strength'], sky: [0, 1, 1, 'Blender sky'], skyExp: [0.4, 2, 0.05, 'Sky brightness'], merge: [0, 1, 1, 'Merge static scenery'],
@@ -476,7 +476,7 @@ function thLookSky() {
       uniforms: u, depthWrite: false, depthTest: false, side: T.BackSide, fog: false, toneMapped: true,
       vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; uniform float exp; uniform float on; varying vec3 vD;
-        void main() { vec3 d = normalize(vD); vec2 uv = vec2(0.5 + atan(d.z, d.x) / 6.2831853, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.1415927);
+        void main() { vec3 d = normalize(vD); vec2 uv = vec2(0.5 + atan(d.z, d.x) / 6.2831853, max(0.16, 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.1415927)); // (the render has no land right under its camera: reuse the fields at -60 deg)
           vec3 t = min(texture2D(map, uv).rgb, vec3(0.996)); vec3 x = t / (1.0 - t) * exp;
           gl_FragColor = vec4(x, 1.0);
           #include <tonemapping_fragment>
@@ -511,7 +511,7 @@ function thSkyHaze(img) {
     for (let y = Math.floor(H / 2) + 1; y <= Math.floor(H / 2) + 1; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; r += dec(px[i]); gg += dec(px[i + 1]); b += dec(px[i + 2]); n++; }
     const w2 = 256, h2 = 128, c2 = document.createElement('canvas'); c2.width = w2; c2.height = h2; c2.getContext('2d').drawImage(img, 0, 0, w2, h2);
     const px2 = c2.getContext('2d').getImageData(0, 0, w2, h2).data, d = new Float32Array(w2 * h2 * 4);
-    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = (y * w2 + x) * 4, j = ((h2 - 1 - y) * w2 + x) * 4; d[j] = Math.min(dec(px2[i]), 60); d[j + 1] = Math.min(dec(px2[i + 1]), 60); d[j + 2] = Math.min(dec(px2[i + 2]), 60); d[j + 3] = 1; }
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const i = (y * w2 + x) * 4, j = ((h2 - 1 - y) * w2 + x) * 4; d[j] = Math.min(dec(px2[i]) * 0.6, 2.5); d[j + 1] = Math.min(dec(px2[i + 1]) * 0.6, 2.5); d[j + 2] = Math.min(dec(px2[i + 2]) * 0.6, 2.5); d[j + 3] = 1; }
     TH_SKY.envData = { d, w: w2, h: h2 };
     return [r / n, gg / n, b / n];
   } catch (e) { console.warn('thistle sky haze:', e); return null; }
