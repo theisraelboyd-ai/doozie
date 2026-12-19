@@ -86,6 +86,9 @@ try {
   await tap(0);
   const picked = await page.evaluate(() => !document.querySelector('#slots > .slot.picking') && window.__shunt.settings.slots[0] === 'pad');
   picked ? pass('A closes the car picker and you keep your car') : fail('A did not close the car picker');
+  // straight down from the left-hand card: track picker, then START (not the buttons in the corner)
+  await tap(13); await tap(13); f = await focus();
+  f === 'go' ? pass('Down, down from the RED card reaches START') : fail('Down, down from the RED card went to ' + f);
   await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'cpu', 'cpu']; s.padOf = [0, null, null, null]; s.track = 'test'; });
 
   await page.evaluate(() => { window.__shunt.settings.mode = 'knockout'; window.__shunt.startMatch(); });

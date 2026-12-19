@@ -26,8 +26,35 @@ function padNavShow(items) {
   return cur;
 }
 // move to the nearest item in that direction, by where things are on screen
+// the lobby moves row by row (cards, then track + mode, then START, then the buttons along the bottom),
+// so down always goes to the next row whatever is nearest on screen
+function padLobbyRow(key) {
+  if (key.startsWith('slot:')) return 0;
+  if (key === '#pickTrack' || key === '#pickMode') return 1;
+  if (key === '#go') return 2;
+  return 3;
+}
 function padNavMove(dx, dy) {
   const items = padNavItems(), cur = padNavShow(items); if (!cur) return;
+  if (state === 'menu' && !document.getElementById('drawer').classList.contains('open') && items.every(it => /^(slot:|#)/.test(it.key))) {
+    const row = padLobbyRow(cur.key), cx = it => { const r = it.el.getBoundingClientRect(); return r.left + r.width / 2; };
+    let best = null;
+    if (dy) {
+      // nearest row above / below that has something in it, then the item closest across
+      for (let r = row + dy; r >= 0 && r <= 3 && !best; r += dy) {
+        const inRow = items.filter(it => padLobbyRow(it.key) === r); if (!inRow.length) continue;
+        const x0 = cx(cur); best = inRow.reduce((a, it) => Math.abs(cx(it) - x0) < Math.abs(cx(a) - x0) ? it : a);
+      }
+    } else {
+      const inRow = items.filter(it => padLobbyRow(it.key) === row).sort((a, b) => cx(a) - cx(b));
+      best = inRow[inRow.indexOf(cur) + dx] || null;
+    }
+    if (!best) return;
+    padNav.key = best.key; padNavShow(items);
+    best.el.scrollIntoView && best.el.scrollIntoView({ block: 'nearest' });
+    audio(); sfx('ui.move');
+    return;
+  }
   const r0 = cur.el.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
   let best = null, bestS = Infinity;
   for (const it of items) {
