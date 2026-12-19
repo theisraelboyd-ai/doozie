@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":192,"date":"2026-12-19","name":"Every weapon redesigned in the new look with its own moment: the nuke gets a warning circle, sky beam, white flash and mushroom cloud; mines pop spikes, ping and throw shrapnel; oil splashes and catches fire when something explodes on it (burning oil sets cars alight); the roof machine gun throws out brass and its barrels glow hot"};
+const BUILD = {"n":193,"date":"2026-12-19","name":"Cars and weapons no longer go near-black on Beach, Dunes and at night; the rocket launcher is slate grey, roof weapons are sized to each car, the buggy's weapons clear its light bar, the flamethrower no longer whites out your own car, and missile smoke is lighter"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -24966,12 +24966,14 @@ function sbMerge(parts) {
 const SB_MAT = {
   trim: new T.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.55, metalness: 0.2 }),
   glass: new T.MeshPhysicalMaterial({ color: 0x0d141c, metalness: 0.1, roughness: 0.04, clearcoat: 1 }),
-  chrome: new T.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.18 }),
+  chrome: new T.MeshStandardMaterial({ color: 0xdfe3e8, metalness: 0.75, roughness: 0.22 }),
   white: new T.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.4 }),
   head: new T.MeshStandardMaterial({ color: 0xfff9e0, emissive: 0xfff3c4, emissiveIntensity: 3 }),
   tail: new T.MeshStandardMaterial({ color: 0xff5252, emissive: 0xff1744, emissiveIntensity: 2.5 }),
 };
-const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 });
+// low metalness: on tracks with no sky reflections (Beach, Dunes, night) metallic paint went near-black; a faint glow of the
+// car's own colour keeps it readable at night
+const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
 const PI = Math.PI;
 
 // ----- the five bodies. Each returns parts in the car's own frame (floor at 0, nose along +z) -----
@@ -25015,20 +25017,20 @@ const STYLED = {
       P.push([sideBody(s => { s.moveTo(0.15, 1.32); s.lineTo(-0.47, 1.34); s.lineTo(-0.48, 1.41); s.lineTo(0.17, 1.39); s.lineTo(0.15, 1.32); }, 1.36, 0.04), 'paint']);
       for (const x of [-1, 1]) {
         P.push([sbBox(0.08, 0.26, 0.8, 0.04), 'trim', [x * 1.0, 0.7, -0.45]]); // side intakes
-        P.push([sbBox(0.42, 0.08, 0.06, 0.03), 'head', [x * 0.62, 0.46, 2.33], [-0.5, 0, 0]]);
+        P.push([sbBox(0.42, 0.08, 0.06, 0.03), 'head', [x * 0.62, 0.46, 2.36], [-0.5, 0, 0]]);
         P.push([sbBar([x * 0.6, 1.1, -1.9], [x * 0.6, 1.48, -2.0], 0.045, 8), 'trim']); // wing posts
         P.push([sbBox(0.06, 0.32, 0.5, 0.02), 'trim', [x * 1.06, 1.48, -2.0]]); // wing end plates
         P.push([new T.CylinderGeometry(0.07, 0.08, 0.25, 14), 'chrome', [x * 0.22, 0.42, -2.33], [PI / 2, 0, 0]]);
         P.push([sbBox(0.15, 0.09, 0.05, 0.02), 'paint', [x * 0.78, 1.05, 0.65]]); // mirrors
       }
       P.push([sbBox(2.1, 0.06, 0.48, 0.03), 'paint', [0, 1.52, -2.0], [0.08, 0, 0]]); // big rear wing
-      P.push([sbBox(1.6, 0.08, 0.05, 0.03), 'tail', [0, 0.98, -2.31]]);
+      P.push([sbBox(1.82, 0.1, 0.06, 0.03), 'tail', [0, 0.98, -2.34]]);
       P.push([sbBox(2.0, 0.05, 0.32, 0.02), 'trim', [0, 0.2, 2.18]], [sbBox(1.7, 0.2, 0.3, 0.06), 'trim', [0, 0.32, -2.2]]); // splitter, diffuser
       return P;
     },
   },
   buggy: {
-    wheels: { f: { x: 1.05, z: 1.25, r: 0.45, w: 0.4 }, r: { x: 1.15, z: -1.25, r: 0.62, w: 0.6 } }, roof: { y: 2.42, z: -0.15 },
+    wheels: { f: { x: 1.05, z: 1.25, r: 0.45, w: 0.4 }, r: { x: 1.15, z: -1.25, r: 0.62, w: 0.6 } }, roof: { y: 2.57, z: -0.15 },
     parts() {
       const P = [];
       P.push([sideBody(s => { s.moveTo(1.78, 0.58); s.lineTo(1.6, 0.36); s.lineTo(-1.6, 0.36); s.lineTo(-1.76, 0.62); s.lineTo(-1.7, 0.95); s.lineTo(-0.7, 0.98); s.lineTo(0.35, 0.86); s.quadraticCurveTo(1.3, 0.95, 1.78, 0.58); }, 1.5, 0.08), 'paint']);
@@ -25067,7 +25069,7 @@ const STYLED = {
         }
         P.push([sbBar([x * 0.85, 1.02 + L, -0.55], [x * 0.85, 1.55 + L, -0.75], 0.06), 'trim']); // roll bar
         P.push([new T.CylinderGeometry(0.15, 0.15, 0.08, 18), 'head', [x * 0.7, 0.8 + L, 2.02], [PI / 2, 0, 0]]);
-        P.push([sbBox(0.32, 0.16, 0.05, 0.03), 'tail', [x * 0.78, 0.82 + L, -2.06]]);
+        P.push([sbBox(0.32, 0.16, 0.05, 0.03), 'tail', [x * 0.78, 0.82 + L, -2.09]]);
         P.push([new T.BoxGeometry(0.02, 0.1, 3.4), 'white', [x * 1.06, 0.62 + L, 0.05]]);
       }
       P.push([sbBar([-0.85, 1.55 + L, -0.75], [0.85, 1.55 + L, -0.75], 0.06), 'trim']);
@@ -25090,8 +25092,8 @@ const STYLED = {
         P.push([sbBox(0.04, 0.55, 0.75, 0.03), 'glass', [x * 1.07, 1.8, 0.75]]); // cab windows
         P.push([sbBox(0.04, 0.5, 2.3, 0.03), 'glass', [x * 1.07, 1.82, -1.15]]); // side windows
         P.push([new T.BoxGeometry(0.02, 0.18, 4.0), 'white', [x * 1.065, 1.05, -0.05]]); // side stripe
-        P.push([new T.CylinderGeometry(0.13, 0.13, 0.06, 18), 'head', [x * 0.72, 1.0, 2.22], [PI / 2, 0, 0]]);
-        P.push([sbBox(0.2, 0.5, 0.05, 0.03), 'tail', [x * 0.9, 1.0, -2.38]]);
+        P.push([new T.CylinderGeometry(0.13, 0.13, 0.06, 18), 'head', [x * 0.72, 1.0, 2.25], [PI / 2, 0, 0]]);
+        P.push([sbBox(0.2, 0.5, 0.05, 0.03), 'tail', [x * 0.9, 1.0, -2.41]]);
         P.push([sbBox(0.16, 0.12, 0.08, 0.03), 'trim', [x * 1.16, 1.55, 1.3]]); // mirrors
         P.push([sbBar([x * 0.8, 2.32, 0.6], [x * 0.8, 2.32, -1.9], 0.04), 'trim']); // roof rails
       }
@@ -25144,7 +25146,7 @@ carBodyPose = function (c) {
 
 // ----- missile launcher: a bevelled pod with four tubes on a turntable (roof mount and pickup) -----
 const WM_STY = {
-  pod: new T.MeshPhysicalMaterial({ color: 0x59616b, metalness: 0.6, roughness: 0.35, clearcoat: 0.6 }),
+  pod: new T.MeshPhysicalMaterial({ color: 0x7a828c, metalness: 0.3, roughness: 0.38, clearcoat: 0.6 }),
   band: new T.MeshStandardMaterial({ color: 0xffb020, roughness: 0.35, metalness: 0.2 }),
   hole: new T.MeshStandardMaterial({ color: 0x08090a, roughness: 0.9 }),
   lamp: new T.MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2a1a, emissiveIntensity: 2 }),
@@ -25154,7 +25156,7 @@ function styledLauncher(g) {
   const k = 0.87; // the roof mount scales weapons by 1.15
   const parts = [
     [sbBox(0.62, 0.14, 0.7, 0.05), 'trim', [0, 0.07, 0]], [new T.CylinderGeometry(0.14, 0.18, 0.18, 20), 'trim', [0, 0.22, 0]],
-    [sbBox(1.15, 0.6, 1.35, 0.12, 4), 'pod', [0, 0.6, 0]], [sbBox(1.18, 0.62, 0.14, 0.05), 'band', [0, 0.6, -0.35]],
+    [sbBox(1.15, 0.6, 1.35, 0.12, 4), 'pod', [0, 0.6, 0]], [sbBox(1.18, 0.62, 0.22, 0.05), 'band', [0, 0.6, -0.35]],
   ];
   for (const [x, y] of [[-0.27, 0.13], [0.27, 0.13], [-0.27, -0.14], [0.27, -0.14]]) {
     parts.push([new T.CylinderGeometry(0.17, 0.17, 0.12, 20, 1, true), 'chrome', [x, 0.6 + y, 0.7], [PI / 2, 0, 0]]);
@@ -25395,7 +25397,7 @@ function fxTick(dt) {
     const d = prev.distanceTo(m.position), n = Math.min(24, Math.ceil(d / 0.45 / Math.max(0.3, TUNING.fx.amount)));
     if (sm > 0) for (let i = 1; i <= n; i++) {
       const u = i / n, x = prev.x + (m.position.x - prev.x) * u - _fxF.x * 1.2, y = prev.y + (m.position.y - prev.y) * u, z = prev.z + (m.position.z - prev.z) * u - _fxF.z * 1.2;
-      fxEmit({ kind: 'puff', x, y, z, vx: fxR(-0.4, 0.4), vy: fxR(-0.1, 0.7), vz: fxR(-0.4, 0.4), drag: 0.3, life: fxR(0.8, 1.2) * sm, s0: 0.6, s1: 1.5, c0: 0xffffff, c1: 0xf2f6fb, a0: 0.85 });
+      fxEmit({ kind: 'puff', x, y, z, vx: fxR(-0.4, 0.4), vy: fxR(-0.1, 0.7), vz: fxR(-0.4, 0.4), drag: 0.3, life: fxR(0.52, 0.78) * sm, s0: 0.6, s1: 1.5, c0: 0xffffff, c1: 0xf2f6fb, a0: 0.45 });
     }
   }
   // tracers: a flash at the muzzle when one appears, sparks and a puff of dust where it ends
@@ -25414,9 +25416,9 @@ function fxTick(dt) {
     g.userData.acc = (g.userData.acc || 0) + dt * 190 * TUNING.fx.amount;
     while (g.userData.acc >= 1) {
       g.userData.acc -= 1; const sp = fxR(19, 26), side = fxR(-1.6, 1.6);
-      fxEmit({ add: true, kind: 'fire', x: tx + fxR(-0.1, 0.1), y: ty + fxR(-0.1, 0.1), z: tz + fxR(-0.1, 0.1), vx: vx * 0.85 - fx * sp + fz * side, vy: fxR(-0.4, 1.4), vz: vz * 0.85 - fz * sp - fx * side, drag: 0.18, life: fxR(0.32, 0.5), s0: 0.45, s1: fxR(2.2, 3.4), c0: 0xfff6d0, c1: 0xff4a10, a0: 0.75 });
+      fxEmit({ add: true, kind: 'fire', x: tx + fxR(-0.1, 0.1), y: ty + fxR(-0.1, 0.1), z: tz + fxR(-0.1, 0.1), vx: vx * 0.85 - fx * sp + fz * side, vy: fxR(-0.4, 1.4), vz: vz * 0.85 - fz * sp - fx * side, drag: 0.18, life: fxR(0.32, 0.5), s0: 0.4, s1: fxR(1.5, 2.3), c0: 0xffc060, c1: 0xb81c00, a0: 0.55 }); // warm, not white: many additive blobs over the car added up to white
     }
-    fxEmit({ add: true, kind: 'glow', x: tx, y: ty, z: tz, life: dt * 1.6, s0: 1.6, s1: 1.2, c0: 0xfff8e0, c1: 0xffc060 });
+    fxEmit({ add: true, kind: 'glow', x: tx, y: ty, z: tz, life: dt * 1.6, s0: 0.9, s1: 0.7, c0: 0xffe0a0, c1: 0xffa040 });
   }
   fxStep(FX.add, dt); fxStep(FX.norm, dt);
   for (const d of FX.debris) {
@@ -25454,11 +25456,12 @@ window.__fx = { FX, fxBoom, fxEmit, tuning: TUNING.fx, count: () => FX.add.P.len
 // over the road, the shield a glowing bubble, the ram a bevelled plough, oil and mines new looks.
 // TUNING.models.styled = 0 brings back the old weapon models; TUNING.fx.sparks = 0 the old cubes.
 TUNING.fx.sparks = 1;
+TUNING.models.mountScale = { classic: 0.8, racer: 0.75, buggy: 1, monster: 1, van: 1.15 }; // roof weapons, per car type
 TUNING_RANGES.fx.sparks = [0, 1, 1, 'Soft sparks instead of cubes (0 = old)'];
 
 // ----- materials -----
 const WS = Object.assign({}, SB_MAT, WM_STY, {
-  graph: new T.MeshPhysicalMaterial({ color: 0x4a5058, metalness: 0.55, roughness: 0.38, clearcoat: 0.6 }),
+  graph: new T.MeshPhysicalMaterial({ color: 0x6a727c, metalness: 0.3, roughness: 0.4, clearcoat: 0.6 }),
   red: new T.MeshPhysicalMaterial({ color: 0xd8262e, metalness: 0.3, roughness: 0.3, clearcoat: 1 }),
   orange: new T.MeshPhysicalMaterial({ color: 0xff7a1a, metalness: 0.3, roughness: 0.32, clearcoat: 1 }),
   yellow: new T.MeshPhysicalMaterial({ color: 0xffc21a, metalness: 0.25, roughness: 0.32, clearcoat: 1 }),
@@ -25484,7 +25487,7 @@ function wsRocket(P, key, x, y, z, len, r, nose = 'red', fin = 'trim') { // a ro
   P.push([cyl(r, len, 16), key, [x, y, z], X90], [new T.ConeGeometry(r, r * 2.4, 16), nose, [x, y, z + len / 2 + r * 1.2], X90]);
   for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; P.push([new T.BoxGeometry(0.025, r * 2.4, r * 1.8), fin, [x + Math.sin(a) * r * 1.1, y + Math.cos(a) * r * 1.1, z - len / 2 + r], [0, 0, -a]]); }
 }
-const turntable = () => [[sbBox(0.66, 0.14, 0.74, 0.05), 'trim', [0, 0.07, 0]], [cyl(0.15, 0.18, 18, 0.12), 'trim', [0, 0.22, 0]]];
+const turntable = () => [[sbBox(0.66, 0.14, 0.74, 0.05), 'graph', [0, 0.07, 0]], [sbBox(0.68, 0.04, 0.76, 0.02), 'band', [0, 0.15, 0]], [cyl(0.15, 0.18, 18, 0.12), 'chrome', [0, 0.22, 0]]]; // the launcher's pedestal
 
 const STYLED_WEAPONS = {
   missile: styledLauncher,
@@ -25645,7 +25648,7 @@ function wsWatch(dt) {
     const hold = s.item === 'gun' && !s.done && (s.car.gunT > 0 || (typeof wmT !== 'undefined' && wmT - (s.car._wmGunAt ?? -9) < 0.2)) && (s.age = (s.age || 0) + dt) < 2;
     if (hold) { s.t = 0; w.userData.firing = true; } else { w.userData.firing = false; s.done = true; }
     b.updateWorldMatrix(true, false); b.matrixWorld.decompose(s.h.position, s.h.quaternion, _wsS);
-    const u = Math.max(0, (s.t - 0.2) / 0.35); w.position.y = s.y0 - u * u * 0.9; w.scale.setScalar(Math.max(0.01, 1.15 * (1 - u * u)));
+    const u = Math.max(0, (s.t - 0.2) / 0.35); w.position.y = s.y0 - u * u * 0.9; w.scale.setScalar(Math.max(0.01, 1.15 * (TUNING.models.mountScale[s.car.type] ?? 1) * (1 - u * u)));
     animWeaponModel(w, s.t, dt);
   }
 }
@@ -25799,6 +25802,7 @@ const _wsUpdate = updateWeaponFx;
 updateWeaponFx = function (dt) {
   if (_wsWas !== TUNING.models.styled) { wsRefresh(); wsSwapShots(); }
   const r = _wsUpdate.apply(this, arguments);
+  if (TUNING.models.styled) for (const c of cars) { const w = c.mount && c.mount.userData.model; if (w) w.scale.multiplyScalar(TUNING.models.mountScale[c.type] ?? 1); } // sized to suit each car
   wsWatch(dt); wsTrails(); wsShields(); wsRams(); wsRingsTick(dt);
   return r;
 };
