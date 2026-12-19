@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B199 · 2026-12-19 · Magical Forest skies use half the graphics memory (only the two times of day being blended are kept on the card)
 - B198 · 2026-12-19 · Magical Forest look pass: Blender-rendered photo skies for morning, midday, dusk and night (snowy peaks and wooded hills), and rebuilt trees, grass, ferns, toadstools, rocks, flowers, village houses, Great Oak, Lion Rock, road and ground. (Starport's photo sky can be tried at 4K by adding ?skyphoto to the address)
 - B197 · 2026-12-19 · Starport's new photo sky switched off for now (it blanked the screen on the TV); the old Starport sky is back while it's fixed
 - B196 · 2026-12-19 · The live game gets a faint ⟳ Update and ⛶ Full screen button top left (bright on hover); Update lights up green when a newer build is out. Guest phones don't show it
