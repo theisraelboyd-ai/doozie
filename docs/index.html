@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":174,"date":"2026-12-19","name":"Tsunami Beach: each row of mansions is one continuous roof with glass bridges over the gaps, and a safe run-off past the end of each roof route"};
+const BUILD = {"n":175,"date":"2026-12-19","name":"Weapons: road pickups suit your position (cars behind get missiles, mortars, flamethrowers and homing missiles, leaders mostly drops, never the same twice running); hideouts are bigger and sit on the road edge with the weapon floating in a gold beam, and you grab it by bumping into it with no slow-down"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -13060,7 +13060,7 @@ const ITEMS = {
 // weights by race position: [leader … last]
 const ROLL = {
   front: { oil: 4, mine: 4, drum: 3, shield: 3, gun: 2, missile: 2, flame: 2, mortar: 1, shock: 1, homing: 0, ram: 1, nuke: 0, swarm: 0, punch: 2 },
-  back:  { oil: 1, mine: 1, drum: 1, shield: 2, gun: 2, missile: 3, flame: 2, mortar: 3, shock: 3, homing: 4, ram: 3, nuke: 0, swarm: 0, punch: 2 },
+  back:  { oil: 0, mine: 0.5, drum: 0.5, shield: 1, gun: 2, missile: 4, flame: 3, mortar: 4, shock: 3, homing: 3, ram: 3, nuke: 0, swarm: 0, punch: 2 },
   gold:  { oil: 0, mine: 0, drum: 0, shield: 1, gun: 1, missile: 2, flame: 1, mortar: 3, shock: 3, homing: 4, ram: 2, nuke: 0, swarm: 0, punch: 3 }, // gold crates, whoever you are
 };
 // Crate rows: a track can set its own with crates: [0.1, 0.4, ...] (fractions of a lap) in its TRACKS entry
@@ -13087,6 +13087,10 @@ TUNING.pickups = {
   mound: 2.2,       // height of the raised detour the good weapons sit on, metres (0 = flat)
   moundR: 8,        // radius of that mound, metres
   back: 4,          // seconds before a picked-up weapon box comes back (gold ones take 2.25 times as long)
+  hideScale: 1.7,   // how big the hideout props are (Quentin 12-19: "much bigger")
+  hideR: 4.5,       // metres: drive this close to a hideout and it bursts open (and you get the weapon)
+  mix: 1,           // road pickups pick their weapon for the car coming up to it, by race position (0 = always the same weapon)
+  repeat: 1,        // 1 = a car never gets the same weapon twice in a row from the road
 };
 TUNING_RANGES.pickups = {
   look: [10, 120, 1, 'Pickup: changes for cars within (m)'],
@@ -13096,6 +13100,10 @@ TUNING_RANGES.pickups = {
   mound: [0, 5, 0.1, 'Detour mound height (m)'],
   moundR: [4, 14, 0.5, 'Detour mound size (m)'],
   back: [1, 20, 0.5, 'Weapon boxes come back after (s)'],
+  hideScale: [0.6, 3, 0.1, 'Hideout prop size'],
+  hideR: [1, 9, 0.1, 'Hideout: smash it open within (m)'],
+  mix: [0, 1, 1, 'Road pickups suit your position (1 = on)'],
+  repeat: [0, 1, 1, 'No same weapon twice in a row (1 = on)'],
 };
 // Throwing bombs ahead: hold FIRE with oil, mines or a drum bomb to aim (an arc shows where it lands), let go to throw.
 // A quick tap still drops it behind you.
@@ -13392,10 +13400,15 @@ const HIDEOUT_PROPS = {
   },
 };
 HIDEOUT_PROPS.test = HIDEOUT_PROPS.default;
+const hideBeamMat = new T.MeshBasicMaterial({ color: 0xffd740, transparent: true, opacity: 0.28, depthWrite: false, blending: T.AdditiveBlending });
+const hideBeamGeo = new T.CylinderGeometry(0.7, 1.4, 14, 12, 1, true).translate(0, 7, 0);
 function hideIn(e, prop, r) {
+  prop.scale.multiplyScalar(TUNING.pickups.hideScale);
+  const bb = new T.Box3().setFromObject(prop), top = bb.max.y;
+  const beam = new T.Mesh(hideBeamGeo, hideBeamMat); beam.scale.setScalar(1 / TUNING.pickups.hideScale); beam.renderOrder = 3; prop.add(beam); // a gold beam: there's a weapon in here
   prop.position.set(e.x, 0, e.z); prop.rotation.y = Math.atan2(TAN[e.k].x, TAN[e.k].z) + Math.PI / 2 * Math.sign(e.lat || 1);
-  e.hide = { g: prop, r: r || 3, broken: false, colors: [] };
-  prop.traverse(o => { if (o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
+  e.hide = { g: prop, r: Math.max(r || 3, TUNING.pickups.hideR), broken: false, colors: [], top };
+  prop.traverse(o => { if (o !== beam && o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
   return e;
 }
 function addHideout({ x, z, item, r, prop } = {}) {
@@ -13414,7 +13427,7 @@ function breakHideout(e, car) {
   for (let q = 0; q < 4; q++) burst(e.x, y, e.z, cols[q % cols.length], 10, 8, 8, 0.9);
   burst(e.x, y + 1, e.z, 0xffd740, 12, 5, 7, 0.6);
   if (e.m.visible !== false) e.grow = 0; // the weapon pops out
-  if (car) { car.vel.multiplyScalar(0.55); rumble(car, 0.6, 0.8, 250); if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.25); }
+  if (car) { rumble(car, 0.5, 0.7, 200); if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.15); } // no slow-down: you're not punished for grabbing it
   wsfx('smash', { x: e.x, z: e.z }, 0.8, () => { noise(0.35, 0.35, 1500); tone(160, 0.2, 'square', 0.06, -80); });
 }
 function mendHideout(e) { const h = e.hide; if (!h || !h.broken) return; h.broken = false; h.g.visible = settings.weapons; }
@@ -13445,7 +13458,8 @@ function setupCrates() {
     const out = roomy && (SH[k] || 0) >= 4.5 && !(NARROW[k] > 0.2) ? ROAD_W + Math.min(SH[k] - 1.5, 3.5) : 6.6;
     const plain = PICKUPS.plain.slice().sort(() => rnd() - 0.5);
     // full rows: the middle one is the catch-up spot (super weapons for cars well behind, see pickupFor)
-    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1], 'smart'], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-out * inside, pick(PICKUPS.good), 'gold']];
+    const hug = curTrack.pickupMounds ? out : ROAD_W + Math.max(-1.5, Math.min(1, (SH[k] || 0) - 1)); // a hideout sits right on the road edge
+    const row = r % 2 === 0 ? [[-4.2, plain[0]], [0, plain[1], 'smart'], [4.2, plain[2]]] : [[1.5 * inside, plain[0]], [4.6 * inside, plain[1]], [-hug * inside, pick(PICKUPS.good), 'gold']];
     for (const [lat, item, kind] of row) {
       const gold = kind === 'gold', m = makePickup(item, gold);
       const p = trackPoint(i, lat, 0);
@@ -13491,7 +13505,28 @@ function superFor(car) {
   if (superT > 0) return 'homing';
   return k > 0.99 && gapM > P2.superGap * 2 ? 'nuke' : (car.i + Math.floor(raceT / 7)) % 2 ? 'swarm' : 'nuke';
 }
-function pickupFor(c, car) { return (c.smart && car && superFor(car)) || c.base; }
+// Road pickups (Quentin, 12-19: "the car behind's constantly getting oils and mines"): every everyday
+// pickup on the road shows a weapon picked for the car coming up to it. Leaders mostly get things to drop
+// or throw; cars further back mostly get things to shoot (missiles, mortars, flamethrowers, homing...).
+// The pick is fixed for that car and that visit, so what you see is what you get.
+function roadPickup(c) { return c.item && !c.gold && !c.bonus && !c.wing && c.base; }
+function hash01(a, b, cc) { let h = (a * 374761393 + b * 668265263 + cc * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function mixFor(c, car) {
+  const { r, n } = rankOf(car), k = n > 1 ? r / (n - 1) : 0, b = Math.round(k * 3); // four position bands
+  const key = car.i + ':' + b + ':' + (c.visits || 0);
+  if (c.mixKey === key) return c.mixItem;
+  const kk = b / 3, keys = Object.keys(ITEMS).filter(id => !ITEMS[id].super && !(TUNING.pickups.repeat && id === car.lastRoad));
+  const w = keys.map(id => ROLL.front[id] * (1 - kk) + ROLL.back[id] * kk);
+  let x = hash01(crates.indexOf(c) + 1, car.i + 1, (c.visits || 0) * 4 + b) * w.reduce((a, q) => a + q, 0), pick = keys[0];
+  for (let i = 0; i < keys.length; i++) { x -= w[i]; if (x <= 0) { pick = keys[i]; break; } }
+  c.mixKey = key; c.mixItem = pick; return pick;
+}
+function pickupFor(c, car) {
+  const sup = c.smart && car && superFor(car);
+  if (sup) return sup;
+  if (car && TUNING.pickups.mix && roadPickup(c)) return mixFor(c, car);
+  return c.base;
+}
 // show a pickup as a different weapon (a puff, then the new model); sent to joined laptops too
 function morphPickup(ci, id) {
   const c = crates[ci]; if (!c || !ITEMS[id] || c.item === id) return;
@@ -13506,7 +13541,7 @@ const superHalo = new T.MeshBasicMaterial({ color: 0xff1744, transparent: true, 
 function smartPickups() {
   const P2 = TUNING.pickups;
   crates.forEach((c, ci) => {
-    if (!c.smart || c.gone > 0) return;
+    if (!(c.smart || TUNING.pickups.mix && roadPickup(c)) || c.gone > 0) return;
     // the nearest car coming towards it, empty-handed (a full car will drive through anyway)
     let best = null, bd = P2.look;
     for (const car of activeCars()) {
@@ -13529,7 +13564,7 @@ function resetWeapons() {
   shots.length = 0; hazards.length = 0; clearWeaponFx();
   for (const p of pops) scene.remove(p.sp); pops.length = 0;
   for (const c of cars) { attach(c, 'flame', false); attach(c, 'ram', false); attach(c, 'gloveL', false); attach(c, 'gloveR', false); c.bumpT = 0; c.punchT = 0; }
-  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.firePrev = false; c.chargeT = -1; showArc(c, null); showBtLock(c, null); c.btT = null; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
+  for (const c of cars) { c.item = null; c.ammo = 0; c.shield = 0; c.slip = 0; c.burn = 0; c.ram = 0; c.gunT = 0; c.flameT = 0; c.holdT = 0; c.lastRoad = null; c.firePrev = false; c.chargeT = -1; showArc(c, null); showBtLock(c, null); c.btT = null; c.laser = null; c.lockTgt = null; if (c.shieldMesh) c.shieldMesh.visible = false; }
 }
 
 function rankOf(car) {
@@ -14106,15 +14141,17 @@ function updateWeapons(dt, now) {
   // crates: spin, bob, get picked up, come back after a few seconds
   for (const c of crates) {
     if (c.gone > 0) { c.gone -= dt; if (c.gone <= 0) { c.m.visible = true; c.grow = 0; mendHideout(c); } continue; }
-    if (c.hide && !c.hide.broken) { // still shut away inside its prop: drive into it to smash it open
-      c.m.visible = false;
+    if (c.hide && !c.hide.broken) { // still shut away inside its prop: the weapon floats over it like a sign; drive into it to smash it open
+      c.m.visible = true; c.ph += dt; c.m.rotation.y += dt * 2.6;
+      c.m.position.y = c.hide.g.position.y + c.hide.top + 1.6 + Math.sin(c.ph * 2) * 0.3;
+      if (c.m.userData.model) animWeaponModel(c.m.userData.model, c.ph, dt);
       if (state === 'race' && !netClient) for (const car of cars) {
         if (!car.active || !car.alive || car.falling) continue;
-        if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < c.hide.r + 1.2 && sameLevel(car, c.hide.g.position.y + 0.5, 4)) { breakHideout(c, car); c.m.visible = true; c.hideGrace = 0.35; break; }
+        if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < c.hide.r && sameLevel(car, c.hide.g.position.y + 0.5, 4)) { breakHideout(c, car); c.m.visible = true; c.hideGrace = 0.35; c.grab = car; break; }
       }
       continue;
     }
-    if (c.hideGrace > 0) { c.hideGrace -= dt; c.m.visible = true; } // the car that smashed it can grab it on the way through
+    if (c.hideGrace > 0) { c.hideGrace -= dt; c.m.visible = true; if (c.hideGrace <= 0) c.grab = null; } // the car that smashed it can grab it on the way through
     c.ph += dt; c.m.rotation.y += dt * (c.gold ? 2.6 : 1.6); c.m.position.y = (c.y == null ? 1.4 : c.y) + Math.sin(c.ph * 2) * 0.25;
     if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 3); const u = c.grow; c.m.scale.setScalar(Math.max(0.01, 1 + Math.sin(u * Math.PI) * 0.35 * (1 - u) - (1 - u) * (1 - u))); } // pops back in with a bounce
     else if (c.m.scale.x !== 1) c.m.scale.setScalar(1);
@@ -14123,15 +14160,17 @@ function updateWeapons(dt, now) {
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
-      if (Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < 2.3 && sameLevel(car, c.y == null ? carY(car) : c.y)) {
+      const reach = c.hide ? c.hide.r : 2.3, near = c.grab === car || Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < reach;
+      if (near && sameLevel(car, c.hide ? c.hide.g.position.y + 0.5 : c.y == null ? carY(car) : c.y, c.hide ? 4 : undefined)) {
         // a weapon pickup waits for someone with empty hands; a mystery crate (hut bonus) breaks for anyone
         if (c.item && car.item) continue;
         const cy = c.m.position.y;
-        c.gone = TUNING.pickups.back * (c.gold ? 2.25 : 1); c.m.visible = false;
+        c.gone = TUNING.pickups.back * (c.gold ? 2.25 : 1); c.m.visible = false; c.grab = null;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }
         else { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9); } // the crate bursts into planks
         // a catch-up spot is re-checked for the car that actually got there first
-        const got = c.item ? (c.smart ? pickupFor(c, car) : c.item) : rollItem(car, c.gold);
+        const got = c.item ? (c.smart || roadPickup(c) ? pickupFor(c, car) : c.item) : rollItem(car, c.gold);
+        if (roadPickup(c)) { c.visits = (c.visits || 0) + 1; car.lastRoad = got; }
         if (!car.item) { giveItem(car, got); if (ITEMS[got].super) { superT = TUNING.pickups.superEvery; toast(`${car.color ? `<b style="color:${car.color.css}">${car.color.name}</b>` : 'Someone'} grabbed a ${ITEMS[got].name.toUpperCase()}!`); } }
         else wsfx('pickup', car, 0.3);
         break;
@@ -14337,6 +14376,9 @@ window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(
   get mounds() { return mounds.map(m => ({ x: m.x, z: m.z, k: m.k, h: m.h, r: m.r })); }, moundAt, superFor: i => superFor(cars[i]), clearSuper() { superT = 0; },
   WEAPON_MODEL: Object.keys(WEAPON_MODEL),
   blastAs(i, x, z, R, P) { blastBy = cars[i]; try { blast(x, z, R, P); } finally { blastBy = null; } },
+  mixSample(i, visits = 10) { const car = cars[i], out = {}, was = car.lastRoad; car.lastRoad = null;
+    for (const c of crates) if (roadPickup(c)) { const v0 = c.visits, k0 = c.mixKey; for (let v = 0; v < visits; v++) { c.visits = v; c.mixKey = null; const id = mixFor(c, car); out[id] = (out[id] || 0) + 1; } c.visits = v0; c.mixKey = k0; }
+    car.lastRoad = was; return out; },
   get hideouts() { return crates.filter(c => c.hide).map(c => ({ ci: crates.indexOf(c), k: c.k, on: c.m.visible, propOn: c.hide.g.visible && !!c.hide.g.parent, x: c.x, z: c.z, item: c.item, broken: c.hide.broken, gone: c.gone, theme: curTrack.theme })); }, addHideout,
   breakTargets, breakAhead: i => { const t = breakAhead(cars[i]); return t && { name: t.name, x: t.pos.x, z: t.pos.z, d: t.d }; }, get btLocks() { return cars.filter(c => c.btLock).map(c => c.i); },
   fireInput, throwSpot, get arcs() { return cars.filter(c => c.arc).map(c => c.i); }, get lobs() { return shots.filter(q => q.kind === 'lob').map(q => ({ item: q.item, tx: q.tx, tz: q.tz })); },
