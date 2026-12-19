@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":170,"date":"2026-12-19","name":"Lobby on the controller moves row by row (down from any car goes to track/mode, then START); START is outlined until highlighted, then fills with a white frame"};
+const BUILD = {"n":171,"date":"2026-12-19","name":"Guest phones go full screen on the first tap (no more address bar)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -16930,6 +16930,7 @@ function chopperRiderStart() {
   #heli-wait .big { font-size: 64px; animation: hlbob 1.6s ease-in-out infinite; }
   #heli-wait .t1 { font-size: 26px; font-weight: 900; } #heli-wait .t2 { font-size: 16px; font-weight: 700; opacity: .85; max-width: 80vw; }
   @keyframes hlbob { 50% { transform: translateY(-10px) rotate(-4deg); } }
+  #heli-fs { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); background: #ffca28; color: #13233a; font-weight: 900; font-size: 18px; border-radius: 999px; padding: 8px 18px; box-shadow: 0 4px 0 rgba(0,0,0,.35); pointer-events: none; z-index: 4; animation: hlbob 1.6s ease-in-out infinite; white-space: nowrap; }
   #heli-turn { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px; background: #0d1b2a; color: #ffca28; font: 900 26px system-ui; text-align: center; padding: 20px; }
   #heli-turn .ph { font-size: 80px; animation: hlturn 1.8s ease-in-out infinite; }
   @keyframes hlturn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
@@ -16948,6 +16949,7 @@ function chopperRiderStart() {
     <div id="heli-guide" class="hide"><span class="pilot">🧑‍✈️</span><span class="say" id="heli-say"></span></div>
     <div id="heli-finger">👆</div>
     <div id="heli-hit"></div>
+    <div id="heli-fs">⛶ Tap anywhere for full screen</div>
     <div id="heli-wait"><div class="big" id="heli-wait-icon">🚁</div><div class="t1" id="heli-wait-t1">Climbing aboard…</div><div class="t2" id="heli-wait-t2">Joining room ${URLQ.get('room') || ''}</div></div>
     <div id="heli-sure"><div>Leave the chopper?<br><button id="heli-stay">Keep flying</button><button id="heli-go">Leave</button></div></div>`;
   document.body.appendChild(el);
@@ -16975,8 +16977,9 @@ function chopperRiderStart() {
     location.href = location.pathname + '?' + q.toString();
   };
   // first tap anywhere: full screen, lock sideways and keep the screen awake
-  el.addEventListener('pointerdown', heliGrabScreen, { once: true });
-  turn.addEventListener('pointerdown', heliGrabScreen);
+  // (a phone only allows full screen from the END of a tap – pointerup/click, not pointerdown – and
+  // it's lost when the controller page opens this one, so keep asking until it sticks)
+  for (const ev of ['pointerup', 'click']) document.addEventListener(ev, () => { if (!document.fullscreenElement) heliGrabScreen(); }, true);
   camera.near = 0.3; camera.updateProjectionMatrix();
   setInterval(heliUiTick, 200);
   setInterval(() => netSend({ t: 'hb' }), 1000); // still here
@@ -16986,7 +16989,7 @@ function heliGrabScreen() {
   try {
     const d = document.documentElement;
     const lock = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
-    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().then(lock).catch(() => {}); else lock();
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(lock).catch(() => {}); else lock();
   } catch (e) {}
   try { if (navigator.wakeLock && !heliView.lock) heliView.lock = navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
 }
@@ -17058,6 +17061,7 @@ function heliUiTick() {
   const icon = heliView.ship ? '🚀' : '🚁';
   // waiting screen
   $('heli-wait').style.display = live ? 'none' : 'flex';
+  $('heli-fs').style.display = document.fullscreenElement || !document.documentElement.requestFullscreen ? 'none' : '';
   if (!live) {
     $('heli-wait-icon').textContent = icon;
     if (!nc) { $('heli-wait-t1').textContent = 'Climbing aboard…'; $('heli-wait-t2').textContent = document.getElementById('joinStatus').textContent || 'Joining room ' + (URLQ.get('room') || ''); }
