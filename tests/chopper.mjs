@@ -45,12 +45,23 @@ try {
   const fs = await phone.evaluate(() => !!document.fullscreenElement);
   if (fs) pass('A tap puts the guest phone in full screen'); else fail('Phone did not go full screen after a tap');
   await phone.evaluate(() => { window.__shunt.settings.gfx = 'low'; });
-  // the rider's camera sits in the chopper door, high above the road
-  const cam = await phone.evaluate(() => {
-    const c = window.__shunt.camera, h = [...window.__net.client.objs.values()].find(o => o.userData.r === 'heli:' + window.__chopper.view.k);
-    return h ? { d: c.position.distanceTo(h.position), up: c.position.y } : null;
+  // the rider's camera hangs near the car it's chasing (in front of it, looking back)
+  await phone.waitForTimeout(2500);
+  const camAt = () => phone.evaluate(() => {
+    const c = window.__shunt.camera, car = window.__shunt.cars[window.__chopper.view.car];
+    if (!car) return null;
+    const g = car.mesh.group.position, f = [c.position.x - g.x, c.position.z - g.z];
+    return { d: c.position.distanceTo(g), ahead: f[0] * Math.sin(car.h) + f[1] * Math.cos(car.h), up: c.position.y - g.y };
   });
-  if (cam && cam.d < 8) pass(`Camera rides in the chopper (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
+  const cam = await camAt();
+  if (cam && cam.d > 8 && cam.d < 70 && cam.ahead > 0) pass(`Camera is in front of the chased car (${cam.d.toFixed(0)} m)`); else fail('Camera is not in front of its car: ' + JSON.stringify(cam));
+  await phone.locator('.hl-view[data-v="behind"]').dispatchEvent('pointerdown');
+  await phone.waitForTimeout(2500);
+  const camB = await camAt();
+  if (camB && camB.ahead < 0) pass(`BEHIND view puts the camera behind the car (${camB.d.toFixed(0)} m)`); else fail('Behind view: ' + JSON.stringify(camB));
+  await phone.locator('.hl-view[data-v="front"]').dispatchEvent('pointerdown');
+  const music = await phone.evaluate(() => window.__shunt.settings.sound);
+  if (music === 'sfx') pass('No music on the guest phone'); else fail('Guest phone sound setting: ' + music);
   const hasTouchPad = await phone.evaluate(() => document.body.classList.contains('touchplay'));
   if (!hasTouchPad) pass('No driving buttons on the rider\'s screen'); else fail('Driving buttons show on the rider\'s screen');
 
@@ -107,6 +118,13 @@ try {
   } catch (e) { fail(e.message); }
 
   // leaving: the chopper lands when nobody rides it
+  try {
+    await phone.tap('#heli-leave');
+    await waitFor(phone, () => document.getElementById('heli-sure').style.display === 'flex', null, 3000, 'Leave? box never opened');
+    await phone.tap('#heli-go');
+    await phone.waitForURL(/join=/, { timeout: 5000 });
+    pass('✕ then Leave goes back to the join page');
+  } catch (e) { fail('Leaving: ' + e.message); }
   await phone.close();
   try { await waitFor(host, () => window.__chopper.choppers.length === 0, null, 60000, 'chopper stayed up after the rider left'); pass('Chopper leaves when its rider goes'); }
   catch (e) { fail(e.message); }
