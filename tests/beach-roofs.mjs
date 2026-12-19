@@ -46,18 +46,18 @@ try {
       c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * v, Math.cos(h) * v);
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
       for (const k of [...Array(8).keys()]) R.roofs.greedy.set((1 + n) + ':' + rt.name + ':' + (Math.floor(c.prog / 900) + k - 2), true);
-      const p0 = c.prog; const hits = []; let onRoof = 0, maxS = -1e9, top = 0; const t1 = performance.now();
+      const p0 = c.prog; const hits = []; let dropped = 0; let onRoof = 0, maxS = -1e9, top = 0; const t1 = performance.now();
       while (performance.now() - t1 < 15000 && c.alive && !c.falling) {
         await new Promise(r => setTimeout(r, 40));
         const [ss, ll] = R.roofLocal(rt, c.pos.x, c.pos.z); maxS = Math.max(maxS, ss);
         const gy = (c.gy || 0) + (c.y || 0); top = Math.max(top, gy);
-        rt.mans.forEach((m, i) => { if (ss > m.a && ss < m.b && Math.abs(ll) < 7 && gy > m.Y - 0.8) { onRoof++; hits[i] = (hits[i] || 0) + 1; } });
+        rt.mans.forEach((m, i) => { if (ss > m.a && ss < m.b && Math.abs(ll) < 7 && gy > R.line(n, ss) - 0.8) { onRoof++; hits[i] = (hits[i] || 0) + 1; } }); if (ss > rt.mans[0].a + 3 && ss < rt.mans[rt.mans.length - 1].b - 3 && Math.abs(ll) < 7 && gy < R.line(n, ss) - 2) dropped++;
         if (ss > rt.len + 25) break;
       }
-      return { roofTop: Math.max(...rt.mans.map(m => m.Y)), hits, top: +top.toFixed(1), name: rt.name, alive: c.alive && !c.falling, onRoof, maxS: Math.round(maxS), len: Math.round(rt.len), gained: c.prog - p0 };
+      return { dropped, roofTop: Math.max(...rt.mans.map(m => m.Y)), hits, top: +top.toFixed(1), name: rt.name, alive: c.alive && !c.falling, onRoof, maxS: Math.round(maxS), len: Math.round(rt.len), gained: c.prog - p0 };
     }, n);
     res.push(r);
-    if (r.alive && r.hits.length === r.hits.filter(Boolean).length && r.hits.filter(Boolean).length >= 1 && r.top < r.roofTop + 8 && r.maxS > r.len) pass(`${r.name}: a car takes the ramp, jumps the mansion roofs and lands back on the road, still racing (on every roof, never higher than ${(r.top - r.roofTop).toFixed(1)} m over them)`);
+    if (r.alive && r.dropped === 0 && r.hits.length === r.hits.filter(Boolean).length && r.hits.filter(Boolean).length >= 1 && r.top < r.roofTop + 8 && r.maxS > r.len) pass(`${r.name}: a car takes the ramp, drives along the one long roof over the mansions (never dropping into a gap) and flies back onto the road, still racing (on every mansion, never higher than ${(r.top - r.roofTop).toFixed(1)} m over them)`);
     else fail('Roof route: ' + JSON.stringify(r));
   }
   // (Quentin 18:50) landing short between two mansions, or beside them, is safe
