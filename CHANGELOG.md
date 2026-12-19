@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B172 · 2026-12-19 · Starport Loop: the road is a smooth curve, so fast cars stop making tiny hops every few metres, and jump sounds play only for real flights (fixes erratic jumps and distorted sound)
 - B171 · 2026-12-19 · Guest phones go full screen on the first tap (no more address bar)
 - B170 · 2026-12-19 · Lobby on the controller moves row by row (down from any car goes to track/mode, then START); START is outlined until highlighted, then fills with a white frame
 - B169 · 2026-12-19 · Starport Loop: a big nearby planet and darker space, and the U-turns are smooth (no more bumping on the tractor line, so no judder of sound, sparks and rumble, and the turn shot stays on one car)
