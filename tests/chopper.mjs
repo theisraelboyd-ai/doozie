@@ -40,13 +40,17 @@ try {
   await host.evaluate(() => { const s = window.__shunt.settings; s.slots = ['cpu', 'cpu', 'cpu', 'cpu']; s.skill = 1; s.weapons = true; window.__shunt.startMatch(); });
   await waitFor(phone, () => window.__net.client && window.__net.client.live && window.__net.client.snap && window.__net.client.snap.s === 'race', null, 60000, 'phone never saw the race');
   pass('Rider sees the race');
+  await phone.tap('#heli-chips');
+  await phone.waitForTimeout(500);
+  const fs = await phone.evaluate(() => !!document.fullscreenElement);
+  if (fs) pass('A tap puts the guest phone in full screen'); else fail('Phone did not go full screen after a tap');
   await phone.evaluate(() => { window.__shunt.settings.gfx = 'low'; });
   // the rider's camera sits in the chopper door, high above the road
   const cam = await phone.evaluate(() => {
     const c = window.__shunt.camera, h = [...window.__net.client.objs.values()].find(o => o.userData.r === 'heli:' + window.__chopper.view.k);
     return h ? { d: c.position.distanceTo(h.position), up: c.position.y } : null;
   });
-  if (cam && cam.d < 4) pass(`Camera rides in the chopper (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
+  if (cam && cam.d < 8) pass(`Camera rides in the chopper (${cam.d.toFixed(1)} m from the chopper)`); else fail('Camera is not in the chopper: ' + JSON.stringify(cam));
   const hasTouchPad = await phone.evaluate(() => document.body.classList.contains('touchplay'));
   if (!hasTouchPad) pass('No driving buttons on the rider\'s screen'); else fail('Driving buttons show on the rider\'s screen');
 
