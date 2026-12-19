@@ -622,7 +622,7 @@ function blast(x, z, R, power, color = 0xff6f00, y) {
   if (y == null) y = groundAt(x, z);
   if (!netClient && state === 'race') hideoutsHit(x, z, R);
   boomFx(x, y, z, R, color);
-  burst(x, y + 1, z, color, 22, 11, 11, 0.8); burst(x, y + 1, z, 0xffeb3b, 12, 8, 9, 0.5); burst(x, y + 1, z, 0x616161, 8, 4, 5, 1.1);
+  if (!fxStyled()) { burst(x, y + 1, z, color, 22, 11, 11, 0.8); burst(x, y + 1, z, 0xffeb3b, 12, 8, 9, 0.5); burst(x, y + 1, z, 0x616161, 8, 4, 5, 1.1); } // (38b-styled-fx.js draws its own)
   wsfx(R >= 9 ? 'explode.big' : 'explode', { x, z }, Math.min(1, R / 10), () => { noise(0.45, 0.4, 500); tone(110, 0.35, 'square', 0.09, -70); tone(55, 0.6, 'sine', 0.22, -20); });
   // camera thump: biggest when the blast is near the middle of the action
   if (typeof camShake !== 'undefined' && typeof camTarget !== 'undefined') {
@@ -1216,7 +1216,7 @@ function updateWeapons(dt, now) {
       while (car.gunAcc > 0.06) {
         car.gunAcc -= 0.06;
         const b = addShot('bullet', car, { speed: 110, life: 0.5, vx: ax, vz: az }); b.m.rotation.y = Math.atan2(ax, az);
-        burst(car.pos.x + f.x * 2.6, b.m.position.y, car.pos.z + f.z * 2.6, 0xfff59d, 1, 3, 1, 0.12); // muzzle flash
+        if (!fxStyled()) burst(car.pos.x + f.x * 2.6, b.m.position.y, car.pos.z + f.z * 2.6, 0xfff59d, 1, 3, 1, 0.12); // muzzle flash
         tone(1500, 0.03, 'square', 0.025);
       }
     }
@@ -1276,7 +1276,7 @@ function updateWeapons(dt, now) {
       s.m.position.x += s.vx * sp * dt; s.m.position.z += s.vz * sp * dt;
       if (HGT.length) { s.idx = nearestIdx(s, false); s.m.position.y = groundYAt(s.m.position.x, s.m.position.z, s.idx) + s.lift; } // ride the hills
       if (s.kind !== 'drum') s.m.rotation.y = Math.atan2(s.vx, s.vz);
-      if (s.kind !== 'bullet' && Math.random() < 0.7) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xbdbdbd, 1, 1, 0, 0.35);
+      if (s.kind !== 'bullet' && !(fxStyled() && (s.kind === 'missile' || s.kind === 'homing')) && Math.random() < 0.7) burst(s.m.position.x, s.m.position.y, s.m.position.z, 0xbdbdbd, 1, 1, 0, 0.35);
       for (const o of cars) {
         if (!o.active || !o.alive || o.falling || (o === s.owner && s.t < 0.5) || !sameLevel(o, s.m.position.y - (s.lift || 1))) continue;
         // swept test along this frame's path: a fast bullet on a slow frame moves further than a car is wide
