@@ -10,11 +10,12 @@
 // over the road, the shield a glowing bubble, the ram a bevelled plough, oil and mines new looks.
 // TUNING.models.styled = 0 brings back the old weapon models; TUNING.fx.sparks = 0 the old cubes.
 TUNING.fx.sparks = 1;
+TUNING.models.mountScale = { classic: 0.8, racer: 0.75, buggy: 1, monster: 1, van: 1.15 }; // roof weapons, per car type
 TUNING_RANGES.fx.sparks = [0, 1, 1, 'Soft sparks instead of cubes (0 = old)'];
 
 // ----- materials -----
 const WS = Object.assign({}, SB_MAT, WM_STY, {
-  graph: new T.MeshPhysicalMaterial({ color: 0x4a5058, metalness: 0.55, roughness: 0.38, clearcoat: 0.6 }),
+  graph: new T.MeshPhysicalMaterial({ color: 0x6a727c, metalness: 0.3, roughness: 0.4, clearcoat: 0.6 }),
   red: new T.MeshPhysicalMaterial({ color: 0xd8262e, metalness: 0.3, roughness: 0.3, clearcoat: 1 }),
   orange: new T.MeshPhysicalMaterial({ color: 0xff7a1a, metalness: 0.3, roughness: 0.32, clearcoat: 1 }),
   yellow: new T.MeshPhysicalMaterial({ color: 0xffc21a, metalness: 0.25, roughness: 0.32, clearcoat: 1 }),
@@ -40,7 +41,7 @@ function wsRocket(P, key, x, y, z, len, r, nose = 'red', fin = 'trim') { // a ro
   P.push([cyl(r, len, 16), key, [x, y, z], X90], [new T.ConeGeometry(r, r * 2.4, 16), nose, [x, y, z + len / 2 + r * 1.2], X90]);
   for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; P.push([new T.BoxGeometry(0.025, r * 2.4, r * 1.8), fin, [x + Math.sin(a) * r * 1.1, y + Math.cos(a) * r * 1.1, z - len / 2 + r], [0, 0, -a]]); }
 }
-const turntable = () => [[sbBox(0.66, 0.14, 0.74, 0.05), 'trim', [0, 0.07, 0]], [cyl(0.15, 0.18, 18, 0.12), 'trim', [0, 0.22, 0]]];
+const turntable = () => [[sbBox(0.66, 0.14, 0.74, 0.05), 'graph', [0, 0.07, 0]], [sbBox(0.68, 0.04, 0.76, 0.02), 'band', [0, 0.15, 0]], [cyl(0.15, 0.18, 18, 0.12), 'chrome', [0, 0.22, 0]]]; // the launcher's pedestal
 
 const STYLED_WEAPONS = {
   missile: styledLauncher,
@@ -201,7 +202,7 @@ function wsWatch(dt) {
     const hold = s.item === 'gun' && !s.done && (s.car.gunT > 0 || (typeof wmT !== 'undefined' && wmT - (s.car._wmGunAt ?? -9) < 0.2)) && (s.age = (s.age || 0) + dt) < 2;
     if (hold) { s.t = 0; w.userData.firing = true; } else { w.userData.firing = false; s.done = true; }
     b.updateWorldMatrix(true, false); b.matrixWorld.decompose(s.h.position, s.h.quaternion, _wsS);
-    const u = Math.max(0, (s.t - 0.2) / 0.35); w.position.y = s.y0 - u * u * 0.9; w.scale.setScalar(Math.max(0.01, 1.15 * (1 - u * u)));
+    const u = Math.max(0, (s.t - 0.2) / 0.35); w.position.y = s.y0 - u * u * 0.9; w.scale.setScalar(Math.max(0.01, 1.15 * (TUNING.models.mountScale[s.car.type] ?? 1) * (1 - u * u)));
     animWeaponModel(w, s.t, dt);
   }
 }
@@ -355,6 +356,7 @@ const _wsUpdate = updateWeaponFx;
 updateWeaponFx = function (dt) {
   if (_wsWas !== TUNING.models.styled) { wsRefresh(); wsSwapShots(); }
   const r = _wsUpdate.apply(this, arguments);
+  if (TUNING.models.styled) for (const c of cars) { const w = c.mount && c.mount.userData.model; if (w) w.scale.multiplyScalar(TUNING.models.mountScale[c.type] ?? 1); } // sized to suit each car
   wsWatch(dt); wsTrails(); wsShields(); wsRams(); wsRingsTick(dt);
   return r;
 };
