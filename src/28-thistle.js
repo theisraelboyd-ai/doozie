@@ -95,6 +95,22 @@ edgeCheck = function (car, dt) {
     }
     car.thDeck = false;
   }
+  // the Coaching Inn is solid (Quentin 12-19: "you can go through the wall of it"): only its carriage passage is open
+  const fr = TB.innFrame;
+  if (fr && Math.abs(x - fr.x) < 45 && Math.abs(z - fr.z) < 45) {
+    const dx = x - fr.x, dz = z - fr.z, c = Math.cos(fr.ry), s = Math.sin(fr.ry), lx = dx * c - dz * s, lz = dx * s + dz * c, ax = Math.abs(lx), az = Math.abs(lz);
+    const H = fr.half, R = 1.2; // (car radius)
+    if (az < 8 + R && ax > H - 0.4 && ax < H + 20 + R) {
+      const sx = Math.sign(lx) || 1, sz = Math.sign(lz) || 1;
+      let pen = 8 + R - az, nx = s * sz, nz = c * sz; // out of the front or back
+      if (H + 20 + R - ax < pen) { pen = H + 20 + R - ax; nx = c * sx; nz = -s * sx; } // out of the far end
+      if (ax - (H - 0.4) < pen) { pen = ax - (H - 0.4); nx = -c * sx; nz = s * sx; } // back into the passage
+      thWall(car, nx, nz, pen); return;
+    }
+  }
+  // the dragon, once it has landed in the square, is a big solid lump: drive round it
+  const Dr = TB.dragon;
+  if (Dr && TH.story && TH.story.dragon === 2) { const dx = x - Dr.x, dz = z - Dr.z, d = Math.hypot(dx, dz); if (d < 10) { thWall(car, dx / (d || 1), dz / (d || 1), 10 - d); return; } }
   const td = thTownD(x, z), rx = (x - TW.x) / (td || 1), rz = (z - TW.z) / (td || 1);
   if (td < TB.ISLE) { // the garden in the middle of the courtyard: its wall holds you, except on the garden road
     const G = TB.GROAD, g = thGR(x, z);
@@ -388,6 +404,11 @@ modeAiTarget = function (car) {
   const base = thBaseAiTarget(car);
   if (base || !thOn()) return base;
   const TB = THISTLE, G = TB.GROAD; if (G.kA == null) return null;
+  const Dr = TB.dragon;
+  if (Dr && TH.story && TH.story.dragon === 2) { // round the dragon on the outside half of the road
+    let a = Dr.k - car.idx; if (a < -N / 2) a += N; if (a > N / 2) a -= N;
+    if (a > -4 && a < Math.round(70 / SPACING)) { const ti = (car.idx + Math.round(18 / SPACING)) % N, lat = -Dr.ins * 9; return { x: P[ti].x + NRM[ti].x * lat, z: P[ti].z + NRM[ti].z * lat }; }
+  }
   const lap = Math.floor(car.prog / N);
   let d = G.kA - car.idx; if (d < -N / 2) d += N; if (d > N / 2) d -= N; // samples before the garden road's turn-in
   if (d > 0 && d < 100 && car.thRouteLap !== lap) { car.thRouteLap = lap; car.thRoute = Math.random() < TUNING.thistle.gardenAi; }
@@ -414,11 +435,14 @@ window.__thistle = { TB: THISTLE, TH, tuning: TUNING.thistle, smash: thSmashDoor
 // first houses have burnt out, the courtyard is wrecked and empty, and the portcullis comes down as you
 // head for the East Gate. A new round puts everything back.
 // steps: [leader's lap, from section number (0 = Castle Courtyard ... 8 = East Gate), what happens]
-const TH_STEPS = [[1, 6, 'fires1'], [2, 0, 'army'], [2, 2, 'crowdHalf'], [2, 3, 'dragon'], [2, 6, 'fires2'], [3, 0, 'flee'], [3, 3, 'burnt'], [3, 7, 'portcullis']];
+// Quentin 12-19: the army starts in the square and marches out at the start; the dragon flies across the middle of
+// the level through lap 2 and lands in the castle square at the end of it, and that's when the fires start: it
+// breathes fire across the courtyard on the last lap and you dodge round it.
+const TH_STEPS = [[1, 0, 'army'], [2, 0, 'dragon'], [2, 2, 'crowdHalf'], [2, 8, 'land'], [3, 0, 'flee'], [3, 1, 'fires2'], [3, 4, 'burnt'], [3, 7, 'portcullis']];
 TH.story = { step: 0, base: 0, round: 0, crowd: 1, army: 0, armyD: 0, dragon: 0, dragonT: 0, cycle: 'idle', cycT: 0, ports: 0, trees: false };
 function thStoryReset() {
   const TB = THISTLE, S = TH.story;
-  S.step = 0; S.base = 0; S.round = 0; S.crowd = 1; S.army = 0; S.armyD = 0; S.dragon = 0; S.dragonT = 0; S.cycle = 'idle'; S.cycT = 0; S.ports = 0;
+  S.step = 0; S.base = 0; S.round = 0; S.at = 0; S.flyU = null; S.crowd = 1; S.army = 0; S.armyD = 0; S.dragon = 0; S.dragonT = 0; S.cycle = 'idle'; S.cycT = 0; S.ports = 0;
   for (const b of TB.burn || []) { b.state = 0; b.mesh.material = TB.houseMat; b.fire.visible = false; }
   thTreesBurn(false);
   if (TB.army) { for (const k of ['legs', 'body', 'head', 'shield', 'spear']) TB.army[k].visible = false; for (const m of TB.army.men) { m.down = 0; m.flee = 0; m.gone = false; } }
@@ -442,9 +466,14 @@ function thTreesBurn(on) {
 function thStoryDo(what, instant) {
   const TB = THISTLE, S = TH.story, burn = (set, st) => { for (const b of TB.burn) if (b.set === set && b.state < st) { b.state = st; b.fire.visible = true; if (st === 2) { b.mesh.material = TB.charMat; } } };
   if (what === 'fires1') burn('town1', 1);
-  if (what === 'army') { S.army = 1; S.armyD = instant ? 160 : 0; for (const k of ['legs', 'body', 'head', 'shield', 'spear']) TB.army[k].visible = true; }
+  if (what === 'army') { S.army = 1; S.armyD = instant ? 640 : TUNING.thistle.armyGap * 25; for (const k of ['legs', 'body', 'head', 'shield', 'spear']) TB.army[k].visible = true; }
   if (what === 'crowdHalf') S.crowd = 0.5;
-  if (what === 'dragon') { S.dragon = instant ? 2 : 1; S.dragonT = 0; TB.dragon.g.visible = true; if (!instant) sfx('volcano.rumble', { x: TB.dragon.x, z: TB.dragon.z }, 1); }
+  if (what === 'dragon') { S.dragon = 3; S.flyFrom = S.at || 0; S.dragonT = 0; TB.dragon.g.visible = true; if (!instant) sfx('volcano.rumble', null, 0.8); }
+  if (what === 'land') { // down into the castle square, and the town catches fire
+    const D = TB.dragon; D.g.visible = true; S.dragonT = 0; S.cycle = 'idle'; S.cycT = 0;
+    if (instant) S.dragon = 2; else { S.dragon = 1; S.gl0 = D.g.position.clone(); if (S.gl0.lengthSq() < 1) S.gl0.copy(D.path.getPoint(1)); sfx('volcano.rumble', { x: D.x, z: D.z }, 1); }
+    burn('town1', 1);
+  }
   if (what === 'fires2') { burn('town2', 1); burn('farm', 1); S.crowd = 0; thTreesBurn(true); }
   if (what === 'flee') { S.army = 2; for (const m of TB.army.men) { const d = S.armyD - m.i * TUNING.thistle.armyGap; m.hidden = d < 0; if (d >= 0) { thPathAt(d, thPt); m.x = thPt.x; m.z = thPt.z; } const a = Math.atan2(m.vx || Math.random() - 0.5, m.vz || 1); m.flee = 1; const side = Math.random() < 0.5 ? -1 : 1; m.vx = side * (5.5 + Math.random() * 2.5); m.vz = (Math.random() - 0.5) * 4; void a; } }
   if (what === 'burnt') { burn('town1', 2); burn('farm', 2); burn('town2', 1); S.crowd = 0; TB.wreck.g.visible = true; thTreesBurn(true); }
@@ -464,9 +493,14 @@ function thStoryRound() {
   TH.story.base += TH.story.round; TH.story.round = 0; // a new round in the same match: the story goes on from where it was
 }
 if (typeof startMatch === 'function') { const thBaseStartMatch = startMatch; startMatch = function () { TH.newMatch = true; return thBaseStartMatch.apply(this, arguments); }; }
-function thPathAt(d, out) { // the army's route: out of the North Gate along the west field, then round the march loop
-  const A = THISTLE.ARMY, G = [-30, -135], lead = Math.hypot(A[0][0] - G[0], A[0][1] - G[1]);
-  if (d < lead) { const u = d / lead; out.x = G[0] + (A[0][0] - G[0]) * u; out.z = G[1] + (A[0][1] - G[1]) * u; out.h = Math.atan2(A[0][0] - G[0], A[0][1] - G[1]); return out; }
+function thPathAt(d, out) { // the army's route: across the courtyard, out of the North Gate, then round the march loop
+  const A = THISTLE.ARMY, W = THISTLE.ARMY_OUT.concat([A[0]]);
+  let lead = 0;
+  for (let i = 0; i < W.length - 1; i++) {
+    const a = W[i], b = W[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < lead + L) { const u = (d - lead) / L; out.x = a[0] + (b[0] - a[0]) * u; out.z = a[1] + (b[1] - a[1]) * u; out.h = Math.atan2(b[0] - a[0], b[1] - a[1]); return out; }
+    lead += L;
+  }
   d = (d - lead) % THISTLE.army.loopLen;
   for (let i = 0; i < A.length; i++) {
     const a = A[i], b = A[(i + 1) % A.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -491,7 +525,7 @@ function thArmyTick(dt, t, live) {
       const dx = m.x - c.pos.x, dz = m.z - c.pos.z, d = Math.hypot(dx, dz);
       if (d < 2.4 && (c.y || 0) < 2) {
         const sp = Math.hypot(c.vel.x, c.vel.y); m.down = 4; m.vx = c.vel.x * 0.7 + dx / (d || 1) * 4; m.vz = c.vel.y * 0.7 + dz / (d || 1) * 4;
-        c.vel.x *= 0.82; c.vel.y *= 0.82; burst(m.x, m.y + 1.5, m.z, 0xb71c1c, 6, 5, 6, 0.6); sfx('punch', c, Math.min(0.6, 0.2 + sp / 60)); if (c.human) rumble(c, 0.3, 0.3, 90);
+        c.vel.x *= 0.9; c.vel.y *= 0.9; burst(m.x, m.y + 1.5, m.z, 0xb71c1c, 6, 5, 6, 0.6); sfx('punch', c, Math.min(0.6, 0.2 + sp / 60)); if (c.human) rumble(c, 0.3, 0.3, 90);
         break;
       }
     }
@@ -516,18 +550,29 @@ const thMouth = new T.Vector3(), thTgt = new T.Vector3();
 function thDragonTick(dt, t, live) {
   const TB = THISTLE, S = TH.story, D = TB.dragon, P2 = TUNING.thistle;
   D.g.rotation.y = D.face;
-  if (S.dragon === 1) { // flying in: a long glide down out of the sky onto the gorge's edge, wings beating
-    S.dragonT += dt; const u = Math.min(1, S.dragonT / 7), e = 1 - (1 - u) * (1 - u);
-    D.g.position.set(D.x - Math.sin(D.face) * 320 * (1 - e), D.y + 140 * (1 - e), D.z - Math.cos(D.face) * 320 * (1 - e));
+  if (S.dragon === 3) { // flying across the middle of the level through lap 2, timed to reach the town as the leader does
+    const to = thStepAt(TH_STEPS.find(q => q[2] === 'land')), f = Math.max(0, Math.min(1, ((S.at || 0) - S.flyFrom) / Math.max(0.05, to - S.flyFrom)));
+    S.flyU = (S.flyU == null ? f : S.flyU + (f - S.flyU) * Math.min(1, dt * 0.8)); // (eased, so a jump in the leader's place doesn't jerk it)
+    const u = Math.min(1, S.flyU), p = D.path.getPointAt(u), q = D.path.getTangentAt(u);
+    D.g.position.copy(p); D.g.position.y += Math.sin(t * 1.1) * 2.5; D.g.rotation.y = Math.atan2(q.x, q.z);
+    for (const w of D.wings) w.hinge.rotation.z = w.sx * Math.sin(t * 3.2) * 0.75;
+    D.tails.forEach((s2, i) => { s2.rotation.y = Math.sin(t * 2 - i * 0.6) * 0.12; });
+    S.roarT = (S.roarT || 6) - dt; if (S.roarT <= 0) { S.roarT = 9 + Math.random() * 6; sfx('volcano.rumble', { x: p.x, z: p.z }, 0.6); }
+    D.breath.visible = false; return;
+  }
+  if (S.dragon === 1) { // down into the castle square: a swooping glide onto the garden's edge, wings beating
+    S.dragonT += dt; const u = Math.min(1, S.dragonT / 6), e = 1 - (1 - u) * (1 - u), a = S.gl0;
+    D.g.position.set(a.x + (D.x - a.x) * e, a.y + (D.y - a.y) * e + Math.sin(u * Math.PI) * 10, a.z + (D.z - a.z) * e);
+    const hd = Math.atan2(D.x - a.x, D.z - a.z); D.g.rotation.y = hd + wrapAng(D.face - hd) * smooth01((u - 0.6) / 0.4);
     for (const w of D.wings) w.hinge.rotation.z = w.sx * Math.sin(t * 5) * 0.7;
-    if (u >= 1) { S.dragon = 2; sfx('volcano.rumble', { x: D.x, z: D.z }, 1); burst(D.x, D.y + 1, D.z, 0x8d7d63, 20, 8, 5, 1); }
+    if (u >= 1) { S.dragon = 2; sfx('explode.big', { x: D.x, z: D.z }, 0.6); burst(D.x, D.y + 1, D.z, 0x8d7d63, 24, 9, 6, 1); if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.4); }
     D.breath.visible = false; return;
   }
   D.g.position.set(D.x, D.y, D.z);
   for (const w of D.wings) w.hinge.rotation.z = w.sx * (0.35 + Math.sin(t * 1.3) * 0.08); // half folded, breathing
   D.tails.forEach((s, i) => { s.rotation.y = Math.sin(t * 1.2 - i * 0.5) * 0.18; });
   // the breath cycle: rest → glow and rear back (fair warning) → sweep fire across the road
-  const kA = D.kA, kC = D.kC, mid = P[Math.round((kA + kC) / 2) % N];
+  const kA = D.kA, kC = D.kC, mid = P[Math.round(kA + ((kC - kA + N) % N) / 2) % N];
   const near = live.some(c => Math.hypot(c.pos.x - mid.x, c.pos.z - mid.z) < 260);
   S.cycT += dt;
   if (S.cycle === 'idle' && S.cycT > P2.breathEvery && near) { S.cycle = 'inhale'; S.cycT = 0; sfx('volcano.rumble', { x: D.x, z: D.z }, 0.7); }
@@ -566,7 +611,7 @@ function thStoryTick(dt, t, live) {
   // move the story on as the leader gets round
   if (state === 'race') {
     while (S.step < Math.min(P2.storySkip, TH_STEPS.length)) thStoryDo(TH_STEPS[S.step++][2], true);
-    const at = thStoryLaps(live);
+    const at = thStoryLaps(live); S.at = at;
     while (S.step < TH_STEPS.length && at >= thStepAt(TH_STEPS[S.step])) thStoryDo(TH_STEPS[S.step++][2], false);
   }
   // fires flicker; smoke rises from the ones near the camera
