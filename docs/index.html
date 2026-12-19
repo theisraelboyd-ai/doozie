@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":196,"date":"2026-12-19","name":"The live game gets a faint ⟳ Update and ⛶ Full screen button top left (bright on hover); Update lights up green when a newer build is out. Guest phones don't show it"};
+const BUILD = {"n":197,"date":"2026-12-19","name":"Starport's new photo sky switched off for now (it blanked the screen on the TV); the old Starport sky is back while it's fixed"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -24915,7 +24915,7 @@ window.__carModels = Object.assign(CARMOD, { setType: (i, t) => setCarType(cars[
 // line and the thin blue air on top. Until the pictures arrive (or with TUNING.skyPhoto.on = 0) the old
 // painted sky stays, so nothing is ever missing.
 // Cost: one big sphere drawn first, no depth (cheaper than the dome, star points and planets it replaces).
-TUNING.skyPhoto = { on: 1, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25 };
+TUNING.skyPhoto = { on: 0, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25 };
 TUNING_RANGES.skyPhoto = {
   on: [0, 1, 1, 'Starport: photo sky (0 = old painted sky)'],
   exposure: [0.2, 8, 0.1, 'Starport: sky brightness'],

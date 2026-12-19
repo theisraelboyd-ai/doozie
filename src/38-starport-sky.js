@@ -10,7 +10,7 @@
 // line and the thin blue air on top. Until the pictures arrive (or with TUNING.skyPhoto.on = 0) the old
 // painted sky stays, so nothing is ever missing.
 // Cost: one big sphere drawn first, no depth (cheaper than the dome, star points and planets it replaces).
-TUNING.skyPhoto = { on: 1, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25 };
+TUNING.skyPhoto = { on: 0, exposure: 2.2, env: 6, world: 1, sharp: 1, field: 0.25 };
 TUNING_RANGES.skyPhoto = {
   on: [0, 1, 1, 'Starport: photo sky (0 = old painted sky)'],
   exposure: [0.2, 8, 0.1, 'Starport: sky brightness'],
