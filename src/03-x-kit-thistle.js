@@ -379,7 +379,7 @@ KITS.thistle = function (def) {
     // the clock faces
     for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2, f = put(cyl, 0xf4efe3, Math.sin(a) * 5.6, B0 + 20, Math.cos(a) * 5.6, 2.4, 0.3, 2.4, 0, g); f.rotation.set(Math.PI / 2, 0, a); f.rotation.order = 'YXZ'; f.rotation.y = a; }
     const bell = new T.Group(); bell.position.set(0, B0 + 30.5, 0); bell.userData.dynamic = true; g.add(bell);
-    const b = put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
+    put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
     put(new T.SphereGeometry(0.5, 8, 6), 0x6b5a2a, 0, -3.5, 0, 1, 1, 1, 0, bell);
     TB.bell = bell; TB.bellTop = B0 + 32; placed.push([x, z, 14]);
   }
@@ -570,7 +570,7 @@ KITS.thistle = function (def) {
         for (const xx of [6, 12]) { const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
       }
     }
-    const roof = put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
+    put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
     blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
     const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
     sign.position.set(0, 9.8, 8.3); g.add(sign);

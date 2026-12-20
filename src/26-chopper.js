@@ -141,7 +141,6 @@ function drawHeliTag(s, text, css) {
 const choppers = [];   // { k, ship, car, pick, pos, vel, h, roll, pitch, u, mesh, shadow, tag }
 const drops = [];      // bombs on the way down: { x, y, z, t, k, sx, sy, sz, ring, fill, bomb, p }
 const waves = [];      // the yellow shock rings after a bang
-let heliT = 0;
 // a rider counts while their phone keeps checking in (a closed or locked phone can leave the link
 // looking open for a long time, and an empty chopper shouldn't keep flying)
 function chopperRiders() { const now = performance.now(); return [...phones.values()].filter(p => p.chopper && p.net && p.conn && p.conn.open && now - (p.heard || 0) < 5000); }
@@ -208,7 +207,6 @@ function choppersTick(dt) {
   }
 
   heliTvPanel(riders);
-  heliT += dt;
   const step = Math.max(0.1, SPACING); // metres between centre-line samples
   for (const h of choppers) {
     // fly just ahead of the car along the road, off to one side, and look back at it

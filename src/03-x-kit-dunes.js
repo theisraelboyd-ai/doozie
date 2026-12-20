@@ -186,7 +186,7 @@ KITS.dunes = function (def) {
   const rnd2 = seededRand2('dunes');
   // ---------- materials ----------
   const std = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, ...o });
-  const sandM = std(0xe9b46f), stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
+  const stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
   D.nightMats = []; D.flames = []; D.fires = []; D.lants = []; D.anim = [];
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
   // soft wind ripples, faint: (a busy speckle read as grain on the TV, Quentin 12-18)
@@ -489,8 +489,7 @@ KITS.dunes = function (def) {
     // gold corner stones on the summit catch the sun
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L0 = layers[layers.length - 1]; const c = new T.Mesh(new T.ConeGeometry(1.4, 4, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); c.position.set(sx * (L0.w - 1), D.pyrH + 1.6, sz > 0 ? L0.a1 - 1 : L0.a0 + 1); c.rotation.y = Math.PI / 4; g.add(c); }
     // the causeway's landing hill is sand: a dune slope off the far face
-    // sand piles at the split; obelisks marking the three roads
-    for (const u of [0.08, 0.93]) for (const lat of [-26, 0, 26]) { if (lat === 0 && u < 0.5) continue; const k = ku(u), q = { x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; }
+    // obelisks marking the three roads
     for (const [u, lat] of [[0.14, 0], [0.14, 22], [0.14, -22]]) {
       const k = ku(u), x = P[k].x + NRM[k].x * lat, z = P[k].z + NRM[k].z * lat, y = P[k].y;
       if (lat === 0) continue;

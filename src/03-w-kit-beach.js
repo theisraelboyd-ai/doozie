@@ -369,7 +369,6 @@ KITS.beach = function (def) {
 
   // ---- dress the lap ----
   // beach-hut alley: a row of huts on each side, close to the road
-  const ha = sec('Beach-hut alley'), hutStart = Math.round(ha.from * N), hutEnd = Math.round(sec('Round the bay').from * N + 0.25 * (sec('Round the bay').to - sec('Round the bay').from) * N);
   let hc = 0;
   // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, spaced out.
   // (12-19: "move those more onto the beach side... the users never meet them... more on the outside layer,
@@ -852,7 +851,7 @@ varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSi
 // (userData.dynamic), glows, shines, is see-through, has a picture on it, or is already vertex-coloured.
 function bakeColours(root, cell) {
   root.updateMatrixWorld(true);
-  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), nm = new T.Matrix3(), groups = new Map(), victims = [];
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), groups = new Map(), victims = [];
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
     for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic) return;

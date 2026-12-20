@@ -6,8 +6,9 @@
 //     mud    – sticky patch on the road that slows cars
 //   points: [x, z] or [x, z, height]; or instead of points, a path (see expandPath below)
 //   test: true – a testing track (driving feel / camera), not meant for real matches
-// Quentin (2026-12-15): every track except Test Hill is dropped for now. The old layouts are in git
-// history (and their theme kits are still in 03-track.js / 03-u-kit-haunted.js) if they come back.
+// The tracks themselves are pushed onto TRACKS by their own kit files (03-x-kit-*.js); the old Harbour,
+// Bigfoot Woods and Haunted layouts are in git history. KITS.harbour (03-track.js) stays: the Feel Lab
+// and driving test straights are dressed with it.
 const TRACKS = [];
 
 // ---------- Paths: tracks drawn like a turtle, with hills ----------

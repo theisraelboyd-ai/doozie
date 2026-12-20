@@ -357,7 +357,7 @@ KITS.volcano = function (def) {
   const deckM = new T.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.9 });
   const pierM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
   for (let i = br0; i <= br1u; i += 2) {
-    const k = i % N, p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = (ROAD_W + SH[k]) * 2;
+    const k = i % N, p = P[k], w = (ROAD_W + SH[k]) * 2;
     const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.4, 1); d.position.set(p.x, p.y - 0.8, p.z); volAlong(d, k, SPACING * 2 + 0.2); d.castShadow = true; bridge.add(d);
     if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
   }
@@ -442,7 +442,6 @@ KITS.volcano = function (def) {
   const wallM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
   for (let k = 0; k < N; k += 3) {
     if (bridgeIn(k)) continue; // the bridge has its own low rails (below)
-    const yaw = Math.atan2(TAN[k].x, TAN[k].z);
     for (const sg of [1, -1]) {
       if (VOLC.side[k][sg > 0 ? 'L' : 'R'] !== 'wall') continue;
       const w = sg * (ROAD_W + SH[k] + 0.6), m = new T.Mesh(boxGeo, wallM);
@@ -476,7 +475,7 @@ KITS.volcano = function (def) {
   }
   // the eruption bridge: low steel rails
   for (let i = br0; i <= br1u; i += 3) {
-    const k = i % N, yaw = Math.atan2(TAN[k].x, TAN[k].z);
+    const k = i % N;
     for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(0.5, 1.1, 1); m.position.copy(trackPoint(k, sg * (ROAD_W + SH[k] + 0.3), 0.5)); volAlong(m, k, SPACING * 3 + 0.2); bridge.add(m); }
   }
   // the rickety bits: wobbly plank decks on thin stilts, a mine shack over the trestle

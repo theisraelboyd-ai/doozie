@@ -219,7 +219,6 @@ function lookSpDress(def) {
     const craft = lookGeo([[CN4, c.white, [0, 0, 0], [1.2, 5, 0.7], [0, Math.PI / 4, -Math.PI / 2]], [B, c.pink, [-0.8, 0, 0], [1.6, 0.15, 4]], [SPH, c.cyan, [-3, 0, 0], [0.9, 0.5, 0.5], [0, 0, 0], 1]]);
     const freighter = lookGeo([[B, c.hull2, [0, 0, 0], [24, 4, 6]], [B, c.orange, [-3, 3, 0], [12, 2, 5]], [B, c.dark2, [10, 2.6, 0], [3, 3, 4]], [SPH, c.cyan, [-12.5, 0, 1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [SPH, c.cyan, [-12.5, 0, -1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [B, c.win, [11.6, 2.8, 0], [0.2, 0.8, 3], [0, 0, 0], 1]]);
     const bands = S.ring ? S.ring.bands : [0];
-    let li = 0;
     for (const bz of bands) for (const [side, out, y, v, n, big] of [[-1, 70, 18, 45, 12, 0], [1, 95, -12, -38, 10, 0], [-1, 120, 45, 22, 5, 1], [1, 60, 60, -55, 14, 0]]) {
       const g = new T.Group(); g.userData.dynamic = true; root.add(g); spNoBend(g);
       const list = []; for (let i = 0; i < n; i++) list.push([(i - n / 2) * (big ? 260 : 120) + (rnd() - 0.5) * 30, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8, v > 0 ? 0 : Math.PI, big ? 1.4 : 1]);
@@ -229,7 +228,6 @@ function lookSpDress(def) {
       list.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(0, q[3], 0); d.scale.setScalar(q[4]); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
       im.frustumCulled = false; g.add(im); spNoBend(im);
       L.lanes.push({ g, off: rnd() * 400, v, y, z: bz + side * (HALO.width / 2 + out), span: n * (big ? 260 : 120) });
-      li++;
     }
   }
   // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------

@@ -40,14 +40,6 @@ function feelChanged() {
   return out;
 }
 function feelSaveTweaks() { try { localStorage.setItem(FEEL_TWEAK_KEY, JSON.stringify({ build: BUILD.n, preset: feelLab.preset, values: feelChanged() })); } catch (e) {} }
-function feelLoadTweaks() {
-  try {
-    const t = JSON.parse(localStorage.getItem(FEEL_TWEAK_KEY));
-    if (!t || t.build !== BUILD.n) return;
-    for (const s in t.values) if (TUNING[s]) for (const k in t.values[s]) if (typeof TUNING[s][k] === 'number') TUNING[s][k] = t.values[s][k];
-    feelLab.preset = t.preset || 0;
-  } catch (e) {}
-}
 function feelResetAll() { for (const s in FEEL_DEFAULTS) Object.assign(TUNING[s], FEEL_DEFAULTS[s]); }
 function feelApplyPreset(i) {
   const pr = i < FEEL_PRESETS.length ? FEEL_PRESETS[i] : feelMinePreset();
@@ -69,12 +61,6 @@ const feelLab = {
   lastLap: null, bestLap: null, padPrev: {}, rep: 0, repKey: '', note: '', noteT: 0, ghostMesh: null, el: null, offT: 0, marks: [],
 };
 function feelRows() { return []; } // driving is signed off: the lab shows no physics sliders (Track fun has the game ones)
-function feelRowsDetailed() {
-  const rows = [];
-  const secs = Object.keys(TUNING_RANGES).sort((a, b) => (a === 'feel' ? -1 : b === 'feel' ? 1 : 0));
-  for (const s of secs) for (const k of Object.keys(TUNING_RANGES[s])) if (TUNING[s] && typeof TUNING[s][k] === 'number') rows.push({ s, k, r: TUNING_RANGES[s][k] });
-  return rows;
-}
 const FEEL_SECTION_NAMES = { feel: 'Driving', camera: 'Camera' };
 function feelFmt(v, step) { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3; return (+v).toFixed(d); }
 function feelNudge(dir) {

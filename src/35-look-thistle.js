@@ -91,7 +91,7 @@ function thLookTextures() {
     },
     [K.slate]: (u, v) => { const b = courses(u, 1 - v, 16, 12, 51), e = Math.min(b.fu, 1 - b.fu), lap = sm(0, 0.25, b.fv), n = fbm(u, v, 32, 8, 2);
       return [(0.7 + 0.25 * b.id + 0.1 * n) * (0.6 + 0.4 * lap) * (0.75 + 0.25 * sm(0, 0.05, e)), 0.2 + 0.6 * lap, 0.6 + 0.3 * b.id]; },
-    [K.leaf]: (u, v) => { const [f1, f2, id] = worley(u, v, 22, 61), w2 = worley(u, v, 48, 62), lit = 1 - cl(f1 * 1.4);
+    [K.leaf]: (u, v) => { const [f1, , id] = worley(u, v, 22, 61), w2 = worley(u, v, 48, 62), lit = 1 - cl(f1 * 1.4);
       return [0.45 + 0.45 * lit * (0.7 + 0.3 * id) + 0.1 * (1 - cl(w2[0] * 1.5)), 0.15 + 0.8 * lit, 0.9]; },
     [K.straw]: (u, v) => { const s = fbm(u * 1.0, v, 64, 71, 2), st = 0.5 + 0.5 * Math.sin((u * 220 + s * 12)); return [0.7 + 0.22 * st + 0.08 * (vn(u, v, 16, 72) - 0.5), 0.3 + 0.5 * st, 0.95]; },
     [K.grass]: (u, v) => { const n = fbm(u, v, 8, 81), f = vn(u, v, 64, 82), f2 = vn(u, v, 128, 83); return [0.7 + 0.2 * (n - 0.5) * 2 + 0.07 * (f - 0.5) + 0.03 * (f2 - 0.5), 0.3 + 0.4 * f2 + 0.3 * f, 0.95]; },
@@ -192,7 +192,7 @@ function thSetKind(geo, kind) {
 // (skips anything that moves, hides, is instanced, transparent, glowing, textured or has its own shader)
 function thLookMerge(root, cell = 160) {
   root.updateMatrixWorld(true);
-  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), nm = new T.Matrix3(), groups = new Map(), list = [];
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), groups = new Map(), list = [];
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || !o.visible) return;
     for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic || !a.visible) return;
@@ -245,7 +245,6 @@ KITS.thistle = function (def) {
   thLookBaseKit(def);
   if (!TUNING.thistleLook.on) return;
   TH_LOOK_U.detail.value = TUNING.thistleLook.detail; TH_LOOK_U.bump.value = TUNING.thistleLook.bump;
-  try { if (typeof thLookDress === 'function') thLookDress(def); } catch (e) { console.warn('thistle look dress:', e); }
   try { if (TUNING.thistleLook.merge) TH_LOOK.saved = thLookMerge(trackGroup); } catch (e) { console.warn('thistle look merge:', e); }
   try { if (TUNING.thistleLook.sky && typeof thLookSky === 'function') thLookSky(); } catch (e) { console.warn('thistle sky:', e); }
   const baseTick = themeTick;

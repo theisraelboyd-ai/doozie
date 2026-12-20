@@ -168,7 +168,6 @@ KITS.forest = function (def) {
   const lion = { x: P[kL].x - NRM[kL].x * 40, z: P[kL].z - NRM[kL].z * 40 }; // on the outside of the right arm
   const kH = kMid('Firefly Hollow', 0.4), hollow = { x: P[kH].x, z: P[kH].z, y: P[kH].y };
   F.hollow = hollow;
-  const village = [kAt(40), kAt(F.L - 40)];
   const inVillage = k => { const d = k * SPACING; return d < 190 || d > F.L - 190; };
 
   // ---------- textures ----------

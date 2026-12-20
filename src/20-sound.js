@@ -168,7 +168,7 @@ function engineTick(dt) {
 // preview: a pack of engines held flat out, rendered off the speakers (tests and sound previews)
 function engineRender(types, secs = 5, cruise = 1) {
   return soundRender(secs, () => types.forEach((type, i) => {
-    const kit = ENGINE_KIT[type], e = makeEngine({ i, type }), t = 0, rpm = 0.95 + 0.04 * i, f = kit.base * e.spread * (1 + kit.span * rpm);
+    const kit = ENGINE_KIT[type], e = makeEngine({ i, type }), rpm = 0.95 + 0.04 * i, f = kit.base * e.spread * (1 + kit.span * rpm);
     e.o1.frequency.value = f; e.o2.frequency.value = f * 0.5; e.lfo.frequency.value = f * 0.25; e.wh.frequency.value = f * 7.3; e.inBp.frequency.value = f * 4;
     e.lp.frequency.value = (300 + 1500 * rpm) * (1 - 0.35 * cruise); e.out.pan.value = (i / Math.max(1, types.length - 1) - 0.5) * 1.2;
     const mine = i === 0 ? 1 : 0.38 / Math.sqrt(types.length - 1);

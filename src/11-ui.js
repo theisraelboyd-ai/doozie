@@ -60,9 +60,6 @@ function cycleCar(i, dir) {
   buildMenu();
 }
 const TRACK_BLURB = {
-  harbour: 'Docks and cranes · drop off the edge into the sea',
-  forest: 'Foggy pine woods · leave the road and the woods take you',
-  haunted: 'Night · lanterns, willows, ghosts and screams',
   random: 'A different track every match',
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };

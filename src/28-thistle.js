@@ -196,7 +196,7 @@ function thPadAt(car) {
   return null;
 }
 function thSmashDoor(car) {
-  const D = TH.door, fr = THISTLE.innFrame;
+  const D = TH.door;
   D.up = false; D.t = 0; D.fly = 0; D.by = car;
   const sp = Math.hypot(car.vel.x, car.vel.y);
   car.vel.x *= TUNING.thistle.doorSlow; car.vel.y *= TUNING.thistle.doorSlow;

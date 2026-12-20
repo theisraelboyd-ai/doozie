@@ -131,7 +131,6 @@ function noise(dur, vol = 0.2, freq = 800) {
   g.gain.setValueAtTime(vol * TUNING.sound.sfx, t); g.gain.linearRampToValueAtTime(0, t + dur);
   aN(t, dur, aF('lowpass', freq, 0.7, g));
 }
-let bumpCd = 0;
 
 // ----- the named sound kit -----
 // Each entry: (t, out, k, at) → schedules nodes into `out`. gap = least seconds between two of the same name.

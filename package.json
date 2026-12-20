@@ -6,13 +6,16 @@
     "vendor:three": "esbuild vendor/three-entry.js --bundle --minify --format=iife --outfile=vendor/three-bundle.min.js",
     "build": "node build.mjs",
     "dev": "node tools/dev-server.mjs",
-    "test": "node build.mjs && node tests/feel.mjs && node tests/guest.mjs && node tests/smoke.mjs && node tests/net-join.mjs && node tests/chopper.mjs && node tests/tsunami.mjs && node tests/smash.mjs && node tests/beach-sign.mjs && node tests/beach-roofs.mjs && node tests/beach-shanties.mjs && node tests/dunes.mjs && node tests/starport.mjs && node tests/volcano.mjs && node tests/thistle.mjs && node tests/weapons.mjs && node tests/ground-hits.mjs && node tests/scenery-weapons.mjs && node tests/sound.mjs && node tests/ai-ko.mjs && node tests/pad.mjs && node tests/cam-rail.mjs && node tests/models.mjs && node tests/forest.mjs"
+    "test": "node build.mjs && node tests/feel.mjs && node tests/guest.mjs && node tests/smoke.mjs && node tests/net-join.mjs && node tests/chopper.mjs && node tests/tsunami.mjs && node tests/smash.mjs && node tests/beach-sign.mjs && node tests/beach-roofs.mjs && node tests/beach-shanties.mjs && node tests/dunes.mjs && node tests/starport.mjs && node tests/volcano.mjs && node tests/thistle.mjs && node tests/weapons.mjs && node tests/ground-hits.mjs && node tests/scenery-weapons.mjs && node tests/sound.mjs && node tests/ai-ko.mjs && node tests/pad.mjs && node tests/cam-rail.mjs && node tests/models.mjs && node tests/forest.mjs",
+    "lint": "node tools/lint.mjs"
   },
   "dependencies": {
     "peer": "^1.0.2"
   },
   "devDependencies": {
     "esbuild": "0.24.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "playwright": "^1.63.0",
     "three": "0.159.0"
   }

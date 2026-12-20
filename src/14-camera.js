@@ -468,7 +468,6 @@ function camRailKeys(id) {
   if (!k._sorted) { k.sort((a, b) => a.f - b.f); Object.defineProperty(k, '_sorted', { value: true, writable: true, enumerable: false }); }
   return k;
 }
-function camRailDirty(keys) { if (keys) keys._sorted = false; }
 // the race line at a fraction of the loop: point, forward and left (smoothly between samples)
 const camRlP = new T.Vector3(), camRlT = new T.Vector3(), camRlL = new T.Vector3();
 function camRaceLine(f) {
@@ -1041,24 +1040,11 @@ function camPickPaint() {
   }
   if (camPick.toggle) camPick.toggle.style.background = camPick.open ? 'rgba(255,200,40,.85)' : 'rgba(10,20,40,.7)';
 }
-window.addEventListener('keydown', e => {
-  if (typeof IS_DEV === 'undefined' || !IS_DEV || state === 'lab' || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  return; // shot picker keys removed 12-19 (Quentin: no in-game camera controls)
-  const m = /^Digit(\d)$/.exec(e.code); if (!m) return;
-  const d = +m[1];
-  if (d === 0) camPickSet(''); else if (PICK_SHOTS[d - 1]) camPickSet(PICK_SHOTS[d - 1]);
-});
+// (the 1-9 shot picker keys were removed 12-19: Quentin wants no in-game camera controls)
 
-// ---------- Switching camera style mid-race ----------
-// C on the keyboard, right-stick click (button 11) on any pad, or the on-screen camera button (dev builds).
-let camPadWas = false, camBtn = null;
-function camCycle() {
-  if (CT.onlyChase) { if (typeof toast === 'function') toast('Camera: <b>Chase</b> (locked)'); return; }
-  if (typeof cycleCam === 'function') cycleCam();
-  else settings.cam = CAM_STYLES[(CAM_STYLES.indexOf(settings.cam) + 1) % CAM_STYLES.length];
-  if (typeof toast === 'function') toast(`Camera: <b>${CAM_NAMES[settings.cam] || settings.cam}</b>`);
-}
+// ---------- Dev-build camera label + final view ----------
+// (C / R3 / the camera button no longer switch camera style: Quentin 12-19, plain chase cam only)
+let camBtn = null;
 let camFinal = (() => { try { return localStorage.getItem('doozie-final-view') === '1'; } catch (e) { return false; } })(), camFinalPadWas = false;
 function camFinalSet(on) {
   camFinal = on; document.body.classList.toggle('finalView', on);
@@ -1072,10 +1058,6 @@ function camNextTrack() {
 }
 function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
-  let down = false;
-  for (const p of ps || []) if (p && p.connected && p.buttons[11] && p.buttons[11].pressed) down = true;
-  // R3 no longer changes the camera (Quentin 12-19: no in-game camera controls)
-  camPadWas = down;
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
     camBtn = document.createElement('button');
     camBtn.id = 'camStyleBtn';

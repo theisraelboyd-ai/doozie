@@ -17,7 +17,7 @@ const FB_TAGS = [
 const FB_PENDING_KEY = 'doozie-flags-pending';
 const FB_INBOX_PORT = 8090;
 const fbLog = [];               // last 10 s of human inputs: one entry per car per frame
-let fbOpenNow = false, fbSel = 0, fbFlag = null, fbPrevState = 'race', fbIdleT = 0, fbLastT = 0, fbAcks = null;
+let fbOpenNow = false, fbSel = 0, fbFlag = null, fbPrevState = 'race', fbIdleT = 0, fbAcks = null;
 let fbInboxBase = null;         // where the inbox server answered last time
 
 // ----- recording: called by humanInput() for every human car, every frame of a race -----

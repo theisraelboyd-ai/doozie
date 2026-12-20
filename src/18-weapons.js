@@ -875,7 +875,7 @@ function stepLava(s, dt) {
   }
   // rolling: speed up down the steepest slope, burst on a car or after a few seconds
   s.rollT += dt;
-  const x = s.m.position.x, z = s.m.position.z, h = groundAt(x, z, s.idx);
+  const x = s.m.position.x, z = s.m.position.z;
   const gx = groundAt(x + 1, z, s.idx) - groundAt(x - 1, z, s.idx), gz = groundAt(x, z + 1, s.idx) - groundAt(x, z - 1, s.idx);
   s.vx += -gx * 18 * dt; s.vz += -gz * 18 * dt;
   const sp = Math.hypot(s.vx, s.vz); if (sp > 30) { s.vx *= 30 / sp; s.vz *= 30 / sp; }
@@ -1089,7 +1089,7 @@ function useItem(car, opts) {
       const M = TUNING.mortar, tgt = bt || rivalInCone(car, 1, 90, 0.3);
       // where everyone will be when it lands: lead by the whole flight, and never closer than 'ahead' metres
       // in front of where the firer will be by then
-      const vf = Math.max(0, car.vel.x * f.x + car.vel.y * f.z), me = { x: car.pos.x + car.vel.x * M.flight, z: car.pos.z + car.vel.y * M.flight };
+      const me = { x: car.pos.x + car.vel.x * M.flight, z: car.pos.z + car.vel.y * M.flight };
       let tx = tgt ? tgt.pos.x + (tgt.vel ? tgt.vel.x : 0) * M.flight : me.x + f.x * (M.ahead + 10), tz = tgt ? tgt.pos.z + (tgt.vel ? tgt.vel.y : 0) * M.flight : me.z + f.z * (M.ahead + 10);
       const fwdOf = (tx - me.x) * f.x + (tz - me.z) * f.z;
       if (fwdOf < M.ahead) { tx += f.x * (M.ahead - fwdOf); tz += f.z * (M.ahead - fwdOf); }

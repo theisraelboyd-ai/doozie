@@ -96,7 +96,6 @@ function volcanoBlow() {
   const f = volc.flow, F = VOLC.flow;
   if (F) { volcanoFlowReset(); f.on = true; f.front = F.from; if (typeof sfx === 'function') sfx('lava.hiss', { x: P[F.from].x, z: P[F.from].z }); }
   volcanoPlumeStart();
-  if (typeof volcanoBlowHook === 'function') volcanoBlowHook();
 }
 // back to a sleepy volcano for the next three laps (a new match, or after the blow)
 function volcanoReset() {

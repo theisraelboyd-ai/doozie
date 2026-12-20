@@ -15,7 +15,6 @@ function frame(now) {
   }
   if (slowT > 0) { slowT -= rdt; timeScale = 0.35; } else timeScale = 1;
   const dt = rdt * timeScale;
-  bumpCd -= rdt;
 
   if (state === 'countdown') {
     const before = Math.ceil(stateT / 0.8);

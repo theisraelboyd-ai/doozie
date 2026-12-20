@@ -8,10 +8,8 @@ let lastWinner = null;
 const camTarget = new T.Vector3(), camLook = new T.Vector3();
 let camDist = 60, camFocus = null;
 const CAM_PITCH = 0.98; // radians above horizontal
-const MAX_CAM = 80;
 
 function activeCars() { return cars.filter(c => c.active); }
-function aliveCars() { return cars.filter(c => c.alive && !c.falling); }
 
 function placeCars(atIdx) {
   const act = activeCars();
@@ -94,8 +92,7 @@ function knockOut(car, why) {
   if (car.lost) {
     const lc = curTrack.lostColors || [0x2e7d32, 0x8bc34a];
     burst(car.pos.x, 1.5, car.pos.z, lc[0], 26, 9, 9, 1.1); burst(car.pos.x, 2, car.pos.z, lc[1], 14, 6, 10, 0.9);
-    if (curTrack.theme === 'haunted') scream(0.09);
-    else koSound(car);
+    koSound(car);
   } else if (car.falling) {
     koSound(car);
     burst(car.pos.x, -0.5, car.pos.z, 0xe3f2fd, 26, 7, 10, 1);

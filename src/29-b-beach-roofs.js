@@ -167,7 +167,7 @@ function roofsBuild() {
   const C = TUNING.roofs, pastel = [0xfafafa, 0xfff3e0, 0xe0f7fa, 0xfce4ec, 0xfffde7];
   const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const roofM = M(0xd8d2c4), glassM = new T.MeshStandardMaterial({ color: 0x2b5d8a, roughness: 0.2, metalness: 0.4 }), poolM = new T.MeshStandardMaterial({ color: 0x29b6f6, roughness: 0.1 });
-  const rampM = M(0xffc400), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
+  const rampM = M(0xffc400), lipM = M(0xffd23f);
   let n = 0;
   for (const r of mansions.routes) {
     const yaw = Math.atan2(r.ux, r.uz), at = (s, l) => ({ x: r.A.x + r.ux * s - r.uz * l, z: r.A.z + r.uz * s + r.ux * l });

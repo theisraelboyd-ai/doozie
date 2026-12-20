@@ -161,7 +161,7 @@ function hdFrond(len, wid, droop, n = 14, seed = 1) {
   const r = lookRand('frond' + seed), pos = [], sp = [];
   for (let i = 0; i <= n; i++) { const t = i / n; sp.push([0, Math.sin(t * Math.PI * 0.5) * len * 0.25 - t * t * droop * len, t * len]); }
   for (let i = 1; i < n; i++) {
-    const t = i / n, [x, y, z] = sp[i], [x2, y2, z2] = sp[i + 1], L = wid * Math.sin(t * Math.PI) * (0.8 + r() * 0.4), dz = (z2 - z), dy = (y2 - y);
+    const t = i / n, [x, y, z] = sp[i], [x2, y2, z2] = sp[i + 1], L = wid * Math.sin(t * Math.PI) * (0.8 + r() * 0.4), dz = (z2 - z);
     for (const sd of [-1, 1]) { const tipX = sd * L, tipY = y - L * 0.35 - r() * 0.15, tipZ = z + dz * 1.4;
       pos.push(x, y, z, x2, y2, z2, tipX, tipY, tipZ); pos.push(x, y, z, tipX, tipY, tipZ, x2, y2, z2); }
   }
@@ -191,7 +191,5 @@ function hdCloth(w, d, sag, rows = 6, cols = 8, ridge = 0) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) / (w / 2), z = p.getZ(i) / (d / 2); p.setY(i, -sag * (1 - x * x) * (1 - z * z) + ridge * (1 - Math.abs(x))); }
   g.computeVertexNormals(); return g;
 }
-// lookGeo with a surface: parts given as [geo, colour, pos, scale, rot, glow, surf]
-const hdParts = (geo, colour, surf, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], glow = 0) => [geo, colour, p, s, r, glow, surf];
 // (35-look-dunes.js wraps lookGeo with its own surface picker and calls the shared one through this name)
 function lookGeoBase(parts) { return lookGeo(parts); }

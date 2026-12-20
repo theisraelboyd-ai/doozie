@@ -80,7 +80,7 @@ function devVotesText(day) {
 // ----- the hidden dev menu -----
 // Open it on the lobby or the pause screen: hold LB + RB and press Y on a pad, or Ctrl+Shift+D.
 // D-pad up/down moves, A picks, B closes.
-let devMenuOpen = false, devSel = 0, devPadOwner = -1;
+let devMenuOpen = false, devSel = 0;
 const devPadPrev = {};
 const devEl = document.createElement('div');
 devEl.id = 'devMenu';
@@ -127,7 +127,7 @@ function devRender(copied) {
 function devOpen(padIndex) {
   if (devMenuOpen || netClient) return;
   if (state !== 'menu' && state !== 'paused') return;
-  devMenuOpen = true; devSel = 0; devPadOwner = padIndex == null ? -1 : padIndex;
+  devMenuOpen = true; devSel = 0;
   devEl.style.display = 'flex'; devRender();
 }
 function devClose() {

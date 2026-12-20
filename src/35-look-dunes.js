@@ -73,7 +73,7 @@ function lookDunesDress(def) {
   // the old primitive pieces, smoother (the hero sets below are built from these): softly bevelled boxes, rounder
   // cylinders and spheres, lumpy rocks instead of dice
   const B = hdRBox(1, 1, 1, 0.035, 1), C8 = new T.CylinderGeometry(1, 1, 1, 12), C12 = new T.CylinderGeometry(1, 1, 1, 18), CN4 = new T.ConeGeometry(1, 1, 4), CN6 = new T.ConeGeometry(1, 1, 12);
-  const SPH = new T.SphereGeometry(1, 14, 10), ICO = new T.IcosahedronGeometry(1, 1), DOD = hdRock(2, 2, 2, 5, 1, 0).translate(0, -0.9, 0);
+  const SPH = new T.SphereGeometry(1, 14, 10), DOD = hdRock(2, 2, 2, 5, 1, 0).translate(0, -0.9, 0);
   // which surface a part gets when it doesn't say: by its colour (gold shines, browns are wood, greens leaves,
   // bright colours and creams are cloth or paint, the rest is stone)
   const surfOf = (c) => { const k = new T.Color(c), h = {}; k.getHSL(h); const H = h.h * 360;
@@ -278,7 +278,7 @@ function lookDunesDress(def) {
   }
   // ---- 1b the royal viewing pavilion beside the start, packed with spectators ----
   {
-    const s = S('Caravan camp'), k = kAt(s.from + 60), ry = Math.atan2(TAN[k].x, TAN[k].z), side = -1, off = 30;
+    const s = S('Caravan camp'), k = kAt(s.from + 60), side = -1, off = 30;
     const cx = P[k].x + NRM[k].x * side * off, cz = P[k].z + NRM[k].z * side * off, y0 = gH(cx, cz) - 0.3, parts = [];
     // tiered stands (local +x along the road, local -z away from it): four steps, a striped canopy on gilded columns
     for (let i = 0; i < 4; i++) parts.push([B, i % 2 ? col.stone : col.stoneL, [0, 0.6 + i * 1.2, -i * 2], [40, 1.2 + i * 2.4, 2], [0, 0, 0]]);
@@ -294,7 +294,7 @@ function lookDunesDress(def) {
     const c = Math.cos(rot), sn = Math.sin(rot);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 28; j++) {
       if (rnd() < 0.12) continue;
-      const lx = -18.5 + j * 1.37 + (rnd() - 0.5) * 0.3, lz = -i * 2 + 0.2, ly = 1.2 + i * 1.2 + i * 1.2;
+      const lx = -18.5 + j * 1.37 + (rnd() - 0.5) * 0.3, lz = -i * 2 + 0.2;
       const x = cx + lx * c + lz * sn, z = cz - lx * sn + lz * c;
       const kind = 'fan' + Math.floor(rnd() * 6); addAt(kind, x, y0 + (i + 1) * 2.4 - 1.2 + 0.05, z, rot + (rnd() - 0.5) * 0.4, 0.95 + rnd() * 0.2);
     }
