@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":205,"date":"2026-12-19","name":"Just watch & cheer: the viewer's name shows on the TV for rockets, boosts, Bigfoot, ghost and emojis, and the viewer's rocket lands near the leader instead of homing in on them"};
+const BUILD = {"n":206,"date":"2026-12-20","name":"Code clean-up: unused Haunted and old Forest track code and leftovers removed, a lint check added, README refreshed (no gameplay or look change)"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4755,8 +4755,9 @@ const envTex = (() => {
 //     mud    – sticky patch on the road that slows cars
 //   points: [x, z] or [x, z, height]; or instead of points, a path (see expandPath below)
 //   test: true – a testing track (driving feel / camera), not meant for real matches
-// Quentin (2026-12-15): every track except Test Hill is dropped for now. The old layouts are in git
-// history (and their theme kits are still in 03-track.js / 03-u-kit-haunted.js) if they come back.
+// The tracks themselves are pushed onto TRACKS by their own kit files (03-x-kit-*.js); the old Harbour,
+// Bigfoot Woods and Haunted layouts are in git history. KITS.harbour (03-track.js) stays: the Feel Lab
+// and driving test straights are dressed with it.
 const TRACKS = [];
 
 // ---------- Paths: tracks drawn like a turtle, with hills ----------
@@ -5349,6 +5350,8 @@ function makeWaterNormal(repeat) {
 // ---------- Theme kits ----------
 const KITS = {};
 
+// Harbour: the plain docks kit. No race track uses it any more; the Feel Lab and the driving test
+// straights do, and it is the fallback for a theme with no kit.
 KITS.harbour = function (def) {
   curTrack.fallText = 'went for a swim';
   curTrack.sky = { fancy: 0xbfdcf0, simple: 0x9fd3f0, fogNear: 180, fogFar: 420 };
@@ -5397,12 +5400,13 @@ KITS.harbour = function (def) {
   }
 };
 
-// Bigfoot Woods: a dirt trail through thick forest at road level. Leave the road and the trees swallow you.
+// nearest road sample to (x, z), checking every third sample (2D: ignores height)
 function nearestOnTrack(x, z) {
   let best = 1e9, bi = 0;
   for (let i = 0; i < N; i += 3) { const dx = x - P[i].x, dz = z - P[i].z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
   return { d: Math.sqrt(best), i: bi };
 }
+// a soft round blob texture (fog banks, smoke, glows)
 function softTexture(r, g, b) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -5410,118 +5414,6 @@ function softTexture(r, g, b) {
   c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
   return new T.CanvasTexture(cv);
 }
-KITS.forest = function (def) {
-  curTrack.fallText = 'got lost in the woods';
-  curTrack.edge = 'woods';
-  curTrack.sky = { fancy: 0xa7b7ae, simple: 0x98aca1, fogNear: 18, fogFar: 150 };
-  const cMoss = new T.Color(0x4f7f3a), cDirt = new T.Color(0x7a5d40), cMud = new T.Color(0x3e2c1c);
-  const cK1 = new T.Color(0xe8dcc0), cK2 = new T.Color(0x6d4c2f), cTyre = new T.Color(0x5b4632), cRoot = new T.Color(0x3d5c2c);
-  ribbon(k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, k => cMoss.clone().lerp(cRoot, NARROW[k]));
-  ribbon(k => -ROAD_W, k => ROAD_W, 0.03, k => cDirt.clone().lerp(cMud, MUD[k]));
-  ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, (k, i) => ((i >> 2) % 2 ? cK1 : cK2));
-  ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, (k, i) => ((i >> 2) % 2 ? cK1 : cK2));
-  ribbon(k => -3.6, k => -2.6, 0.045, () => cTyre);
-  ribbon(k => 2.6, k => 3.6, 0.045, () => cTyre);
-  // forest floor
-  const floor = new T.Mesh(new T.PlaneGeometry(2400, 2400), new T.MeshStandardMaterial({ color: 0x2c4327, roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.04; floor.receiveShadow = true; addTo(floor);
-
-  // landmarks first, so the trees can leave clearings around them
-  const clear = [];
-  const rockM = new T.MeshStandardMaterial({ color: 0x6e675e, roughness: 1, flatShading: true });
-  const trunkM = new T.MeshStandardMaterial({ color: 0x5b3b22, roughness: 1 });
-  // cabin in a clearing
-  const spot = Math.floor(N * 0.62), cw = ROAD_W + SH[spot] + 9;
-  const cxp = P[spot].x + NRM[spot].x * cw, czp = P[spot].z + NRM[spot].z * cw, yaw = Math.atan2(TAN[spot].x, TAN[spot].z);
-  if (nearestOnTrack(cxp, czp).d > ROAD_W + 7) {
-    clear.push([cxp, czp, 9]);
-    box(cxp, 2, czp, 8, 4, 6, 0x7b5230, yaw);
-    const roof = new T.Mesh(new T.ConeGeometry(6.3, 3, 4), new T.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9, flatShading: true }));
-    roof.position.set(cxp, 5.5, czp); roof.rotation.y = yaw + Math.PI / 4; roof.castShadow = true; addTo(roof);
-    box(cxp - NRM[spot].x * 3.05, 2.2, czp - NRM[spot].z * 3.05, 1.6, 1.2, 0.1, 0xffcc80, yaw + Math.PI / 2, { emissive: 0xffa726, emissiveIntensity: 2 });
-    box(cxp + TAN[spot].x * 5, 1.2, czp + TAN[spot].z * 5, 1.2, 2.4, 1.2, 0x8d6e63); // wood pile
-  }
-  // the famous sign
-  const sp = Math.floor(N * 0.05), sw = ROAD_W + 2.4;
-  const signX = P[sp].x + NRM[sp].x * sw, signZ = P[sp].z + NRM[sp].z * sw;
-  clear.push([signX, signZ, 3]);
-  box(signX, 1.6, signZ, 0.25, 3.2, 0.25, 0x5b3b22);
-  const sign = new T.Mesh(new T.PlaneGeometry(3.4, 2.1), new T.MeshStandardMaterial({ map: signTexture(['BIGFOOT', 'CROSSING']), side: T.DoubleSide, roughness: 0.6 }));
-  sign.position.set(signX, 3.6, signZ); sign.rotation.y = Math.atan2(TAN[sp].x, TAN[sp].z) + Math.PI; sign.castShadow = true; addTo(sign);
-  // campfire on the verge
-  const fi = Math.floor(N * 0.33), fx = P[fi].x - NRM[fi].x * (ROAD_W + 3.5), fz = P[fi].z - NRM[fi].z * (ROAD_W + 3.5);
-  clear.push([fx, fz, 4]);
-  const fire = new T.Mesh(new T.ConeGeometry(0.6, 1.4, 6), new T.MeshStandardMaterial({ color: 0xff9800, emissive: 0xff6d00, emissiveIntensity: 3 }));
-  fire.position.set(fx, 0.7, fz); fire.userData.dynamic = true; addTo(fire);
-  const fireLight = new T.PointLight(0xff8f3a, 40, 16, 2); fireLight.position.set(fx, 1.6, fz); addTo(fireLight);
-  for (let k = 0; k < 5; k++) { const st = new T.Mesh(new T.DodecahedronGeometry(0.35), rockM); st.position.set(fx + Math.cos(k * 1.26) * 1.1, 0.2, fz + Math.sin(k * 1.26) * 1.1); addTo(st); }
-  // logs and boulders on the verge
-  for (let i = 30; i < N; i += 70) {
-    if (NARROW[i] > 0.3) continue;
-    const s = rnd() < 0.5 ? -1 : 1, w = s * (ROAD_W + 3.2), x = P[i].x + NRM[i].x * w, z = P[i].z + NRM[i].z * w;
-    if (clear.some(([a, b, r]) => Math.hypot(x - a, z - b) < r)) continue;
-    const lg = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 4.5, 8), trunkM); lg.rotation.z = Math.PI / 2; lg.rotation.y = Math.atan2(TAN[i].x, TAN[i].z) + Math.PI / 2; lg.position.set(x, 0.5, z); lg.castShadow = true; addTo(lg);
-    const rk = new T.Mesh(new T.DodecahedronGeometry(0.9 + rnd()), rockM); rk.position.set(x + TAN[i].x * 4, 0.5, z + TAN[i].z * 4); rk.castShadow = true; addTo(rk);
-  }
-
-  // ---- the woods: thousands of pines and bushes, drawn as a few instanced meshes ----
-  const trees = [], bushes = [];
-  const near = (x, z) => clear.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
-  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-  for (const p of P) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
-  const PAD = 50;
-  for (let x = minX - PAD; x < maxX + PAD; x += 4.2) for (let z = minZ - PAD; z < maxZ + PAD; z += 4.2) {
-    const tx = x + (rnd() - 0.5) * 3.4, tz = z + (rnd() - 0.5) * 3.4;
-    const { d, i } = nearestOnTrack(tx, tz), edge = ROAD_W + SH[i];
-    // beyond ~55 m from the road the fog hides everything, so don't plant trees there
-    if (d < edge + 1.4 || d > edge + 55 || near(tx, tz)) continue;
-    // shorter trees right by the road so they don't hide the cars from the camera
-    const h = d < edge + 8 ? 5 + rnd() * 4 : 8 + rnd() * 10;
-    trees.push([tx, tz, h]);
-  }
-  for (let i = 0; i < N; i += 2) for (const s of [-1, 1]) {
-    if (rnd() < 0.25) continue;
-    const w = s * (ROAD_W + SH[i] + 1.2 + rnd() * 1.6), x = P[i].x + NRM[i].x * w, z = P[i].z + NRM[i].z * w;
-    if (!near(x, z)) bushes.push([x, z, 0.9 + rnd() * 1.1]);
-  }
-  const dummy = new T.Object3D(), tint = new T.Color();
-  const trunkI = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.45, 1, 6), trunkM, trees.length);
-  const leafG = new T.ConeGeometry(1, 1, 7);
-  const leafM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-  const layers = [0, 1, 2].map(() => new T.InstancedMesh(leafG, leafM, trees.length));
-  const greens = [0x1f5a32, 0x2a6b3a, 0x1a4d2c, 0x34703f, 0x24603a];
-  trees.forEach(([x, z, h], n) => {
-    dummy.position.set(x, h * 0.17, z); dummy.rotation.set(0, rnd() * 6.28, 0); dummy.scale.set(1, h * 0.35, 1); dummy.updateMatrix(); trunkI.setMatrixAt(n, dummy.matrix);
-    tint.setHex(greens[Math.floor(rnd() * greens.length)]);
-    layers.forEach((L, k) => {
-      const s = h * (0.4 - k * 0.1);
-      dummy.position.set(x, h * (0.38 + k * 0.2), z); dummy.scale.set(s, h * 0.38, s); dummy.updateMatrix();
-      L.setMatrixAt(n, dummy.matrix); L.setColorAt(n, tint);
-    });
-  });
-  const bushI = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), bushes.length);
-  bushes.forEach(([x, z, r], n) => {
-    dummy.position.set(x, r * 0.55, z); dummy.rotation.set(rnd(), rnd() * 6, rnd()); dummy.scale.set(r * 1.3, r, r * 1.3); dummy.updateMatrix();
-    bushI.setMatrixAt(n, dummy.matrix); bushI.setColorAt(n, tint.setHex(rnd() < 0.5 ? 0x2e6b33 : 0x3b7a3a));
-  });
-  for (const m of [trunkI, ...layers, bushI]) { m.castShadow = true; m.receiveShadow = true; addTo(m); }
-  curTrack.treeCount = trees.length;
-
-  // ---- drifting fog banks ----
-  const fogTex = softTexture(225, 232, 228), banks = [];
-  for (let k = 0; k < 44; k++) {
-    const i = Math.floor(rnd() * N), lat = (rnd() - 0.5) * 60, p = trackPoint(i, lat);
-    const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: fogTex, transparent: true, opacity: 0.3 + rnd() * 0.25, depthWrite: false, fog: false }));
-    const sz = 40 + rnd() * 50; m.scale.set(sz, sz * 0.7, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = rnd() * 6;
-    m.position.set(p.x, 3 + rnd() * 7, p.z); m.userData.detail = true; addTo(m);
-    banks.push({ m, vx: (rnd() - 0.5) * 2.5, vz: (rnd() - 0.5) * 2.5, ph: rnd() * 6, base: m.material.opacity });
-  }
-  themeTick = (dt, t) => {
-    fire.scale.set(1 + Math.sin(t * 13) * 0.12, 1 + Math.sin(t * 9) * 0.2, 1 + Math.cos(t * 11) * 0.12);
-    fireLight.intensity = 35 + Math.sin(t * 17) * 8;
-    for (const b of banks) { b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.m.material.opacity = b.base * (0.75 + 0.25 * Math.sin(t * 0.3 + b.ph)); }
-  };
-};
 // a point beside the road: lat metres to the left of sample i, y metres above the road surface
 function trackPoint(i, lat, y = 0) { const k = ((i % N) + N) % N; return new T.Vector3(P[k].x + NRM[k].x * lat, P[k].y + y, P[k].z + NRM[k].z * lat); }
 function groundY(i) { return HGT[((Math.round(i) % N) + N) % N] || 0; }
@@ -5537,301 +5429,6 @@ function groundYAt(x, z, k) {
   return p.y + (q.y - p.y) * u;
 }
 
-
-// ===== src/03-u-kit-haunted.js =====
-// ---------- Theme kit: Haunted Hollow ----------
-// Night. A muddy lane through dead woods lit by lanterns, weeping willows, abandoned houses,
-// a ruined chapel with its graveyard, ghosts drifting between the trees, and things that scream.
-KITS.haunted = function (def) {
-  curTrack.fallText = 'was taken by the ghosts';
-  curTrack.edge = 'woods';
-  curTrack.night = true;
-  curTrack.lostColors = [0x7e57c2, 0xb2fff0];
-  curTrack.sky = { fancy: 0x14121f, simple: 0x1a1729, fogNear: 22, fogFar: 150 };
-  const cMoss = new T.Color(0x1f2e24), cRoot = new T.Color(0x16201a), cRoad = new T.Color(0x3d3229), cBog = new T.Color(0x1a120c);
-  const cK1 = new T.Color(0xcfc6b0), cK2 = new T.Color(0x2a2430), cRut = new T.Color(0x2b231c);
-  ribbon(k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, k => cMoss.clone().lerp(cRoot, NARROW[k]));
-  ribbon(k => -ROAD_W, k => ROAD_W, 0.03, k => cRoad.clone().lerp(cBog, MUD[k]));
-  ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, (k, i) => ((i >> 2) % 2 ? cK1 : cK2));
-  ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, (k, i) => ((i >> 2) % 2 ? cK1 : cK2));
-  ribbon(k => -3.6, k => -2.6, 0.045, () => cRut);
-  ribbon(k => 2.6, k => 3.6, 0.045, () => cRut);
-  const floor = new T.Mesh(new T.PlaneGeometry(2400, 2400), new T.MeshStandardMaterial({ color: 0x131b16, roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.04; floor.receiveShadow = true; addTo(floor);
-  const moon = new T.Mesh(new T.SphereGeometry(30, 24, 16), new T.MeshBasicMaterial({ color: new T.Color(1.5, 1.5, 1.3), fog: false }));
-  moon.position.set(P[0].x - 350, 260, P[0].z - 600); addTo(moon);
-
-  const clear = [];
-  const near = (x, z) => clear.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
-  const side = (i, off) => { const k = ((i % N) + N) % N; return { x: P[k].x + NRM[k].x * off, z: P[k].z + NRM[k].z * off, yaw: Math.atan2(TAN[k].x, TAN[k].z) }; };
-  const stone = new T.MeshStandardMaterial({ color: 0x4a4a52, roughness: 1, flatShading: true });
-  const oldWood = new T.MeshStandardMaterial({ color: 0x3a3029, roughness: 1 });
-  const darkWood = new T.MeshStandardMaterial({ color: 0x241d19, roughness: 1 });
-  const flicker = [];  // glowing windows that flicker
-  const lanterns = []; // { glow sprite, light, ph }
-  const glowTex = softTexture(255, 190, 110), poolTex = softTexture(255, 170, 90);
-
-  // ----- abandoned houses -----
-  function house(x, z, yaw, w = 8, d = 6) {
-    const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; addTo(g);
-    const part = (geo, mat, px, py, pz) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    part(new T.BoxGeometry(w, 4.6, d), oldWood, 0, 2.3, 0);
-    const r1 = part(new T.BoxGeometry(w + 0.6, 0.25, d * 0.62), darkWood, 0, 5.3, d * 0.26); r1.rotation.x = 0.6;
-    const r2 = part(new T.BoxGeometry(w * 0.7, 0.25, d * 0.62), darkWood, -w * 0.15, 5.0, -d * 0.24); r2.rotation.x = -0.9; r2.rotation.z = 0.25; // caved in
-    part(new T.BoxGeometry(1, 3, 1), stone, w * 0.32, 6, -d * 0.1);              // chimney
-    part(new T.BoxGeometry(1.4, 2.4, 0.1), new T.MeshStandardMaterial({ color: 0x0b0a0a }), 0, 1.2, d / 2 + 0.02); // doorway
-    for (const wx of [-w * 0.3, w * 0.3]) {
-      const lit = rnd() < 0.5;
-      const win = part(new T.BoxGeometry(1.3, 1.1, 0.1), new T.MeshStandardMaterial({ color: lit ? 0x99ffdd : 0x090909, emissive: lit ? 0x55ffcc : 0x000000, emissiveIntensity: lit ? 1.2 : 0 }), wx, 2.8, d / 2 + 0.02);
-      if (lit) { win.material.userData.keep = true; flicker.push({ m: win.material, ph: rnd() * 10 }); }
-      const board = part(new T.BoxGeometry(1.6, 0.18, 0.08), darkWood, wx, 2.8, d / 2 + 0.08); board.rotation.z = (rnd() - 0.5) * 1.2;
-    }
-    for (const px of [-w * 0.45, w * 0.45]) part(new T.BoxGeometry(0.25, 2.6, 0.25), darkWood, px, 1.3, d / 2 + 1.2);
-    const porch = part(new T.BoxGeometry(w, 0.2, 1.6), darkWood, 0, 2.7, d / 2 + 0.9); porch.rotation.z = 0.12;
-  }
-  for (const f of [0.12, 0.47, 0.7, 0.93]) {
-    const i = Math.floor(f * N), s = rnd() < 0.5 ? -1 : 1, off = s * (ROAD_W + SH[i] + 10);
-    const p = side(i, off);
-    if (nearestOnTrack(p.x, p.z).d < ROAD_W + 8) continue;
-    clear.push([p.x, p.z, 9]); house(p.x, p.z, p.yaw + (s > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.3);
-  }
-
-  // ----- ruined chapel and graveyard -----
-  {
-    const i = Math.floor(0.55 * N), s = -1, p = side(i, s * (ROAD_W + SH[i] + 16));
-    if (nearestOnTrack(p.x, p.z).d > ROAD_W + 12) {
-      clear.push([p.x, p.z, 17]);
-      const g = new T.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw; addTo(g);
-      const part = (geo, mat, px, py, pz) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-      part(new T.BoxGeometry(9, 7, 15), stone, 0, 3.5, 3);
-      const roofL = part(new T.BoxGeometry(5.6, 0.3, 15.4), darkWood, -2.3, 8.3, 3); roofL.rotation.z = 0.7;
-      const roofR = part(new T.BoxGeometry(5.6, 0.3, 9), darkWood, 2.3, 8.3, 6); roofR.rotation.z = -0.7; // half the roof has fallen in
-      part(new T.BoxGeometry(4, 11, 4), stone, 0, 5.5, -6);
-      part(new T.ConeGeometry(3, 6, 4), darkWood, 0, 14, -6).rotation.y = Math.PI / 4;
-      const rose = part(new T.CircleGeometry(1.4, 16), new T.MeshStandardMaterial({ color: 0xb388ff, emissive: 0x7c4dff, emissiveIntensity: 1.6 }), 0, 7, -8.05);
-      rose.rotation.y = Math.PI; rose.material.userData.keep = true; flicker.push({ m: rose.material, ph: 2 });
-      const crossV = part(new T.BoxGeometry(0.3, 2, 0.3), stone, 0, 18, -6), crossH = part(new T.BoxGeometry(1.2, 0.3, 0.3), stone, 0, 18.4, -6);
-      // gravestones and crosses in rows towards the road
-      const graveM = new T.MeshStandardMaterial({ color: 0x6b6b70, roughness: 1, flatShading: true });
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) {
-        if (rnd() < 0.15) continue;
-        const gx = -9 + c * 3 + (rnd() - 0.5), gz = 14 + r * 3 + (rnd() - 0.5);
-        if (rnd() < 0.7) { const st = part(new T.BoxGeometry(1.1, 1.5, 0.3), graveM, gx, 0.6, gz); st.rotation.z = (rnd() - 0.5) * 0.4; st.rotation.x = (rnd() - 0.5) * 0.3; }
-        else { part(new T.BoxGeometry(0.25, 1.9, 0.25), graveM, gx, 0.9, gz); part(new T.BoxGeometry(1.0, 0.25, 0.25), graveM, gx, 1.4, gz); }
-      }
-      for (let k = 0; k < 12; k++) { const post = part(new T.BoxGeometry(0.12, 1.6, 0.12), darkWood, -11 + k * 2, 0.8, 26); post.rotation.z = (rnd() - 0.5) * 0.4; }
-    }
-  }
-
-  // ----- lanterns along the lane -----
-  const lampM = new T.MeshStandardMaterial({ color: 0xffd08a, emissive: 0xffa040, emissiveIntensity: 4 });
-  let lights = 0;
-  for (let i = 10, n = 0; i < N; i += 34, n++) {
-    const s = n % 2 ? 1 : -1, p = side(i, s * (ROAD_W + 1.6));
-    if (near(p.x, p.z)) continue;
-    box(p.x, 1.7, p.z, 0.22, 3.4, 0.22, 0x1d1a18);
-    const q = side(i, s * (ROAD_W + 0.9));
-    box(q.x, 3.25, q.z, 0.12, 0.12, 1.2, 0x1d1a18, p.yaw + Math.PI / 2);
-    box(q.x, 2.9, q.z, 0.55, 0.75, 0.55, 0xffd08a, 0, { emissive: 0xffa040, emissiveIntensity: 4 });
-    const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffb060, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false }));
-    glow.position.set(q.x, 2.9, q.z); glow.scale.setScalar(4.5); addTo(glow);
-    let light = null;
-    // a soft pool of light on the ground: nearly free, and all Simple/Low mode gets
-    const pool = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: poolTex, color: 0xff9a40, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false }));
-    pool.rotation.x = -Math.PI / 2; pool.position.set(q.x, 0.09, q.z); pool.scale.setScalar(13); pool.userData.lightPool = true; addTo(pool);
-    // real lights cost every pixel on screen, so only Fancy gets them
-    if (n % 2 === 0 && lights < 8) { light = new T.PointLight(0xffa860, 70, 26, 2); light.position.set(q.x, 3.2, q.z); light.userData.fancyOnly = true; addTo(light); lights++; }
-    lanterns.push({ glow, light, ph: rnd() * 20 });
-    clear.push([p.x, p.z, 2]);
-  }
-
-  // ----- weeping willows -----
-  const willows = [];
-  for (let k = 0; k < 40 && willows.length < 16; k++) {
-    const i = Math.floor(rnd() * N), s = rnd() < 0.5 ? -1 : 1, p = side(i, s * (ROAD_W + SH[i] + 5 + rnd() * 10));
-    if (near(p.x, p.z) || nearestOnTrack(p.x, p.z).d < ROAD_W + SH[i] + 4) continue;
-    willows.push(p); clear.push([p.x, p.z, 6]);
-  }
-  const strandCount = willows.length * 70;
-  const strands = new T.InstancedMesh(new T.BoxGeometry(0.14, 1, 0.14), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), Math.max(1, strandCount));
-  const dummy = new T.Object3D(), tint = new T.Color();
-  let sn = 0;
-  for (const w of willows) {
-    const h = 6 + rnd() * 2;
-    const trunk = new T.Mesh(new T.CylinderGeometry(0.55, 0.95, h, 7), darkWood); trunk.position.set(w.x, h / 2, w.z); trunk.rotation.z = (rnd() - 0.5) * 0.2; trunk.castShadow = true; addTo(trunk);
-    const dome = new T.Mesh(new T.SphereGeometry(4.6, 10, 7, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: 0x34452f, roughness: 1, flatShading: true }));
-    dome.position.set(w.x, h - 0.6, w.z); dome.scale.y = 0.6; dome.castShadow = true; addTo(dome);
-    for (let k = 0; k < 70; k++) {
-      const a = rnd() * Math.PI * 2, r = 2.6 + rnd() * 2.2, L = 3 + rnd() * 3.2;
-      dummy.position.set(w.x + Math.cos(a) * r, h - 0.6 - L / 2 + 0.3, w.z + Math.sin(a) * r);
-      dummy.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); dummy.scale.set(1, L, 1); dummy.updateMatrix();
-      strands.setMatrixAt(sn, dummy.matrix); strands.setColorAt(sn, tint.setHex(rnd() < 0.5 ? 0x4f6646 : 0x3e5538)); sn++;
-    }
-  }
-  strands.count = sn; strands.castShadow = true; addTo(strands);
-
-  // ----- dead trees near the lane, dark pines behind -----
-  const deadPos = [];
-  for (let k = 0; k < 160 && deadPos.length < 60; k++) {
-    const i = Math.floor(rnd() * N), s = rnd() < 0.5 ? -1 : 1, p = side(i, s * (ROAD_W + SH[i] + 2.5 + rnd() * 9));
-    if (near(p.x, p.z) || nearestOnTrack(p.x, p.z).d < ROAD_W + SH[i] + 2) continue;
-    deadPos.push(p); clear.push([p.x, p.z, 2.5]);
-  }
-  const deadTrunk = new T.CylinderGeometry(0.22, 0.5, 1, 6), deadBranch = new T.CylinderGeometry(0.06, 0.18, 1, 5);
-  for (const p of deadPos) {
-    const h = 6 + rnd() * 6, g = new T.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = rnd() * 6; addTo(g);
-    const t = new T.Mesh(deadTrunk, darkWood); t.scale.set(1, h, 1); t.position.y = h / 2; t.rotation.z = (rnd() - 0.5) * 0.25; t.castShadow = true; g.add(t);
-    for (let b = 0; b < 4; b++) {
-      const br = new T.Mesh(deadBranch, darkWood), L = 1.6 + rnd() * 2.4; br.scale.set(1, L, 1);
-      const a = rnd() * 6.28, y = h * (0.5 + rnd() * 0.45);
-      br.position.set(Math.cos(a) * L * 0.4, y + L * 0.3, Math.sin(a) * L * 0.4); br.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); br.castShadow = true; g.add(br);
-    }
-  }
-  const pines = [];
-  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-  for (const p of P) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
-  for (let x = minX - 50; x < maxX + 50; x += 5) for (let z = minZ - 50; z < maxZ + 50; z += 5) {
-    const tx = x + (rnd() - 0.5) * 4, tz = z + (rnd() - 0.5) * 4;
-    const { d, i } = nearestOnTrack(tx, tz), edge = ROAD_W + SH[i];
-    if (d < edge + 6 || d > edge + 55 || near(tx, tz)) continue;
-    pines.push([tx, tz, 7 + rnd() * 10]);
-  }
-  const pineTrunk = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.45, 1, 6), darkWood, Math.max(1, pines.length));
-  const pineLeaf = [0, 1, 2].map(() => new T.InstancedMesh(new T.ConeGeometry(1, 1, 7), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), Math.max(1, pines.length)));
-  pines.forEach(([x, z, h], n) => {
-    dummy.rotation.set(0, 0, 0); dummy.position.set(x, h * 0.17, z); dummy.scale.set(1, h * 0.35, 1); dummy.updateMatrix(); pineTrunk.setMatrixAt(n, dummy.matrix);
-    tint.setHex([0x15261b, 0x1b2e22, 0x112018][Math.floor(rnd() * 3)]);
-    pineLeaf.forEach((L, k) => { const s = h * (0.38 - k * 0.1); dummy.position.set(x, h * (0.38 + k * 0.2), z); dummy.scale.set(s, h * 0.38, s); dummy.updateMatrix(); L.setMatrixAt(n, dummy.matrix); L.setColorAt(n, tint); });
-  });
-  for (const m of [pineTrunk, ...pineLeaf]) { m.castShadow = true; m.receiveShadow = true; addTo(m); }
-  // brambles along the verge edge so cars that leave the lane vanish into them
-  const brambles = [];
-  for (let i = 0; i < N; i += 2) for (const s of [-1, 1]) {
-    if (rnd() < 0.3) continue;
-    const w = s * (ROAD_W + SH[i] + 1.2 + rnd() * 1.6), x = P[i].x + NRM[i].x * w, z = P[i].z + NRM[i].z * w;
-    if (!near(x, z)) brambles.push([x, z, 0.8 + rnd() * 1.0]);
-  }
-  const bramI = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), Math.max(1, brambles.length));
-  brambles.forEach(([x, z, r], n) => { dummy.position.set(x, r * 0.5, z); dummy.rotation.set(rnd(), rnd() * 6, rnd()); dummy.scale.set(r * 1.3, r, r * 1.3); dummy.updateMatrix(); bramI.setMatrixAt(n, dummy.matrix); bramI.setColorAt(n, tint.setHex(rnd() < 0.5 ? 0x1e2e1f : 0x2a2a22)); });
-  bramI.castShadow = true; addTo(bramI);
-
-  // ----- low purple fog -----
-  const fogTex = softTexture(150, 140, 190), banks = [];
-  for (let k = 0; k < 40; k++) {
-    const i = Math.floor(rnd() * N), p = trackPoint(i, (rnd() - 0.5) * 60);
-    const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: fogTex, transparent: true, opacity: 0.25 + rnd() * 0.2, depthWrite: false, fog: false }));
-    const sz = 35 + rnd() * 45; m.scale.set(sz, sz * 0.7, 1); m.rotation.x = -Math.PI / 2; m.rotation.z = rnd() * 6;
-    m.position.set(p.x, 1.5 + rnd() * 5, p.z); m.userData.detail = true; addTo(m);
-    banks.push({ m, vx: (rnd() - 0.5) * 2, vz: (rnd() - 0.5) * 2, ph: rnd() * 6, base: m.material.opacity });
-  }
-
-  // ----- ghosts drifting through the trees -----
-  const ghostMat = new T.MeshStandardMaterial({ color: 0xe8fff8, emissive: 0x88ffe0, emissiveIntensity: 0.9, transparent: true, opacity: 0.55, depthWrite: false });
-  const eyeMat = new T.MeshBasicMaterial({ color: 0x050505 });
-  const ghosts = [];
-  for (let k = 0; k < 12; k++) {
-    const g = new T.Group(); g.userData.dynamic = true;
-    const head = new T.Mesh(new T.SphereGeometry(0.85, 14, 10), ghostMat); head.position.y = 2.2; g.add(head);
-    const body = new T.Mesh(new T.ConeGeometry(1.0, 2.4, 14, 1, true), ghostMat); body.position.y = 1.1; body.rotation.x = Math.PI; g.add(body);
-    for (const ex of [-0.3, 0.3]) { const e = new T.Mesh(new T.SphereGeometry(0.14, 8, 6), eyeMat); e.position.set(ex, 2.35, 0.72); g.add(e); }
-    const mouth = new T.Mesh(new T.SphereGeometry(0.18, 8, 6), eyeMat); mouth.scale.set(1, 1.5, 0.5); mouth.position.set(0, 1.95, 0.78); g.add(mouth);
-    const i = Math.floor(rnd() * N), centre = trackPoint(i, (rnd() < 0.5 ? -1 : 1) * (ROAD_W + 6 + rnd() * 18));
-    addTo(g);
-    ghosts.push({ g, cx: centre.x, cz: centre.z, r: 5 + rnd() * 14, sp: (0.25 + rnd() * 0.4) * (rnd() < 0.5 ? -1 : 1), a: rnd() * 6, h: 1 + rnd() * 4, ph: rnd() * 6 });
-  }
-
-  // ----- the sounds of the hollow -----
-  let soundT = 4;
-  themeTick = (dt, t) => {
-    for (const L of lanterns) {
-      const f = 0.85 + 0.15 * Math.sin(t * 9 + L.ph) * Math.sin(t * 3.7 + L.ph * 2);
-      L.glow.material.opacity = 0.7 * f; L.glow.scale.setScalar(4.2 + f);
-      if (L.light) L.light.intensity = 60 * f;
-    }
-    for (const w of flicker) w.m.emissiveIntensity = Math.max(0, Math.sin(t * 2 + w.ph) * 0.8 + Math.sin(t * 13 + w.ph) * 0.4 + 0.7);
-    for (const b of banks) { b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.m.material.opacity = b.base * (0.7 + 0.3 * Math.sin(t * 0.25 + b.ph)); }
-    for (const gh of ghosts) {
-      gh.a += gh.sp * dt;
-      const x = gh.cx + Math.cos(gh.a) * gh.r, z = gh.cz + Math.sin(gh.a) * gh.r;
-      gh.g.position.set(x, gh.h + Math.sin(t * 1.6 + gh.ph) * 0.6, z);
-      gh.g.rotation.y = Math.atan2(-Math.sin(gh.a) * gh.sp, Math.cos(gh.a) * gh.sp);
-      gh.g.rotation.z = Math.sin(t * 2 + gh.ph) * 0.12;
-    }
-    ghostMat.opacity = 0.42 + Math.sin(t * 1.3) * 0.12;
-    if (state === 'menu' || state === 'race' || state === 'countdown') {
-      soundT -= dt;
-      if (soundT <= 0) { soundT = 5 + Math.random() * 9; spookySound(); }
-    }
-  };
-};
-
-// ---------- Spooky sounds (all made up on the fly, no audio files) ----------
-function spookyNode(pan) {
-  const g = actx.createGain(); g.gain.value = 0;
-  let out = g;
-  if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(sfxBus); }
-  else g.connect(sfxBus);
-  return out;
-}
-function scream(vol = 0.07) {
-  if (!actx) return;
-  const t = actx.currentTime, g = spookyNode((Math.random() - 0.5) * 1.6);
-  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 2.5; bp.connect(g);
-  const lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = 7.5; lg.gain.value = 45; lfo.connect(lg);
-  for (const det of [0, 9]) {
-    const o = actx.createOscillator(); o.type = 'sawtooth'; o.detune.value = det * 10;
-    o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(1250, t + 0.25); o.frequency.exponentialRampToValueAtTime(700, t + 1.3);
-    lg.connect(o.frequency); o.connect(bp); o.start(t); o.stop(t + 1.4);
-  }
-  lfo.start(t); lfo.stop(t + 1.4);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.08); g.gain.setValueAtTime(vol, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
-}
-function wail(vol = 0.05) {
-  if (!actx) return;
-  const t = actx.currentTime, g = spookyNode((Math.random() - 0.5) * 1.6), o = actx.createOscillator(), lfo = actx.createOscillator(), lg = actx.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(260, t); o.frequency.linearRampToValueAtTime(560, t + 1.0); o.frequency.linearRampToValueAtTime(330, t + 2.4);
-  lfo.frequency.value = 5; lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency); o.connect(g);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
-  o.start(t); lfo.start(t); o.stop(t + 2.6); lfo.stop(t + 2.6);
-}
-function owl(vol = 0.07) {
-  if (!actx) return;
-  const t = actx.currentTime, g = spookyNode((Math.random() - 0.5) * 1.8);
-  [[0, 0.32], [0.55, 0.22], [0.85, 0.45]].forEach(([s, d]) => {
-    const o = actx.createOscillator(), e = actx.createGain(); o.type = 'sine';
-    o.frequency.setValueAtTime(390, t + s); o.frequency.linearRampToValueAtTime(340, t + s + d);
-    e.gain.setValueAtTime(0.0001, t + s); e.gain.exponentialRampToValueAtTime(1, t + s + 0.05); e.gain.exponentialRampToValueAtTime(0.0001, t + s + d);
-    o.connect(e); e.connect(g); o.start(t + s); o.stop(t + s + d + 0.05);
-  });
-  g.gain.setValueAtTime(vol, t);
-}
-function crow(vol = 0.05) {
-  if (!actx) return;
-  const t = actx.currentTime, g = spookyNode((Math.random() - 0.5) * 1.8), bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 4; bp.connect(g);
-  const n = 2 + Math.floor(Math.random() * 2);
-  for (let k = 0; k < n; k++) {
-    const s = k * 0.32, o = actx.createOscillator(), e = actx.createGain(); o.type = 'sawtooth';
-    o.frequency.setValueAtTime(950, t + s); o.frequency.exponentialRampToValueAtTime(620, t + s + 0.2);
-    e.gain.setValueAtTime(0.0001, t + s); e.gain.exponentialRampToValueAtTime(1, t + s + 0.02); e.gain.exponentialRampToValueAtTime(0.0001, t + s + 0.22);
-    o.connect(e); e.connect(bp); o.start(t + s); o.stop(t + s + 0.25);
-  }
-  g.gain.setValueAtTime(vol, t);
-}
-function wind(vol = 0.06) {
-  if (!actx) return;
-  const t = actx.currentTime, len = Math.floor(actx.sampleRate * 3.5), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const s = actx.createBufferSource(); s.buffer = buf;
-  const lp = actx.createBiquadFilter(); lp.type = 'bandpass'; lp.Q.value = 3;
-  lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(900, t + 1.6); lp.frequency.linearRampToValueAtTime(350, t + 3.4);
-  const g = spookyNode((Math.random() - 0.5)); s.connect(lp); lp.connect(g);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 1.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
-  s.start(t); s.stop(t + 3.5);
-}
-function spookySound() {
-  const r = Math.random();
-  if (r < 0.28) owl(); else if (r < 0.5) wind(); else if (r < 0.7) wail(); else if (r < 0.86) crow(); else scream();
-}
 
 // ===== src/03-v-kit-test.js =====
 // ---------- Theme kit: Test Hill ----------
@@ -6327,7 +5924,6 @@ KITS.beach = function (def) {
 
   // ---- dress the lap ----
   // beach-hut alley: a row of huts on each side, close to the road
-  const ha = sec('Beach-hut alley'), hutStart = Math.round(ha.from * N), hutEnd = Math.round(sec('Round the bay').from * N + 0.25 * (sec('Round the bay').to - sec('Round the bay').from) * N);
   let hc = 0;
   // (Quentin, B18: far too many huts; the beach should look open and tempting) one row, spaced out.
   // (12-19: "move those more onto the beach side... the users never meet them... more on the outside layer,
@@ -6810,7 +6406,7 @@ varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSi
 // (userData.dynamic), glows, shines, is see-through, has a picture on it, or is already vertex-coloured.
 function bakeColours(root, cell) {
   root.updateMatrixWorld(true);
-  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), nm = new T.Matrix3(), groups = new Map(), victims = [];
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), groups = new Map(), victims = [];
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
     for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic) return;
@@ -7039,7 +6635,7 @@ KITS.dunes = function (def) {
   const rnd2 = seededRand2('dunes');
   // ---------- materials ----------
   const std = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, ...o });
-  const sandM = std(0xe9b46f), stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
+  const stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
   D.nightMats = []; D.flames = []; D.fires = []; D.lants = []; D.anim = [];
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
   // soft wind ripples, faint: (a busy speckle read as grain on the TV, Quentin 12-18)
@@ -7342,8 +6938,7 @@ KITS.dunes = function (def) {
     // gold corner stones on the summit catch the sun
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L0 = layers[layers.length - 1]; const c = new T.Mesh(new T.ConeGeometry(1.4, 4, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); c.position.set(sx * (L0.w - 1), D.pyrH + 1.6, sz > 0 ? L0.a1 - 1 : L0.a0 + 1); c.rotation.y = Math.PI / 4; g.add(c); }
     // the causeway's landing hill is sand: a dune slope off the far face
-    // sand piles at the split; obelisks marking the three roads
-    for (const u of [0.08, 0.93]) for (const lat of [-26, 0, 26]) { if (lat === 0 && u < 0.5) continue; const k = ku(u), q = { x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; }
+    // obelisks marking the three roads
     for (const [u, lat] of [[0.14, 0], [0.14, 22], [0.14, -22]]) {
       const k = ku(u), x = P[k].x + NRM[k].x * lat, z = P[k].z + NRM[k].z * lat, y = P[k].y;
       if (lat === 0) continue;
@@ -7665,7 +7260,6 @@ KITS.forest = function (def) {
   const lion = { x: P[kL].x - NRM[kL].x * 40, z: P[kL].z - NRM[kL].z * 40 }; // on the outside of the right arm
   const kH = kMid('Firefly Hollow', 0.4), hollow = { x: P[kH].x, z: P[kH].z, y: P[kH].y };
   F.hollow = hollow;
-  const village = [kAt(40), kAt(F.L - 40)];
   const inVillage = k => { const d = k * SPACING; return d < 190 || d > F.L - 190; };
 
   // ---------- textures ----------
@@ -9121,7 +8715,7 @@ KITS.thistle = function (def) {
     // the clock faces
     for (const s of [0, 1, 2, 3]) { const a = s * Math.PI / 2, f = put(cyl, 0xf4efe3, Math.sin(a) * 5.6, B0 + 20, Math.cos(a) * 5.6, 2.4, 0.3, 2.4, 0, g); f.rotation.set(Math.PI / 2, 0, a); f.rotation.order = 'YXZ'; f.rotation.y = a; }
     const bell = new T.Group(); bell.position.set(0, B0 + 30.5, 0); bell.userData.dynamic = true; g.add(bell);
-    const b = put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
+    put(new T.CylinderGeometry(1.2, 2.4, 3.4, 14, 1, true), 0xc9a43a, 0, -2, 0, 1, 1, 1, 0, bell, { metalness: 0.7, roughness: 0.35, side: T.DoubleSide });
     put(new T.SphereGeometry(0.5, 8, 6), 0x6b5a2a, 0, -3.5, 0, 1, 1, 1, 0, bell);
     TB.bell = bell; TB.bellTop = B0 + 32; placed.push([x, z, 14]);
   }
@@ -9312,7 +8906,7 @@ KITS.thistle = function (def) {
         for (const xx of [6, 12]) { const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
       }
     }
-    const roof = put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
+    put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
     blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
     const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
     sign.position.set(0, 9.8, 8.3); g.add(sign);
@@ -10015,7 +9609,7 @@ KITS.volcano = function (def) {
   const deckM = new T.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.9 });
   const pierM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
   for (let i = br0; i <= br1u; i += 2) {
-    const k = i % N, p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = (ROAD_W + SH[k]) * 2;
+    const k = i % N, p = P[k], w = (ROAD_W + SH[k]) * 2;
     const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.4, 1); d.position.set(p.x, p.y - 0.8, p.z); volAlong(d, k, SPACING * 2 + 0.2); d.castShadow = true; bridge.add(d);
     if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
   }
@@ -10100,7 +9694,6 @@ KITS.volcano = function (def) {
   const wallM = new T.MeshStandardMaterial({ color: 0x241e1d, roughness: 1, flatShading: true });
   for (let k = 0; k < N; k += 3) {
     if (bridgeIn(k)) continue; // the bridge has its own low rails (below)
-    const yaw = Math.atan2(TAN[k].x, TAN[k].z);
     for (const sg of [1, -1]) {
       if (VOLC.side[k][sg > 0 ? 'L' : 'R'] !== 'wall') continue;
       const w = sg * (ROAD_W + SH[k] + 0.6), m = new T.Mesh(boxGeo, wallM);
@@ -10134,7 +9727,7 @@ KITS.volcano = function (def) {
   }
   // the eruption bridge: low steel rails
   for (let i = br0; i <= br1u; i += 3) {
-    const k = i % N, yaw = Math.atan2(TAN[k].x, TAN[k].z);
+    const k = i % N;
     for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(0.5, 1.1, 1); m.position.copy(trackPoint(k, sg * (ROAD_W + SH[k] + 0.3), 0.5)); volAlong(m, k, SPACING * 3 + 0.2); bridge.add(m); }
   }
   // the rickety bits: wobbly plank decks on thin stilts, a mine shack over the trestle
@@ -10659,7 +10252,6 @@ function noise(dur, vol = 0.2, freq = 800) {
   g.gain.setValueAtTime(vol * TUNING.sound.sfx, t); g.gain.linearRampToValueAtTime(0, t + dur);
   aN(t, dur, aF('lowpass', freq, 0.7, g));
 }
-let bumpCd = 0;
 
 // ----- the named sound kit -----
 // Each entry: (t, out, k, at) → schedules nodes into `out`. gap = least seconds between two of the same name.
@@ -11394,10 +10986,8 @@ let lastWinner = null;
 const camTarget = new T.Vector3(), camLook = new T.Vector3();
 let camDist = 60, camFocus = null;
 const CAM_PITCH = 0.98; // radians above horizontal
-const MAX_CAM = 80;
 
 function activeCars() { return cars.filter(c => c.active); }
-function aliveCars() { return cars.filter(c => c.alive && !c.falling); }
 
 function placeCars(atIdx) {
   const act = activeCars();
@@ -11480,8 +11070,7 @@ function knockOut(car, why) {
   if (car.lost) {
     const lc = curTrack.lostColors || [0x2e7d32, 0x8bc34a];
     burst(car.pos.x, 1.5, car.pos.z, lc[0], 26, 9, 9, 1.1); burst(car.pos.x, 2, car.pos.z, lc[1], 14, 6, 10, 0.9);
-    if (curTrack.theme === 'haunted') scream(0.09);
-    else koSound(car);
+    koSound(car);
   } else if (car.falling) {
     koSound(car);
     burst(car.pos.x, -0.5, car.pos.z, 0xe3f2fd, 26, 7, 10, 1);
@@ -11667,9 +11256,6 @@ function cycleCar(i, dir) {
   buildMenu();
 }
 const TRACK_BLURB = {
-  harbour: 'Docks and cranes · drop off the edge into the sea',
-  forest: 'Foggy pine woods · leave the road and the woods take you',
-  haunted: 'Night · lanterns, willows, ghosts and screams',
   random: 'A different track every match',
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };
@@ -12662,7 +12248,6 @@ function camRailKeys(id) {
   if (!k._sorted) { k.sort((a, b) => a.f - b.f); Object.defineProperty(k, '_sorted', { value: true, writable: true, enumerable: false }); }
   return k;
 }
-function camRailDirty(keys) { if (keys) keys._sorted = false; }
 // the race line at a fraction of the loop: point, forward and left (smoothly between samples)
 const camRlP = new T.Vector3(), camRlT = new T.Vector3(), camRlL = new T.Vector3();
 function camRaceLine(f) {
@@ -13235,24 +12820,11 @@ function camPickPaint() {
   }
   if (camPick.toggle) camPick.toggle.style.background = camPick.open ? 'rgba(255,200,40,.85)' : 'rgba(10,20,40,.7)';
 }
-window.addEventListener('keydown', e => {
-  if (typeof IS_DEV === 'undefined' || !IS_DEV || state === 'lab' || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  return; // shot picker keys removed 12-19 (Quentin: no in-game camera controls)
-  const m = /^Digit(\d)$/.exec(e.code); if (!m) return;
-  const d = +m[1];
-  if (d === 0) camPickSet(''); else if (PICK_SHOTS[d - 1]) camPickSet(PICK_SHOTS[d - 1]);
-});
+// (the 1-9 shot picker keys were removed 12-19: Quentin wants no in-game camera controls)
 
-// ---------- Switching camera style mid-race ----------
-// C on the keyboard, right-stick click (button 11) on any pad, or the on-screen camera button (dev builds).
-let camPadWas = false, camBtn = null;
-function camCycle() {
-  if (CT.onlyChase) { if (typeof toast === 'function') toast('Camera: <b>Chase</b> (locked)'); return; }
-  if (typeof cycleCam === 'function') cycleCam();
-  else settings.cam = CAM_STYLES[(CAM_STYLES.indexOf(settings.cam) + 1) % CAM_STYLES.length];
-  if (typeof toast === 'function') toast(`Camera: <b>${CAM_NAMES[settings.cam] || settings.cam}</b>`);
-}
+// ---------- Dev-build camera label + final view ----------
+// (C / R3 / the camera button no longer switch camera style: Quentin 12-19, plain chase cam only)
+let camBtn = null;
 let camFinal = (() => { try { return localStorage.getItem('doozie-final-view') === '1'; } catch (e) { return false; } })(), camFinalPadWas = false;
 function camFinalSet(on) {
   camFinal = on; document.body.classList.toggle('finalView', on);
@@ -13266,10 +12838,6 @@ function camNextTrack() {
 }
 function camInputTick() {
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
-  let down = false;
-  for (const p of ps || []) if (p && p.connected && p.buttons[11] && p.buttons[11].pressed) down = true;
-  // R3 no longer changes the camera (Quentin 12-19: no in-game camera controls)
-  camPadWas = down;
   if (!camBtn && typeof IS_DEV !== 'undefined' && IS_DEV) {
     camBtn = document.createElement('button');
     camBtn.id = 'camStyleBtn';
@@ -13335,7 +12903,6 @@ function frame(now) {
   }
   if (slowT > 0) { slowT -= rdt; timeScale = 0.35; } else timeScale = 1;
   const dt = rdt * timeScale;
-  bumpCd -= rdt;
 
   if (state === 'countdown') {
     const before = Math.ceil(stateT / 0.8);
@@ -13719,7 +13286,7 @@ window.__phones = phones;
 // cars bounce off Bigfoot and spin when the Ghost car passes through them.
 let creature = null;
 let ambientT = 15; // seconds until a creature wanders in by itself
-// Creatures that turn up by themselves: Bigfoot lives in Bigfoot Woods; with 'anywhere'
+// Creatures that turn up by themselves: Bigfoot lives in the forest; with 'anywhere'
 // he and the Ghost car visit every track.
 function ambientCreatures(dt) {
   if (settings.creatures === 'off' || state !== 'race' || raceT < 4 || creature) return;
@@ -13727,7 +13294,6 @@ function ambientCreatures(dt) {
   if (ambientT > 0) return;
   ambientT = 30 + Math.random() * 15;
   if (curTrack.theme === 'forest') { if (spawnBigfoot()) toast('Something is moving in the trees… <b>BIGFOOT!</b>'); }
-  else if (curTrack.theme === 'haunted') { if (spawnGhost()) { toast('Something cold is behind you… <b>GHOST CAR!</b>'); wail(0.08); } }
   else if (settings.creatures === 'anywhere') {
     if (Math.random() < 0.5) { if (spawnBigfoot()) toast('<b>BIGFOOT</b> has wandered onto the track!'); }
     else if (spawnGhost()) toast('A <b>Ghost car</b> is coming…');
@@ -14728,7 +14294,7 @@ function stepLava(s, dt) {
   }
   // rolling: speed up down the steepest slope, burst on a car or after a few seconds
   s.rollT += dt;
-  const x = s.m.position.x, z = s.m.position.z, h = groundAt(x, z, s.idx);
+  const x = s.m.position.x, z = s.m.position.z;
   const gx = groundAt(x + 1, z, s.idx) - groundAt(x - 1, z, s.idx), gz = groundAt(x, z + 1, s.idx) - groundAt(x, z - 1, s.idx);
   s.vx += -gx * 18 * dt; s.vz += -gz * 18 * dt;
   const sp = Math.hypot(s.vx, s.vz); if (sp > 30) { s.vx *= 30 / sp; s.vz *= 30 / sp; }
@@ -14942,7 +14508,7 @@ function useItem(car, opts) {
       const M = TUNING.mortar, tgt = bt || rivalInCone(car, 1, 90, 0.3);
       // where everyone will be when it lands: lead by the whole flight, and never closer than 'ahead' metres
       // in front of where the firer will be by then
-      const vf = Math.max(0, car.vel.x * f.x + car.vel.y * f.z), me = { x: car.pos.x + car.vel.x * M.flight, z: car.pos.z + car.vel.y * M.flight };
+      const me = { x: car.pos.x + car.vel.x * M.flight, z: car.pos.z + car.vel.y * M.flight };
       let tx = tgt ? tgt.pos.x + (tgt.vel ? tgt.vel.x : 0) * M.flight : me.x + f.x * (M.ahead + 10), tz = tgt ? tgt.pos.z + (tgt.vel ? tgt.vel.y : 0) * M.flight : me.z + f.z * (M.ahead + 10);
       const fwdOf = (tx - me.x) * f.x + (tz - me.z) * f.z;
       if (fwdOf < M.ahead) { tx += f.x * (M.ahead - fwdOf); tz += f.z * (M.ahead - fwdOf); }
@@ -15608,7 +15174,7 @@ function engineTick(dt) {
 // preview: a pack of engines held flat out, rendered off the speakers (tests and sound previews)
 function engineRender(types, secs = 5, cruise = 1) {
   return soundRender(secs, () => types.forEach((type, i) => {
-    const kit = ENGINE_KIT[type], e = makeEngine({ i, type }), t = 0, rpm = 0.95 + 0.04 * i, f = kit.base * e.spread * (1 + kit.span * rpm);
+    const kit = ENGINE_KIT[type], e = makeEngine({ i, type }), rpm = 0.95 + 0.04 * i, f = kit.base * e.spread * (1 + kit.span * rpm);
     e.o1.frequency.value = f; e.o2.frequency.value = f * 0.5; e.lfo.frequency.value = f * 0.25; e.wh.frequency.value = f * 7.3; e.inBp.frequency.value = f * 4;
     e.lp.frequency.value = (300 + 1500 * rpm) * (1 - 0.35 * cruise); e.out.pan.value = (i / Math.max(1, types.length - 1) - 0.5) * 1.2;
     const mine = i === 0 ? 1 : 0.38 / Math.sqrt(types.length - 1);
@@ -16274,7 +15840,7 @@ function netWrap(name, fn, mapArgs) {
 }
 burst = netWrap('burst', burst); tone = netWrap('tone', tone); noise = netWrap('noise', noise);
 toast = netWrap('toast', toast); bigMsg = netWrap('bigMsg', bigMsg); cheer = netWrap('cheer', cheer);
-boomFx = netWrap('boomFx', boomFx); morphPickup = netWrap('morphPickup', morphPickup); scream = netWrap('scream', scream); wail = netWrap('wail', wail); owl = netWrap('owl', owl); crow = netWrap('crow', crow); wind = netWrap('wind', wind);
+boomFx = netWrap('boomFx', boomFx); morphPickup = netWrap('morphPickup', morphPickup);
 showCheer = netWrap('showCheer', showCheer, a => [a[0]]);
 boostSound = netWrap('boostSound', boostSound, a => [a[0].i]);
 // named sounds (src/06-audio.js): a car goes as its number, a spot as {x, z}
@@ -16499,7 +16065,7 @@ function onSnap(m) {
       else if (name === 'bigMsg') bigMsg(clean(a[0]), clean(a[1] || ''));
       else if (name === 'boostSound') boostSound(cars[a[0]] || cars[0]);
       else if (name === 'showCheer') showCheer(String(a[0]).slice(0, 4), null);
-      else if (['burst', 'tone', 'noise', 'cheer', 'scream', 'wail', 'owl', 'crow', 'wind'].includes(name)) ({ burst, tone, noise, cheer, scream, wail, owl, crow, wind })[name](...a);
+      else if (['burst', 'tone', 'noise', 'cheer'].includes(name)) ({ burst, tone, noise, cheer })[name](...a);
       else if (name === 'sfx') sfx(String(a[0]), typeof a[1] === 'number' ? cars[a[1]] : a[1], a[2]);
       else if (name === 'morphPickup') morphPickup(+a[0], String(a[1])); // a road pickup changes weapon (18-weapons.js)
       else if (name === 'boomFx') boomFx(+a[0], +a[1], +a[2], Math.min(30, +a[3]), +a[4] || 0xff6f00); // explosion flash/ring/scorch (18-weapons.js)
@@ -16750,7 +16316,7 @@ function devVotesText(day) {
 // ----- the hidden dev menu -----
 // Open it on the lobby or the pause screen: hold LB + RB and press Y on a pad, or Ctrl+Shift+D.
 // D-pad up/down moves, A picks, B closes.
-let devMenuOpen = false, devSel = 0, devPadOwner = -1;
+let devMenuOpen = false, devSel = 0;
 const devPadPrev = {};
 const devEl = document.createElement('div');
 devEl.id = 'devMenu';
@@ -16797,7 +16363,7 @@ function devRender(copied) {
 function devOpen(padIndex) {
   if (devMenuOpen || netClient) return;
   if (state !== 'menu' && state !== 'paused') return;
-  devMenuOpen = true; devSel = 0; devPadOwner = padIndex == null ? -1 : padIndex;
+  devMenuOpen = true; devSel = 0;
   devEl.style.display = 'flex'; devRender();
 }
 function devClose() {
@@ -16983,7 +16549,7 @@ const FB_TAGS = [
 const FB_PENDING_KEY = 'doozie-flags-pending';
 const FB_INBOX_PORT = 8090;
 const fbLog = [];               // last 10 s of human inputs: one entry per car per frame
-let fbOpenNow = false, fbSel = 0, fbFlag = null, fbPrevState = 'race', fbIdleT = 0, fbLastT = 0, fbAcks = null;
+let fbOpenNow = false, fbSel = 0, fbFlag = null, fbPrevState = 'race', fbIdleT = 0, fbAcks = null;
 let fbInboxBase = null;         // where the inbox server answered last time
 
 // ----- recording: called by humanInput() for every human car, every frame of a race -----
@@ -17187,7 +16753,7 @@ window.__flag = { open: fbOpen, send: fbSend, cancel: fbCancel, get isOpen() { r
 const VOTE_ASKED_KEY = 'doozie-vote-asked';
 const VOTE_FACES = [['1 bored', '😴', 'Bored'], ['2 meh', '😐', 'Meh'], ['3 okay', '🙂', 'Okay'], ['4 fun', '😄', 'Fun'], ['5 buzzing', '🤩', 'Buzzing!']];
 const VOTE_CONFUSING = [['menu', '📋', 'The menu'], ['camera', '🎥', 'The camera'], ['weapons', '💣', 'Weapons'], ['controls', '🎮', 'The controls'], ['nothing', '✅', 'Nothing!']];
-const VOTE_THEME = { harbour: ['#0f3a5a', '#7fd3ff'], forest: ['#18361f', '#a5e07a'], haunted: ['#2a1838', '#d9a6ff'], beach: ['#0d7ea6', '#ffe066'] };
+const VOTE_THEME = { harbour: ['#0f3a5a', '#7fd3ff'], forest: ['#18361f', '#a5e07a'], beach: ['#0d7ea6', '#ffe066'] };
 let voteRun = null, voteLastState = state, voteCarPicCache = null, voteWaitT = 0;
 
 function voteLocalPhones() { return [...phones.values()].filter(p => p.conn && !p.net && p.role); }
@@ -17527,7 +17093,6 @@ function drawHeliTag(s, text, css) {
 const choppers = [];   // { k, ship, car, pick, pos, vel, h, roll, pitch, u, mesh, shadow, tag }
 const drops = [];      // bombs on the way down: { x, y, z, t, k, sx, sy, sz, ring, fill, bomb, p }
 const waves = [];      // the yellow shock rings after a bang
-let heliT = 0;
 // a rider counts while their phone keeps checking in (a closed or locked phone can leave the link
 // looking open for a long time, and an empty chopper shouldn't keep flying)
 function chopperRiders() { const now = performance.now(); return [...phones.values()].filter(p => p.chopper && p.net && p.conn && p.conn.open && now - (p.heard || 0) < 5000); }
@@ -17594,7 +17159,6 @@ function choppersTick(dt) {
   }
 
   heliTvPanel(riders);
-  heliT += dt;
   const step = Math.max(0.1, SPACING); // metres between centre-line samples
   for (const h of choppers) {
     // fly just ahead of the car along the road, off to one side, and look back at it
@@ -20370,7 +19934,7 @@ function thPadAt(car) {
   return null;
 }
 function thSmashDoor(car) {
-  const D = TH.door, fr = THISTLE.innFrame;
+  const D = TH.door;
   D.up = false; D.t = 0; D.fly = 0; D.by = car;
   const sp = Math.hypot(car.vel.x, car.vel.y);
   car.vel.x *= TUNING.thistle.doorSlow; car.vel.y *= TUNING.thistle.doorSlow;
@@ -20917,7 +20481,6 @@ function volcanoBlow() {
   const f = volc.flow, F = VOLC.flow;
   if (F) { volcanoFlowReset(); f.on = true; f.front = F.from; if (typeof sfx === 'function') sfx('lava.hiss', { x: P[F.from].x, z: P[F.from].z }); }
   volcanoPlumeStart();
-  if (typeof volcanoBlowHook === 'function') volcanoBlowHook();
 }
 // back to a sleepy volcano for the next three laps (a new match, or after the blow)
 function volcanoReset() {
@@ -21506,7 +21069,7 @@ function roofsBuild() {
   const C = TUNING.roofs, pastel = [0xfafafa, 0xfff3e0, 0xe0f7fa, 0xfce4ec, 0xfffde7];
   const M = c => new T.MeshStandardMaterial({ color: c, roughness: 0.85 });
   const roofM = M(0xd8d2c4), glassM = new T.MeshStandardMaterial({ color: 0x2b5d8a, roughness: 0.2, metalness: 0.4 }), poolM = new T.MeshStandardMaterial({ color: 0x29b6f6, roughness: 0.1 });
-  const rampM = M(0xffc400), awnA = M(0xe53935), awnB = M(0xffffff), lipM = M(0xffd23f);
+  const rampM = M(0xffc400), lipM = M(0xffd23f);
   let n = 0;
   for (const r of mansions.routes) {
     const yaw = Math.atan2(r.ux, r.uz), at = (s, l) => ({ x: r.A.x + r.ux * s - r.uz * l, z: r.A.z + r.uz * s + r.ux * l });
@@ -23016,14 +22579,6 @@ function feelChanged() {
   return out;
 }
 function feelSaveTweaks() { try { localStorage.setItem(FEEL_TWEAK_KEY, JSON.stringify({ build: BUILD.n, preset: feelLab.preset, values: feelChanged() })); } catch (e) {} }
-function feelLoadTweaks() {
-  try {
-    const t = JSON.parse(localStorage.getItem(FEEL_TWEAK_KEY));
-    if (!t || t.build !== BUILD.n) return;
-    for (const s in t.values) if (TUNING[s]) for (const k in t.values[s]) if (typeof TUNING[s][k] === 'number') TUNING[s][k] = t.values[s][k];
-    feelLab.preset = t.preset || 0;
-  } catch (e) {}
-}
 function feelResetAll() { for (const s in FEEL_DEFAULTS) Object.assign(TUNING[s], FEEL_DEFAULTS[s]); }
 function feelApplyPreset(i) {
   const pr = i < FEEL_PRESETS.length ? FEEL_PRESETS[i] : feelMinePreset();
@@ -23045,12 +22600,6 @@ const feelLab = {
   lastLap: null, bestLap: null, padPrev: {}, rep: 0, repKey: '', note: '', noteT: 0, ghostMesh: null, el: null, offT: 0, marks: [],
 };
 function feelRows() { return []; } // driving is signed off: the lab shows no physics sliders (Track fun has the game ones)
-function feelRowsDetailed() {
-  const rows = [];
-  const secs = Object.keys(TUNING_RANGES).sort((a, b) => (a === 'feel' ? -1 : b === 'feel' ? 1 : 0));
-  for (const s of secs) for (const k of Object.keys(TUNING_RANGES[s])) if (TUNING[s] && typeof TUNING[s][k] === 'number') rows.push({ s, k, r: TUNING_RANGES[s][k] });
-  return rows;
-}
 const FEEL_SECTION_NAMES = { feel: 'Driving', camera: 'Camera' };
 function feelFmt(v, step) { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3; return (+v).toFixed(d); }
 function feelNudge(dir) {
@@ -24261,7 +23810,7 @@ function hdFrond(len, wid, droop, n = 14, seed = 1) {
   const r = lookRand('frond' + seed), pos = [], sp = [];
   for (let i = 0; i <= n; i++) { const t = i / n; sp.push([0, Math.sin(t * Math.PI * 0.5) * len * 0.25 - t * t * droop * len, t * len]); }
   for (let i = 1; i < n; i++) {
-    const t = i / n, [x, y, z] = sp[i], [x2, y2, z2] = sp[i + 1], L = wid * Math.sin(t * Math.PI) * (0.8 + r() * 0.4), dz = (z2 - z), dy = (y2 - y);
+    const t = i / n, [x, y, z] = sp[i], [x2, y2, z2] = sp[i + 1], L = wid * Math.sin(t * Math.PI) * (0.8 + r() * 0.4), dz = (z2 - z);
     for (const sd of [-1, 1]) { const tipX = sd * L, tipY = y - L * 0.35 - r() * 0.15, tipZ = z + dz * 1.4;
       pos.push(x, y, z, x2, y2, z2, tipX, tipY, tipZ); pos.push(x, y, z, tipX, tipY, tipZ, x2, y2, z2); }
   }
@@ -24291,8 +23840,6 @@ function hdCloth(w, d, sag, rows = 6, cols = 8, ridge = 0) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) / (w / 2), z = p.getZ(i) / (d / 2); p.setY(i, -sag * (1 - x * x) * (1 - z * z) + ridge * (1 - Math.abs(x))); }
   g.computeVertexNormals(); return g;
 }
-// lookGeo with a surface: parts given as [geo, colour, pos, scale, rot, glow, surf]
-const hdParts = (geo, colour, surf, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], glow = 0) => [geo, colour, p, s, r, glow, surf];
 // (35-look-dunes.js wraps lookGeo with its own surface picker and calls the shared one through this name)
 function lookGeoBase(parts) { return lookGeo(parts); }
 
@@ -24372,7 +23919,7 @@ function lookDunesDress(def) {
   // the old primitive pieces, smoother (the hero sets below are built from these): softly bevelled boxes, rounder
   // cylinders and spheres, lumpy rocks instead of dice
   const B = hdRBox(1, 1, 1, 0.035, 1), C8 = new T.CylinderGeometry(1, 1, 1, 12), C12 = new T.CylinderGeometry(1, 1, 1, 18), CN4 = new T.ConeGeometry(1, 1, 4), CN6 = new T.ConeGeometry(1, 1, 12);
-  const SPH = new T.SphereGeometry(1, 14, 10), ICO = new T.IcosahedronGeometry(1, 1), DOD = hdRock(2, 2, 2, 5, 1, 0).translate(0, -0.9, 0);
+  const SPH = new T.SphereGeometry(1, 14, 10), DOD = hdRock(2, 2, 2, 5, 1, 0).translate(0, -0.9, 0);
   // which surface a part gets when it doesn't say: by its colour (gold shines, browns are wood, greens leaves,
   // bright colours and creams are cloth or paint, the rest is stone)
   const surfOf = (c) => { const k = new T.Color(c), h = {}; k.getHSL(h); const H = h.h * 360;
@@ -24577,7 +24124,7 @@ function lookDunesDress(def) {
   }
   // ---- 1b the royal viewing pavilion beside the start, packed with spectators ----
   {
-    const s = S('Caravan camp'), k = kAt(s.from + 60), ry = Math.atan2(TAN[k].x, TAN[k].z), side = -1, off = 30;
+    const s = S('Caravan camp'), k = kAt(s.from + 60), side = -1, off = 30;
     const cx = P[k].x + NRM[k].x * side * off, cz = P[k].z + NRM[k].z * side * off, y0 = gH(cx, cz) - 0.3, parts = [];
     // tiered stands (local +x along the road, local -z away from it): four steps, a striped canopy on gilded columns
     for (let i = 0; i < 4; i++) parts.push([B, i % 2 ? col.stone : col.stoneL, [0, 0.6 + i * 1.2, -i * 2], [40, 1.2 + i * 2.4, 2], [0, 0, 0]]);
@@ -24593,7 +24140,7 @@ function lookDunesDress(def) {
     const c = Math.cos(rot), sn = Math.sin(rot);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 28; j++) {
       if (rnd() < 0.12) continue;
-      const lx = -18.5 + j * 1.37 + (rnd() - 0.5) * 0.3, lz = -i * 2 + 0.2, ly = 1.2 + i * 1.2 + i * 1.2;
+      const lx = -18.5 + j * 1.37 + (rnd() - 0.5) * 0.3, lz = -i * 2 + 0.2;
       const x = cx + lx * c + lz * sn, z = cz - lx * sn + lz * c;
       const kind = 'fan' + Math.floor(rnd() * 6); addAt(kind, x, y0 + (i + 1) * 2.4 - 1.2 + 0.05, z, rot + (rnd() - 0.5) * 0.4, 0.95 + rnd() * 0.2);
     }
@@ -25557,7 +25104,6 @@ function lookSpDress(def) {
     const craft = lookGeo([[CN4, c.white, [0, 0, 0], [1.2, 5, 0.7], [0, Math.PI / 4, -Math.PI / 2]], [B, c.pink, [-0.8, 0, 0], [1.6, 0.15, 4]], [SPH, c.cyan, [-3, 0, 0], [0.9, 0.5, 0.5], [0, 0, 0], 1]]);
     const freighter = lookGeo([[B, c.hull2, [0, 0, 0], [24, 4, 6]], [B, c.orange, [-3, 3, 0], [12, 2, 5]], [B, c.dark2, [10, 2.6, 0], [3, 3, 4]], [SPH, c.cyan, [-12.5, 0, 1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [SPH, c.cyan, [-12.5, 0, -1.6], [1, 1.2, 1.2], [0, 0, 0], 1], [B, c.win, [11.6, 2.8, 0], [0.2, 0.8, 3], [0, 0, 0], 1]]);
     const bands = S.ring ? S.ring.bands : [0];
-    let li = 0;
     for (const bz of bands) for (const [side, out, y, v, n, big] of [[-1, 70, 18, 45, 12, 0], [1, 95, -12, -38, 10, 0], [-1, 120, 45, 22, 5, 1], [1, 60, 60, -55, 14, 0]]) {
       const g = new T.Group(); g.userData.dynamic = true; root.add(g); spNoBend(g);
       const list = []; for (let i = 0; i < n; i++) list.push([(i - n / 2) * (big ? 260 : 120) + (rnd() - 0.5) * 30, (rnd() - 0.5) * 6, (rnd() - 0.5) * 8, v > 0 ? 0 : Math.PI, big ? 1.4 : 1]);
@@ -25567,7 +25113,6 @@ function lookSpDress(def) {
       list.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(0, q[3], 0); d.scale.setScalar(q[4]); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
       im.frustumCulled = false; g.add(im); spNoBend(im);
       L.lanes.push({ g, off: rnd() * 400, v, y, z: bz + side * (HALO.width / 2 + out), span: n * (big ? 260 : 120) });
-      li++;
     }
   }
   // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------
@@ -25672,7 +25217,7 @@ function thLookTextures() {
     },
     [K.slate]: (u, v) => { const b = courses(u, 1 - v, 16, 12, 51), e = Math.min(b.fu, 1 - b.fu), lap = sm(0, 0.25, b.fv), n = fbm(u, v, 32, 8, 2);
       return [(0.7 + 0.25 * b.id + 0.1 * n) * (0.6 + 0.4 * lap) * (0.75 + 0.25 * sm(0, 0.05, e)), 0.2 + 0.6 * lap, 0.6 + 0.3 * b.id]; },
-    [K.leaf]: (u, v) => { const [f1, f2, id] = worley(u, v, 22, 61), w2 = worley(u, v, 48, 62), lit = 1 - cl(f1 * 1.4);
+    [K.leaf]: (u, v) => { const [f1, , id] = worley(u, v, 22, 61), w2 = worley(u, v, 48, 62), lit = 1 - cl(f1 * 1.4);
       return [0.45 + 0.45 * lit * (0.7 + 0.3 * id) + 0.1 * (1 - cl(w2[0] * 1.5)), 0.15 + 0.8 * lit, 0.9]; },
     [K.straw]: (u, v) => { const s = fbm(u * 1.0, v, 64, 71, 2), st = 0.5 + 0.5 * Math.sin((u * 220 + s * 12)); return [0.7 + 0.22 * st + 0.08 * (vn(u, v, 16, 72) - 0.5), 0.3 + 0.5 * st, 0.95]; },
     [K.grass]: (u, v) => { const n = fbm(u, v, 8, 81), f = vn(u, v, 64, 82), f2 = vn(u, v, 128, 83); return [0.7 + 0.2 * (n - 0.5) * 2 + 0.07 * (f - 0.5) + 0.03 * (f2 - 0.5), 0.3 + 0.4 * f2 + 0.3 * f, 0.95]; },
@@ -25773,7 +25318,7 @@ function thSetKind(geo, kind) {
 // (skips anything that moves, hides, is instanced, transparent, glowing, textured or has its own shader)
 function thLookMerge(root, cell = 160) {
   root.updateMatrixWorld(true);
-  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), nm = new T.Matrix3(), groups = new Map(), list = [];
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4(), groups = new Map(), list = [];
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || !o.visible) return;
     for (let a = o; a && a !== root; a = a.parent) if (a.userData.dynamic || !a.visible) return;
@@ -25826,7 +25371,6 @@ KITS.thistle = function (def) {
   thLookBaseKit(def);
   if (!TUNING.thistleLook.on) return;
   TH_LOOK_U.detail.value = TUNING.thistleLook.detail; TH_LOOK_U.bump.value = TUNING.thistleLook.bump;
-  try { if (typeof thLookDress === 'function') thLookDress(def); } catch (e) { console.warn('thistle look dress:', e); }
   try { if (TUNING.thistleLook.merge) TH_LOOK.saved = thLookMerge(trackGroup); } catch (e) { console.warn('thistle look merge:', e); }
   try { if (TUNING.thistleLook.sky && typeof thLookSky === 'function') thLookSky(); } catch (e) { console.warn('thistle sky:', e); }
   const baseTick = themeTick;
