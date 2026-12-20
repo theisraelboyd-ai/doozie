@@ -4,3 +4,4 @@ node_modules/
 !docs/icons/*.png
 tests/out/
 __pycache__/
+playtest-out/
