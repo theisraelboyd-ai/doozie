@@ -69,29 +69,58 @@ const warmBaseNewRound = newRound;
 newRound = function () { const r = warmBaseNewRound.apply(this, arguments); if (roundNo === 1) warmStart(); return r; };
 function warmStart() {
   if (!TUNING.warm.on || netClient) return;
+  const human = activeCars().some(c => c.human);
+  WARM.busy = true; WARM.t0 = performance.now(); WARM.progT = null; WARM.left = -1; WARM.skip = false; WARM.ready = false;
+  WARM.compiled = false; WARM.rehearsed = false; WARM.mats = []; WARM.tex = []; WARM.total = 0; WARM.compileMs = 0;
+  WARM.minT = human ? TUNING.warm.minShow : 0;
+  warmShow();
+}
+// the compile runs from draw (after the frame's track tick has set the day's lights, fog and reflections) and
+// only once the track's sky pictures are in (they change the surfaces), into the same kind of target Fancy
+// draws into: three.js builds a different program for the screen and for an off-screen picture (no tone
+// mapping, linear colour), and Fancy draws through the effects chain, so compiling for the screen built the
+// wrong ones (12-21: the Dunes pyramid still froze, one surface at a time, as each came into view)
+function warmCompile() {
   hlrTick(); // the match's light set, before anything is compiled
-  const t0 = performance.now();
+  const t0 = performance.now(), fancy = settings.gfx === 'fancy' && typeof composer !== 'undefined' && composer;
   // things that only appear mid-race get a sample in the scene while it compiles (the item pop-up over a car)
   const samples = [];
   try { if (typeof makePopSprite === 'function') { const sp = makePopSprite(Object.keys(ITEMS)[0]); scene.add(sp); samples.push(sp); } } catch (e) { }
-  let mats;
-  try { mats = renderer.compile(scene, camera); } catch (e) { console.warn('warm-up:', e); return; } finally { for (const o of samples) { scene.remove(o); if (o.material) o.material.dispose(); } }
+  // ... and one of each weapon, pickup, mine and roof attachment, put far below the track while it compiles
+  // (their materials are shared with the real ones, so they're only taken out again, not thrown away)
+  const S = fn => { try { const o = fn(); if (o && o.isObject3D) { o.position.set(0, -500, 0); scene.add(o); samples.push(o); } } catch (e) { } };
+  const ids = typeof ITEMS !== 'undefined' ? Object.keys(ITEMS) : [];
+  for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id)); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
+  if (typeof makeHazardMesh === 'function') for (const k of ['oil', 'mine']) S(() => makeHazardMesh(k));
+  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k));
+  for (const f of [typeof makeArcDot === 'function' && makeArcDot, typeof makeArcRing === 'function' && makeArcRing, typeof makeBtLock === 'function' && makeBtLock]) if (f) S(f);
+  // the boost-pad turbo: flames, wind streaks and the see-through ghost copies of the car
+  if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer), new T.Mesh(G.cone, G.inner), new T.Mesh(G.streak, G.wind), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // the shield bubble (built the first time a car picks one up)
+  S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
+  // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
+  try {
+    if (typeof boomFx === 'function' && typeof fxList !== 'undefined') { boomFx(0, -500, 0, 4); for (const f of fxList) { f.live = false; f.m.visible = false; } }
+    if (typeof burst === 'function' && typeof parts !== 'undefined') { burst(0, -500, 0, 0xff6f00, 2, 1, 1, 0.01); burst(0, -500, 0, 0x777777, 2, 1, 1, 0.01); }
+  } catch (e) { }
+  let mats; const prevRT = renderer.getRenderTarget();
+  try {
+    if (fancy) renderer.setRenderTarget(composer.readBuffer);
+    mats = renderer.compile(scene, camera);
+  } catch (e) { console.warn('warm-up:', e); mats = new Set(); }
+  finally { renderer.setRenderTarget(prevRT); for (const o of samples) scene.remove(o); } // (kept, not disposed: a program with no users left is thrown away and built again)
   // pictures not on the graphics card yet (hidden things, night maps...): sent a few per frame
   const tex = new Set(), add = t => { if (t && t.isTexture && !t.isRenderTargetTexture) tex.add(t); };
   for (const m of mats) {
     for (const k in m) { const v = m[k]; if (v && v.isTexture) add(v); }
     if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) add(v); else if (Array.isArray(v)) v.forEach(add); }
   }
-  const human = activeCars().some(c => c.human);
-  WARM.busy = true; WARM.t0 = t0; WARM.progT = null; WARM.left = -1; WARM.skip = false; WARM.ready = false;
   // with parallel compiling the driver works in the background and we only ask whether each is done; without
   // it, each program is finished one at a time across frames (a few per frame), so the bar keeps moving
   WARM.par = !!renderer.extensions.get('KHR_parallel_shader_compile');
   WARM.mats = [...new Set([...mats].map(m => renderer.properties.get(m).currentProgram).filter(Boolean))];
-  WARM.total = WARM.mats.length + tex.size; WARM.tex = [...tex];
-  WARM.minT = human ? TUNING.warm.minShow : 0;
-  WARM.compileMs = Math.round(performance.now() - t0);
-  warmShow();
+  WARM.total = WARM.mats.length + tex.size; WARM.tex = [...tex]; WARM.progT = null;
+  WARM.compileMs = Math.round(performance.now() - t0); WARM.compiled = true;
 }
 function warmPending() {
   if (typeof DSKY !== 'undefined' && DSKY.loading) return true;  // the Blender skies change surfaces when they arrive
@@ -99,6 +128,10 @@ function warmPending() {
   return false;
 }
 function warmStep() {
+  if (!WARM.compiled) {
+    if (warmPending() && (performance.now() - WARM.t0) / 1000 < TUNING.warm.maxWait) return; // the sky pictures first
+    warmCompile();
+  }
   const T0 = performance.now();
   while (WARM.tex.length && performance.now() - T0 < 12) { const t = WARM.tex.pop(); try { if (t.image || t.isDataTexture) renderer.initTexture(t); } catch (e) { } }
   if (WARM.mats.length && WARM.par) WARM.mats = WARM.mats.filter(p => !p.isReady());
@@ -107,11 +140,21 @@ function warmStep() {
   if (left !== WARM.left || WARM.progT == null) WARM.progT = nowT; // the bar moved: keep waiting, however long the graphics driver takes
   WARM.left = left;
   const el = (nowT - WARM.t0) / 1000, stuck = (nowT - WARM.progT) / 1000;
-  WARM.ready = (!WARM.left && !warmPending()) || stuck > TUNING.warm.maxWait || el > 180;
+  WARM.ready = !WARM.left || stuck > TUNING.warm.maxWait || el > 180;
+  // one rehearsal frame, drawn behind the loading screen with nothing culled: builds the shadow and depth
+  // versions of every surface (those are only made while drawing), then the race starts on a warm cache
+  if (WARM.ready && !WARM.rehearsed) { WARM.rehearsed = true; warmRehearse(); return; }
   if (WARM.ready && (el >= WARM.minT || WARM.skip)) warmEnd();
 }
+function warmRehearse() {
+  const t0 = performance.now(), off = [];
+  scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } });
+  try { warmBaseDraw(); } catch (e) { console.warn('warm-up rehearsal:', e); }
+  for (const o of off) o.frustumCulled = true;
+  WARM.rehearseMs = Math.round(performance.now() - t0);
+}
 function warmEnd() {
-  WARM.busy = false; window.__warm.last = { ms: Math.round(performance.now() - WARM.t0), compileMs: WARM.compileMs, items: WARM.total, programs: renderer.info.programs.length };
+  WARM.busy = false; window.__warm.last = { ms: Math.round(performance.now() - WARM.t0), compileMs: WARM.compileMs, rehearseMs: WARM.rehearseMs, items: WARM.total, programs: renderer.info.programs.length };
   if (WARM.el) WARM.el.style.display = 'none';
 }
 const warmBaseDraw = draw;
