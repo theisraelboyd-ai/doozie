@@ -83,7 +83,7 @@ function dmoreDevilRespawn(d) {
 }
 
 function dmoreDress() {
-  const D = DUNES, L = LOOK_DUNES, M = DMORE, G = L.G, col = L.col, gH = D.gH, rnd = lookRand('dunes-more'), lookGeoD = L.lookGeo;
+  const D = DUNES, L = LOOK_DUNES, M = DMORE, G = L.G, gH = D.gH, rnd = lookRand('dunes-more'), lookGeoD = L.lookGeo;
   if (!G || !L.free) return;
   M.rnd = rnd; M.o3 = new T.Object3D(); M.devils = []; M.caravans = []; M.roadMats = [];
   const root = new T.Group(); root.name = 'dunesMore'; trackGroup.add(root);
