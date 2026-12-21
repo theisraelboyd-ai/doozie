@@ -10,25 +10,40 @@ function buildHud() {
   if (!netClient && typeof seatNames === 'function') hudNames = seatNames();
   const hud = document.getElementById('hud');
   hud.innerHTML = '';
-  for (const c of activeCars()) {
+  // half the cards in the top-left corner, half in the top-right, so the middle of the screen stays clear
+  const left = document.createElement('div'), right = document.createElement('div');
+  left.className = 'hud-side l'; right.className = 'hud-side r';
+  hud.appendChild(left); hud.appendChild(right);
+  const act = activeCars(), nLeft = Math.ceil(act.length / 2);
+  act.forEach((c, k) => {
     const d = document.createElement('div');
     d.className = 'card'; d.id = 'card' + c.i;
     d.style.borderColor = c.color.css;
     if (settings.mode === 'teams') d.style.background = TEAMS[teamOf(c)].bg;
     d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>' + (hudNames[c.i] || 'PHONE').toUpperCase() + '</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : (hudNames[c.i] || 'ONLINE').toUpperCase()) + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
       <div class="pts"></div><div class="pips"></div><div class="md"></div><div class="bst"><i></i></div><div class="itm"></div><div class="out">OUT</div>`;
-    hud.appendChild(d);
-  }
+    (k < nLeft ? left : right).appendChild(d);
+  });
   if (settings.gunner) {
     const d = document.createElement('div');
     d.className = 'card gun'; d.id = 'cardGun'; d.style.borderColor = '#ab47bc';
     d.innerHTML = `<div class="nm" style="color:#ce93d8">ROCKETS <small>MOUSE</small></div><div class="pts">0</div><div class="lbl">hits</div><div class="bst"><i style="background:#ce93d8"></i></div>`;
-    hud.appendChild(d);
+    right.appendChild(d);
   }
   updateHud(true);
 }
+// the left cards sit just under the Update / Full screen buttons when those show
+function hudClearDevBar() {
+  const bar = document.getElementById('devUpdate'), hud = document.getElementById('hud');
+  let bottom = 0;
+  if (bar && bar.parentElement) for (const b of bar.parentElement.children) { const r = b.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, r.bottom); }
+  document.body.classList.toggle('devbar', bottom > 0);
+  if (bottom > 0) hud.style.setProperty('--devbar', Math.max(0, Math.round(bottom + 6 - hud.getBoundingClientRect().top)) + 'px');
+}
 let hudT = 0;
+let hudBarT = 0;
 function updateHud(force) {
+  if (force || (hudBarT += 1) >= 10) { hudBarT = 0; hudClearDevBar(); } // about once a second: the buttons can hide (Final view) or wrap
   for (const c of activeCars()) {
     const d = document.getElementById('card' + c.i); if (!d) continue;
     d.querySelector('.pts').textContent = c.points;

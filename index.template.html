@@ -21,26 +21,28 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font-family: var(--ui); font-weight: 500; color: var(--text); user-select: none; -webkit-font-smoothing: antialiased; }
   #c { display: block; width: 100vw; height: 100vh; }
   .layer { position: fixed; inset: 0; pointer-events: none; }
-  /* ---- race HUD: one slim timing card per car ---- */
-  #hud { position: fixed; top: 14px; left: 0; right: 0; display: none; justify-content: center; gap: 8px; pointer-events: none; }
-  .card { position: relative; min-width: 148px; background: var(--panel); border: 0 solid; border-top-width: 3px; border-radius: var(--r); padding: 7px 14px 9px; text-align: left; transition: transform .15s; box-shadow: 0 6px 18px rgba(0,0,0,.28); backdrop-filter: blur(6px); }
-  .card .nm { font-family: var(--disp); font-weight: 700; letter-spacing: 2px; font-size: 15px; text-transform: uppercase; }
-  .card .nm small { font-family: var(--ui); font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--mute); margin-left: 4px; }
-  .card .pts { font-family: var(--disp); font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); margin-top: 1px; }
-  .card .pips { display: flex; gap: 3px; margin: 5px 0 6px; flex-wrap: wrap; max-width: 150px; }
-  .card .pips span { width: 14px; height: 4px; border-radius: 1px; background: rgba(255,255,255,.14); }
+  /* ---- race HUD: one small timing card per car, half in each top corner so the middle stays clear ---- */
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; display: none; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  .hud-side { display: flex; gap: 6px; } body.devbar .hud-side.l { margin-top: var(--devbar, 0px); }
+  .card { position: relative; width: 104px; box-sizing: border-box; background: var(--panel); border: 0 solid; border-top-width: 2px; border-radius: var(--r); padding: 3px 8px 5px; text-align: left; transition: transform .15s; box-shadow: 0 4px 12px rgba(0,0,0,.25); backdrop-filter: blur(6px); }
+  .card .nm { font-family: var(--disp); font-weight: 700; letter-spacing: 1.5px; font-size: 12px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
+  .card.gun .nm { padding-right: 0; }
+  .card .nm small { font-family: var(--ui); font-size: 8px; font-weight: 700; letter-spacing: .5px; color: var(--mute); margin-left: 3px; }
+  .card .pts { font-family: var(--disp); font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); margin-top: 0; }
+  .card .pips { display: flex; gap: 2px; margin: 3px 0 4px; flex-wrap: wrap; max-width: 88px; }
+  .card .pips span { width: 8px; height: 3px; border-radius: 1px; background: rgba(255,255,255,.14); }
   .card .bst { height: 2px; background: rgba(255,255,255,.1); border-radius: 1px; overflow: hidden; }
   .card .bst i { display: block; height: 100%; background: var(--acc); width: 100%; }
-  .card .itm { position: absolute; right: 8px; top: 8px; min-width: 34px; height: 34px; border-radius: var(--r); background: rgba(255,255,255,.07); border: 1px solid var(--line-hi); font-size: 19px; line-height: 32px; text-align: center; }
-  .card .itm:empty { display: none; } .card .itm small { font-size: 10px; }
-  .card .md { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--mute); min-height: 0; margin: -2px 0 5px; text-transform: uppercase; }
+  .card .itm { position: absolute; right: 5px; top: 5px; min-width: 24px; height: 24px; border-radius: var(--r); background: rgba(255,255,255,.07); border: 1px solid var(--line-hi); font-size: 14px; line-height: 22px; text-align: center; }
+  .card .itm:empty { display: none; } .card .itm small { font-size: 8px; }
+  .card .md { font-size: 9px; font-weight: 700; letter-spacing: .4px; color: var(--mute); min-height: 0; margin: -1px 0 3px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card .md:empty { display: none; }
-  .card.flag { box-shadow: 0 0 0 1px var(--text), 0 6px 22px rgba(255,255,255,.25); }
-  .card .out { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,9,11,.78); border-radius: var(--r); font-family: var(--disp); font-weight: 700; font-size: 20px; letter-spacing: 5px; color: var(--bad); }
+  .card.flag { box-shadow: 0 0 0 1px var(--text), 0 4px 16px rgba(255,255,255,.25); }
+  .card .out { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8,9,11,.78); border-radius: var(--r); font-family: var(--disp); font-weight: 700; font-size: 15px; letter-spacing: 4px; color: var(--bad); }
   .card.isout .out { display: flex; }
-  .card .lbl { font-size: 10px; color: var(--mute); margin: 2px 0 5px; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; }
+  .card .lbl { font-size: 8px; color: var(--mute); margin: 1px 0 3px; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; }
   body.aiming #c { cursor: crosshair; }
-  .card.warn { transform: translateY(2px); animation: shake .15s infinite; box-shadow: 0 0 0 1px var(--bad), 0 6px 18px rgba(229,72,77,.35); }
+  .card.warn { transform: translateY(2px); animation: shake .15s infinite; box-shadow: 0 0 0 1px var(--bad), 0 4px 12px rgba(229,72,77,.35); }
   @keyframes shake { 0%,100% { translate: 0 0; } 50% { translate: 2px 0; } }
   /* ---- big messages: countdown, round and match results ---- */
   #big { position: fixed; left: 0; right: 0; top: 32%; text-align: center; transition: opacity .25s; opacity: 0; pointer-events: none; padding: 18px 0 20px; background: linear-gradient(90deg, transparent, rgba(8,9,11,.5) 25%, rgba(8,9,11,.5) 75%, transparent); }
@@ -239,7 +241,7 @@
     #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot .st-voice { font-size: 12px; padding: 0 6px; } .slot .st-voice span { width: 20px; height: 20px; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
     #go { font-size: 20px; padding: 8px 44px; margin-top: 10px; }
     .lb-top { flex-direction: column; align-items: center; gap: 8px; } .lb-logo { width: 120px; height: 120px; margin: 0; } .lb-top #phoneJoin { position: static; } #phoneJoin { padding: 5px 8px; font-size: 11px; } .pj-qr { width: 70px; height: 70px; } body.is-touch .pj-qr, .pj-long { display: none; } .pj-code { font-size: 16px; }
-    #hud { gap: 4px; top: 6px; } .card { min-width: 74px; padding: 3px 7px 5px; } .card .nm { font-size: 11px; letter-spacing: 1px; } .card .nm small { display: none; } .card .pts { font-size: 20px; } .card .pips span { width: 7px; height: 3px; } .card .lbl { display: none; } .card .itm { width: 24px; min-width: 24px; height: 24px; line-height: 22px; font-size: 14px; top: 4px; right: 4px; }
+    #hud { top: 4px; left: 4px; right: 4px; } .hud-side { gap: 3px; } .card { width: 72px; padding: 2px 5px 4px; } .card .nm { font-size: 10px; letter-spacing: 1px; padding-right: 18px; } .card .nm small { display: none; } .card .pts { font-size: 16px; } .card .pips { gap: 1px; margin: 2px 0 3px; } .card .pips span { width: 5px; height: 2px; } .card .lbl { display: none; } .card .md { font-size: 8px; margin: 0 0 2px; } .card .itm { width: 17px; min-width: 17px; height: 17px; line-height: 15px; font-size: 10px; top: 3px; right: 3px; }
     #bigT { font-size: 40px; } #bigS { font-size: 15px; } #big { padding: 12px 0 14px; }
   }
   /* ---- phone controller page ---- */
