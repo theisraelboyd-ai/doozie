@@ -73,10 +73,14 @@ function stemsStart(name, set, opts = {}) {
   out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + (opts.fadeIn || 1.5));
   const tone = aF('lowpass', 20000, 0.7, out); // used to darken a song (the storm made from the beach tune)
   const p = { name, out, tone, srcs: [], gains: {}, dark: !!opts.dark, def };
+  // the opening film (44-opening.js) plays this tune itself: carry on from the moment it had got to
+  const R = stems.resume; stems.resume = null;
+  const from = R && R.name === name && performance.now() < R.until ? Math.max(0, R.at() + 0.05) : 0;
+  if (from) { out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 0.4); }
   for (const [role, buf] of set.list) {
     const g = aG(tone, 0), s = actx.createBufferSource(); s.buffer = buf; s.loop = true;
     if (def.loopEnd > 0) { s.loopStart = def.loopStart || 0; s.loopEnd = def.loopEnd; }
-    s.connect(g); s.start(t, 0); p.srcs.push(s); p.gains[role] = g; // starts from the top (the intro), then goes round the loop
+    s.connect(g); s.start(t, from); p.srcs.push(s); p.gains[role] = g; // starts from the top (the intro) unless resuming, then goes round the loop
   }
   stems.playing = p;
 }
