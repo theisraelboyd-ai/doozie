@@ -26,15 +26,17 @@ try {
     V.use(1, 'hay'); await fr(2); out.hay = V.shots.some(q => q.kind === 'bale');
     V.use(2, 'bell'); await fr(2); out.bell = V.shots.some(q => q.kind === 'ring') && s.cars[2]._turboT > 0;
     // the trailer whips out: watch its angle for a moment (slow test machines take few frames)
-    const c0 = s.cars[0], r0 = Math.abs(V.rig(0).trailer); V.use(0, 'jack'); let mx = 0; const t0 = performance.now();
-    while (performance.now() - t0 < 2500) { await fr(1); const r = V.rig(0); if (r) mx = Math.max(mx, Math.abs(r.trailer)); }
-    out.jack = (mx > r0 + 0.3 || mx > 0.5) && c0._vm && c0._vm.move === 'jack';
+    // the super air horn: a shock wave rolls ahead and throws a car parked in front aside
+    const c0 = s.cars[0], o2 = s.cars[2], fx = Math.sin(c0.h), fz = Math.cos(c0.h);
+    o2.pos.x = c0.pos.x + fx * 15; o2.pos.z = c0.pos.z + fz * 15; o2.vel.x = o2.vel.y = 0; o2.y = c0.y;
+    V.use(0, 'jack'); const hv = Math.hypot(o2.vel.x, o2.vel.y); await fr(2);
+    out.horn = V.shots.some(q => q.kind === 'wave') && hv > 8 && c0._vm && c0._vm.move === 'horn';
     V.use(3, 'kick'); await fr(2); out.kick = !!(s.cars[3]._vm && s.cars[3]._vm.move === 'kick');
     V.use(1, 'beam'); await fr(2); out.beam = V.shots.some(q => q.kind === 'beam') || s.cars[1]._vm.move === 'beam';
     return out;
   });
   const bad = Object.keys(used).filter(k => !used[k]);
-  if (!bad.length) pass('Jackknife, hay bales, bell boost, buck kick and abducto-beam all fire'); else fail('Did not work: ' + bad.join(', ') + ' ' + JSON.stringify(used));
+  if (!bad.length) pass('Super air horn, hay bales, bell boost, buck kick and abducto-beam all fire'); else fail('Did not work: ' + bad.join(', ') + ' ' + JSON.stringify(used));
   // buck kick hits a car right behind, and the horse is quicker off the road than on it
   const hk = await page.evaluate(async () => {
     const V = window.__vehicles, s = window.__shunt, h = s.cars[3], o = s.cars[0], fr = n => new Promise(r => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });

@@ -30,7 +30,7 @@ const SR_WEAPONS = [
   { id: 'punch', tg: [[0, 3.8], [0.5, -3.8], [30, 0]], thr: [0.35, 0.35], fire: [1.2, 2.4], len: 4.5, cam: [9, 0.01, 6.5, 2], look: 'A boxing glove on a spring shoves the car alongside, both sides' },
   { id: 'swarm', tg: [[26, -6], [32, 6], [38, 0]], thr: [0, 0.3], fire: [1.4], len: 7, cam: [10, 5, 6.5, 16], look: 'Four little missiles fan out, each one locks on to a car' },
   // each funny vehicle's own weapon, shown on that vehicle (veh)
-  { id: 'jack', veh: 'lorry', tg: [[-3, 4.5], [-7, -4.5], [-10, 3.5]], thr: [0.3, 0.3], fire: [1.5, 3.6], len: 6, cam: [15, 9, 11, -4], look: 'The lorry\'s trailer whips out sideways and bats away the cars beside and behind it' },
+  { id: 'jack', veh: 'lorry', tg: [[16, 0], [22, -3], [28, 3]], thr: [0.4, 0.2], fire: [1.4, 3.4], len: 6, cam: [12, 6, 5, 16], look: 'BRRRR! The lorry\'s super air horn sends a shock wave down the road and throws every car in front aside' },
   { id: 'hay', veh: 'tractor', tg: [[24, 0], [30, -3], [36, 3]], fire: [1.0, 2.0, 3.0], len: 7, cam: [9, 5, 5, 14], look: 'Three round hay bales roll off the tractor\'s loader and bowl down the road' },
   { id: 'bell', veh: 'bike', tg: [[10, 0], [13, -2.5], [13, 2.5]], thr: [0.5, 0.15], fire: [1.2], len: 6, cam: [8, 4, 3.5, 10], look: 'Ding-ding! The cars in front of the bicycle are blown aside, then the rider pedals like mad' },
   { id: 'kick', veh: 'horse', tg: [[-5, 0], [-7, -2.5], [-7, 2.5]], fire: [1.4, 3.4], len: 5.5, cam: [-2, 10, 4.5, -4], look: 'The horse bucks: both back legs kick out and the cars behind go flying' },
