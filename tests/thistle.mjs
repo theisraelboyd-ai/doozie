@@ -127,15 +127,15 @@ try {
   if (inn.ok) pass('A car smashes the inn doors and drives through the carriage passage'); else fail('Inn: ' + JSON.stringify(inn));
 
   // hay bales burst
-  // the inn itself is solid: drive at its wing from the fields and you bounce off
+  // the inn itself is solid: drive at the stable block's end from the road and you bounce off its stalls
   const innWall = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, c = H.leader(), fr = H.TB.innFrame, cs = Math.cos(fr.ry), sn = Math.sin(fr.ry);
-    const lx = fr.half + 10, lz = -30, x = fr.x + lx * cs + lz * sn, z = fr.z - lx * sn + lz * cs, h = fr.ry; // 30 m in front of a wing, driving at it
-    H.place(c, x, z, h, 25); let minAz = 99;
-    await H.wait(3, () => { c.h = h; const dx = c.pos.x - fr.x, dz = c.pos.z - fr.z, ax = Math.abs(dx * cs - dz * sn), az = Math.abs(dx * sn + dz * cs); if (ax > fr.half + 1 && ax < fr.half + 19) minAz = Math.min(minAz, az); });
-    return { ok: c.alive && minAz > 8, minAz: +minAz.toFixed(1) };
+    const W = fr.wing ? fr.wing[1] : 20, lx = fr.half + W + 14, lz = 0, x = fr.x + lx * cs + lz * sn, z = fr.z - lx * sn + lz * cs, h = fr.ry - Math.PI / 2; // on the road, driving at the stalls
+    H.place(c, x, z, h, 25); let minAx = 99;
+    await H.wait(3, () => { c.h = h; const dx = c.pos.x - fr.x, dz = c.pos.z - fr.z, lx2 = dx * cs - dz * sn, az = Math.abs(dx * sn + dz * cs); if (az < 8) minAx = Math.min(minAx, lx2); });
+    return { ok: c.alive && minAx > fr.half + W - 0.3, minAz: +(minAx - fr.half - W).toFixed(1) };
   });
-  if (innWall.ok) pass(`The Coaching Inn's walls are solid (a car driven at it stops ${innWall.minAz} m from its middle)`); else fail('Inn wall: ' + JSON.stringify(innWall));
+  if (innWall.ok) pass(`The Coaching Inn's walls are solid (a car driven at the stable end stops ${innWall.minAz} m short of it)`); else fail('Inn wall: ' + JSON.stringify(innWall));
   const hay = await page.evaluate(async () => {
     await window.__h.ready(); const H = window.__h, c = H.leader(), o = H.TB.smash.find(o => o.kind === 'hay' && o.alive);
     const a = H.at(o.x, o.z, 0), back = 25; H.place(c, o.x - a.tx * back, o.z - a.tz * back, a.h, 22);

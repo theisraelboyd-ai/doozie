@@ -19,17 +19,24 @@ TUNING_RANGES.thistleDetail = {
   verge: [0, 1, 1, 'Grass tufts, flowers, puddles'], set: [0, 1, 1, 'Castle keep, church, mill, ruin, camp'],
   town: [0, 1, 1, 'Banners, ivy, guards, bunting, signs'], animals: [0, 1, 1, 'Cows, sheep, horses'],
 };
-const TH2 = { wheel: null, stats: {} };
+const TH2 = { wheel: null, stats: {}, horses: null };
+// a horse (head towards +z), standing or grazing
+function th2HorseParts(graze) { const G = TH_G, B = G.box; return [[B, 0x8a5a36, [0, 1.45, 0], [0.75, 0.85, 2.0], null, 0], ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x8a5a36, [lx, 0.55, lz], [0.18, 1.1, 0.2], null, 0]),
+    ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x2a2420, [lx, 0.06, lz], [0.2, 0.12, 0.22], null, 0]),
+    [B, 0x8a5a36, [0, graze ? 1.1 : 2.0, 1.15], [0.36, 0.9, 0.5], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x8a5a36, [0, graze ? 0.45 : 2.45, graze ? 1.8 : 1.5], [0.32, 0.36, 0.75], [graze ? 1.2 : 0.15, 0, 0], 0],
+    [B, 0x2a2018, [0, graze ? 1.2 : 2.25, graze ? 1.2 : 1.05], [0.1, 0.9, 0.4], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x2a2018, [0, 1.35, -1.1], [0.14, 0.9, 0.16], [0.35, 0, 0], 0]]; }
+
 
 const th2BaseKit = KITS.thistle;
 KITS.thistle = function (def) {
   th2BaseKit(def);
-  TH2.wheel = null; TH2.stats = {};
+  TH2.wheel = null; TH2.stats = {}; TH2.horses = null;
   const D = TUNING.thistleDetail;
   if (!D.on || !TUNING.thistleLook || !TUNING.thistleLook.on || typeof thGeo !== 'function' || settings.gfx === 'low') return;
   try { th2Build(def, D); } catch (e) { console.warn('thistle detail:', e); }
+  try { if (D.animals) th2InnHorses(); } catch (e) { console.warn('thistle inn horses:', e); }
   const baseTick = themeTick;
-  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); if (TH2.wheel) TH2.wheel.rotation.x -= dt * 0.7; };
+  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); if (TH2.wheel) TH2.wheel.rotation.x -= dt * 0.7; if (TH2.horses) th2HorseTick(dt); };
 };
 
 function th2Build(def, D) {
@@ -50,6 +57,7 @@ function th2Build(def, D) {
     const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, at = (i, j) => gpos[((j) * (gnx + 1) + i) * 3 + 1];
     return (at(ix, iz) * (1 - tx) + at(ix + 1, iz) * tx) * (1 - tz) + (at(ix, iz + 1) * (1 - tx) + at(ix + 1, iz + 1) * tx) * tz;
   };
+  TH2.gy = gy;
   const inGround = (x, z, m = 0) => x > GX0 + m && x < GX0 + gp.width - m && z > GZ0 + m && z < GZ0 + gp.height - m;
 
   // ---- what already stands (houses, barns, trees, bales, hedges...): a coarse grid of circles ----
@@ -484,11 +492,7 @@ function th2Build(def, D) {
         ...[[-0.22, 0.4], [0.22, 0.4], [-0.22, -0.4], [0.22, -0.4]].map(([lx, lz]) => [B, 0x2a2a2a, [lx, 0.3, lz], [0.12, 0.6, 0.12], null, 0]),
         [B, 0x2a2a2a, [0, graze ? 0.55 : 1.15, graze ? 0.95 : 0.95], [0.32, 0.38, 0.5], [graze ? 0.9 : 0.2, 0, 0], 0], [B, 0x2a2a2a, [-0.22, graze ? 0.72 : 1.3, 0.85], [0.2, 0.08, 0.1], null, 0], [B, 0x2a2a2a, [0.22, graze ? 0.72 : 1.3, 0.85], [0.2, 0.08, 0.1], null, 0]];
       const sheepG = [thGeo(sheepParts(false)), thGeo(sheepParts(true))];
-      const horseParts = graze => [[B, 0x8a5a36, [0, 1.45, 0], [0.75, 0.85, 2.0], null, 0], ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x8a5a36, [lx, 0.55, lz], [0.18, 1.1, 0.2], null, 0]),
-        ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x2a2420, [lx, 0.06, lz], [0.2, 0.12, 0.22], null, 0]),
-        [B, 0x8a5a36, [0, graze ? 1.1 : 2.0, 1.15], [0.36, 0.9, 0.5], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x8a5a36, [0, graze ? 0.45 : 2.45, graze ? 1.8 : 1.5], [0.32, 0.36, 0.75], [graze ? 1.2 : 0.15, 0, 0], 0],
-        [B, 0x2a2018, [0, graze ? 1.2 : 2.25, graze ? 1.2 : 1.05], [0.1, 0.9, 0.4], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x2a2018, [0, 1.35, -1.1], [0.14, 0.9, 0.16], [0.35, 0, 0], 0]];
-      const horseG = [thGeo(horseParts(false)), thGeo(horseParts(true))];
+      const horseG = [thGeo(th2HorseParts(false)), thGeo(th2HorseParts(true))];
       for (const [geos2, list, name] of [[cowG, cows, 'cows'], [sheepG, sheep, 'sheep'], [horseG, horses, 'horses']]) {
         bake(geos2[0], list.filter(p => !p[9]), name); bake(geos2[1], list.filter(p => p[9]), name);
       }
@@ -617,5 +621,72 @@ function th2Build(def, D) {
   flushBake();
 }
 
+// ================= the inn's horses (Quentin 12-21) =================
+// Three by the stable stalls on the road edge, three in front of the carriage doors and three inside the passage.
+// Drive at them and they gallop out of the way; smash the doors and the ones inside bolt out of the far end ahead of
+// you. When the cars have gone they walk back. Scenery only: nothing to hit. Positions are in the inn's own frame
+// (x across the passage, z along it), like TB.innFrame.
+function th2InnHorses() {
+  const fr = THISTLE.innFrame; if (!fr || !THISTLE.doors) return;
+  const r = lookRand('inn-horses'), H = fr.half, W = fr.wing ? fr.wing[1] : 20, dz0 = THISTLE.doors.position.z, fz = Math.sign(dz0) || -1;
+  const tints = [0xffffff, 0x7a5a42, 0x3a3030, 0xe0d0b8, 0xb08060, 0xffffff, 0x5a4030, 0xd8c8a8, 0x9a7050];
+  const list = [];
+  const add = (kind, x, z, a) => list.push({ kind, home: [x, z, a], x, z, a, mode: 'idle', path: [], spd: 0, t: r() * 9, tint: tints[list.length % tints.length] });
+  if (W < 12) for (const sz of [-5, 0, 5]) add('stable', H + W + 1.6 + r() * 0.8, sz + (r() - 0.5), Math.PI / 2 + (r() - 0.5) * 0.6); // heads out of the stalls
+  for (let i = 0; i < 3; i++) add('front', (i - 1) * 3.4 + (r() - 0.5), dz0 + fz * (4 + r() * 3.5), r() * 6.28);
+  for (let i = 0; i < 3; i++) add('inside', (i - 1) * 2.4, dz0 - fz * (3 + i * 3.2), (fz > 0 ? Math.PI : 0) + (r() - 0.5) * 0.8);
+  const im = new T.InstancedMesh(thGeo(th2HorseParts(false)), thVMat(), list.length), cc = new T.Color();
+  list.forEach((h, i) => im.setColorAt(i, cc.setHex(h.tint)));
+  im.castShadow = true; im.frustumCulled = false; im.userData.dynamic = true; im.userData.th2 = 'inn-horses'; addTo(im);
+  TH2.horses = { list, im, fr, H, W, dz0, fz, doorUp: true, d: new T.Object3D() };
+  th2HorseTick(0);
+}
+function th2HorseTick(dt) {
+  const S = TH2.horses, { list, im, fr, H, W, fz, d } = S, c = Math.cos(fr.ry), s = Math.sin(fr.ry);
+  const toW = (x, z) => [fr.x + x * c + z * s, fr.z - x * s + z * c];
+  // the cars, in the inn's frame
+  const cl = [];
+  if (typeof cars !== 'undefined') for (const o of cars) { if (!o.alive && o.alive !== undefined) continue; const dx = o.pos.x - fr.x, dz = o.pos.z - fr.z; if (dx * dx + dz * dz > 90 * 90) continue; cl.push([dx * c - dz * s, dx * s + dz * c]); }
+  const doorUp = !(typeof TH !== 'undefined' && TH.door && !TH.door.up), smashed = S.doorUp && !doorUp; S.doorUp = doorUp;
+  const exitZ = -fz * 8.5; // the far mouth of the passage
+  for (const h of list) {
+    let near = 1e9, nx = 0, nz = 0;
+    for (const [x, z] of cl) { const dd = Math.hypot(h.x - x, h.z - z); if (dd < near) { near = dd; nx = x; nz = z; } }
+    h.t += dt;
+    if ((h.mode === 'idle' || h.mode === 'back') && (h.kind === 'inside' ? smashed || (near < 12 && Math.abs(nx) < H + 2) : near < 22)) {
+      h.mode = 'run'; h.spd = 11 + (h.home[0] * 7.3 % 1 + 1) % 1 * 3;
+      if (h.kind === 'inside') { const side = h.home[0] < 0 || (h.home[0] === 0 && h.home[1] > 0) ? -1 : 1; // out the far end, then off to one side
+        h.path = [[h.home[0] * 0.6, exitZ - fz * 0.5], [h.home[0] * 0.6 + side * 2, -fz * 26], [side * (H + 10 + Math.abs(h.home[0]) * 2), -fz * (36 + Math.abs(h.home[1]))]]; }
+      else if (h.kind === 'front') { const side = h.x < nx ? -1 : 1; h.path = [[side * (H + 6 + Math.abs(h.home[0])), h.z + fz * 3]]; }
+      else { // stable: away from the car, along the wall (never into it), out past the end of the awning
+        const away = Math.sign(h.z - nz) || 1; h.path = [[H + W + 4.5, h.z + away * 9], [H + W + 7, h.z + away * 20]]; }
+    }
+    if (h.mode === 'run' && !h.path.length) { h.mode = 'rest'; h.t = 0; }
+    if (h.mode === 'rest' && h.t > 4 && near > 34 && (h.kind !== 'inside' || doorUp || near > 60)) {
+      h.mode = 'back'; h.spd = 2.6;
+      h.path = h.kind === 'inside' ? [[0, -fz * 20], [h.home[0] * 0.6, exitZ - fz], [h.home[0], h.home[1]]] : [[h.home[0], h.home[1]]];
+    }
+    if (h.mode === 'back' && !h.path.length) { h.mode = 'idle'; h.spd = 0; }
+    if (h.path.length && dt > 0) {
+      const [tx, tz] = h.path[0], dx = tx - h.x, dz = tz - h.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.9) h.path.shift();
+      else {
+        let da = Math.atan2(dx, dz) - h.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        h.a += Math.max(-1, Math.min(1, da)) * Math.min(1, dt * 7);
+        const v = h.spd * Math.max(0.35, Math.cos(da)), st = Math.min(dd, v * dt);
+        h.x += Math.sin(h.a) * st; h.z += Math.cos(h.a) * st;
+      }
+    } else if (h.mode === 'idle' && dt > 0) { let da = h.home[2] - h.a; da = Math.atan2(Math.sin(da), Math.cos(da)); h.a += da * Math.min(1, dt * 2); }
+  }
+  list.forEach((h, i) => {
+    const [x, z] = toW(h.x, h.z), gal = h.mode === 'run' || h.mode === 'back' ? (h.mode === 'run' ? 13 : 6) : 0;
+    const inside = Math.abs(h.x) < H && Math.abs(h.z) < 8.5;
+    const y = (inside ? fr.y : Math.max(fr.y - 0.5, TH2.gy(x, z))) + (gal ? Math.abs(Math.sin(h.t * gal)) * (h.mode === 'run' ? 0.35 : 0.08) : 0);
+    d.position.set(x, y, z); d.rotation.set(gal ? Math.sin(h.t * gal) * (h.mode === 'run' ? 0.12 : 0.03) : Math.sin(h.t * 0.7 + i) * 0.02, fr.ry + h.a, 0, 'YXZ');
+    d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+}
+
 // tests and tools: what this pass added
-window.__thDetail = { stats: () => TH2.stats };
+window.__thDetail = { stats: () => TH2.stats, horses: () => TH2.horses && TH2.horses.list.map(h => ({ kind: h.kind, mode: h.mode, x: +h.x.toFixed(1), z: +h.z.toFixed(1) })) };

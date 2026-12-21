@@ -389,7 +389,8 @@ function hideIn(e, prop, r) {
   const beam = new T.Mesh(hideBeamGeo, hideBeamMat); beam.scale.setScalar(1 / TUNING.pickups.hideScale); beam.renderOrder = 3; prop.add(beam); // a gold beam: there's a weapon in here
   prop.position.set(e.x, 0, e.z); prop.rotation.y = Math.atan2(TAN[e.k].x, TAN[e.k].z) + Math.PI / 2 * Math.sign(e.lat || 1);
   e.hide = { g: prop, r: Math.max(r || 3, TUNING.pickups.hideR), broken: false, colors: [], top };
-  prop.traverse(o => { if (o !== beam && o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
+  if (prop.userData.burst) e.hide.colors.push(...prop.userData.burst); // (a one-mesh, vertex-coloured prop says what it bursts into)
+  else prop.traverse(o => { if (o !== beam && o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
   return e;
 }
 function addHideout({ x, z, item, r, prop } = {}) {
