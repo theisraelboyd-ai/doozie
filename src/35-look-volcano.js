@@ -32,6 +32,8 @@ KITS.volcano = function (def) {
 };
 
 // ---- painted surfaces: patch a MeshStandardMaterial with world-space detail ----
+// (each kind is its own program with only its own branch, picked by #if: one shader with every kind in it took
+// Chrome's Direct3D compiler 10-25 s each on the K16, 12-21, and Volcano Run took two minutes to load)
 // kind: 0 basalt rock, 1 wood (weathered, scorched), 2 iron (rusty steel), 3 black sand plain
 const VL_GLSL_NOISE = `
   float vlh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -64,6 +66,7 @@ function vlSurface(m, kind, o = {}) {
           vlW = (modelMatrix * hw).xyz; vlN = normalize(mat3(modelMatrix) * hn); }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+        #define VL_KIND ${Math.round(kind)}
         varying vec3 vlW; varying vec3 vlN; uniform float uKind, uDetail, uHot, uTime, uFar;
         ${VL_GLSL_NOISE}
         float vlH; float vlK; float vlR; float vlM; vec3 vlE;`)
@@ -73,7 +76,8 @@ function vlSurface(m, kind, o = {}) {
           float fine = (1.0 - smoothstep(20.0, 90.0, dist)) * uDetail, mid = 1.0 - smoothstep(80.0, 400.0, dist);
           float up = clamp(vlN.y, 0.0, 1.0), steep = 1.0 - up;
           vlH = 0.0; vlK = 0.0; vlR = roughness; vlM = metalness; vlE = vec3(0.0);
-          if (uKind < 0.5) {            // basalt: blotches, strata on the cliffs, gas pits, ash on the ledges, hot cracks
+          #if VL_KIND == 0
+          {                             // basalt: blotches, strata on the cliffs, gas pits, ash on the ledges, hot cracks
             float big = vlf(p * 0.06), g = vlf(p * 0.7), gr = vln(p * 6.0);
             float red = clamp((diffuseColor.r - diffuseColor.g) * 3.0 - 0.25, 0.0, 1.0) * uHot;
             // the mountain paints its own colours (the kit's per-corner colours made blotches once smooth-shaded)
@@ -95,7 +99,9 @@ function vlSurface(m, kind, o = {}) {
               vec2 cl = vlCell(p.xz * 0.16 + vln(p * 0.3) * 0.8); float crack = 1.0 - smoothstep(0.0, 0.05, cl.y);
               vlE += vec3(1.0, 0.32, 0.06) * crack * red * 2.2; c = mix(c, vec3(0.06, 0.04, 0.035), red * 0.7);
             }
-          } else if (uKind < 1.5) {     // wood: grain along the plank, knots, sun-bleached and scorched patches
+          }
+          #elif VL_KIND == 1
+          {                             // wood: grain along the plank, knots, sun-bleached and scorched patches
             vec3 q = abs(vlN.y) > 0.6 ? p.xzy : p;
             float streak = vln(vec3(q.x * 7.0, q.y * 0.35, q.z * 7.0)), gr = vln(p * 18.0), big = vlf(p * 0.4);
             c *= 0.62 + 0.55 * streak + 0.12 * (gr - 0.5);
@@ -103,12 +109,16 @@ function vlSurface(m, kind, o = {}) {
             float burn = smoothstep(0.62, 0.82, vlf(p * 0.18 + 5.0));
             c = mix(c, vec3(0.03, 0.025, 0.02), burn * 0.85);
             vlH = streak * 0.9 + gr * 0.2 * fine; vlK = 0.8; vlR = 0.85;
-          } else if (uKind < 2.5) {     // iron: dark steel, rust blooms and streaks, rivet rows
+          }
+          #elif VL_KIND == 2
+          {                             // iron: dark steel, rust blooms and streaks, rivet rows
             float big = vlf(p * 0.5), rust = smoothstep(0.45, 0.7, vlf(p * 0.9 + 2.0) + 0.15 * (1.0 - up)), gr = vln(p * 30.0);
             c = mix(c * (0.8 + 0.3 * big), vec3(0.33, 0.13, 0.05) * (0.7 + 0.5 * gr), rust);
             vec3 rv = fract(p * 1.4); float riv = smoothstep(0.08, 0.0, min(min(abs(rv.x - 0.5), abs(rv.y - 0.5)), abs(rv.z - 0.5))) * 0.0;
             vlM = mix(0.65, 0.05, rust); vlR = mix(0.42, 0.9, rust); vlH = gr * 0.4 * fine + rust * 0.4; vlK = 0.6;
-          } else if (uKind > 3.5) {     // the road and its verges (vertex-coloured): planks where it's brown, worn basalt tarmac elsewhere
+          }
+          #elif VL_KIND >= 4
+          {                             // the road and its verges (vertex-coloured): planks where it's brown, worn basalt tarmac elsewhere
             float wood = step(diffuseColor.g * 1.22, diffuseColor.r) * step(diffuseColor.b * 1.7, diffuseColor.r) * step(diffuseColor.r, 0.4) * step(0.04, diffuseColor.r);
             float gr = vln(p * 9.0), big = vlf(p * 0.15), g = vlf(p * 1.1);
             if (wood > 0.5) {
@@ -120,7 +130,9 @@ function vlSurface(m, kind, o = {}) {
               float dust = smoothstep(0.5, 0.75, vlf(p * 0.06 + 13.0)); c = mix(c, c * 0.8 + vec3(0.03, 0.028, 0.026), dust * 0.4);
               vlH = gr * 0.5 * fine + g * 0.3; vlK = 0.35; vlR = 0.9 - 0.15 * smoothstep(0.6, 0.8, g);
             }
-          } else {                      // black volcanic sand / ropey old lava: wind ripples, ropes, far rivers still glowing
+          }
+          #else
+          {                             // black volcanic sand / ropey old lava: wind ripples, ropes, far rivers still glowing
             float big = vlf(p * 0.02), g = vlf(p * 0.4), rip = sin(p.x * 1.6 + p.z * 0.9 + vln(p * 0.3) * 6.0) * 0.5 + 0.5;
             float rope = sin(length(p.xz - vec2(400.0, -300.0)) * 0.9 + vlf(p * 0.05) * 18.0) * 0.5 + 0.5;
             float lavaOld = smoothstep(0.45, 0.6, vlf(p * 0.006 + 9.0));
@@ -134,6 +146,7 @@ function vlSurface(m, kind, o = {}) {
               vlE += vec3(1.0, 0.3, 0.05) * glow * 3.0; c = mix(c, vec3(0.03, 0.02, 0.02), glow);
             }
           }
+          #endif
           diffuseColor.rgb = c; vlK *= mid * uDetail;
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vlR;')
@@ -171,13 +184,18 @@ function vlLava(m, mode = 0) {
         vlUV = uv;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+        #define VL_FLOW ${mode > 0.5 ? 1 : 0}
         varying vec3 vlW; varying vec2 vlUV; uniform float uTime, uFlow, uMode;
         ${VL_GLSL_NOISE}
         float vlHot; float churn;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float t = uTime * uFlow;
-          vec2 q = uMode > 0.5 ? vec2(vlUV.x * 3.0, vlUV.y * 10.0 - t * 1.6) : vlW.xz * 0.09 + vec2(t * 0.04, t * 0.025);
+          #if VL_FLOW == 1
+          vec2 q = vec2(vlUV.x * 3.0, vlUV.y * 10.0 - t * 1.6);
+          #else
+          vec2 q = vlW.xz * 0.09 + vec2(t * 0.04, t * 0.025);
+          #endif
           vec2 w = vec2(vlf(vec3(q * 0.3, t * 0.08)), vlf(vec3(q * 0.3 + 7.0, t * 0.08))) - 0.5;
           vec2 cl = vlCell(q + w * 3.2), cl2 = vlCell(q * 2.7 + w * 2.0 + 5.0);
           float wid = 0.05 + 0.16 * vln(vec3(q * 0.5, 1.0));                            // cracks wide in some places, hairlines in others
