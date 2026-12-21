@@ -263,7 +263,7 @@ function forestApplySeason() {
   }
   if (F.pineM) F.pineM.color.copy(a.pineC).lerp(b.pineC, e);
   if (F.roadM) F.roadM.color.copy(a.roadC).lerp(b.roadC, e);
-  if (F.cutM) F.cutM.color.copy(a.roadC).lerp(b.roadC, e).lerp(fsC2.set(0xffffff), 0.25);
+  if (F.cutM) F.cutM.color.copy(a.roadC).lerp(b.roadC, e).lerp(fsC2.set(0xd8b070), 0.22);
   if (F.waterM) { F.waterM.color.copy(a.waterC).lerp(b.waterC, e); F.waterM.opacity = a.wO + (b.wO - a.wO) * e; }
   if (F.parts) { F.parts.material.color.copy(a.partC).lerp(b.partC, e); F.parts.material.size = a.ps + (b.ps - a.ps) * e; }
   if (F.flowers) F.flowers.visible = (a.flowers + (b.flowers - a.flowers) * e) > 0.5;

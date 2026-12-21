@@ -294,6 +294,27 @@ const TH_G = (() => {
   const pumpkin = (() => { const g = new T.SphereGeometry(1, 20, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = 1 - 0.08 * Math.pow(Math.abs(Math.cos(a * 4)), 0.5); p.setXYZ(i, x * r, p.getY(i) * (0.8 + 0.2 * Math.abs(p.getY(i))), z * r); } g.computeVertexNormals(); return g; })();
   return { box, cyl, cyl8, cyl6, cone, cone8, cone4, sph, sph6, sph4, cyl5, cone6, ico, ico0, prism, barrel, pumpkin, lathe };
 })();
+// fade a ground strip out along both sides with a ragged edge (the lane's wheel ruts and its grassy borders).
+// The strip's uv = metres across the lane, metres along it; a..b = the strip's sides in metres, w = how wide the fade is
+function thSoftStrip(mesh, a, b, w) {
+  const m = mesh.material, prev = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1;
+  const U = { tsA: { value: a }, tsB: { value: b }, tsW: { value: w } };
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 tsUV;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntsUV = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 tsUV; uniform float tsA, tsB, tsW;
+      float tsH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float tsN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tsH(i), tsH(i + vec2(1, 0)), f.x), mix(tsH(i + vec2(0, 1)), tsH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <opaque_fragment>', `{ float x = abs(tsUV.x), n = (tsN(tsUV * vec2(0.9, 0.35)) - 0.5) * 1.1 + (tsN(tsUV * 2.6) - 0.5) * 0.7;
+        float e = min(x - tsA, tsB - x) + n * tsW * 0.6; diffuseColor.a *= smoothstep(0.0, tsW, e) * (0.72 + 0.28 * tsN(tsUV * vec2(1.6, 0.22) + 7.0)); }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|soft'; }; m.needsUpdate = true;
+  return mesh;
+}
 // a vertex-coloured, detailed material (one per use; tint with color)
 function thVMat(o) { return thLook(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, ...(o || {}) }), 0); }
 
@@ -419,13 +440,18 @@ function thPersonHeadGeo() {
   ]);
 }
 // ---- the army's parts (the runtime poses each part per soldier) ----
+const thLimb = new T.LatheGeometry([[0.001, -0.5], [0.3, -0.5], [0.36, -0.2], [0.42, 0.1], [0.5, 0.4], [0.42, 0.48], [0.001, 0.5]].map(([r, y]) => new T.Vector2(r, y)), 8); // an arm or leg in a 1 x 1 x 1 box, slimmer at the bottom
 function thArmyGeos() {
   const G = TH_G, B = G.box, K = TH_LOOK.K;
   return {
-    legs: thGeo([[B, 0x3a3a3a, [-0.24, 0, 0], [0.42, 1, 0.8], null, K.cloth], [B, 0x3a3a3a, [0.24, 0, 0], [0.42, 1, 0.8], null, K.cloth], [B, 0x2a2018, [-0.24, -0.45, 0.1], [0.44, 0.12, 1], null, 0], [B, 0x2a2018, [0.24, -0.45, 0.1], [0.44, 0.12, 1], null, 0]]),
-    body: thGeo([[B, 0xb71c1c, [0, 0, 0], [1, 1, 1], null, K.cloth], [B, 0x8a8e92, [0, 0.42, 0], [1.04, 0.18, 1.04], null, K.iron], [B, 0xfdd835, [0, 0.1, 0.53], [0.3, 0.3, 0.04], null, 0],
-      [B, 0x4a3424, [0, -0.36, 0], [1.05, 0.12, 1.05], null, K.wood], [G.sph6, 0x9a9a9a, [-0.55, 0.38, 0], [0.22, 0.2, 0.4], null, K.iron], [G.sph6, 0x9a9a9a, [0.55, 0.38, 0], [0.22, 0.2, 0.4], null, K.iron]]),
-    head: thGeo([[G.sph, 0xe0b48a, [0, -0.15, 0.1], [0.75, 0.75, 0.75], null, 0], [G.sph, 0xa0a4a8, [0, 0.12, 0], [0.95, 0.75, 0.95], null, K.iron], [G.cyl, 0xa0a4a8, [0, -0.05, 0], [1.25, 0.1, 1.25], null, K.iron], [B, 0x8a8e92, [0, -0.15, 0.85], [0.15, 0.6, 0.12], null, K.iron]]),
+    // (12-21: rounded men, not blocks: hose and boots, a flared tabard over mail, sleeves, a kettle helmet)
+    legs: thGeo([-0.25, 0.25].flatMap(x => [[thLimb, 0x35312e, [x, 0, 0], [0.42, 1, 0.8], null, K.cloth], [G.cyl8, 0x2a2018, [x, -0.3, 0], [0.19, 0.3, 0.36], null, K.wood], [G.sph6, 0x2a2018, [x, -0.44, 0.22], [0.19, 0.1, 0.5], null, K.wood]])),
+    body: thGeo([[G.lathe([[0.001, -0.62], [0.52, -0.62], [0.47, -0.42], [0.39, -0.16], [0.44, 0.1], [0.47, 0.28], [0.36, 0.42], [0.16, 0.5], [0.001, 0.5]], 14), 0xa81c1c, [0, 0, 0], [1, 1, 1], null, K.cloth],
+      [G.lathe([[0.001, 0.56], [0.17, 0.54], [0.4, 0.42], [0.51, 0.27], [0.46, 0.26]], 14), 0x8a8e92, [0, 0, 0], [1, 1, 1], null, K.iron], // mail collar
+      [B, 0xe8c04a, [0, 0.05, 0.42], [0.1, 0.36, 0.08], [-0.06, 0, 0], 0], [B, 0xe8c04a, [0, 0.1, 0.43], [0.28, 0.1, 0.08], [-0.06, 0, 0], 0],
+      [G.cyl, 0x4a3424, [0, -0.17, 0], [0.42, 0.08, 0.42], null, K.wood],
+      ...[-1, 1].flatMap(s => [[thLimb, 0x7f8388, [s * 0.55, 0.08, 0.05], [0.24, 0.62, 0.42], [-0.25, 0, s * 0.16], K.iron], [G.sph6, 0x9a9ea2, [s * 0.49, 0.34, 0], [0.16, 0.13, 0.28], null, K.iron], [G.sph6, 0xe0b48a, [s * 0.6, -0.26, 0.16], [0.09, 0.08, 0.16], null, 0]])]),
+    head: thGeo([[G.sph, 0xe0b48a, [0, -0.15, 0.1], [0.75, 0.75, 0.75], null, 0], [G.sph, 0xa0a4a8, [0, 0.12, 0], [0.95, 0.75, 0.95], null, K.iron], [G.lathe([[1.3, -0.16], [1.32, -0.12], [0.98, 0.06], [0.9, 0.08]], 16), 0x9a9ea2, [0, 0, 0], [1, 1, 1], null, K.iron], [B, 0x7d8186, [0, 0.55, 0], [0.12, 0.7, 1.5], null, K.iron], [G.sph6, 0xd49a78, [0, -0.2, 0.84], [0.13, 0.15, 0.13], null, 0], [G.sph6, 0x3a2a20, [0, -0.52, 0.62], [0.42, 0.22, 0.24], null, 0], ...[-1, 1].map(s => [G.sph6, 0x1c1612, [s * 0.27, -0.1, 0.76], [0.08, 0.08, 0.06], null, 0])]),
     shield: thGeo([[G.cyl, 0x1e4fa0, [0, 0, 0], [1, 1, 1], null, K.wood], [G.cyl, 0xfdd835, [0, 0.52, 0], [0.32, 0.1, 0.32], null, K.iron], [B, 0xfdd835, [0, 0.51, 0], [0.12, 0.04, 1.8], null, 0], [B, 0xfdd835, [0, 0.51, 0], [1.8, 0.04, 0.12], null, 0]]),
     spear: thGeo([[G.cyl6, 0x6b4a2a, [0, 0, 0], [1, 1, 1], null, K.wood], [G.cone8, 0xb8bcc0, [0, 0.55, 0], [2.4, 0.12, 2.4], null, K.iron], [B, 0xc62828, [1.5, 0.43, 0], [3, 0.06, 0.4], null, K.cloth]]),
   };

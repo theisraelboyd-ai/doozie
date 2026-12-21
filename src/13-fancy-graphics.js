@@ -4,6 +4,7 @@ composer.addPass(new T.RenderPass(scene, camera));
 const bokeh = new T.BokehPass(scene, camera, { focus: 60, aperture: 0.0008, maxblur: 0.006 });
 composer.addPass(bokeh);
 const bloom = new T.UnrealBloomPass(new T.Vector2(window.innerWidth, window.innerHeight), 0.6, 0.45, 1.25);
+guardBloom(bloom); // (02b-pixel-guard.js)
 composer.addPass(bloom);
 composer.addPass(new T.OutputPass());
 let shadowSize = 0;

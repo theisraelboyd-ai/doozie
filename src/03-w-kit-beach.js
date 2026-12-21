@@ -93,12 +93,15 @@ KITS.beach = function (def) {
   const cRoad = new T.Color(0x5a5d63), cLine = new T.Color(0xf4f1e6), cSand = new T.Color(0xf3d38f), cGrass = new T.Color(0x76c15a);
   const cBlue = new T.Color(0x2f8fdc), cRed = new T.Color(0xe53935), cWhite = new T.Color(0xffffff), cBoard = new T.Color(0xc79a63);
   const high = k => smooth01((HGT[k] - 4) / 6); // 0 on the beach, 1 up on the cliffs
-  ribbon(k => -edgeW(k), k => edgeW(k), 0, k => cSand.clone().lerp(cGrass, high(k)).lerp(cBoard, NARROW[k]));
-  ribbon(k => -ROAD_W, k => ROAD_W, 0.03, () => cRoad);
-  const kerb = (k, i) => ((i >> 2) % 2 ? (HGT[k] > 4 ? cRed : cBlue) : cWhite);
-  ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, kerb);
-  ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, kerb);
-  ribbon(k => -0.22, k => 0.22, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine));
+  // on the detailed beach each strip gets a painted surface (41-beach-polish.js: worn tarmac, kerb blocks, dashes)
+  const BPT = TUNING.beachPolish, PL = !!(HD && BPT && BPT.on && BPT.road), // (the first beach build runs before 41-beach-polish.js has loaded; that file builds it again)
+    look = (m, kind) => { if (PL) beachRoadLook(m, kind); };
+  look(ribbon(k => -edgeW(k), k => edgeW(k), 0, k => cSand.clone().lerp(cGrass, high(k)).lerp(cBoard, NARROW[k]), PL), 'VERGE');
+  look(ribbon(k => -ROAD_W, k => ROAD_W, 0.03, () => cRoad, PL), 'ROAD');
+  const tint = k => (HGT[k] > 4 ? cRed : cBlue), kerb = (k, i) => (PL || (i >> 2) % 2 ? tint(k) : cWhite);
+  look(ribbon(k => ROAD_W - 0.9, k => ROAD_W, 0.06, kerb, PL), 'KERB');
+  look(ribbon(k => -ROAD_W, k => -ROAD_W + 0.9, 0.06, kerb, PL), 'KERB');
+  look(ribbon(k => -0.22, k => 0.22, 0.05, (k, i) => (!PL && (i >> 2) % 2 ? cRoad : cLine), PL), 'LINE');
 
   // ---- the ground ----
   // nearest road sample (coarse then fine), and which side of it a point is on

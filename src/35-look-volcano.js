@@ -21,6 +21,8 @@ TUNING.volcanoLook = {
   detail: 1,      // strength of the painted surface detail and bumps
   lavaFlow: 1,    // how fast the lava crust drifts
   steam: 1,       // fumarole steam
+  sunI: 3.6, hemiI: 2.1, exposure: 1.15, // the dusk light on Fancy (12-21: was 2.4 / 0.75 / 1.05, too dark to see the mountain)
+  rock: 1.7,      // how light the mountain's own rock is (1 = as it was)
 };
 const VLOOK = { built: false, mats: [], hdMats: [], lavaU: null, steam: [], fires: null, time: { value: 0 } };
 const vlookBaseKit = KITS.volcano;
@@ -50,7 +52,7 @@ const VL_GLSL_NOISE = `
 function vlSurface(m, kind, o = {}) {
   if (!m || m.userData.vl) return m;
   m.userData.vl = kind + 1; m.userData.keep = true;
-  const U = { uKind: { value: kind }, uDetail: { value: TUNING.volcanoLook.detail }, uHot: { value: o.hot || 0 }, uTime: VLOOK.time, uFar: { value: o.far || 0 } };
+  const U = { uKind: { value: kind }, uDetail: { value: TUNING.volcanoLook.detail }, uHot: { value: o.hot || 0 }, uTime: VLOOK.time, uFar: { value: o.far || 0 }, uRock: { value: TUNING.volcanoLook.rock } };
   m.userData.vlU = U;
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
@@ -67,7 +69,7 @@ function vlSurface(m, kind, o = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         #define VL_KIND ${Math.round(kind)}
-        varying vec3 vlW; varying vec3 vlN; uniform float uKind, uDetail, uHot, uTime, uFar;
+        varying vec3 vlW; varying vec3 vlN; uniform float uKind, uDetail, uHot, uTime, uFar, uRock;
         ${VL_GLSL_NOISE}
         float vlH; float vlK; float vlR; float vlM; vec3 vlE;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -81,7 +83,7 @@ function vlSurface(m, kind, o = {}) {
             float big = vlf(p * 0.06), g = vlf(p * 0.7), gr = vln(p * 6.0);
             float red = clamp((diffuseColor.r - diffuseColor.g) * 3.0 - 0.25, 0.0, 1.0) * uHot;
             // the mountain paints its own colours (the kit's per-corner colours made blotches once smooth-shaded)
-            if (uHot > 0.5) c = mix(mix(vec3(0.062, 0.055, 0.052), vec3(0.03, 0.027, 0.026), smoothstep(0.3, 0.85, steep)), vec3(0.09, 0.035, 0.02), red);
+            if (uHot > 0.5) c = mix(mix(vec3(0.062, 0.055, 0.052), vec3(0.03, 0.027, 0.026), smoothstep(0.3, 0.85, steep)), vec3(0.09, 0.035, 0.02), red) * uRock;
             // lava layers on the cliffs (wavy, uneven), and runnels where rain and ash wash down them
             float band = smoothstep(0.25, 0.75, vln(vec3(p.x * 0.05, p.y * 0.55 + vlf(p * 0.04) * 5.0, p.z * 0.05)));
             float runnel = vln(vec3(p.x * 1.1, p.y * 0.07, p.z * 1.1)) * vln(vec3(p.x * 0.35, p.y * 0.03, p.z * 0.35) + 4.0);
@@ -368,7 +370,7 @@ function vlookDress(def) {
   // ---- surfaces on the kit's own pieces ----
   const KM = VOLC.kitMats || {};
   if (VOLC.terrain) { const m = VOLC.terrain.material; m.flatShading = false; vlSurface(m, 0, { hot: 1 }); }
-  if (VOLC.plain) { const old = VOLC.plain.material; VOLC.plain.material = vlSurface(new T.MeshStandardMaterial({ color: 0x1f1d1d, roughness: 1 }), 3, { far: 1 }); old.dispose(); VOLC.plain.receiveShadow = true; }
+  if (VOLC.plain) { const old = VOLC.plain.material; VOLC.plain.material = vlSurface(new T.MeshStandardMaterial({ color: 0x2f2b2b, roughness: 1 }), 3, { far: 1 }); old.dispose(); VOLC.plain.receiveShadow = true; }
   if (KM.deck) { KM.deck.color.setHex(0x2c2826); vlSurface(KM.deck, 0); }
   if (KM.pier) { KM.pier.color.setHex(0x2a2524); KM.pier.flatShading = false; vlSurface(KM.pier, 2); }
   if (VOLC.woodM) { VOLC.woodM.color.setHex(0x6e5134); VOLC.woodM.flatShading = false; vlSurface(VOLC.woodM, 1); }
@@ -383,7 +385,7 @@ function vlookDress(def) {
   for (const m of [KM.lava, VOLC.spillM, VOLC.flow && VOLC.flow.mat, VOLC.flow && VOLC.flow.blob]) if (m) vlLava(m, 0);
 
   // ---- the low rock walls -> rows of basalt boulders (the walls stay where they were, as rocks) ----
-  const wallRocks = [[], [], [], []], rockGeos = [0, 1, 2, 3].map(i => lookGeo([[hdRock(2.8, 1.5, 2.1, 11 + i, i % 2 ? 1 : 2, 0.45), [0x3a3330, 0x433a35, 0x35302d, 0x4a3d36][i], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone]]));
+  const wallRocks = [[], [], [], []], rockGeos = [0, 1, 2, 3].map(i => lookGeo([[hdCrag(2.9, 1.7, 2.3, 11 + i), [0x3a3330, 0x433a35, 0x35302d, 0x4a3d36][i], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone]]));
   const kill = [];
   trackGroup.traverse(o => { if (o.userData && (o.userData.volWall || o.userData.volBoulder)) kill.push(o); });
   for (const o of kill) {
@@ -404,7 +406,7 @@ function vlookDress(def) {
   const ok = (x, z, gap) => minTrackDist(x, z) > ROAD_W + SHOULDER + gap;
   const scatter = (n, rMin, rMax, gap, fn) => { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, r = rMin + Math.sqrt(rnd()) * (rMax - rMin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (ok(x, z, gap)) fn(x, z, gy(x, z), r); } };
   scatter(420, VOLC.RIM_R + 8, 900, 4, (x, z, y) => { const s = 0.5 + Math.pow(rnd(), 2) * 2.8; wallRocks[(rnd() * 4) | 0].push([x, y - 0.2 * s, z, rnd() * 6.28, s * (0.8 + rnd() * 0.5), s * (0.6 + rnd() * 0.6), s * (0.8 + rnd() * 0.5)]); });
-  const smallRock = lookGeo([[hdRock(0.9, 0.55, 0.8, 41, 1, 0.3), 0x2a2523, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone]]), small = [];
+  const smallRock = lookGeo([[hdCrag(0.9, 0.6, 0.8, 41, 8), 0x2a2523, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone]]), small = [];
   scatter(1400, VOLC.R1 + 10, 700, 1.5, (x, z, y) => { const s = 0.5 + rnd() * 1.2; small.push([x, y - 0.05, z, rnd() * 6.28, s]); });
   wallRocks.forEach((list, i) => lookBatch(root, rockGeos[i], rockM, list, { cell: 400 }));
   lookBatch(clutter, smallRock, rockM, small, { cell: 400, shadow: false });
@@ -669,7 +671,7 @@ function vlookDress(def) {
   }
 
   // ---- light: a low, warm evening sun, hazy fill ----
-  curTrack.light = { sun: 0xffb27a, hemi: 0x9c8fa8, ground: 0x2a1a14, fancy: { sunI: 2.4, hemiI: 0.75, exposure: 1.05 }, simple: { sunI: 1.3, hemiI: 1.3 } };
+  curTrack.light = { sun: 0xffb27a, hemi: 0xaea4bd, ground: 0x4a3026, fancy: { sunI: TUNING.volcanoLook.sunI, hemiI: TUNING.volcanoLook.hemiI, exposure: TUNING.volcanoLook.exposure }, simple: { sunI: 1.3, hemiI: 1.3 } };
 
   // ---- merge the kit's hundreds of small static boxes (decks, stilts, posts) per area ----
   const saved = vlookMerge(trackGroup, 120);

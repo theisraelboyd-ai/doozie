@@ -596,7 +596,8 @@ KITS.dunes = function (def) {
   // ---------- 8 Oasis: pool, palms, booster, kicker ----------
   {
     const o = sec('Oasis jump');
-    const water = new T.Mesh(new T.CircleGeometry(pool.r + 6, 48), new T.MeshStandardMaterial({ color: 0x2aa3c4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 }));
+    const LW = typeof lookWater === 'function' && settings.gfx !== 'low', water = new T.Mesh(new T.CircleGeometry(pool.r + 6, 48), new T.MeshStandardMaterial({ color: LW ? 0x2f8d92 : 0x2aa3c4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.9 }));
+    if (LW) lookWater(water.material, { deep: 0.4, shallow: 1.15 });
     water.rotation.x = -Math.PI / 2; water.position.set(pool.x, D.waterY, pool.z); water.userData.dynamic = true; addTo(water);
     D.water = water;
     pad(o.from + D.padAt, 0, 20, true);
