@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B211 · 2026-12-21 · Thistlebridge detail pass 2: crop fields, stone walls, hedgerows and animals past the hedges, grass and wild flowers on the verges, a castle keep, church village, watermill, ruin, stone circle and tournament camp, plus banners, ivy, guards and bunting in the town
 - B210 · 2026-12-21 · Volcano Run scenery pass: painted basalt, moving lava crust, lava falls, boulder walls, basalt columns, a mine, a stone gate and arch, and a Blender-rendered volcanic dusk sky
 - B209 · 2026-12-21 · Magical Forest detail pass 2: treehouses with rope bridges, a water mill, a windmill, a castle and balloons on the far hills, forest on every hill, plus fences, lanterns, logs, mushrooms, reeds, lily pads, crystals and fairy lights
 - B208 · 2026-12-21 · Starport scenery pass: Blender-baked halo floor and rim walls, modelled station modules, ships, mothership and spire, girder spokes and finer road plating; the first pickup row now sits just after the Shuttle run jump
