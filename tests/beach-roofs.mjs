@@ -134,6 +134,52 @@ try {
     return out;
   });
   if (wall.every(w => w.alive)) pass(`Off the edge down on the beach you bump along a soft wall and keep racing (${wall.map(w => w.sec).join(', ')})`); else fail('Beach wall: ' + JSON.stringify(wall));
+  // (Quentin 12-21) the 'Cliff bends' roof route ends on the 'Welcome to Tsunami Beach' turbo berm: a wooden deck
+  // round the outside of the U-turn, back onto the straight to the beach. A computer car rides it all the way,
+  // boosted; a car let go at full speed off the roof stays on it; cars on the road under its start stay on the road
+  const berm = await page.evaluate(async () => {
+    const s = window.__shunt, R = window.__roofs, P = window.__tsuP, BM = window.__berm, B = BM.BBERM, out = { n: B.n, len: Math.round(B.len || 0) };
+    if (!B.n) return out;
+    window.__tsu.tsu.at = 1e9; window.__tsu.ko.offGrace = 99;
+    const rt = R.roofs.routes[1], m1 = rt.mans[rt.mans.length - 1];
+    const put = (c, x, z, h, v) => {
+      c.alive = true; c.falling = false; c.respawnT = 0; c.y = 0; c.vy = 0; c.gyTick = null; c.spin = 0; c.off = 0; c.bmPx = undefined; c.bmUp = false; c.mesh.group.visible = true;
+      c.pos.x = x; c.pos.z = z; c.h = h; c.vel.set(Math.sin(h) * v, Math.cos(h) * v);
+      let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
+    };
+    const ride = async c => {
+      let up = 0, maxS = -1, vmax = 0, over = 0; const t1 = performance.now();
+      while (performance.now() - t1 < 20000 && c.alive && !c.falling) {
+        await new Promise(r => setTimeout(r, 30));
+        const at = BM.at(c.pos.x, c.pos.z);
+        if (c.bmUp && at) { up++; maxS = Math.max(maxS, at.s); vmax = Math.max(vmax, Math.hypot(c.vel.x, c.vel.y)); over = Math.max(over, (c.gy || 0) + (c.y || 0) - at.y); }
+        if (maxS > 0 && !at) break;
+      }
+      return { up, maxS: Math.round(maxS), vmax: +vmax.toFixed(1), over: +over.toFixed(1), alive: c.alive && !c.falling };
+    };
+    for (const o of s.cars) o.pos.x += 600;
+    const ai = s.cars[1], h = Math.atan2(rt.ux, rt.uz);
+    put(ai, rt.A.x + rt.ux * 5, rt.A.z + rt.uz * 5, h, 30);
+    for (const k of [...Array(8).keys()]) R.roofs.greedy.set('1:' + rt.name + ':' + (Math.floor(ai.prog / 900) + k - 2), true);
+    out.ai = await ride(ai); ai.pos.x += 600;
+    // a player's car (no one on the pad) flat out off the last roof
+    const me = s.cars[0]; put(me, rt.A.x + rt.ux * (m1.b - 12), rt.A.z + rt.uz * (m1.b - 12), h, 46);
+    out.fast = await ride(me); me.pos.x += 600;
+    // on the road under the start of the deck
+    const c = s.cars[2]; out.under = [];
+    for (const [k, lat] of [[728, -10], [732, -12], [736, -12]]) {
+      const p = P(k); put(c, p.x + p.nx * lat, p.z + p.nz * lat, Math.atan2(p.tx, p.tz), 15);
+      await new Promise(r => setTimeout(r, 600));
+      const q = P(c.idx); out.under.push(Math.abs((c.gy || 0) - q.y) < 0.6 && c.alive && !c.falling);
+    }
+    c.pos.x += 600;
+    out.top = s.tuning.feel.topSpeed;
+    return out;
+  });
+  if (berm.n && berm.ai && berm.ai.alive && berm.ai.up > 15 && berm.ai.maxS > berm.len - 30 && berm.ai.over < 1.5) pass(`A computer car comes off the last roof onto the turbo berm and rides it all the way round (${berm.ai.maxS} of ${berm.len} m), back onto the straight`); else fail('Berm ride: ' + JSON.stringify(berm));
+  if (berm.ai && berm.ai.vmax > berm.top * 1.1 && berm.ai.vmax < berm.top * 1.7) pass(`The berm boosts you past top speed (${berm.ai.vmax} m/s, top speed ${berm.top})`); else fail('Berm boost: ' + JSON.stringify(berm));
+  if (berm.fast && berm.fast.alive && berm.fast.maxS > berm.len - 30 && berm.fast.over < 2) pass(`Let go flat out off the roof, a car stays on the berm (the bank and the billboard wall hold it; never more than ${berm.fast.over} m off the deck)`); else fail('Berm flat out: ' + JSON.stringify(berm));
+  if (berm.under && berm.under.every(Boolean)) pass('Cars on the road under the start of the berm stay on the road'); else fail('Under the berm: ' + JSON.stringify(berm));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
