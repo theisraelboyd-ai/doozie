@@ -15,11 +15,13 @@
 // still gets the usual weapons too. Moving parts (trailer, legs, pedals, hover) are worked out from how the
 // car moves on screen, so joined laptops animate them the same; the moves go to them as 'veh' events.
 // Lives in its own file; adds the types to CAR_ORDER / CAR_TYPES (01-settings.js) when it loads.
-TUNING.vehicles = { sig: 0.45, trailer: 1, jackPower: 30, haySpeed: 44, bellTime: 3, bellTop: 1.35, kickPower: 40, kickRange: 22, kickLunge: 9, horseOff: 1.12, horseRoad: 0.93, reach: 3.8, beamTime: 1.4, beamLift: 4.5 };
+TUNING.vehicles = { sig: 0.45, trailer: 1, hornRange: 45, hornPower: 46, jackPower: 30, haySpeed: 44, bellTime: 3, bellTop: 1.35, kickPower: 40, kickRange: 22, kickLunge: 9, horseOff: 1.12, horseRoad: 0.93, reach: 3.8, beamTime: 1.4, beamLift: 4.5 };
 TUNING_RANGES.vehicles = {
   sig: [0, 1, 0.05, 'Vehicles: share of pickups that are the own weapon'],
   trailer: [0, 1, 1, 'Lorry trailer pushes cars (1 = on)'],
-  jackPower: [5, 60, 1, 'Jackknife: shove'],
+  hornRange: [10, 90, 1, 'Super air horn: reach ahead (m)'],
+  hornPower: [5, 90, 1, 'Super air horn: blast'],
+  jackPower: [5, 60, 1, 'Lorry trailer: shove'],
   haySpeed: [15, 80, 1, 'Hay bale: speed (m/s)'],
   bellTime: [0.5, 6, 0.1, 'Bell boost: pedal time (s)'],
   bellTop: [1, 2, 0.05, 'Bell boost: top speed (×)'],
@@ -35,7 +37,7 @@ TUNING_RANGES.vehicles = {
 
 // ----- the types -----
 const VEH = {
-  lorry:   { sig: 'jack', name: 'Lorry',     icon: '🚛', blurb: 'huge · heavy · trailer swings', top: 1.0,  acc: 0.8,  grip: 1.0,  turn: 0.8,  mass: 2.3 },
+  lorry:   { sig: 'jack', name: 'Lorry',     icon: '🚛', blurb: 'huge · heavy · air horn', top: 1.0,  acc: 0.8,  grip: 1.0,  turn: 0.8,  mass: 2.3 },
   tractor: { sig: 'hay',  name: 'Tractor',   icon: '🚜', blurb: 'slow · grippy · shoves',        top: 0.87, acc: 0.95, grip: 1.2,  turn: 1.0,  mass: 1.9 },
   bike:    { sig: 'bell', name: 'Bicycle',   icon: '🚲', blurb: 'tiny · zippy · fragile',        top: 0.93, acc: 1.25, grip: 1.14, turn: 1.22, mass: 0.5 },
   horse:   { sig: 'kick', name: 'Horse',     icon: '🐎', blurb: 'quick off the line · kicks',    top: 0.95, acc: 1.22, grip: 1.1,  turn: 1.15, mass: 0.9 },
@@ -44,7 +46,7 @@ const VEH = {
 for (const t in VEH) { const v = VEH[t]; CAR_TYPES[t] = { name: v.name, icon: v.icon, blurb: v.blurb, top: v.top, acc: v.acc, grip: v.grip, turn: v.turn, mass: v.mass }; }
 CAR_ORDER.splice(CAR_ORDER.indexOf('random'), 0, ...Object.keys(VEH)); // 'random' stays last (setCarType relies on it)
 const VEH_ITEMS = {
-  jack: { icon: '🚛', name: 'Jackknife',    ammo: 2, veh: 'lorry' },
+  jack: { icon: '📯', name: 'Super air horn', ammo: 2, veh: 'lorry' }, // id kept as 'jack' (was the Jackknife)
   hay:  { icon: '🌾', name: 'Hay bales',    ammo: 3, veh: 'tractor' },
   bell: { icon: '🔔', name: 'Bell boost',   ammo: 2, veh: 'bike' },
   kick: { icon: '🐴', name: 'Buck kick',    ammo: 2, veh: 'horse' },
@@ -593,6 +595,7 @@ const vShots = [];
 function vNetMesh(r) {
   if (r === 'bale') { const g = new T.Group(); vAdd(g, vBaleParts(0.85, 1.25)); g.rotation.order = 'YXZ'; return g; }
   if (r === 'ring') { const m = new T.Mesh(new T.TorusGeometry(1, 0.08, 6, 40), new T.MeshBasicMaterial({ color: 0xfff176, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); return m; }
+  if (r === 'wave') { const m = new T.Mesh(new T.TorusGeometry(1, 0.3, 8, 48, Math.PI * 1.1).rotateZ(-0.05 * Math.PI), new T.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); return m; }
   if (r === 'beam') { const m = new T.Mesh(new T.CylinderGeometry(1.4, 2.6, 16, 28, 1, true).translate(0, 8, 0), new T.MeshBasicMaterial({ color: 0x8dff7a, transparent: true, opacity: 0.38, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); return m; }
   return new T.Object3D();
 }
@@ -604,14 +607,23 @@ function vLeft(car) { return { x: Math.cos(car.h), z: -Math.sin(car.h) }; }
 function vehUse(car, id) {
   const f = fwd(car), V = TUNING.vehicles, cy = carY(car);
   if (id === 'jack') {
-    // swing towards whoever is closest beside or behind
-    const left = vLeft(car); let side = Math.random() < 0.5 ? 1 : -1, bd = 14;
-    for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < bd && dx * f.x + dz * f.z < 3) { bd = d; side = (dx * left.x + dz * left.z) > 0 ? -1 : 1; } }
-    car._jackT = 0; car._jackSide = car.type === 'lorry' ? side : 0; car._jackHit = new Set();
-    vehMove(car.i, 'jack', side);
-    sfx('veh.horn', car, 1);
-    if (car.type !== 'lorry') { for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 9 && d > 0.1) shove(o, dx / d, dz / d, V.jackPower * 0.7, 2, 0.3); } }
-    rumble(car, 0.6, 0.8, 300);
+    // SUPER AIR HORN: a huge BRRRR, and a shock wave rolls down the road ahead throwing everyone aside
+    vehMove(car.i, 'horn', 1);
+    sfx('veh.airhorn', car, 1);
+    const left = vLeft(car), R = V.hornRange;
+    for (let k = 0; k < 4; k++) { const m = vSpawn('wave', car.pos.x + f.x * 4, cy + 1.2, car.pos.z + f.z * 4); m.rotation.y = car.h; vShots.push({ kind: 'wave', m, owner: car, t: -k * 0.1, life: 0.9, dx: f.x, dz: f.z, y: cy }); }
+    for (const x of [-1.1, 1.1]) burst(car.pos.x + left.x * x + f.x * 0.66, cy + 4.2, car.pos.z + left.z * x + f.z * 0.66, 0x555555, 10, 4, 6, 0.7); // the stacks belch smoke
+    for (let k = 1; k <= 6; k++) burst(car.pos.x + f.x * k * 6, cy + 0.4, car.pos.z + f.z * k * 6, 0xd8cfc0, 6, 9, 3, 0.6); // dust whipped off the road
+    let hit = 0;
+    for (const o of aliveOthers(car)) {
+      const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz), along = dx * f.x + dz * f.z;
+      if (d > R || along < 1 || along / (d || 1) < 0.5 || !sameLevel(o, cy, 4) || shielded(o)) continue;
+      const lat = dx * left.x + dz * left.z, sd = Math.abs(lat) < 0.4 ? (o.i % 2 ? 1 : -1) : Math.sign(lat), k = Math.max(0.45, 1 - d / (R * 1.2));
+      shove(o, left.x * sd * 0.8 + f.x * 0.6, left.z * sd * 0.8 + f.z * 0.6, V.hornPower * k, 9 * k, 0.9);
+      burst(o.pos.x, carY(o) + 1, o.pos.z, 0xffffff, 10, 7, 4, 0.35); rumble(o, 0.8, 1, 500); hit++;
+    }
+    rumble(car, 0.7, 0.9, 700);
+    if (typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * (hit ? 1 : 0.6));
   } else if (id === 'hay') {
     const s = Math.max(0, car.vel.x * f.x + car.vel.y * f.z) + V.haySpeed;
     const x = car.pos.x + f.x * 3.2, z = car.pos.z + f.z * 3.2;
@@ -703,6 +715,7 @@ function vehTick(dt) {
     const s = vShots[k]; s.t += dt;
     let done = s.t > s.life;
     if (s.kind === 'bale') done = vStepBale(s, dt) || done;
+    else if (s.kind === 'wave') { const u = Math.max(0, s.t / s.life), on = s.t >= 0; s.m.visible = on; s.m.position.x += s.dx * 48 * dt * on; s.m.position.z += s.dz * 48 * dt * on; s.m.scale.set(2 + u * 12, 1.2 + u * 5, 1); s.m.material.opacity = (1 - u * u); }
     else if (s.kind === 'ring') { const u = Math.max(0, s.t / s.life); s.m.visible = s.t >= 0; s.m.position.x += s.dx * 30 * dt * (s.t >= 0); s.m.position.z += s.dz * 30 * dt * (s.t >= 0); s.m.scale.setScalar(0.6 + u * 4.5); }
     else if (s.kind === 'beam') {
       const o = s.tgt;
@@ -806,7 +819,7 @@ aiWantsFire = function (car) {
   if (!VEH_ITEMS[id]) return _vAi.apply(this, arguments);
   if (car.holdT > 0 || car._turboT > 0) return false;
   const near = (rng, cosMin, dir) => !!rivalInCone(car, dir, rng, cosMin);
-  if (id === 'jack') { const f = fwd(car); return aliveOthers(car).some(o => { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z; return Math.hypot(dx, dz) < 8 && dx * f.x + dz * f.z < 1; }); }
+  if (id === 'jack') return near(32, 0.8, 1);
   if (id === 'hay') return near(55, 0.92, 1);
   if (id === 'bell') return near(16, 0.7, 1) || Math.random() < 0.004;
   if (id === 'kick') return near(11, 0.6, -1);
@@ -822,6 +835,12 @@ Object.assign(SFX, {
   'veh.horn': { v: 0.55, f(t, o, k) { // a lorry air horn: two low brassy notes
     const g = aEnv(aG(o), t, 0.04, 0.4 * k, 0.35, 0.55), lp = aF('lowpass', 1600, 1.2, g);
     for (const f of [155, 196, 233]) { const s = aO('sawtooth', f * 0.96, t, 1.0, lp); s.frequency.linearRampToValueAtTime(f, t + 0.08); }
+  } },
+  'veh.airhorn': { v: 0.9, f(t, o, k) { // SUPER AIR HORN: a deep, brassy BRRRR chord, buzzing and huge, then a rumble
+    const g = aEnv(aG(o), t, 0.05, 0.55 * k, 0.45, 1.15), lp = aF('lowpass', 1400, 1.4, g);
+    for (const f of [73, 110, 147, 185]) { const s = aO('sawtooth', f * 0.92, t, 1.7, lp); s.frequency.linearRampToValueAtTime(f, t + 0.12); aLfo(26, t, 1.7, s.frequency, f * 0.035, 'square'); } // the BRRR flutter
+    aO('square', 55, t, 1.6, aF('lowpass', 300, 1, aEnv(aG(o), t, 0.04, 0.3 * k, 0.5, 1.0)));
+    aN(t + 0.05, 1.4, aF('lowpass', 500, 0.8, aEnv(aG(o), t + 0.05, 0.2, 0.25 * k, 0.9, 0.4)), 0.5); // the shock wave's rumble
   } },
   'veh.bell': { v: 0.6, f(t, o, k) { aBell(2350, t, 0.5, 0.3 * k, o, 2.76, 1.4); aBell(2350, t + 0.16, 0.7, 0.3 * k, o, 2.76, 1.4); } },
   'veh.neigh': { v: 0.6, f(t, o, k) { // a whinny: a buzzy voice sliding up and wobbling down
