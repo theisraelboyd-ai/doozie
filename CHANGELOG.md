@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B207 · 2026-12-21 · Sunfall Dunes detail pass: a sculpted dune sea and far ridges, a toppled pharaoh head, a stranded ship, a ruined aqueduct, a domed desert city, camel caravans, dust devils, stone blocks on the pyramid and sand drifting over the road edges
 - B206 · 2026-12-20 · Code clean-up: unused Haunted and old Forest track code and leftovers removed, a lint check added, README refreshed (no gameplay or look change)
 - B205 · 2026-12-19 · Just watch & cheer: the viewer's name shows on the TV for rockets, boosts, Bigfoot, ghost and emojis, and the viewer's rocket lands near the leader instead of homing in on them
 - B204 · 2026-12-19 · Thistlebridge gets its Blender-rendered sky, with fog matching the haze and reflections taken from the sky
