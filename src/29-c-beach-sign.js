@@ -385,6 +385,21 @@ edgeCheck = function (car, dt) {
   if (car.bsFly) return;
   // the ramp, and the grass run-in in front of it, are safe to drive on
   if (bsign.st === 2) { const [s, l] = bsignLocal(car.pos.x, car.pos.z); if (s > -30 && s < bsign.horiz + 2.5 && Math.abs(l) < TUNING.beachSign.half + 1.5) return; }
+  // (Quentin 12-21: "there's a death zone in front of the sign... that needs to be all solid floor") the whole
+  // cliff-top grass in front of the sign and round it is solid, and its cliff edge is a soft wall you bounce off
+  if (bsign.F && BEACH.groundH) {
+    const [s, l] = bsignLocal(car.pos.x, car.pos.z);
+    if (s > -70 && s < bsign.horiz + 4 && Math.abs(l) < 40) {
+      if (BEACH.groundH(car.pos.x, car.pos.z) > bsign.baseY - 2.5) { car.bsSafe = { x: car.pos.x, z: car.pos.z }; return; }
+      const p = car.bsSafe;
+      if (p && !car.air && Math.hypot(p.x - car.pos.x, p.z - car.pos.z) < 6) {
+        const dx = car.pos.x - p.x, dz = car.pos.z - p.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, vn = car.vel.x * nx + car.vel.y * nz;
+        car.pos.x = p.x; car.pos.z = p.z;
+        if (vn > 0) { car.vel.x -= nx * vn * 1.4; car.vel.y -= nz * vn * 1.4; if (vn > 6) { noise(0.1, 0.12, 400); rumble(car, 0.35, 0.3, 90); } }
+        return;
+      }
+    }
+  }
   bsBaseEdgeCheck(car, dt);
 };
 // the flight, and the launch at the lip
