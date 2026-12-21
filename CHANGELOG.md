@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B224 · 2026-12-21 · Starport: the giant Earth is gone and boosted cars no longer spit sparks (the flames and blur stay)
 - B223 · 2026-12-21 · Magical Forest is lighter to draw (about 16% fewer draws), and after dark little lantern glows sit under the mushrooms and along the verges with a slightly brighter night, so the cars are easy to see
 - B222 · 2026-12-21 · Weapons smash the scenery on every track: blow up trees, stalls, houses, lamps and signs, and they stay gone for the match
 - B221 · 2026-12-21 · Quentin's new recorded boost sound (a motorbike growl) replaces the old whoosh
