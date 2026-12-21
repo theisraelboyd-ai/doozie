@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B227 · 2026-12-21 · Tsunami Beach: the sign's drop zone is solid ground, the JUMP boards stand on the verge and flash, plank-wood ramps, the wave throws spray and spins cars as it hits, the Cliff bends roof route ends on a 'Welcome to Tsunami Beach' turbo berm, and beach-goers scream and run for the hills when the wave comes
 - B226 · 2026-12-21 · Thistlebridge: big bold flagstones in the courtyard instead of busy cobbles; the Coaching Inn's far wing is now a stable block with an awning and horses that scatter (and bolt when you smash the doors); smaller modelled hay carts hide the weapons
 - B225 · 2026-12-21 · Five funny new vehicles, each with its own weapon: Lorry (Jackknife), Tractor (Hay bales), Bicycle (Bell boost), Horse (Buck kick) and Spaceship (Abducto-beam)
 - B224 · 2026-12-21 · Starport: the giant Earth is gone and boosted cars no longer spit sparks (the flames and blur stay)
