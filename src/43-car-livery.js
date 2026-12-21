@@ -107,6 +107,6 @@ function lvRedrawPics() {
   for (const k in carPics) delete carPics[k];
   if (state === 'menu' && typeof buildMenu === 'function') buildMenu();
 }
-lvRedrawPics();
+// (43a-car-detail.js draws them once every body is finished)
 const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); lvRedrawPics(); } }, 250);
 setTimeout(() => clearInterval(lvWheelWait), 60000);

@@ -72,7 +72,16 @@ const SB_MAT = {
 };
 // low metalness: on tracks with no sky reflections (Beach, Dunes, night) metallic paint went near-black; a faint glow of the
 // car's own colour keeps it readable at night
-const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
+// The sun's glint on the paint stays a glint: any brighter and Fancy's bloom turns it into a white blob.
+function sbPaint(color) {
+  const m = new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{ float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= min(1.0, 1.3 / max(pk, 1e-3)); }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'sbpaint';
+  return m;
+}
 const PI = Math.PI;
 
 // ----- the five bodies. Each returns parts in the car's own frame (floor at 0, nose along +z) -----
@@ -262,6 +271,11 @@ function styledLauncher(g) {
     parts.push([new T.CircleGeometry(0.16, 20), 'hole', [x, 0.6 + y, 0.66]]);
     parts.push([new T.ConeGeometry(0.11, 0.22, 16), 'white', [x, 0.6 + y, 0.62], [PI / 2, 0, 0]]);
   }
+  // the back, which is what the driver looks at: hot exhaust nozzles in a dark plate, hazard bars, carry handles
+  parts.push([sbBox(0.98, 0.46, 0.05, 0.03), 'trim', [0, 0.6, -0.68]]);
+  for (const [x, y] of [[-0.27, 0.12], [0.27, 0.12], [-0.27, -0.12], [0.27, -0.12]]) parts.push([new T.CylinderGeometry(0.11, 0.085, 0.12, 16, 1, true), 'chrome', [x, 0.6 + y, -0.73], [PI / 2, 0, 0]], [new T.CircleGeometry(0.085, 16), 'lamp', [x, 0.6 + y, -0.71], [0, PI, 0]]);
+  for (const y of [0.35, 0.85]) parts.push([sbBox(1.0, 0.05, 0.04, 0.015), 'band', [0, y, -0.68]]);
+  for (const x of [-0.6, 0.6]) parts.push([sbBar([x, 0.75, -0.3], [x, 0.75, 0.3], 0.03, 6), 'chrome']);
   const geos = sbMerge(parts), mats = Object.assign({}, SB_MAT, WM_STY);
   const holder = new T.Group(); holder.scale.setScalar(k); g.add(holder);
   for (const key in geos) { const m = new T.Mesh(geos[key], mats[key]); m.castShadow = true; holder.add(m); }

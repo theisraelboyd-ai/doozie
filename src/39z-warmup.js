@@ -96,6 +96,9 @@ function warmCompile() {
   for (const f of [typeof makeArcDot === 'function' && makeArcDot, typeof makeArcRing === 'function' && makeArcRing, typeof makeBtLock === 'function' && makeBtLock]) if (f) S(f);
   // the boost-pad turbo: flames, wind streaks and the see-through ghost copies of the car
   if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer), new T.Mesh(G.cone, G.inner), new T.Mesh(G.streak, G.wind), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // the vehicles' own weapons (air horn waves, hay bale, bell rings, abducto-beam and its ship) and the comic hit words
+  if (typeof vNetMesh === 'function') for (const k of ['wave', 'bale', 'ring', 'beam']) S(() => vNetMesh(k));
+  if (typeof hitWordTex === 'function') HIT_WORDS.forEach((w, i) => { const t = hitWordTex(i); if (!t.userData.sent) { t.userData.sent = true; renderer.initTexture(t); } });
   // the shield bubble (built the first time a car picks one up)
   S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
   // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
