@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B219 · 2026-12-21 · Race score cards are smaller and split into the top corners, so the middle of the screen is clear
 - B218 · 2026-12-21 · Pick a character voice for each car on its lobby card; Big Doug removed; a softer boost whoosh
 - B217 · 2026-12-21 · Starport: in the U-turn the big world swings over the top instead of sliding through the screen, and the wing bridges, kickers, hauler deck and road are less mirror-like
 - B216 · 2026-12-21 · Cars get liveries (racing stripes, darker lower body, side flashes), the van gets rear windows and doors, missiles and bullets leave from the roof weapon, and the title screen car pictures show the real cars with wheels
