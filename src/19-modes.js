@@ -95,7 +95,7 @@ function dropFlagMesh() { if (flag.g) { scene.remove(flag.g); flag.g = null; } f
 function placeFlag(i, lat) {
   const k = ((i % N) + N) % N;
   if (!flag.g) { flag.g = netMark(makeFlagMesh(), 'flag'); scene.add(flag.g); }
-  flag.holder = null; flag.x = P[k].x + NRM[k].x * lat; flag.z = P[k].z + NRM[k].z * lat; flag.cd = 0.6;
+  flag.holder = null; flag.x = P[k].x + NRM[k].x * lat; flag.z = P[k].z + NRM[k].z * lat; flag.y = P[k].y; flag.cd = 0.6; // y: the road's height there (hilly tracks)
 }
 function dropFlag(car) {
   // fall to the road where the holder was (kept on the tarmac so it can be reached)
@@ -125,13 +125,13 @@ function flagTick(dt) {
         if (h.flagT >= FLAG_WIN) { const ranking = activeCars().slice().sort((a, b) => b.flagT - a.flagT); return endRound(ranking); }
       }
     } else if (flag.cd <= 0) {
-      for (const c of activeCars()) if (c.alive && !c.falling && !(c.ghostT > 0) && Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) < 3.4) { grabFlag(c, false); break; }
+      for (const c of activeCars()) if (c.alive && !c.falling && !(c.ghostT > 0) && Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) < 3.4 && Math.abs(carY(c) - flag.y) < 6) { grabFlag(c, false); break; }
     }
   }
   const t = wt;
   flag.g.scale.setScalar(flag.holder ? 1.6 : 1.3);
-  if (flag.holder) flag.g.position.set(flag.holder.pos.x, flag.holder.y + 1.1, flag.holder.pos.z);
-  else flag.g.position.set(flag.x, Math.sin(t * 3) * 0.25, flag.z);
+  if (flag.holder) flag.g.position.set(flag.holder.pos.x, carY(flag.holder) + 1.1, flag.holder.pos.z);
+  else flag.g.position.set(flag.x, flag.y + Math.sin(t * 3) * 0.25, flag.z);
   flag.g.rotation.y = flag.holder ? flag.holder.h + Math.PI / 2 : t * 1.5;
   const cl = flag.g.userData.cloth.geometry.attributes.position;
   for (let v = 0; v < cl.count; v++) { const x = cl.getX(v) + 0.9; cl.setZ(v, Math.sin(t * 9 - x * 3) * 0.15 * x); }

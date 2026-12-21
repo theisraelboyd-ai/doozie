@@ -63,7 +63,7 @@ try {
     // let it run; if it's dragging on, finish it
     const over = () => window.__shunt.state === 'matchEnd';
     try { await waitFor(tv, over, null, 25000, 'x'); } catch (e) {
-      await tv.evaluate(() => { const S = window.__shunt; if (S.settings.mode === 'flag') S.cars.find(c => c.active).flagT = 1e3; else if (S.settings.mode === 'laps') { const c = S.cars.find(c => c.active); c.prog = (c.startProg || 0) + S.N * 4; } else S.cars.filter(c => c.active && c.alive).slice(1).forEach(c => S.knock(c.i)); });
+      await tv.evaluate(() => { const S = window.__shunt; if (S.settings.mode === 'flag') S.cars.forEach(c => { c.flagT = 19.5; }); else if (S.settings.mode === 'laps') { const c = S.cars.find(c => c.active); c.prog = (c.startProg || 0) + S.N * 4; } else S.cars.filter(c => c.active && c.alive).slice(1).forEach(c => S.knock(c.i)); });
       await waitFor(tv, over, null, 60000, `${track}/${mode}: the match never ended`);
     }
     await waitFor(lap, () => window.__net.client && window.__net.client.snap && window.__net.client.snap.s === 'matchEnd', null, 20000, 'laptop never saw the result'); pass(`Match ${n} ends on the TV and the laptop`);
