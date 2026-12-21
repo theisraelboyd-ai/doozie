@@ -22,7 +22,7 @@ for (const tr of tracks.split(',')) {
      const A = x.cacheKey.split(','); let best = null, bd = 1e9; for (const k of known) { const B = k.split(','); if (B.length !== A.length) continue; const d = A.map((v, i) => v !== B[i] ? i + ':' + String(B[i]).slice(0, 40) + '->' + String(v).slice(0, 40) : 0).filter(Boolean); if (d.length < bd) { bd = d.length; best = d; } }
      K.new.push({ t: +S.raceT.toFixed(1), name: x.name, mk, users: users.slice(0,1), diff: best && best.slice(0, 6), len: A.length }); known.push(x.cacheKey); } };
   S.startMatch(); }, { tr, cars: cars.split(',') });
- const t0 = Date.now(); for (;;) { await p.waitForTimeout(1000); const r = await p.evaluate(() => ({ t: window.__shunt.raceT, s: window.__shunt.state, l: window.__soak.loading() })); if ((!r.l && (r.t > +process.argv[4] || r.s === 'matchEnd')) || Date.now() - t0 > 200000) break; }
+ const t0 = Date.now(); for (;;) { await p.waitForTimeout(1000); const r = await p.evaluate(() => ({ t: window.__shunt.raceT, s: window.__shunt.state, l: window.__soak.loading() })); if ((!r.l && (r.t > +process.argv[4] || r.s === 'matchEnd')) || Date.now() - t0 > 280000) break; }
  const r = await p.evaluate(() => ({ n: window.__soak.new, t: window.__shunt.raceT }));
  console.log('=== ' + tr, r.t.toFixed(0) + 's', r.n.length, 'new programs'); for (const x of r.n) console.log(JSON.stringify(x).slice(0, 700));
  await p.close(); } await b.close(); site.close(); process.exit(0);
