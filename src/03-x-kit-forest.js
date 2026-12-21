@@ -17,6 +17,7 @@
 // Narnia was only a mood reference: nothing here is named after or styled on it.
 const FOREST = {
   road: 8,            // half width of the mossy road (the game's ROAD_W)
+  rootTall: 1.45,     // Great Oak Bend's root arches are this much taller than wide, so the chase camera passes under them
   verge: 18,          // the soft banks sit this far either side of the centre line
   logs: [40, 95], logH: 2.2, logLen: 9,         // Squirrel Woods: log hops (metres into the section, lip height, ramp length)
   hollowLog: 320, hollowLen: 40, hollowR: 12, hollowW: 9,   // ... and the giant hollow log the road runs through
@@ -301,7 +302,7 @@ KITS.forest = function (def) {
     const fl = [0xff7ab8, 0xffe04a, 0xffffff, 0xc58cff, 0xff5a4a];
     for (let q = 0; q < 44; q++) { const a = q / 43 * Math.PI, f = new T.Mesh(new T.SphereGeometry(0.7, 8, 6), basic(fl[q % 5])); f.position.set(Math.cos(a) * w, 13 + Math.sin(a) * w, (rnd2() - 0.5) * 1.6); g.add(f); }
     const bt = cvTex(512, 96, (gx, ww, hh) => { gx.fillStyle = '#2f7a3a'; gx.fillRect(0, 0, ww, hh); gx.fillStyle = '#ffe58a'; gx.font = 'bold 54px Georgia, serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle'; gx.fillText('MAGICAL FOREST', ww / 2, hh / 2 + 3); });
-    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.position.set(0, 11, e ? -0.05 : 0.05); ban.rotation.y = e * Math.PI; g.add(ban); }
+    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.scale.set(0.84, 0.84, 1); ban.position.set(0, 18.6, e ? -0.05 : 0.05); /* (up inside the arch, 12-21: at 11 m it hung right between the chase camera and the cars) */ ban.rotation.y = e * Math.PI; g.add(ban); }
     g.position.set(p.x, p.y, p.z); g.rotation.y = ang; addTo(g);
     // bunting across the village road
     const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([-0.7, 0, 0, 0.7, 0, 0, 0, -1.4, 0], 3)); tri.computeVertexNormals();
@@ -375,8 +376,8 @@ KITS.forest = function (def) {
     g.position.set(oak.x, oy - 0.5, oak.z); g.rotation.y = Math.atan2(oak.tx, oak.tz) - Math.PI / 2; // local x along the road's tangent at the apex = along the secret route
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); addTo(g);
     // root arches over the main road, roots across it
-    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI);
-    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
+    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI); F.rootArchK = [];
+    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.scale.y = F.rootTall; F.rootArchK.push(k); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
     for (const u of [0.32, 0.68]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, F.road * 2 + 6, 8), barkM); m.rotation.set(0, Math.atan2(TAN[k].x, TAN[k].z), Math.PI / 2, 'YXZ'); m.position.set(p.x, p.y - 0.4, p.z); addTo(m); }
   }
 

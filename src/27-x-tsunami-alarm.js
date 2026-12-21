@@ -9,13 +9,14 @@
 TUNING.tsuAlarm = {
   on: 1,
   lead: 11,       // the sirens start and the banner comes up this long before the wave hits (s)
+  big: 2.5,       // ... full size for this long, then it shrinks to a strip at the top, clear of the road (s)
   after: 1.5,     // ... and the banner stays this long after it hits
   siren: 0.9,     // siren loudness
   music: 0.3,     // how far the music may sag under the sirens (0 = not at all, 1 = the old dip to near silence)
 };
 TUNING_RANGES.tsuAlarm = {
   on: [0, 1, 1, 'Wave warning: on'], lead: [3, 20, 0.5, 'Wave warning: before the hit (s)'],
-  siren: [0, 2, 0.05, 'Wave warning: siren loudness'], music: [0, 1, 0.05, 'Wave warning: music sag'],
+  big: [0.5, 12, 0.5, 'Wave warning: full size for (s)'], siren: [0, 2, 0.05, 'Wave warning: siren loudness'], music: [0, 1, 0.05, 'Wave warning: music sag'],
 };
 const tsuAlarm = { el: null, shown: false, wailed: false, nodes: null, phoned: false };
 
@@ -25,6 +26,8 @@ function tsuAlarmEl() {
   const st = document.createElement('style');
   st.textContent = `
 #tsuWarn{position:fixed;left:0;right:0;top:16%;z-index:60;pointer-events:none;display:none;text-align:center;font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif}
+#tsuWarn{transform-origin:50% 0;transition:transform .6s ease,top .6s ease}
+#tsuWarn.slim{top:1%;transform:translateX(-6vw) scale(.36)}
 #tsuWarn .bar{margin:0 auto;width:min(92vw,1100px);background:#c40d0d;color:#fff;border:0.45vmin solid #ffd23f;box-shadow:0 0 4vmin rgba(255,40,20,.75);animation:tsuPulse .5s steps(1,end) infinite}
 #tsuWarn .stripe{height:2.2vmin;background:repeating-linear-gradient(-45deg,#ffd23f 0 2.2vmin,#111 2.2vmin 4.4vmin);animation:tsuSlide .6s linear infinite}
 #tsuWarn .big{font-size:9vmin;font-weight:900;letter-spacing:.06em;line-height:1.05;padding:1.2vmin 2vmin .2vmin;text-shadow:0 .5vmin 0 #5a0000}
@@ -79,6 +82,7 @@ tsunamiLook = function (rel, dt) {
   if (!C.on || !curTrack || curTrack.theme !== 'beach') { tsuAlarmShow(false); return; }
   const live = rel >= -C.lead && rel < C.after && (state === 'race' || netClient);
   tsuAlarmShow(live);
+  if (live) tsuAlarmEl().classList.toggle('slim', rel > -C.lead + C.big);
   if (live && !tsuAlarm.wailed) {
     tsuAlarm.wailed = true; tsuSirenStart(C.lead + 4);
     if (!netClient && typeof chopperRiders === 'function' && typeof phoneSend === 'function') for (const p of chopperRiders()) phoneSend(p, { t: 'msg', text: '🚨 TSUNAMI WARNING! The wave is coming in!' });

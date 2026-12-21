@@ -77,6 +77,10 @@ TUNING.camera = {
   hillAhead: 25,         // metres ahead it checks the road height...
   hillBlend: 0.4,        // ...and how much it aims towards that height
   hillScan: 40,          // metres ahead it reads for climbs and drops
+  crestSee: 1,           // 1 = tilts up in time to look over the brow of a hill at the leader going down the far side
+  crestAhead: 1.2,       // ...looking this far ahead of the leader (s)
+  crestClear: 3,         // ...the line of sight clears the brow by this much (m)
+  crestPitch: 1.05,      // ...and it never tilts further than this for it (radians)
   clearance: 6,          // never closer than this many metres above the road under it
   liftSpring: 4,         // how quickly it lifts clear of a hill
   onlyChase: 1,          // 1 = a plain chase cam right behind the cars for the whole race (Quentin 12-18); 0 = Director shots, camera tracks and cues
@@ -115,7 +119,7 @@ TUNING.camera = {
   mountainPitch: 0.62,
   splitPitch: 1.0,       // Split shot (cars on a shortcut and on the road): tilt
   splitDist: 55,         // ...and how far back at least
-  splitOff: 4,           // a car this many metres past the verge counts as off the road
+  splitOff: 9,           // a car this many metres past the verge counts as off the road
   duelClose: 14,         // how close it gets when only two cars are left
   // High (the old cinematic)
   tiltStraight: 0.8,
@@ -169,6 +173,10 @@ TUNING_RANGES.camera = {
   hillAhead: [0, 80, 1, 'Hill look-ahead'],
   hillBlend: [0, 1, 0.05, 'Aim towards hill ahead'],
   hillScan: [10, 100, 1, 'Reads climbs this far ahead'],
+  crestSee: [0, 1, 1, 'Looks over the brow of a hill (1 = on)'],
+  crestAhead: [0, 3, 0.1, 'Looks over the brow: this early (s)'],
+  crestClear: [0, 15, 0.5, 'Looks over the brow: clears it by (m)'],
+  crestPitch: [0.5, 1.4, 0.01, 'Looks over the brow: steepest tilt'],
   clearance: [0, 30, 1, 'Height above the road'],
   liftSpring: [0.5, 10, 0.1, 'Lift speed over hills'],
   onlyChase: [0, 1, 1, 'Chase cam only (1 = whole race behind the cars)'],
@@ -630,6 +638,27 @@ function wantShot(style, rd, speedK, dt, info) {
   return s;
 }
 
+// The tilt it takes to see the leader (now, and where it will be in a moment) over the road behind it. Going over
+// the brow of a hill, a plain chase angle leaves the cars hidden below the edge with the camera down at road level
+// (12-21: Volcano Run's drop off the rim). Only the road under the line of sight counts, not a bend off to the side.
+function camCrestPitch(leadIdx, leadSpeed) {
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), flat = camDist * Math.cos(camPitch), wide = ROAD_W + SHOULDER;
+  let need = 0;
+  for (const ahead of [0, leadSpeed * CT.crestAhead]) {
+    const kq = Math.round(leadIdx + ahead / SPACING), q = P[((kq % N) + N) % N], qy = (q.y || 0) + 1;
+    const along = (q.x - camTarget.x) * fx + (q.z - camTarget.z) * fz, total = along + flat; // level distance from the camera to it
+    if (total < 15) continue;
+    for (let m = 8; m < total * 1.3; m += 8) {
+      const s = P[(((kq - Math.round(m / SPACING)) % N) + N) % N], dx = q.x - s.x, dz = q.z - s.z, d = dx * fx + dz * fz;
+      if (d < 8) continue;
+      if (d > total || Math.abs(dx * fz - dz * fx) > wide) break;
+      const y = qy + ((s.y || 0) + CT.crestClear * (1 + d / total) - qy) * total / d; // camera height that looks over this bit of road
+      need = Math.max(need, Math.atan2(y - camTarget.y, flat));
+    }
+  }
+  return Math.min(need, CT.crestPitch);
+}
+
 function steerCamera(dt, leadIdx, leadSpeed, info) {
   const style = settings.cam;
   camT += dt;
@@ -647,9 +676,14 @@ function steerCamera(dt, leadIdx, leadSpeed, info) {
   camRd.turnDir = raw.turnDir; camSideT += dt;
   const shot = wantShot(style, camRd, speedK, dt, info || { alive: 4, danger: 0 });
   const d = style === 'director';
+  let brow = 1; // over the brow of a hill: tilt up to keep the leader in sight, and quickly enough to matter
+  if (d && CT.crestSee && CT.onlyChase && camDir.shot === 'chase' && state === 'race') {
+    const need = camCrestPitch(leadIdx, leadSpeed);
+    if (need > shot.pitch) { shot.pitch = need; if (need > camPitch + 0.05) brow = 2.2; }
+  }
   const quick = d && camDir.shot === 'hurry' ? 2.5 : 1; // the hurry-up shot has to get there in time
   // eased glides: a spring with momentum, so every move starts gently and settles gently
-  let wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick;
+  let wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick * brow;
   // riding the camera track: follow it tightly (easing in over the first second and a half)
   if (shot.rail) { const k = Math.min(1, camDir.t / 1.5); wy += (CT.railFollow - wy) * k; wp += (CT.railFollow - wp) * k; }
   camRailNow.riding = !!shot.rail;
@@ -785,7 +819,7 @@ function updateCamera(dt) {
     camCutMid = cut && cut.mid && cut.cars && cut.cars.length ? cut.mid : null;
     if (camCutMid) off = cut.cars.length;
     else if (alive.length > 1) for (const c of alive) { const n = nearestOnTrack(c.pos.x, c.pos.z); if (n.d > ROAD_W + (SH[n.i] || SHOULDER) + CT.splitOff) off++; }
-    camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 0.7, dt);
+    camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 1.4, dt);
     const leadSpeed = lead.vel.length();
     // the camera track's spot for the pack's place on the loop (slides smoothly, wraps round)
     const rk = settings.cam === 'director' && camRailKeys();
@@ -863,6 +897,8 @@ function updateCamera(dt) {
     gy = gy * (1 - CT.leaderPull) + camGroundY(lead.idx) * CT.leaderPull;
     wantY = gy + (camGroundY(lead.idx + CT.hillAhead / SPACING) - gy) * CT.hillBlend;
     wantY += (camGroundY(last.idx) - wantY) * camAimBias;
+    // cars up on something above the road (Starport's ship decks, the roof routes): aim that much higher, so the camera isn't left skimming it
+    let up = 0; for (const c of alive) up += Math.max(0, Math.min(12, Math.max(c.gy || 0, (c.gy || 0) + (c.air ? 0 : c.y || 0)) - camGroundY(c.idx))); wantY += up / alive.length;
     // anchored on the shortcut's middle while cars are on it
     if (camCutMid && camSplit > 0.01) { tx += (camCutMid.x - tx) * camSplit * 0.5; tz += (camCutMid.z - tz) * camSplit * 0.5; }
     // the eruption shot: the aim leans towards the crater going off, and the crater stays in the picture
