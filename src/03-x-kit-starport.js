@@ -369,7 +369,8 @@ KITS.starport = function (def) {
         if (i < n) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
       }
       const geo = arr => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(arr, 3)); q.setIndex(idx); q.computeVertexNormals(); return q; };
-      addTo(new T.Mesh(geo(top), wingM)); addTo(new T.Mesh(geo(under), sideM));
+      const tg = geo(top), tuv = []; for (let i = 0; i <= n; i++) { const sv = g.len * i / n, [m, w] = spWingHalf(g, sv); tuv.push((m - w) / 14 + 0.5, sv / 14, (m + w) / 14 + 0.5, sv / 14); } // (in metres, so the plating in 35-look-starport.js)
+      tg.setAttribute('uv', new T.Float32BufferAttribute(tuv, 2)); const tm = new T.Mesh(tg, wingM); tm.userData.wingTop = 1; addTo(tm); addTo(new T.Mesh(geo(under), sideM));
       for (const e of edges) addTo(new T.Mesh(geo(e), hazM));
       // nav lights along both edges (red left, green right), blinking in 28-starport.js
       for (let i = 1; i < 6; i++) { const sv = g.len * i / 6, [m, w] = spWingHalf(g, sv);
@@ -425,7 +426,7 @@ KITS.starport = function (def) {
   for (const g of S.gaps) {
     const f = new T.Group(); f.position.set(g.x, P[g.k0].y, g.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[g.k0]), Math.atan2(g.tx, g.tz), 0); addTo(f); // local +z = along the road, +x = right
     const W = 2 * edgeW(g.k0), K = S.kick, L = S.lip, tilt = Math.atan(L / K);
-    const ramp = new T.Mesh(boxGeo, kickM); ramp.scale.set(W, 0.4, K / Math.cos(tilt)); ramp.position.set(0, L / 2 - 0.2, -K / 2); ramp.rotation.x = -tilt; ramp.castShadow = ramp.receiveShadow = true; f.add(ramp);
+    const ramp = new T.Mesh(boxGeo, kickM); ramp.scale.set(W, 0.4, K / Math.cos(tilt)); ramp.position.set(0, L / 2 - 0.2, -K / 2); ramp.rotation.x = -tilt; ramp.castShadow = ramp.receiveShadow = true; ramp.userData.kickRamp = 1; f.add(ramp);
     for (let c = 0; c < 4; c++) for (const s of [-1, 1]) { // yellow chevrons pointing over the gap
       const z = -K + 1.6 + c * 2.2, y = L * (z + K) / K + 0.05;
       const ch = new T.Mesh(boxGeo, chevM); ch.scale.set(3.2, 0.05, 0.7); ch.position.set(s * 1.8, y, z); ch.rotation.set(-tilt, s * 0.6, 0); f.add(ch);
@@ -506,7 +507,7 @@ KITS.starport = function (def) {
     for (let a = 0; a < 8; a++) { const arm = new T.Mesh(boxGeo, darkM); arm.scale.set(4, 3, 30); arm.position.set(Math.sin(a * Math.PI / 4) * 52, -1, Math.cos(a * Math.PI / 4) * 52); arm.rotation.y = a * Math.PI / 4; arm.userData.shell = 1; g.add(arm);
       const l = new T.Mesh(new T.SphereGeometry(1.4, 10, 6), glow(a % 2 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(Math.sin(a * Math.PI / 4) * 66, -1, Math.cos(a * Math.PI / 4) * 66); l.userData.shell = 1; g.add(l); }
     const bay = new T.Mesh(new T.CircleGeometry(12, 24), glow(0xffd23f, { side: T.DoubleSide })); bay.rotation.x = Math.PI / 2; bay.position.y = -5.1; g.add(bay);
-    const beam = new T.Mesh(new T.CylinderGeometry(10, 16, 60, 24, 1, true), glow(0xffd23f, { transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = -35; g.add(beam);
+    const beam = new T.Mesh(new T.CylinderGeometry(10, 16, 60, 24, 1, true), glow(0xffd23f, { transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = -35; beam.userData.dropBeam = 1; g.add(beam);
     g.position.set(cx, 70, cz);
     S.mother = { g, bay, beam, home: { x: cx, z: cz }, y: 70 }; // it flies ahead of the pack (28-starport.js)
   }
