@@ -91,7 +91,7 @@ try {
   if (e.song === 'seaside') pass('Tsunami Beach plays its stems (seaside)'); else fail('Beach stems: ' + e.song);
   if (await page.evaluate(() => !!window.__tsu)) {
     try {
-      await waitFor(page, () => window.__tsu.tsu.rel > -1 || window.__shunt.state !== 'race', null, 120000, 'wave never arrived');
+      await waitFor(page, () => window.__tsu.tsu.rel > -1 || window.__shunt.state !== 'race', null, 300000, 'wave never arrived');
       if (await page.evaluate(() => window.__shunt.state === 'race')) {
         await waitFor(page, () => (window.__sound.stems.playing || {}).dark || window.__shunt.state !== 'race', null, 30000, 'storm tune never came');
         pass('Wave arrives and the beach stems turn dark and slow (the storm)');

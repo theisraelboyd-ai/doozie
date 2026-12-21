@@ -27,6 +27,7 @@ try {
   await host.evaluate(() => { const s = window.__shunt.settings; s.slots = ['keys', 'cpu', 'cpu', 'cpu']; s.gfx = 'low'; s.mode = 'knockout'; window.__shunt.startMatch(); });
   await waitFor(host, () => window.__shunt.state === 'race', null, 20000, 'the race never started');
   await host.keyboard.down('KeyW'); await host.waitForTimeout(1500);
+  await host.evaluate(() => new Promise(r => { let n = 25; const f = () => (--n > 0 ? requestAnimationFrame(f) : r()); f(); })); // slow test graphics: count frames, not seconds
   await host.keyboard.press('Backquote');
   await host.keyboard.up('KeyW');
   try {

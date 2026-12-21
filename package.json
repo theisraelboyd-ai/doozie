@@ -8,6 +8,7 @@
     "dev": "node tools/dev-server.mjs",
     "test": "node build.mjs && node tests/feel.mjs && node tests/guest.mjs && node tests/smoke.mjs && node tests/net-join.mjs && node tests/chopper.mjs && node tests/tsunami.mjs && node tests/smash.mjs && node tests/beach-sign.mjs && node tests/beach-roofs.mjs && node tests/beach-shanties.mjs && node tests/dunes.mjs && node tests/starport.mjs && node tests/volcano.mjs && node tests/thistle.mjs && node tests/weapons.mjs && node tests/ground-hits.mjs && node tests/scenery-weapons.mjs && node tests/sound.mjs && node tests/ai-ko.mjs && node tests/pad.mjs && node tests/cam-rail.mjs && node tests/models.mjs && node tests/forest.mjs && node tests/showroom.mjs && node tests/wreck.mjs && node tests/vehicles.mjs && node tests/phone-pad.mjs",
     "lint": "node tools/lint.mjs",
+    "soak": "node build.mjs && node tools/soak.mjs",
     "playtest": "node build.mjs && node tools/playtest.mjs playtest-out"
   },
   "dependencies": {
