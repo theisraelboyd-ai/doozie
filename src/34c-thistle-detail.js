@@ -215,8 +215,6 @@ function th2Build(def, D) {
       add(G.cone4, 0xb71c1c, [0, ky + 14.2, KW / 2 + 0.35], [4.24, 1.6, 0.07], [Math.PI, Math.PI / 4, 0], K.cloth);
       add(B, 0xfdd835, [0, ky + 22, KW / 2 + 0.42], [2.6, 2.6, 0.06], [0, 0, Math.PI / 4], K.cloth);
       add(B, 0xfdd835, [0, ky + 27 - 0.4, KW / 2 + 0.41], [6, 0.4, 0.06], null, K.cloth);
-      // a path down the mound to the gate
-      add(B, 0xcdb58a, [0, MT / 2 - 0.2, CR + 12], [5, 0.4, 22], [-0.38, 0, 0], K.dirt);
       piece(P2, x, y, z, toTown);
       st.keep = [Math.round(x), Math.round(z)];
     }
@@ -380,7 +378,10 @@ function th2Build(def, D) {
     cellList.sort((p, q) => p[0] - q[0]); // the fields nearest the lane first (the cap only ever trims the far ones)
     for (const [, iu, iv] of cellList) {
       const cu = (iu + 0.5) * CU, cv = (iv + 0.5) * CV, [cx, cz] = toW(cu, cv);
-      const r = lookRand('field' + iu + ',' + iv), ty = pickType(r());
+      const r = lookRand('field' + iu + ',' + iv);
+      // (audit 12-21: rows of crops on the steep outer hills broke into floating dashes; steep fields are orchards or pasture)
+      let steep = 0; for (const [ox, oz] of [[0, 0], [-20, -15], [20, -15], [-20, 15], [20, 15]]) { const x = cx + ox, z = cz + oz; steep = Math.max(steep, Math.hypot(gy(x + 3, z) - gy(x - 3, z), gy(x, z + 3) - gy(x, z - 3)) / 6); }
+      let ty = pickType(r()); if (steep > 0.16 && ty[2] && ty[0] !== 'orchard') ty = r() < 0.5 ? TYPES[6] : TYPES[7];
       fieldOf.set(iu + ',' + iv, ty[0]);
       const along = r() < 0.5, tint = () => { const j = 0.96 + r() * 0.06; return new T.Color(j, j, j).getHex(); };
       const fieldTint = ty[0] === 'barley' ? 0xc4cc96 : 0xffffff;
@@ -400,6 +401,7 @@ function th2Build(def, D) {
           if (segs > CAP || !free(x, z, 2.2, 5)) continue;
           const h0 = gy(x - dU[0] * L / 2, z - dU[1] * L / 2), h1 = gy(x + dU[0] * L / 2, z + dU[1] * L / 2);
           const geo = ty[0] === 'barley' ? 'wheat' : ty[0];
+          { const cw = along ? toW(0, 1) : toW(1, 0), hw = 1.9; if (Math.abs(gy(x + cw[0] * hw, z + cw[1] * hw) - gy(x - cw[0] * hw, z - cw[1] * hw)) > 0.7) continue; } // too much side slope for a flat row
           rows[geo].push([x, (h0 + h1) / 2 - 0.14, z, ry, 1, 1, 1, -Math.atan2(h1 - h0, L), ty[0] === 'barley' ? fieldTint : rowTint]);
           segs++; placedAny = true;
         }
@@ -524,7 +526,7 @@ function th2Build(def, D) {
     batch(flowerGeo, blooms, { name: 'flowers', shadow: false, cell: 320 });
     batch(fernGeo, ferns, { name: 'ferns', shadow: false, cell: 320 });
     // puddles: in the lane's ruts out in the country, and on the courtyard cobbles (they mirror the sky)
-    const pm = new T.MeshStandardMaterial({ color: 0x8a96a2, roughness: 0.06, metalness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const pm = new T.MeshStandardMaterial({ color: 0x5c656e, roughness: 0.1, metalness: 0.2, envMapIntensity: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const pg = new T.CircleGeometry(1, 18); pg.rotateX(-Math.PI / 2);
     { const pp = pg.attributes.position; for (let i = 1; i < pp.count; i++) { const x = pp.getX(i), z = pp.getZ(i), a = Math.atan2(z, x), f = 1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5); pp.setXYZ(i, x * f, 0, z * f); } }
     const pud = [], rp = lookRand('puddles');
@@ -534,10 +536,10 @@ function th2Build(def, D) {
       const lat = (rp() < 0.5 ? -1 : 1) * (4.75 + (rp() - 0.5) * 1.6), p = trackPoint(k, lat);
       pud.push([p.x, P[k].y + 0.075, p.z, Math.atan2(TAN[k].x, TAN[k].z), 0.6 + rp() * 0.4, 1, 0.9 + rp() * 1.1]);
     }
-    for (let n = 0; n < 70; n++) {
+    for (let n = 0; n < 28; n++) {
       const a = rp() * 6.283, rr = TB.ISLE + 4 + rp() * (TB.CY - TB.ISLE - 8), x = TW.x + Math.cos(a) * rr, z = TW.z + Math.sin(a) * rr;
       if (thOnGRoad(x, z, 1) || laneD(x, z) < TB.HALF + 1) continue;
-      pud.push([x, 0.045, z, rp() * 6, 1 + rp() * 2, 1, 0.8 + rp() * 2.2]);
+      pud.push([x, 0.045, z, rp() * 6, 0.8 + rp() * 1.0, 1, 0.6 + rp() * 0.9]);
     }
     batch(pg, pud, { name: 'puddles', mat: pm, shadow: false, cell: 800 });
     // the courtyard cobbles: two rings of flagstone gutters and straw dropped off the carts (flat, so you drive over them)
@@ -575,7 +577,7 @@ function th2Build(def, D) {
       const am = a + seg / 2; if (nearGate(am)) continue;
       const out = face(Math.cos(am), Math.sin(am));
       if (si % 6 === 2) { const [x, z] = at(am, wr + 2.62); bannerL[(si / 6 | 0) % 4].push([x, 13.4, z, out]); }
-      if (si % 4 === 1) { const [x, z] = at(am, wr + 1.35); guards.push([x, TB.WALL_H, z, out + (rt() - 0.5) * 0.8, 1, 1, 1, 0, 0xffffff]); }
+      if (si % 4 === 1) { const [x, z] = at(am, wr + 1.35); guards.push([x, TB.WALL_H, z, out + (rt() - 0.5) * 0.8, 1.5, 1.5, 1.5, 0, 0xffffff]); } // (guards 1.5x: at life size they hid behind the big merlons)
       if (rt() < 0.35) { // ivy climbing the outer face
         const w = 1.5 + rt() * 3, h = 4 + rt() * 8, u0 = (rt() - 0.5) * 3;
         for (let i = 0; i < 10 + h; i++) {
