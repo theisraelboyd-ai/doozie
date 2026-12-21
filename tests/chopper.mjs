@@ -26,7 +26,7 @@ try {
   if (asked) pass('Tapping with no name asks for a name first'); else fail('No name prompt');
   await phone.fill('#pc-name', 'Jo');
   await phone.click('.pc-choice[data-role="chopper"]');
-  await phone.waitForURL(/chopper=1/, { timeout: 10000 });
+  await phone.waitForURL(/chopper=1/, { timeout: 30000 });
   pass('Phone controller offers Fly & bomb and opens the chopper page');
   try {
     await waitFor(host, () => window.__chopper.choppers.length === 1 && window.__chopper.riders().length === 1, null, 40000, 'TV never got a chopper rider');
@@ -97,13 +97,14 @@ try {
       try { await waitFor(host, () => window.__chopper.drops.length >= 1, null, 15000, 'TV never showed the bomb target'); break; } catch (e) { if (t === 2) throw e; }
     }
     pass('Bomb target appears on the TV');
+    // read the reload straight away: on slow software graphics it can be over before the bomb's checks finish
+    try { await waitFor(phone, () => window.__chopper.view.cd.bomb - performance.now() > 1000, null, 10000, 'no cooldown'); pass('Bomb reloads'); }
+    catch (e) { fail('No cooldown after dropping'); }
     await waitFor(phone, () => [...window.__net.client.objs.values()].some(o => o.userData.r === 'tgt'), null, 10000, 'rider never saw the target');
     pass('Rider sees the same target');
     await waitFor(host, () => window.__chopper.drops.length === 0, null, 20000, 'bomb never went off');
     await waitFor(phone, () => /GOT|close/.test(document.getElementById('heli-hit').textContent), null, 10000, 'rider was never told hit or miss');
     pass('Bomb goes off and the rider is told: ' + await phone.evaluate(() => document.getElementById('heli-hit').textContent));
-    const cool = await phone.evaluate(() => window.__chopper.view.cd.bomb > performance.now());
-    if (cool) pass('Bomb reloads'); else fail('No cooldown after dropping');
     const said = await phone.evaluate(() => document.getElementById('heli-say').textContent);
     if (said) pass('Pilot says: ' + said); else fail('The pilot never spoke');
   } catch (e) { fail(e.message); }

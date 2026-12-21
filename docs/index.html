@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":213,"date":"2026-12-21","name":"Tsunami Beach look pass: detailed seaside props, a new rolling tsunami wave that washes over the road, and a Blender-rendered sky and coastline"};
+const BUILD = {"n":216,"date":"2026-12-21","name":"Cars get liveries (racing stripes, darker lower body, side flashes), the van gets rear windows and doors, missiles and bullets leave from the roof weapon, and the title screen car pictures show the real cars with wheels"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -18561,6 +18561,165 @@ window.__tsuP = k => ({ x: P[k].x, y: P[k].y, z: P[k].z, tx: TAN[k].x, tz: TAN[k
 // dev builds: Shift+W starts the wave sequence now
 addEventListener('keydown', e => { if (IS_DEV && e.shiftKey && e.code === 'KeyW' && tsu.on && tsu.rel < -TUNING.tsunami.clueLead) window.__tsu.now(); });
 
+// ===== src/27-w-tsunami-water.js =====
+// ---------- Tsunami Beach: water that pushes things (Quentin 12-21: "it's the interactive elements on the
+// cars and objects that we need now") ----------
+// Behind the wave front there is now real moving water for a few seconds: a surge a couple of metres deep
+// right behind the front, thinning out further back, that runs inland at most of the wave's speed and
+// bends round high ground (water runs downhill), then drains back out to sea. Everything low down feels it:
+//   cars     are dragged along with the water (the deeper, the harder), lose grip, and in deep water they
+//            lift off and float, bob and slowly turn until it drains and they settle back on the road
+//   objects  the loose beach huts on the road are carried and bob, the moored boats are lifted and washed
+//            up the beach, the beach balls float off on the surge instead of vanishing
+//   splashes a big splash when a car drops into the surge, spray where cars plough through it
+// High ground (the cliffs, the mansion roofs) stays dry. The wave's look, timing and hits are unchanged
+// (27-tsunami.js); this only adds the water's push afterwards. Host only (viewers get the cars' positions).
+TUNING.tsuWater = {
+  on: 1,
+  depth: 2.4,     // surge depth just behind the front, metres
+  carry: 0.6,     // how fast the surge runs inland (x the wave's speed)
+  drag: 1.6,      // how hard moving water drags a car along (per second, in deep water)
+  float: 1,       // how high cars float in deep water (x)
+  lift: 0.9,      // water this deep (m) starts to lift a car off its wheels
+  backwash: 9,    // how fast the water runs back out to sea afterwards, m/s
+  last: 9,        // seconds the surge lasts behind the front before it has drained to the flood
+};
+TUNING_RANGES.tsuWater = {
+  on: [0, 1, 1, 'Wave water: pushes cars (1 = on)'], depth: [0.5, 5, 0.1, 'Wave water: surge depth (m)'], carry: [0, 1.2, 0.05, 'Wave water: surge speed (x wave)'],
+  drag: [0, 5, 0.1, 'Wave water: drag on cars'], float: [0, 2, 0.05, 'Wave water: car float height'], lift: [0.2, 3, 0.05, 'Wave water: depth that floats a car'],
+  backwash: [0, 15, 0.5, 'Wave water: backwash speed'], last: [3, 20, 0.5, 'Wave water: seconds it lasts'],
+};
+
+const TW = { flow: { x: 0, z: 0, d: 0 } };
+// the surge at a point, now: depth above the ground (m) and the water's velocity (m/s), in TW.flow
+function tsuWaterAt(x, z, ground) {
+  const W = TUNING.tsuWater, C = TUNING.tsunami, out = TW.flow, rel = tsu.rel;
+  out.x = out.z = out.d = 0;
+  if (!W.on || !tsu.on || !tsu.wave || rel < 0 || rel > W.last + 8) return out;
+  const g = ground == null ? BEACH.groundH(x, z) : ground;
+  const behind = tsuFront(rel) - tsuAlong(x, z);
+  // the surge: deep just behind the front, thinner further back, draining away after `last` seconds;
+  // it can't climb the cliffs (gone by 5 m above the beach)
+  const fade = 1 - smooth01((rel - W.last * 0.6) / (W.last * 0.55));
+  const decay = Math.exp(-Math.max(0, behind) / 110);
+  let d = behind > 0 ? W.depth * smooth01(behind / 6) * (0.35 + 0.65 * decay) * fade : 0;
+  d *= 1 - smooth01((g - 1.5) / 3.5);
+  // and the sea itself, where it has flooded back in
+  const sea = BEACH.water ? BEACH.water.position.y - g : 0;
+  out.d = Math.max(d, sea > 0 && rel > 1 ? Math.min(sea, 3) : 0, 0);
+  if (out.d < 0.02) return out;
+  // the flow: inland behind the front, bending downhill round high ground, then back out to sea
+  const sp = behind > 0 ? W.carry * C.speed * (0.3 + 0.7 * decay) * fade : 0;
+  const e = 3, gx = (BEACH.groundH(x + e, z) - BEACH.groundH(x - e, z)) / (2 * e), gz = (BEACH.groundH(x, z + e) - BEACH.groundH(x, z - e)) / (2 * e);
+  let fx = tsu.dir.x * sp - gx * sp * 1.6, fz = tsu.dir.z * sp - gz * sp * 1.6;
+  const back = smooth01((rel - W.last * 0.75) / 2) * (1 - smooth01((rel - W.last - 4) / 4)) * W.backwash * Math.min(1, out.d / 0.4);
+  fx -= tsu.dir.x * back + gx * back * 0.8; fz -= tsu.dir.z * back + gz * back * 0.8;
+  const m = Math.hypot(fx, fz), cap = Math.max(sp, back) * 1.1 + 0.01;
+  if (m > cap) { fx *= cap / m; fz *= cap / m; }
+  out.x = fx; out.z = fz;
+  return out;
+}
+const tsuWaterLive = () => TUNING.tsuWater.on && tsu.on && !netClient && tsu.rel >= 0 && tsu.rel < TUNING.tsuWater.last + 8 && curTrack && curTrack.theme === 'beach';
+
+// cars: once a physics tick, after the jump/landing maths: drag with the water, float in deep water
+const twBaseVertical = carVerticalTick;
+carVerticalTick = function (car, dt) {
+  twBaseVertical(car, dt);
+  if (!tsuWaterLive() || !car.alive || car.falling) { car.twFloat = 0; return; }
+  const W = TUNING.tsuWater, f = tsuWaterAt(car.pos.x, car.pos.z, car.gy || 0), d = f.d - Math.max(0, car.y || 0);
+  const moving = Math.min(1, Math.hypot(f.x, f.z) / 3); // still flood water (after the surge) is 27-tsunami.js's floodDrive
+  car.twDepth = f.d * moving;
+  if (d <= 0.05) { car.twFloat = 0; return; }
+  // dragged along: the deeper the water over the wheels, the more it wins over the tyres
+  const k = W.drag * Math.min(1, d / W.lift) * moving, a = 1 - Math.exp(-k * dt);
+  car.vel.x += (f.x - car.vel.x) * a; car.vel.y += (f.z - car.vel.y) * a;
+  // floating: lifted off the wheels, bobbing, slowly turning
+  const fl = Math.min(1.6, Math.max(0, f.d - W.lift) * 0.8) * W.float * moving;
+  if (fl > 0.04) {
+    if (!car.twFloat) car.twSpin = (Math.random() - 0.5) * 1.4;
+    car.twFloat = fl;
+    const t = performance.now() / 1000, want = fl + Math.sin(t * 2.4 + (car.id || 0) * 1.7) * 0.12;
+    car.y = (car.y || 0) + (want - (car.y || 0)) * Math.min(1, dt * 5); car.vy = 0;
+    car.air = car.y > 0.15; car.load = car.air ? 0 : 0.5;
+    car.h += car.twSpin * dt * Math.min(1, fl / 0.6);
+  } else car.twFloat = 0;
+};
+// wading: less grip and top speed in shallow surge (deep water floats the car anyway)
+const twBaseDrive = driveCar;
+driveCar = function (car, inp, dt) {
+  const d = car.twDepth || 0;
+  if (!(tsuWaterLive() && d > 0.15 && !car.twFloat)) return twBaseDrive(car, inp, dt);
+  const F = TUNING.feel, k = Math.min(1, d / TUNING.tsuWater.lift), was = [F.topSpeed, F.vergeTop, F.tyreGrip, F.grip];
+  F.topSpeed *= 1 - 0.4 * k; F.vergeTop *= 1 - 0.4 * k; F.tyreGrip *= 1 - 0.45 * k; F.grip *= 1 - 0.45 * k;
+  try { twBaseDrive(car, inp, dt); } finally { [F.topSpeed, F.vergeTop, F.tyreGrip, F.grip] = was; }
+};
+
+// objects and splashes: once a frame, after the wave's own tick
+function tsuWaterTick(dt) {
+  if (!tsuWaterLive()) return;
+  const B = BEACH, t = performance.now() / 1000;
+  // splashes: dropping into the surge, and spray where cars plough through it
+  for (const c of activeCars()) {
+    if (!c.alive || c.falling) { c.twWas = 0; continue; }
+    const d = c.twDepth || 0, gy = (c.gy || 0);
+    if (d > 0.5 && (c.twWas || 0) < 0.2) { burst(c.pos.x, gy + d, c.pos.z, 0xe8f8ff, 18, 8, 9, 0.8); sfx('splash', c, 0.8); }
+    c.twWas = d;
+    if (d > 0.3) {
+      const f = tsuWaterAt(c.pos.x, c.pos.z, gy), rv = Math.hypot(c.vel.x - f.x, c.vel.y - f.z);
+      if (rv > 4 && Math.random() < dt * (6 + rv * 0.6)) burst(c.pos.x + (Math.random() - 0.5) * 2, gy + Math.min(d, (c.y || 0) + 0.6), c.pos.z + (Math.random() - 0.5) * 2, 0xdff6ff, 3, 2 + rv * 0.2, 4, 0.5);
+    }
+  }
+  // the loose beach huts on the road are carried along and bob
+  for (const h of tsu.debris) {
+    const g0 = h.g.position.y, f = tsuWaterAt(h.x, h.z, g0);
+    if (f.d < 0.2) continue;
+    const a = 1 - Math.exp(-dt * 1.1 * Math.min(1, f.d / 1.2));
+    h.vx += (f.x - h.vx) * a; h.vz += (f.z - h.vz) * a;
+    h.g.position.y = g0 + Math.min(1.2, f.d * 0.45) + Math.sin(t * 1.9 + h.k) * 0.12 * Math.min(1, f.d);
+    h.g.rotation.z = Math.sin(t * 1.3 + h.k) * 0.12 * Math.min(1, f.d); h.spin += (Math.random() - 0.5) * dt * f.d * 0.6;
+  }
+  // the moored boats are lifted and washed up the beach (a way at most), turning side on to the flow
+  for (const b of B.boats) {
+    if (b.twHome == null) b.twHome = { x: b.x, z: b.z, floor: b.floor, ry: b.g.rotation.y };
+    const gr = B.groundH(b.x, b.z), f = tsuWaterAt(b.x, b.z, gr);
+    if (f.d < 0.4) continue;
+    if (b.twVx == null) { b.twVx = 0; b.twVz = 0; }
+    const a = 1 - Math.exp(-dt * 1.5);
+    b.twVx += (f.x - b.twVx) * a; b.twVz += (f.z - b.twVz) * a;
+    const nx = b.x + b.twVx * dt, nz = b.z + b.twVz * dt;
+    const nr = nearestOnTrack(nx, nz), onRoad = Math.hypot(nx - P[nr.i].x, nz - P[nr.i].z) < ROAD_W + SH[nr.i] + 3; // washed up on the verge, never across the road (cars would drive through it)
+    if (Math.hypot(nx - b.twHome.x, nz - b.twHome.z) < 55 && !onRoad) { b.x = nx; b.z = nz; } else { b.twVx *= 0.5; b.twVz *= 0.5; }
+    b.g.position.x = b.x; b.g.position.z = b.z; b.floor = B.groundH(b.x, b.z);
+    b.g.position.y = Math.max(b.floor + 0.3, gr + f.d - 0.3);
+    const sp = Math.hypot(b.twVx, b.twVz);
+    if (sp > 1) { const want = Math.atan2(b.twVx, b.twVz) + Math.PI / 2; let dy = want - b.g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.g.rotation.y += dy * Math.min(1, dt * 0.8); }
+    b.g.rotation.z = Math.sin(t * 2.1 + b.ph) * 0.15; b.g.rotation.x = Math.sin(t * 1.7 + b.ph) * 0.08;
+    if (sp > 6 && Math.random() < dt * 5) burst(b.x, b.g.position.y + 0.5, b.z, 0xffffff, 3, 4, 4, 0.5);
+  }
+  // the beach balls float off on the surge (27-tsunami.js hides them as it passes: show them again)
+  for (const b of B.balls) {
+    if (!b.swept) continue;
+    if (!b.tw) { b.tw = { x: b.x, z: b.z, vx: 0, vz: 0 }; b.m.visible = true; }
+    const w = b.tw, gr = B.groundH(w.x, w.z), f = tsuWaterAt(w.x, w.z, gr), a = 1 - Math.exp(-dt * 2.5 * Math.min(1, f.d / 0.3 + 0.05));
+    w.vx += (f.x - w.vx) * a; w.vz += (f.z - w.vz) * a;
+    if (f.d < 0.05) { w.vx *= Math.exp(-dt * 3); w.vz *= Math.exp(-dt * 3); }
+    w.x += w.vx * dt; w.z += w.vz * dt;
+    b.m.position.set(w.x, gr + Math.max(0, f.d) + 0.45 + Math.sin(t * 3 + b.ph) * 0.08, w.z);
+    b.m.rotation.x += w.vz * dt / 0.6; b.m.rotation.z -= w.vx * dt / 0.6;
+  }
+}
+const twBaseBeachTick = beachTick;
+beachTick = function (dt, t) { twBaseBeachTick(dt, t); tsuWaterTick(dt); };
+// a new wave: the boats go back to their moorings, the balls back on the sand
+const twBaseReset = tsunamiReset;
+tsunamiReset = function () {
+  for (const b of BEACH.boats) if (b.twHome) { b.x = b.twHome.x; b.z = b.twHome.z; b.floor = b.twHome.floor; b.g.position.x = b.x; b.g.position.z = b.z; b.g.rotation.y = b.twHome.ry; b.twVx = b.twVz = 0; }
+  for (const b of BEACH.balls) b.tw = null;
+  for (const c of cars) { c.twFloat = 0; c.twDepth = 0; c.twWas = 0; }
+  return twBaseReset.apply(this, arguments);
+};
+window.__tsuWater = { at: (x, z) => Object.assign({}, tsuWaterAt(x, z)) };
+
 // ===== src/28-dunes.js =====
 // ---------- Sunfall Dunes: how the desert plays ----------
 // The layout and scenery are in 03-x-kit-dunes.js (DUNES). This file wraps the shared game functions,
@@ -31093,6 +31252,405 @@ if (typeof buildTrack === 'function') {
   };
 }
 window.__vskyInfo = () => ({ ready: !!VSKY.tex, on: !!(VSKY.mesh && VSKY.mesh.visible), failed: VSKY.failed, tier: VSKY.want, env: !!VSKY.env });
+
+// ===== src/42-showroom.js =====
+// ---------- Showroom: every car and every weapon, one at a time (Quentin 12-21: "Can I see each after being upgraded?") ----------
+// Open the game with ?showroom (or ?showroom=<track id>, e.g. ?showroom=starport). It runs a normal race on that
+// track with four computer cars, but parks them on a straight and stages each thing on its own:
+//   Cars:    the car turns slowly on the spot, then drives off with the chase camera, then the next car.
+//   Weapons: RED holds the weapon on its roof, fires it at the other three cars, and the camera watches it land.
+// It tours by itself (good for leaving on the TV or a phone). Pad: D-pad left/right = previous/next, A = again,
+// D-pad up = cars/weapons, Y = pause the tour, D-pad down = drive it yourself (RT/LT/A/X as normal; Y = next,
+// D-pad down = back to the tour). Keys: arrows, Enter, Tab, P, G. The buttons on the panel work by touch too.
+// Nothing here changes a real race: every hook below passes straight through unless the showroom is on.
+const SHOWROOM = { on: false, page: 'cars', i: 0, t: 0, auto: true, drive: false, k0: 0, base: 0, cam: new T.Vector3(), look: new T.Vector3(), camOk: false, el: null, prev: {}, padPrev: {} };
+// one entry per car: turntable seconds, then driving seconds
+const SR_CAR = { spin: 5, drive: 7 };
+// one entry per weapon, in the order they show. tg: target cars as [metres ahead (- = behind), metres to the side];
+// thr: throttle for RED and for the targets; fire: seconds at which RED uses it (one per shot); len: seconds on show;
+// cam: [metres behind RED (- = in front, looking back), to the side, up, look this far ahead of RED]
+const SR_WEAPONS = [
+  { id: 'missile', tg: [[22, 0], [27, -4], [27, 4]], fire: [1.4], len: 5.5, cam: [9, 4.5, 4.2, 11], look: 'The launcher kicks back, a smoke trail, then the fireball, sparks and debris' },
+  { id: 'homing', tg: [[24, -5], [29, 5], [34, 0]], thr: [0, 0.3], fire: [1.6], len: 6.5, cam: [9, -5, 5, 13], look: 'A red laser locks on first, then the missile curves to find its car' },
+  { id: 'gun', tg: [[13, 0], [17, -3.5], [17, 3.5]], fire: [1.2], len: 5, cam: [7, 4, 3.6, 8], look: 'The gun lifts up, barrels glow hot, brass cases spill out, sparks on the car it hits' },
+  { id: 'flame', tg: [[-8, 0], [-12, -3.5], [-12, 3.5]], thr: [1, 1], fire: [0.9], len: 4.5, cam: [3, 12, 5, -4], look: 'An afterburner: RED shoots forward and the cars behind get the flames' },
+  { id: 'mortar', tg: [[22, 0], [27, -4], [32, 4]], fire: [1.2, 2.2, 3.2], len: 7.5, cam: [9, 8, 8, 15], look: 'Three shells lob high, a red target fills up where each will land' },
+  { id: 'drum', tg: [[-14, 0], [-18, -3.5], [-18, 3.5]], thr: [0, 0.25], fire: [1], len: 7, cam: [-8, 9, 6, -8], look: 'A drum rolls out the back with its fuse fizzing and beeping, then a big bang' },
+  { id: 'oil', tg: [[-11, 0], [-15, -3], [-15, 3]], thr: [0.35, 0.45], fire: [0.7], len: 6, cam: [1, -11, 6, -8], look: 'A glossy slick splashes out behind; cars that hit it spin and smear black' },
+  { id: 'mine', tg: [[-12, 0], [-16, -3.5], [-16, 3.5]], thr: [0.38, 0.42], fire: [0.6, 1.3], len: 6.5, cam: [1, 11, 6, -8], look: 'Spikes pop out as it arms, a red radar ping that blinks faster as cars get near' },
+  { id: 'shock', tg: [[7, 0], [0, -7], [0, 7], [-7, 0]], fire: [1.4], len: 4.5, cam: [11, 6, 9, 0], look: 'A blue ring bursts out and throws every car near RED away' },
+  { id: 'shield', tg: [[-22, 0], [-29, -2], [-36, 2]], thr: [0, 1], fire: [0.5], len: 7, cam: [-10, 8, 5.5, -9], look: 'A glassy bubble with a rim of light; cars that drive into RED bounce off' },
+  { id: 'ram', tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
+  { id: 'punch', tg: [[0, 3.8], [0.5, -3.8], [30, 0]], thr: [0.35, 0.35], fire: [1.2, 2.4], len: 4.5, cam: [9, 0.01, 6.5, 2], look: 'A boxing glove on a spring shoves the car alongside, both sides' },
+  { id: 'swarm', tg: [[26, -6], [32, 6], [38, 0]], thr: [0, 0.3], fire: [1.4], len: 7, cam: [10, 5, 6.5, 16], look: 'Four little missiles fan out, each one locks on to a car' },
+  { id: 'nuke', tg: [[44, 0], [48, -4], [48, 4]], fire: [1.2], len: 10, cam: [16, 12, 13, 26], look: 'Hazard circle and a sky beam on the target, a white flash, fireball dome, dust wall and mushroom cloud' },
+];
+function srStraight() { // the straightest, flattest stretch of the lap (90 m of road), where everything is staged
+  const a = Math.round(55 / SPACING), b = Math.round(45 / SPACING), step = Math.max(1, Math.round(3 / SPACING));
+  let best = 0, bs = Infinity;
+  for (let k = 0; k < N; k += step) {
+    let s = 0;
+    for (let j = -b; j <= a; j += step) {
+      const p = ((k + j) % N + N) % N, q = ((k + j + step) % N + N) % N;
+      s += Math.abs(Math.atan2(TAN[q].x, TAN[q].z) - Math.atan2(TAN[p].x, TAN[p].z)) % (Math.PI * 2) * 8 + Math.abs(GRADE[p] || 0) * 2 + Math.abs((GRADE[q] || 0) - (GRADE[p] || 0)) * 20 + (NARROW[p] || 0) * 3;
+    }
+    if (s < bs) { bs = s; best = k; }
+  }
+  return best;
+}
+function srPut(c, along, lat) { // a car on the straight: metres along the road from the staging spot, metres to the side
+  const k = ((SHOWROOM.k0 + Math.round(along / SPACING)) % N + N) % N;
+  c.idx = k; c.pos.set(P[k].x + NRM[k].x * lat, 0, P[k].z + NRM[k].z * lat); c.h = Math.atan2(TAN[k].x, TAN[k].z);
+  c.vel.set(0, 0); c.y = 0; c.vy = 0; settleCar(c); c.alive = true; c.falling = false; c.lost = false; c.off = 0; c.gapT = 0; c.warn = 0; c.spin = 0; c.boostCd = 0;
+  c.mesh.group.visible = c.mesh.shadow.visible = c.mesh.ring.visible = true; c.mesh.group.rotation.set(0, c.h, 0);
+  c.prog = SHOWROOM.base + Math.round(along / SPACING);
+}
+function srHidePickups() { for (const e of crates) { e.gone = 1e9; e.m.visible = false; } }
+function srArm(c, id) { c.item = id; c.ammo = ITEMS[id].ammo; c.holdT = 0; wsfx('pickup', c, 1); phoneItem(c); } // like giveItem, without the big icon over the car
+function srWeapon() { return SR_WEAPONS[SHOWROOM.i % SR_WEAPONS.length]; }
+// set up the current car or weapon from the start
+function srStage() {
+  const S = SHOWROOM, red = cars[0];
+  resetWeapons(); srHidePickups();
+  for (const c of cars) { c.ghostT = 0; c.ai.rev = 0; c.ai.stuck = 0; }
+  S.t = 0; S.shot = 0; S.camOk = false;
+  if (S.page === 'cars') {
+    setCarType(red, CAR_ORDER[S.i % 5]); applyGfx();
+    srPut(red, 0, 0);
+    cars.forEach((c, i) => { if (i) srPut(c, 160 + i * 9, (i - 2) * 3.6); }); // out of the way, far up the road
+  } else {
+    const w = srWeapon();
+    srPut(red, 0, 0);
+    cars.forEach((c, i) => { if (!i) return; const p = w.tg[i - 1]; if (p) srPut(c, p[0], p[1]); else srPut(c, 200 + i * 9, 0); });
+    srArm(red, w.id);
+  }
+  srPanel();
+}
+function srNext(d) {
+  const S = SHOWROOM, n = S.page === 'cars' ? 5 : SR_WEAPONS.length;
+  S.i = ((S.i + d) % n + n) % n; srStage();
+}
+function srSwitch() { const S = SHOWROOM; S.page = S.page === 'cars' ? 'weapons' : 'cars'; S.i = 0; srStage(); }
+function srDrive(on) {
+  const S = SHOWROOM, red = cars[0];
+  S.drive = on;
+  const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [], p = ps.find(q => q && q.connected);
+  settings.slots[0] = on ? (p ? 'pad' : 'keys') : 'cpu'; settings.padOf[0] = on && p ? p.index : null; red.human = on;
+  if (on) toast(p ? 'You drive RED · RT gas · A fire · X boost · Y next · D-pad down = back to the tour' : 'You drive RED · W A S D · E fire · Q boost · G = back to the tour');
+  srStage();
+}
+
+// what each car does this frame (computer cars only: RED when you drive it goes through humanInput)
+function srInput(c, dt, base) {
+  const S = SHOWROOM, out = base(c, dt);
+  out.fire = false; out.boost = false;
+  if (S.page === 'cars') {
+    if (c !== cars[0] || S.drive) { out.thr = 0; out.st = 0; return out; }
+    if (S.t < SR_CAR.spin) { out.thr = 0; out.st = 0; } else { out.thr = 0.9; out.boost = S.t > SR_CAR.spin + 2.5 && S.t < SR_CAR.spin + 3.5; }
+    return out;
+  }
+  const w = srWeapon(), thr = w.thr || [0, 0];
+  out.thr = c === cars[0] ? thr[0] : (c.i <= w.tg.length ? thr[1] : 0);
+  if (!out.thr) out.st = 0;
+  return out;
+}
+// the tour itself: timers, firing, moving on
+function srTick(dt) {
+  const S = SHOWROOM, red = cars[0];
+  S.t += dt; srHidePickups(); srKeys();
+  for (const c of cars) if (c !== red) { c.item = null; c.ammo = 0; }
+  if (S.page === 'weapons') {
+    const w = srWeapon();
+    if (S.drive) { // drive it yourself: the weapon comes back a moment after you use it
+      if (!red.item && !(red.flameT > 0) && !(red.gunT > 0)) { S.refill = (S.refill || 0) + dt; if (S.refill > 1.2) { S.refill = 0; srArm(red, w.id); } }
+    } else if (S.shot < w.fire.length && S.t >= w.fire[S.shot]) {
+      if (red.item !== w.id) { red.item = w.id; red.ammo = 1; }
+      useItem(red); S.shot++;
+    }
+    if (!S.drive && S.auto && S.t > w.len) srNext(1);
+  } else if (!S.drive && S.auto && S.t > SR_CAR.spin + SR_CAR.drive) srNext(1);
+  else if (S.drive && S.t > 2 && (red.falling || !red.alive)) srStage();
+  srProgress();
+}
+// the camera: a turntable orbit for cars, a set angle per weapon, a chase camera when you drive
+function srCamera(dt) {
+  const S = SHOWROOM, red = cars[0], gy = red.mesh.group.position.y;
+  // weapons: angles are set in the road's frame at the staging spot, so a car spun by a hit doesn't swing the camera
+  const f = S.page === 'weapons' && !S.drive ? { x: TAN[S.k0].x, z: TAN[S.k0].z } : fwd(red), r = { x: f.z, z: -f.x };
+  const want = new T.Vector3(), look = new T.Vector3();
+  let fov = 46, k = 4;
+  if (S.drive || (S.page === 'cars' && S.t >= SR_CAR.spin)) { // chase, a little lower and closer than the race camera
+    const v = Math.hypot(red.vel.x, red.vel.y);
+    want.set(red.pos.x - f.x * (9 + v * 0.05), gy + 4.2, red.pos.z - f.z * (9 + v * 0.05));
+    look.set(red.pos.x + f.x * 8, gy + 1.2, red.pos.z + f.z * 8); fov = 52; k = 8;
+  } else if (S.page === 'cars') {
+    const big = red.type === 'monster' ? 1.35 : red.type === 'van' ? 1.12 : 1, a = red.h + 2.3 + S.t * 0.55, rad = 8.2 * big;
+    want.set(red.pos.x + Math.sin(a) * rad, gy + 1.9 * big + Math.sin(S.t * 0.4) * 0.4, red.pos.z + Math.cos(a) * rad);
+    look.set(red.pos.x, gy + 0.9 * big, red.pos.z); fov = 40; k = 6;
+  } else {
+    const c = srWeapon().cam, drift = Math.sin(S.t * 0.35) * 1.2;
+    want.set(red.pos.x - f.x * c[0] + r.x * (c[1] + drift), gy + c[2], red.pos.z - f.z * c[0] + r.z * (c[1] + drift));
+    look.set(red.pos.x + f.x * c[3], gy + 1.2, red.pos.z + f.z * c[3]);
+  }
+  if (!S.camOk) { S.cam.copy(want); S.look.copy(look); S.camOk = true; }
+  const e = 1 - Math.exp(-k * dt); S.cam.lerp(want, e); S.look.lerp(look, e);
+  const sh = typeof camShake !== 'undefined' ? camShake : 0;
+  camera.position.copy(S.cam); if (sh > 0.01) camera.position.add(new T.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
+  camera.lookAt(S.look);
+  // the panel sits bottom left, so the picture's centre moves right: the car stays clear of it
+  const W = innerWidth, H = innerHeight, v = camera.view;
+  if (Math.abs(camera.fov - fov) > 0.01 || !v || !v.enabled || v.fullWidth !== W || v.fullHeight !== H) { camera.fov = fov; camera.setViewOffset(W, H, -W * 0.13, H * 0.06, W, H); }
+  camTarget.copy(S.look); camLook.copy(S.look);
+  if (typeof camShake !== 'undefined') camShake = Math.max(0, camShake - dt * 2.5);
+}
+
+// ----- the panel: what's on show, what to look for, and the controls -----
+function srPanel() {
+  const S = SHOWROOM;
+  if (!S.el) {
+    const st = document.createElement('style');
+    st.textContent = `body.showroom #hud,body.showroom #camRow{display:none!important}
+#showroom{position:fixed;left:1.6vw;bottom:2.4vh;z-index:40;width:clamp(15rem,27vw,30rem);background:rgba(18,20,24,.84);border:1px solid rgba(255,255,255,.08);border-left:4px solid #ffb300;border-radius:10px;padding:clamp(8px,1vw,14px) clamp(10px,1.2vw,18px);color:#eef0f2;font-family:Barlow,system-ui,sans-serif;font-size:clamp(11px,.95vw,17px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#showroom .sr-tab{font:700 .8em 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffb300}
+#showroom h2{margin:.1em 0 .2em;font:800 italic 2em/1 'Barlow Condensed',sans-serif}
+#showroom .sr-look{line-height:1.3;color:#c9cdd2;min-height:2.6em}
+#showroom .sr-dots{display:flex;gap:4px;margin:.7em 0 .5em}#showroom .sr-dots i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.14)}#showroom .sr-dots i.on{background:#ffb300}#showroom .sr-dots i.done{background:rgba(255,179,0,.4)}
+#showroom .sr-bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}#showroom .sr-bar b{display:block;height:100%;width:0;background:#ffb300}
+#showroom .sr-btns{display:flex;gap:4px;margin-top:.7em;flex-wrap:wrap}#showroom button{font:700 .85em 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#eef0f2;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:.35em .65em;cursor:pointer;touch-action:manipulation}#showroom button:hover{border-color:#ffb300}
+#showroom .sr-keys{margin-top:.5em;font-size:.78em;color:#8b9097}#showroom .st-stat{display:flex;align-items:center;gap:.5em;font-size:.82em;color:#aeb3b9;margin:1px 0}#showroom .st-stat span{width:4.5em}#showroom .st-stat i{flex:1;height:4px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}#showroom .st-stat b{display:block;height:100%;background:#ffb300}`;
+    document.head.appendChild(st);
+    S.el = document.createElement('div'); S.el.id = 'showroom'; document.body.appendChild(S.el);
+    S.el.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const a = b.dataset.a;
+      if (a === 'prev') srNext(-1); else if (a === 'next') srNext(1); else if (a === 'again') srStage(); else if (a === 'page') srSwitch();
+      else if (a === 'auto') { S.auto = !S.auto; srPanel(); } else if (a === 'drive') srDrive(!S.drive);
+    });
+  }
+  const cars5 = S.page === 'cars', n = cars5 ? 5 : SR_WEAPONS.length;
+  let name, look;
+  if (cars5) { const ct = CAR_TYPES[CAR_ORDER[S.i % 5]]; name = ct.name; look = `<div style="margin-bottom:4px">${ct.blurb}</div>${carStatBars(ct)}`; }
+  else { const w = srWeapon(); name = ITEMS[w.id].name + (ITEMS[w.id].super ? ' <span style="font-size:15px;color:#ffb300;font-style:normal">SUPER</span>' : ''); look = w.look; }
+  S.el.innerHTML = `<div class="sr-tab">Showroom · ${cars5 ? 'Cars' : 'Weapons'} ${S.i + 1} of ${n}${S.drive ? ' · you drive' : S.auto ? '' : ' · paused'}</div>
+<h2>${name}</h2><div class="sr-look">${look}</div>
+<div class="sr-dots">${Array.from({ length: n }, (_, j) => `<i class="${j === S.i ? 'on' : j < S.i ? 'done' : ''}"></i>`).join('')}</div>
+<div class="sr-bar"><b></b></div>
+<div class="sr-btns"><button data-a="prev">◀ Back</button><button data-a="again">↻ Again</button><button data-a="next">Next ▶</button><button data-a="page">${cars5 ? 'Weapons' : 'Cars'}</button><button data-a="auto">${S.auto ? 'Pause tour' : 'Play tour'}</button><button data-a="drive">${S.drive ? 'Back to tour' : 'Drive it'}</button></div>
+<div class="sr-keys">${S.drive ? 'Driving: RT gas · LT brake · A fire · X boost · Y next · D-pad ▼ back to the tour' : 'Pad: ◀ ▶ choose · A again · ▲ cars / weapons · Y pause · ▼ drive it'}</div>`;
+  S.bar = S.el.querySelector('.sr-bar b');
+}
+function srProgress() {
+  const S = SHOWROOM; if (!S.bar) return;
+  const len = S.page === 'cars' ? SR_CAR.spin + SR_CAR.drive : srWeapon().len;
+  S.bar.style.width = (S.drive || !S.auto ? 0 : Math.min(100, S.t / len * 100)) + '%';
+}
+// pad and keys, on the press only
+function srKeys() {
+  const S = SHOWROOM, now = {};
+  const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  for (const p of ps) if (p && p.connected) for (const b of [0, 1, 3, 12, 13, 14, 15]) if (p.buttons[b] && p.buttons[b].pressed) now['p' + b] = 1;
+  for (const k of ['ArrowLeft', 'ArrowRight', 'Enter', 'Space', 'Tab', 'KeyP', 'KeyG', 'KeyN']) if (keys[k]) now[k] = 1;
+  const hit = k => now[k] && !S.padPrev[k];
+  const held = ps.some(p => p && p.connected && p.buttons[4] && p.buttons[4].pressed && p.buttons[5] && p.buttons[5].pressed); // LB+RB = the dev menu / Track fun
+  if (!held) {
+    if (S.drive) {
+      if (hit('p3') || hit('KeyN')) srNext(1);
+      if (hit('p13') || hit('KeyG')) srDrive(false);
+    } else {
+      if (hit('p14') || hit('ArrowLeft')) srNext(-1);
+      if (hit('p15') || hit('ArrowRight')) srNext(1);
+      if (hit('p0') || hit('Enter') || hit('Space')) srStage();
+      if (hit('p12') || hit('Tab')) srSwitch();
+      if (hit('p3') || hit('KeyP')) { S.auto = !S.auto; srPanel(); }
+      if (hit('p13') || hit('KeyG')) srDrive(true);
+    }
+  }
+  S.padPrev = now;
+}
+
+// ----- hooks into the game (each passes straight through unless the showroom is on) -----
+const _srAi = aiInput;
+aiInput = function (c, dt) { return SHOWROOM.on && state === 'race' ? srInput(c, dt, _srAi) : _srAi.apply(this, arguments); };
+const _srCam = updateCamera;
+updateCamera = function (dt) {
+  if (!SHOWROOM.on || state !== 'race') return _srCam.apply(this, arguments);
+  try { srTick(dt); srCamera(dt); } catch (e) { console.error('showroom', e); }
+};
+const _srKo = knockOut;
+knockOut = function (car) { if (SHOWROOM.on && state === 'race') { car.off = 0; car.gapT = 0; return; } return _srKo.apply(this, arguments); };
+
+function srOpen(trackId) {
+  const S = SHOWROOM;
+  const id = TRACKS.some(t => t.id === trackId) ? trackId : 'thistle';
+  S.on = true; document.body.classList.add('showroom'); S.page = URLQ.get('page') === 'weapons' ? 'weapons' : 'cars'; S.i = 0;
+  if (TUNING.thistle) TUNING.thistle.story = 0; // no army or dragon breathing fire over the cars
+  settings.track = id; settings.mode = 'knockout'; settings.weapons = true; settings.gunner = false;
+  settings.slots = ['cpu', 'cpu', 'cpu', 'cpu']; settings.padOf = [null, null, null, null];
+  settings.carOf = ['classic', 'classic', 'racer', 'van'];
+  buildMenu(); startMatch(); // (waits for the track's music to load first, so the rest happens once the countdown starts)
+  const go = () => {
+    if (state !== 'countdown' && state !== 'race') return setTimeout(go, 100);
+    S.k0 = srStraight(); S.base = 50 * N + S.k0; // prog stays positive; further ahead of RED = bigger
+    state = 'race'; stateT = 0; raceT = 0; bigMsg('', '');
+    srStage();
+    toast('Showroom · every car and weapon in turn');
+  };
+  go();
+}
+// ?showroom or ?showroom=<track>: straight in, on the menu's first frame
+if (URLQ.has('showroom') && !URLQ.has('join') && !URLQ.has('room')) setTimeout(() => { if (state === 'menu') srOpen(URLQ.get('showroom')); }, 0);
+window.__showroom = { get ready() { return SHOWROOM.on && !!SHOWROOM.el && state === 'race'; }, S: SHOWROOM, open: srOpen, next: srNext, stage: srStage, page: srSwitch, drive: srDrive, WEAPONS: SR_WEAPONS };
+
+// ===== src/43-car-livery.js =====
+// ---------- Car liveries and van detail (Quentin 12-21, after the Showroom) ----------
+// "The van is the weakest, it needs a rear window or something. And all the other cars need colour decals or
+// multiple shades strips on the body to break it up."
+// Liveries are painted by the car's paint shader from where a point sits on the body (car frame, floor at 0,
+// nose along +z), so the stripes follow every curve without extra meshes or textures:
+//   - racing stripes over the top surfaces (bonnet, roof, boot, wing)
+//   - a darker shade of the car's own colour along the lower body, with a thin pin line on top of it
+//   - a side flash (a slanted band down each side) on the racer, buggy, monster and van; a two-tone roof on the van
+// Stripe colour: off-white on dark paint, graphite on light paint (GOLD). TUNING.livery.on = 0 turns it all off.
+// The van also gets rear door windows, door seams and handles, a rear wiper, sliding door lines and a grille.
+TUNING.livery = { on: 1, low: 0.36 };
+TUNING_RANGES.livery = { on: [0, 1, 1, 'Car liveries: stripes and two-tone paint'], low: [0.2, 0.9, 0.05, 'Livery: how dark the lower body shade is'] };
+
+// per type: stripes [centre offset, half width, from z, to z, lowest y], low [top of the dark band], flash [y at z=0, rise per metre, half width, from z, to z] (null = none)
+const LIVERY = {
+  classic: { stripe: [0.2, 0.085, -2.4, 2.4, 0], low: 0.56, flash: null },
+  racer: { stripe: [0.25, 0.11, -2.5, 2.5, 0], low: 0.47, flash: [0.72, 0.1, 0.055, -1.9, 1.9] },
+  buggy: { stripe: [0.17, 0.075, 0.6, 1.9, 0], low: 0.66, flash: [0.98, 0, 0.05, -0.95, 0.75] },
+  monster: { stripe: [0.33, 0.12, -2.2, 2.2, 0], low: 1.78, flash: [1.98, -0.12, 0.07, -1.95, 1.95] },
+  van: { stripe: [0, 1.2, -2.5, 1.3, 2.2], low: 1.0, flash: [1.33, 0.09, 0.12, -2.3, 1.5] },
+};
+const LV_VERT_P = 'varying vec3 vLvP;\nvarying vec3 vLvN;\n';
+const LV_FRAG = `
+float lvBand(float d, float hw) { float aa = max(fwidth(d), 1e-4); return 1.0 - smoothstep(hw - aa, hw + aa, d); }
+float lvStep(float edge, float v) { float aa = max(fwidth(v), 1e-4); return smoothstep(edge - aa, edge + aa, v); }`;
+function liveryMat(m, type, color) {
+  const L = LIVERY[type]; if (!L || m.userData.livery) return;
+  const c = new T.Color(color), hsl = {}; c.getHSL(hsl);
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const stripe = new T.Color(lum > 0.45 ? 0x1b1e23 : 0xf2f1ec);
+  const low = new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * 0.95), hsl.l * TUNING.livery.low);
+  const flash = type === 'racer' || type === 'buggy' ? new T.Color().setHSL(hsl.h, hsl.s, Math.min(0.85, hsl.l + 0.22)) : stripe.clone();
+  const f = L.flash || [0, 0, -1, 0, -1];
+  const U = {
+    uLvOn: { value: TUNING.livery.on }, uLvS: { value: new T.Vector4(L.stripe[0], L.stripe[1], L.stripe[2], L.stripe[3]) }, uLvSy: { value: L.stripe[4] },
+    uLvLow: { value: L.low }, uLvF: { value: new T.Vector4(f[0], f[1], f[2], f[3]) }, uLvFz: { value: f[4] },
+    uLvSC: { value: stripe }, uLvLC: { value: low }, uLvFC: { value: flash },
+  };
+  m.userData.livery = U;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = LV_VERT_P + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLvP = position; vLvN = normal;');
+    sh.fragmentShader = LV_VERT_P + 'uniform float uLvOn, uLvSy, uLvLow, uLvFz; uniform vec4 uLvS, uLvF; uniform vec3 uLvSC, uLvLC, uLvFC;' + LV_FRAG + '\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (uLvOn > 0.5) {
+        vec3 n = normalize(vLvN), p = vLvP;
+        float top = smoothstep(0.3, 0.6, n.y), side = 1.0 - top;
+        float lo = side * (1.0 - lvStep(uLvLow, p.y));
+        float pin = side * lvBand(abs(p.y - uLvLow - 0.045), 0.018);
+        float fl = side * smoothstep(0.3, 0.6, abs(n.x)) * lvBand(abs(p.y - (uLvF.x + uLvF.y * p.z)), uLvF.z) * lvStep(uLvF.w, p.z) * (1.0 - lvStep(uLvFz, p.z));
+        float st = top * lvBand(abs(abs(p.x) - uLvS.x), uLvS.y) * lvStep(uLvS.z, p.z) * (1.0 - lvStep(uLvS.w, p.z)) * lvStep(uLvSy, p.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLvLC, lo);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLvSC, max(pin, st));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLvFC, fl);
+      }`);
+  };
+  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|livery'; };
+  m.needsUpdate = true;
+}
+// every stylised body gets its livery as it's fitted (the paint is the one material not shared between cars)
+const _lvFit = styledFit;
+styledFit = function (g) {
+  _lvFit.apply(this, arguments);
+  const info = g.userData.styled;
+  if (info && info.model && !info.lv) {
+    info.lv = true;
+    for (const o of info.model.children) if (o.isMesh && !Object.values(SB_MAT).includes(o.material)) liveryMat(o.material, info.type, info.color);
+  }
+};
+let _lvOnWas = TUNING.livery.on;
+const _lvPose = carBodyPose;
+carBodyPose = function (c) { // the slider works live
+  if (_lvOnWas !== TUNING.livery.on) { _lvOnWas = TUNING.livery.on; for (const q of cars) q.mesh.group.traverse(o => { const U = o.material && o.material.userData && o.material.userData.livery; if (U) U.uLvOn.value = TUNING.livery.on; }); }
+  _lvPose(c);
+};
+
+// ----- the van: rear door windows, door seams, handles, wiper, sliding door lines, grille -----
+const _lvVan = STYLED.van.parts;
+STYLED.van.parts = function () {
+  const P = _lvVan.call(this).filter(p => !(p[1] === 'glass' && p[2] && p[2][2] < -2.3)); // the old thin strip of back window
+  for (const x of [-1, 1]) {
+    P.push([sbBox(0.86, 0.62, 0.05, 0.06), 'glass', [x * 0.5, 1.78, -2.455]]); // rear door windows
+    P.push([sbBox(0.06, 0.2, 0.06, 0.02), 'chrome', [x * 0.1, 1.2, -2.47]]); // door handles
+    P.push([new T.BoxGeometry(0.02, 1.62, 0.025), 'trim', [x * 1.062, 1.3, 0.38]]); // sliding door: front edge
+    P.push([new T.BoxGeometry(0.02, 1.62, 0.025), 'trim', [x * 1.062, 1.3, -0.95]]); // back edge
+    P.push([new T.BoxGeometry(0.02, 0.025, 1.33), 'trim', [x * 1.062, 2.1, -0.285]]); // top edge
+    P.push([sbBox(0.04, 0.07, 0.22, 0.02), 'chrome', [x * 1.075, 1.3, 0.2]]); // sliding door handle
+    P.push([sbBox(0.05, 0.35, 0.12, 0.02), 'tail', [x * 0.96, 1.75, -2.46]]); // high tail lamps
+  }
+  P.push([new T.BoxGeometry(0.03, 1.9, 0.03), 'trim', [0, 1.3, -2.455]]); // the split between the back doors
+  P.push([sbBar([0.15, 1.52, -2.475], [0.75, 1.9, -2.475], 0.018, 6), 'trim']); // rear wiper
+  for (let i = 0; i < 4; i++) P.push([sbBox(1.0, 0.035, 0.04, 0.015), 'chrome', [0, 0.62 + i * 0.065, 2.325]]); // grille bars
+  P.push([sbBox(1.3, 0.12, 0.3, 0.04), 'trim', [0, 0.32, -2.55]]); // rear step
+  return P;
+};
+delete SB_GEO.van;
+for (const c of cars) styledFit(c.mesh.group); // the four cars made before this file loaded
+window.__livery = { LIVERY, mat: liveryMat };
+
+// ----- lobby car pictures: drawn again with the finished cars -----
+// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The menu first draws
+// its pictures while the game is still loading, before the stylised bodies (38) and the modelled wheels (37, a file
+// that arrives a moment later) are fitted, and keeps them. Drop those and draw again now, and once the wheels are in.
+function lvRedrawPics() {
+  for (const k in carPics) delete carPics[k];
+  if (state === 'menu' && typeof buildMenu === 'function') buildMenu();
+}
+lvRedrawPics();
+const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); lvRedrawPics(); } }, 250);
+setTimeout(() => clearInterval(lvWheelWait), 60000);
+
+// ===== src/43b-roof-shots.js =====
+// ---------- Shots leave from the roof weapon (Quentin 12-21: "The missiles fire out the bumper in some cases
+// (machine gun, missile) but the weapon is on the roof which doesn't look right") ----------
+// Missiles, homing missiles and machine-gun rounds now start at the muzzle of the weapon on the car's roof and
+// drop to their usual flying height (just over the road) over the first few metres, so they still hit cars.
+// Hits, speeds and ranges are unchanged. TUNING.roofShots.on = 0 brings back the old bumper start.
+TUNING.roofShots = { on: 1, settle: 0.3 };
+TUNING_RANGES.roofShots = { on: [0, 1, 1, 'Shots start at the roof weapon'], settle: [0.05, 1, 0.05, 'Seconds a shot takes to drop to road height'] };
+const RS_KINDS = { missile: 1, homing: 1, bullet: 1 };
+const _rsV = new T.Vector3();
+const _rsAdd = addShot;
+addShot = function (kind, car, extra) {
+  const s = _rsAdd.apply(this, arguments);
+  const w = TUNING.roofShots.on && RS_KINDS[kind] && car && car.mount && car.mount.userData.model;
+  if (!w) return s;
+  w.updateWorldMatrix(true, false);
+  const p = w.localToWorld(_rsV.copy(w.userData.muzzle || new T.Vector3(0, 0.6, 0.8)));
+  const gy = s.m.position.y - s.lift; // the road under the old start point
+  s.m.position.set(p.x, p.y, p.z);
+  s.rsBase = s.lift; s.rsFrom = Math.max(s.lift, p.y - gy); s.rsT = 0;
+  s.lift = s.rsFrom;
+  return s;
+};
+// each frame, before the shots move: ease the height down from the muzzle to the usual flying height
+const _rsUpd = updateWeapons;
+updateWeapons = function (dt) {
+  for (const s of shots) {
+    if (s.rsBase == null) continue;
+    s.rsT += dt;
+    const u = Math.min(1, s.rsT / Math.max(0.05, TUNING.roofShots.settle)), k = 1 - u * u * (3 - 2 * u);
+    const was = s.lift; s.lift = s.rsBase + (s.rsFrom - s.rsBase) * k;
+    if (!HGT.length) s.m.position.y += s.lift - was; // flat tracks don't re-seat shots on the road each frame
+    if (u >= 1) s.rsBase = null;
+  }
+  return _rsUpd.apply(this, arguments);
+};
 
 })();
 </script>
