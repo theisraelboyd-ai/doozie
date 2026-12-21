@@ -49,8 +49,174 @@ const tsu = {
 };
 const TSU_OUT = -9.5; // sea level with the bay drained
 
-// ----- the wave mesh: a curling wall, extruded along its width -----
+// ----- the wave mesh -----
+// (Quentin 12-19: the old wave was "a PS1-style block"; he wants water that actually washes over the cars.)
+// A sheet of water that follows the ground: out at sea it is a tall swell, nearer the shore it curls into a
+// plunging breaker with a hollow face, a foaming lip and spray blowing off the crest, and when it reaches the
+// land it squeezes down between the ground and its crest, so the beach, the road and the cars on it disappear
+// under a churning surge a few metres deep that thins out behind (the flood then takes over). Nothing here
+// changes when or how a car is hit: the base of the wave (profile u = 0) is still the front the hits use.
+// The mesh keeps the old transform (position = base of the front, rotation.y = the way it travels, scale.x =
+// width, scale.y = height) so the wave clock below is unchanged; the shader reads them and draws in world space.
+const TSU_PROFILE = {
+  // [u, v]: u along the way it travels in units of the wave's full height (negative = behind the front), v = height
+  swell: [[-30, 0], [-12, 0.02], [-6, 0.07], [-3, 0.18], [-1.6, 0.38], [-0.9, 0.62], [-0.45, 0.84], [-0.12, 0.97], [0.12, 1.0], [0.34, 0.93],
+    [0.52, 0.78], [0.66, 0.6], [0.78, 0.42], [0.88, 0.26], [0.96, 0.12], [1.0, 0.0]],
+  plunge: [[-30, 0], [-12, 0.015], [-6, 0.04], [-3, 0.1], [-1.6, 0.2], [-0.8, 0.45], [-0.35, 0.82], [-0.05, 0.97], [0.2, 1.02], [0.42, 0.98],
+    [0.58, 0.86], [0.64, 0.7], [0.56, 0.6], [0.42, 0.62], [0.3, 0.56], [0.2, 0.42], [0.1, 0.24], [0.03, 0.09], [0, 0]],
+};
+function tsuResample(pts, n) {
+  // even steps along the curve, with the long flat back counted at an eighth of its length (rows bunch at the crest)
+  const w = u => (u < -1.5 ? 0.12 : 1), acc = [0];
+  for (let i = 1; i < pts.length; i++) { const [u0, v0] = pts[i - 1], [u1, v1] = pts[i]; acc.push(acc[i - 1] + Math.hypot((u1 - u0) * w((u0 + u1) / 2), v1 - v0)); }
+  const L = acc[acc.length - 1], out = [];
+  for (let r = 0; r < n; r++) {
+    const s = r / (n - 1) * L; let i = 1; while (i < acc.length - 1 && acc[i] < s) i++;
+    const f = (s - acc[i - 1]) / Math.max(1e-6, acc[i] - acc[i - 1]), [u0, v0] = pts[i - 1], [u1, v1] = pts[i];
+    out.push([u0 + (u1 - u0) * f, v0 + (v1 - v0) * f]);
+  }
+  // a little smoothing so the curve has no corners
+  for (let it = 0; it < 2; it++) for (let r = 1; r < n - 1; r++) for (let c = 0; c < 2; c++) out[r][c] = (out[r - 1][c] + out[r][c] * 2 + out[r + 1][c]) / 4;
+  return out;
+}
+const TSU_GLSL = `
+uniform vec3 uOrigin; uniform vec2 uDir; uniform float uW, uH, uLen, uCurl, uTime;
+uniform sampler2D uHgt; uniform vec4 uBox; uniform vec2 uSize;
+float tsuGround(vec2 xz) {
+  vec2 guv = ((xz - uBox.xy) * uBox.z + 0.5) / uSize;
+  if (guv.x < 0.0 || guv.y < 0.0 || guv.x > 1.0 || guv.y > 1.0) return -40.0;
+  return texture2D(uHgt, guv).r;
+}
+// a point on the wave: x across (-0.5..0.5), u along, v up (profile units); dep = water depth over the ground there
+vec3 tsuPos(float x, float u, float v, out float dep) {
+  float X = x * uW;
+  float bump = 1.0 + 0.13 * sin(X * 0.0154 + uTime * 0.35) + 0.07 * sin(X * 0.047 + 1.3 - uTime * 0.5) + 0.04 * sin(X * 0.113 + 0.4 + uTime * 0.9);
+  float lift = smoothstep(0.0, 0.4, v);
+  float vv = v * (1.0 + (bump - 1.0) * lift);
+  float um = u * uLen + (u > -2.0 ? (bump - 1.0) * 14.0 * lift : 0.0);
+  vec2 side = vec2(uDir.y, -uDir.x);
+  vec2 xz = uOrigin.xz + uDir * um + side * X;
+  float g = tsuGround(xz), base = uOrigin.y, crest = base + uH * 1.02;
+  float gp = max(base, g), amp = crest - gp, k = smoothstep(0.0, 1.2, amp);
+  // over the sea: the profile as it is; over land it is squeezed between the ground and its crest (a surge)
+  float y = mix(gp - 2.0, gp + vv * max(amp, 0.0), k);
+  dep = y - g;
+  return vec3(xz.x, y, xz.y);
+}`;
 function tsunamiWaveMesh() {
+  if (!BEACH.hgrid) return tsunamiWaveMeshOld();
+  const ROWS = 120, COLS = 360, A = tsuResample(TSU_PROFILE.swell, ROWS), B = tsuResample(TSU_PROFILE.plunge, ROWS);
+  const pos = [], pb = [], nbA = [], nbB = [], idx = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c <= COLS; c++) {
+    const x = c / COLS - 0.5, rp = Math.max(0, r - 1), rn = Math.min(ROWS - 1, r + 1);
+    pos.push(x, A[r][1], A[r][0]); pb.push(B[r][0], B[r][1]);
+    nbA.push(A[rp][0], A[rp][1], A[rn][0], A[rn][1]); nbB.push(B[rp][0], B[rp][1], B[rn][0], B[rn][1]);
+    if (r < ROWS - 1 && c < COLS) { const j = r * (COLS + 1) + c; idx.push(j, j + COLS + 1, j + 1, j + 1, j + COLS + 1, j + COLS + 2); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('aB', new T.Float32BufferAttribute(pb, 2));
+  g.setAttribute('aNbA', new T.Float32BufferAttribute(nbA, 4)); g.setAttribute('aNbB', new T.Float32BufferAttribute(nbB, 4));
+  g.setAttribute('normal', new T.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx);
+  // the ground heights (half floats: the cliffs are far above anything 8 bits could hold), shared with the spray
+  const H = BEACH.hgrid, W = H.nx + 1, Hh = H.nz + 1, half = new Uint16Array(W * Hh);
+  for (let i = 0; i < W * Hh; i++) half[i] = T.DataUtils.toHalfFloat(H.hs[i]);
+  const tex = new T.DataTexture(half, W, Hh, T.RedFormat, T.HalfFloatType); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
+  const U = {
+    uOrigin: { value: new T.Vector3() }, uDir: { value: new T.Vector2(0, 1) }, uW: { value: 2400 }, uH: { value: 22 }, uLen: { value: TUNING.tsunami.height },
+    uCurl: { value: 0 }, uTime: { value: 0 }, uHgt: { value: tex }, uBox: { value: new T.Vector4(H.x0, H.z0, 1 / H.G, 0) }, uSize: { value: new T.Vector2(W, Hh) },
+  };
+  const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 0, transparent: true, side: T.DoubleSide, envMapIntensity: 1.2 });
+  m.userData.keep = true;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+${TSU_GLSL}
+attribute vec2 aB; attribute vec4 aNbA, aNbB; varying vec3 vWP; varying float vV, vU, vDep;`)
+      .replace('#include <beginnormal_vertex>', `
+float tsDx = 1.0 / 360.0, d0, d1;
+float tsU = mix(position.z, aB.x, uCurl), tsV = mix(position.y, aB.y, uCurl);
+vec4 tsNb = mix(aNbA, aNbB, uCurl);
+vec3 tsP = tsuPos(position.x, tsU, tsV, d0);
+vec3 tsA = tsuPos(position.x, tsNb.z, tsNb.w, d1) - tsuPos(position.x, tsNb.x, tsNb.y, d1);
+vec3 tsC = tsuPos(position.x + tsDx, tsU, tsV, d1) - tsuPos(position.x - tsDx, tsU, tsV, d1);
+vec3 objectNormal = normalize(cross(tsA, tsC) + vec3(0.0, 1e-5, 0.0));
+vWP = tsP; vV = tsV; vU = tsU; vDep = d0;`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = tsP;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uTime, uCurl; varying vec3 vWP; varying float vV, vU, vDep; float tsFoam, tsLace;
+float tsH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); } // (no sin: stable on every GPU)
+float tsN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tsH(i), tsH(i + vec2(1, 0)), f.x), mix(tsH(i + vec2(0, 1)), tsH(i + vec2(1, 1)), f.x), f.y); }
+const mat2 tsR = mat2(0.8, -0.6, 0.6, 0.8); // each octave turned, so the foam doesn't line up in squares
+float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN(tsR * tsR * p * 4.3 - 1.7) * 0.15; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 q = vWP.xz + vec2(0.0, vWP.y * 0.7);
+  float n1 = tsF(q * 0.06 + vec2(uTime * 0.4, -uTime * 0.25)), lace = tsF(q * 0.42 + vec2(uTime * 0.9, uTime * 1.3)) * 0.65 + tsN(tsR * q * 1.9 - uTime * 2.0) * 0.35;
+  float crestF = smoothstep(0.87, 0.99, vV) * smoothstep(-0.7, -0.1, vU) * (0.3 + 0.7 * uCurl);                 // the crest, whitening as it breaks
+  float lipF = smoothstep(0.3, 0.5, vU) * smoothstep(0.5, 0.72, vV) * uCurl;                                     // the curling lip
+  float streak = smoothstep(0.5, 0.9, tsN(vec2((vWP.x + vWP.z) * 0.35, vWP.y * 0.08 - uTime * 0.9))) * smoothstep(0.25, 0.85, vV) * step(0.0, vU) * uCurl; // foam running down the face
+  float toe = (1.0 - smoothstep(0.0, 1.4, vDep)) * smoothstep(-2.5, 0.0, vU);                                     // churning where it meets the beach
+  float back = (0.45 + 0.55 * n1) * (1.0 - smoothstep(0.0, 6.0, -vU)) * step(vU, 0.0);                           // the surge behind it
+  float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.8)));
+  tsFoam = smoothstep(0.28, 0.66, f * lace * 1.35) * 0.95;
+  tsLace = lace;
+  vec3 deep = vec3(0.02, 0.2, 0.26), mid = vec3(0.06, 0.5, 0.56), thin = vec3(0.32, 0.9, 0.82);
+  vec3 body = mix(deep, mid, smoothstep(0.08, 0.7, vV));
+  body = mix(body, thin, smoothstep(0.42, 0.9, vV) * step(0.0, vU) * 0.85);                                     // sunlight through the thin face under the lip
+  body = mix(body, vec3(0.22, 0.5, 0.46), smoothstep(0.0, -1.0, vU) * (1.0 - smoothstep(0.0, 0.6, vV)) * 0.8);  // churned, sandy water in the surge
+  body = mix(body, vec3(0.75, 0.88, 0.9), f * 0.35);                                                            // milky where it is all bubbles
+  diffuseColor.rgb = mix(body, vec3(0.95, 0.98, 1.0), tsFoam);
+  float a = mix(0.6, 0.97, smoothstep(0.3, 2.8, vDep));
+  if (vU < -0.3) a = min(max(a, 0.72), 0.85); // (you can still make out your car under the surge)
+  diffuseColor.a = max(a, tsFoam);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.1, 0.85, tsFoam);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ float bh = tsLace * 0.7 + tsFoam * 0.6, k = (1.0 - smoothstep(30.0, 160.0, length(vViewPosition))) * 0.12;
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float dhx = dFdx(bh), dhy = dFdy(bh);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * k); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (tsFoam * 0.45 + smoothstep(0.35, 0.9, vV) * step(0.0, vU) * (1.0 - tsFoam) * 0.55);');
+  };
+  m.customProgramCacheKey = () => 'tsuwave2';
+  const mesh = new T.Mesh(g, m);
+  mesh.frustumCulled = false; mesh.userData.dynamic = true; mesh.visible = false; mesh.renderOrder = 2;
+  const upd = () => {
+    U.uOrigin.value.copy(mesh.position); U.uDir.value.set(tsu.dir.x, tsu.dir.z); U.uW.value = mesh.scale.x; U.uH.value = mesh.scale.y;
+    const front = tsuFront(tsu.rel); U.uCurl.value = smooth01((front + 150) / 120); U.uTime.value = performance.now() / 1000 % 1000;
+  };
+  mesh.onBeforeRender = () => { upd(); mesh.matrixWorld.identity(); mesh.modelViewMatrix.copy(camera.matrixWorldInverse); mesh.normalMatrix.getNormalMatrix(mesh.modelViewMatrix); };
+  // spray blowing back off the crest as it breaks: a soft curtain over the whole width
+  const sp = [], si = [], SC = 240, SR = 6;
+  for (let r = 0; r < SR; r++) for (let c = 0; c <= SC; c++) { sp.push(c / SC - 0.5, r / (SR - 1), 0); if (r < SR - 1 && c < SC) { const j = r * (SC + 1) + c; si.push(j, j + SC + 1, j + 1, j + 1, j + SC + 1, j + SC + 2); } }
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(sp, 3)); sg.setIndex(si);
+  const sm = new T.ShaderMaterial({
+    uniforms: Object.assign({ uFog: { value: new T.Color() } }, U), transparent: true, depthWrite: false, side: T.DoubleSide,
+    vertexShader: `${TSU_GLSL}
+varying float vS, vX, vA; varying vec3 vWP;
+void main() { float d; float u = mix(0.1, 0.32, uCurl), v = mix(0.98, 1.0, uCurl);
+  vec3 p = tsuPos(position.x, u - position.y * 0.5, v, d);
+  float amp = p.y - tsuGround(p.xz);
+  p.y += position.y * (4.0 + uH * 0.45) * uCurl; vS = position.y; vX = position.x * uW; vA = smoothstep(0.5, 3.0, amp); vWP = p;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `uniform float uTime, uCurl; varying float vS, vX, vA; varying vec3 vWP;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main() { float t = n(vec2(vX * 0.08, vS * 3.0 - uTime * 1.6)) * 0.6 + n(vec2(vX * 0.3, vS * 7.0 - uTime * 3.1)) * 0.4;
+  float a = smoothstep(0.35, 0.8, t) * (1.0 - vS) * smoothstep(0.0, 0.15, vS) * uCurl * vA * 0.75;
+  gl_FragColor = vec4(vec3(1.0), a); }`,
+  });
+  const spray = new T.Mesh(sg, sm); spray.frustumCulled = false; spray.renderOrder = 3; spray.userData.dynamic = true;
+  spray.onBeforeRender = () => { upd(); spray.matrixWorld.identity(); spray.modelViewMatrix.copy(camera.matrixWorldInverse); };
+  mesh.add(spray); // (shown and hidden with the wave)
+  return mesh;
+}
+// the old wave (if the ground grid is missing): a curling wall, extruded along its width
+// ----- the wave mesh: a curling wall, extruded along its width -----
+function tsunamiWaveMeshOld() {
   const s = new T.Shape(), H = 1; // unit height; scaled by TUNING.tsunami.height
   // profile: u = metres behind the front (negative = behind), v = height. The lip curls forward.
   const pts = [[-700, 0], [-700, 0.06], [-90, 0.1], [-45, 0.2], [-20, 0.45], [-9, 0.72], [-4, 0.9], [-1, 1.0], [2, 1.02], [4.5, 0.95], [5.5, 0.82], [4.2, 0.74], [2.6, 0.7], [1.2, 0.5], [0.4, 0.25], [0, 0]];

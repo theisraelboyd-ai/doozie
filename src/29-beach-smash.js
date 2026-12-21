@@ -139,7 +139,7 @@ function smashAt(x, z, R, who = {}) {
 function smashHut(n, host) {
   const h = BEACH.looseHuts[n], s = smash.huts[n]; if (!h || !s || s.down) return;
   s.down = true; s.t = TUNING.smash.hutBack; h.g.visible = false;
-  const p = h.g.position; let col = 0; h.g.traverse(o => { if (!col && o.isMesh && o.material && o.material.color) col = o.material.color.getHex(); }); col = col || 0xff8fb1; // (huts are a group in a group since 12-19)
+  const p = h.g.position; let col = h.g.userData.col || 0; h.g.traverse(o => { if (!col && o.isMesh && o.material && o.material.color) col = o.material.color.getHex(); }); col = col || 0xff8fb1; // (huts are a group in a group since 12-19)
   smashChunks(p.x, p.y + 1, p.z, [col, 0xffffff, 0xf5f0e8, 0x6d4c41], 14, 10, 0.9);
   if (!host) return;
   burst(p.x, p.y + 2, p.z, col, 18, 9, 9, 0.8); burst(p.x, p.y + 2, p.z, 0xd7b98a, 10, 6, 6, 1.1);
