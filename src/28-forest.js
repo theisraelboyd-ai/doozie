@@ -200,7 +200,9 @@ function forestProp(kind, rnd) {
       const cp = new T.Mesh(capG, std(0x6b4a2a)); cp.scale.set(0.76, 0.5, 0.76); cp.position.y = 0.32; a.add(cp);
       a.position.set((i % 3 - 1) * 1.3, 0.9 + (i > 4 ? 1.3 : 0), ((i / 3 | 0) % 2) * 0.9 - 0.45); a.rotation.z = (rnd() - 0.5) * 0.8; a.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.add(a); }
   } else if (kind === 'cone') { // a giant pinecone lying by the road
-    const c = new T.Group(); for (let i = 0; i < 7; i++) { const r = new T.Mesh(new T.ConeGeometry(1.7 - i * 0.2, 1.1, 10), std(i % 2 ? 0x8a5a2a : 0x6b4224)); r.position.y = 0.7 + i * 0.75; r.castShadow = true; c.add(r); }
+    const c = new T.Group();
+    if (typeof forestDetailPinecone === 'function') { const m = new T.Mesh(forestDetailPinecone(), std(0xffffff, { vertexColors: true })); m.castShadow = true; c.add(m); } // (35c: overlapping woody scales in a spiral)
+    else for (let i = 0; i < 7; i++) { const r = new T.Mesh(new T.ConeGeometry(1.7 - i * 0.2, 1.1, 10), std(i % 2 ? 0x8a5a2a : 0x6b4224)); r.position.y = 0.7 + i * 0.75; r.castShadow = true; c.add(r); }
     c.rotation.z = 1.2; c.position.y = 1.4; g.add(c);
   } else if (kind === 'stump') { // a hollow stump with a gold glow inside
     add(new T.Mesh(new T.CylinderGeometry(1.7, 2.1, 2.2, 14, 1, true), std(0x7a5232, { side: T.DoubleSide }))).position.y = 1.1;
