@@ -4381,7 +4381,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":230,"date":"2026-12-21","name":"The five funny vehicles get a heavy design pass: the lorry gets a roof fairing, chrome grille, driver and detailed trailer; the tractor gets lugged tyres, a cab, a farmer and a beacon; the bike gets mudguards, a basket and a kitted-out rider; the horse gets a rounder body, bridle and jockey silks; the saucer gets more detail and a bigger alien"};
+const BUILD = {"n":231,"date":"2026-12-21","name":"Horse: faster off the road, slower on it, easier pickups, Buck kick fixed"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -33249,7 +33249,7 @@ setTimeout(() => clearInterval(lvWheelWait), 60000);
 // still gets the usual weapons too. Moving parts (trailer, legs, pedals, hover) are worked out from how the
 // car moves on screen, so joined laptops animate them the same; the moves go to them as 'veh' events.
 // Lives in its own file; adds the types to CAR_ORDER / CAR_TYPES (01-settings.js) when it loads.
-TUNING.vehicles = { sig: 0.45, trailer: 1, jackPower: 30, haySpeed: 44, bellTime: 3, bellTop: 1.35, kickPower: 36, beamTime: 1.4, beamLift: 4.5 };
+TUNING.vehicles = { sig: 0.45, trailer: 1, jackPower: 30, haySpeed: 44, bellTime: 3, bellTop: 1.35, kickPower: 40, kickRange: 22, kickLunge: 9, horseOff: 1.12, horseRoad: 0.93, reach: 3.8, beamTime: 1.4, beamLift: 4.5 };
 TUNING_RANGES.vehicles = {
   sig: [0, 1, 0.05, 'Vehicles: share of pickups that are the own weapon'],
   trailer: [0, 1, 1, 'Lorry trailer pushes cars (1 = on)'],
@@ -33258,6 +33258,11 @@ TUNING_RANGES.vehicles = {
   bellTime: [0.5, 6, 0.1, 'Bell boost: pedal time (s)'],
   bellTop: [1, 2, 0.05, 'Bell boost: top speed (×)'],
   kickPower: [5, 70, 1, 'Buck kick: shove'],
+  kickRange: [6, 40, 1, 'Buck kick: reach behind (m)'],
+  kickLunge: [0, 25, 0.5, 'Buck kick: leap forward (m/s)'],
+  horseOff: [0.6, 1.6, 0.01, 'Horse: top speed off the road (x a car on the road)'],
+  horseRoad: [0.6, 1.2, 0.01, 'Horse: top speed on the road (x a car)'],
+  reach: [2.3, 6, 0.1, 'Horse + bike: pickup reach (m)'],
   beamTime: [0.3, 3, 0.1, 'Abducto-beam: hold time (s)'],
   beamLift: [1, 10, 0.5, 'Abducto-beam: lift height (m)'],
 };
@@ -33863,12 +33868,20 @@ function vehUse(car, id) {
     sfx('veh.neigh', car, 1);
     setTimeout(() => sfx('veh.kick', car, 1), 180);
     burst(car.pos.x - f.x * 2.5, cy + 0.4, car.pos.z - f.z * 2.5, 0xc8b08a, 16, 6, 3, 0.6);
-    let hit = 0;
+    // a dust shock fans out behind, so you see the kick land even when it misses
+    for (let k = 0; k < 7; k++) { const a2 = car.h + PI + (k - 3) * 0.22; burst(car.pos.x + Math.sin(a2) * 4, cy + 0.3, car.pos.z + Math.cos(a2) * 4, 0xd8c39a, 4, 7, 3, 0.7); }
+    let hit = 0; const R = V.kickRange;
     for (const o of aliveOthers(car)) {
       const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz), along = (dx * f.x + dz * f.z) / (d || 1);
-      if (!sameLevel(o, cy)) continue;
-      if ((d < 14 && along < -0.45) || d < 4.2) { shove(o, dx / (d || 1), dz / (d || 1), V.kickPower * (1 - d / 20), 7, 0.7); burst(o.pos.x, carY(o) + 1.2, o.pos.z, 0xffffff, 10, 6, 4, 0.3); hit++; }
+      if (!sameLevel(o, cy, 3) || shielded(o)) continue;
+      if ((d < R && along < -0.25) || d < 5.5) {
+        const k = Math.max(0.35, 1 - d / (R * 1.3)), ux = dx / (d || 1), uz = dz / (d || 1);
+        shove(o, ux * 0.8 - f.x * 0.4, uz * 0.8 - f.z * 0.4, V.kickPower * k, 8, 0.8);
+        o.vel.x *= 0.45; o.vel.y *= 0.45; // the kick stops them in their tracks
+        burst(o.pos.x, carY(o) + 1.2, o.pos.z, 0xffffff, 12, 7, 4, 0.35); rumble(o, 0.7, 1, 400); hit++;
+      }
     }
+    car.vel.x += f.x * V.kickLunge; car.vel.y += f.z * V.kickLunge; // and the horse bounds forward off the kick
     if (hit && typeof camShake !== 'undefined') camShake = Math.max(camShake, TUNING.weapons.shake * 0.6);
   } else if (id === 'beam') {
     const tgt = rivalInCone(car, 1, 55, 0.6) || aliveOthers(car).filter(o => o.prog > car.prog && o.prog - car.prog < 60 / SPACING).sort((a, b) => a.prog - b.prog)[0] || null;
@@ -33891,6 +33904,16 @@ useItem = function (car, opts) {
 };
 
 // ----- host, each tick of a race -----
+// the horse is happiest off the tarmac: on grass, sand or verge it outruns the cars on the road
+function vHorseGround(car, V, dt) {
+  const F = TUNING.feel, P0 = P[car.idx], n = NRM[car.idx];
+  if (!P0 || !n) return;
+  const off = Math.abs((car.pos.x - P0.x) * n.x + (car.pos.z - P0.z) * n.z) > ROAD_W;
+  const st = (car.stats && car.stats.top) || 1;
+  car.jetMul = (car.jetMul || 1) * (off ? F.topSpeed * V.horseOff / F.vergeTop : V.horseRoad / st);
+  car._hOff = off;
+  if (off && !car.air && Math.random() < dt * 14 * Math.min(1, Math.hypot(car.vel.x, car.vel.y) / 20)) burst(car.pos.x - Math.sin(car.h) * 1.4, carY(car) + 0.2, car.pos.z - Math.cos(car.h) * 1.4, 0xcbb48a, 2, 3, 1.5, 0.5); // kicked-up turf
+}
 function vehTick(dt) {
   const V = TUNING.vehicles;
   for (const car of cars) {
@@ -33903,6 +33926,7 @@ function vehTick(dt) {
         if (Math.random() < 0.4) burst(car.pos.x - Math.sin(car.h) * 1.2, carY(car) + 0.3, car.pos.z - Math.cos(car.h) * 1.2, 0xffffff, 1, 2, 1, 0.3);
       }
     }
+    if (car.type === 'horse' && car.alive && !car.falling) vHorseGround(car, V, dt);
     if (car._jackT != null) { car._jackT += dt; if (car._jackT > JACK.down) car._jackT = null; }
     if (car.type === 'lorry' && car.alive && !car.falling && V.trailer) vTrailerHits(car, dt);
     if (car.type === 'tractor' && car.alive && Math.random() < dt * 2.5 && Math.hypot(car.vel.x, car.vel.y) > 2) { // puffs from the stack
@@ -33974,7 +33998,17 @@ function vBaleBurst(s) { burst(s.x, s.y, s.z, 0xd8b24c, 26, 9, 6, 1.0); burst(s.
 
 // ----- hooks -----
 const _vUpdW = updateWeapons;
-updateWeapons = function (dt) { const r = _vUpdW.apply(this, arguments); if (!netClient) vehTick(dt); return r; };
+updateWeapons = function (dt) {
+  // the horse and the bike are narrow, so they get a longer reach for pickups on the road
+  const grabbed = [];
+  if (!netClient && state === 'race') for (const car of cars) {
+    if ((car.type !== 'horse' && car.type !== 'bike') || !car.active || !car.alive || car.falling || car.item) continue;
+    for (const c of crates) if (!c.grab && c.item && c.gone <= 0 && (!c.hide || c.hide.broken) && Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < TUNING.vehicles.reach) { c.grab = car; grabbed.push(c); }
+  }
+  const r = _vUpdW.apply(this, arguments);
+  for (const c of grabbed) if (c.grab && !c.hideGrace) c.grab = null; // missed it (another level): let go
+  if (!netClient) vehTick(dt); return r;
+};
 const _vFx = updateWeaponFx;
 updateWeaponFx = function (dt) { const r = _vFx.apply(this, arguments); vehAnim(dt); return r; };
 const _vReset = resetWeapons;
@@ -34040,7 +34074,7 @@ Object.assign(SFX, {
   'veh.drop': { v: 0.5, f(t, o, k) { const g = aEnv(aG(o), t, 0.005, 0.3 * k, 0.5), s = aO('sine', 1200, t, 0.55, g); s.frequency.exponentialRampToValueAtTime(150, t + 0.5); } },
 });
 
-window.__vehicles = {
+window.__vehicles = { sideways: (i, m) => { const c = cars[i], p = P[c.idx], n = NRM[c.idx]; c.pos.x = p.x + n.x * m; c.pos.z = p.z + n.z * m; }, horse: i => ({ off: !!cars[i]._hOff, top: (cars[i]._hOff ? TUNING.feel.vergeTop : TUNING.feel.topSpeed * cars[i].stats.top) * cars[i].jetMul }),
   VEH, VEH_ITEMS, get shots() { return vShots.map(s => ({ kind: s.kind, x: s.x, z: s.z, t: s.t })); },
   rig: i => { const info = cars[i].mesh.group.userData.styled; return info && info.rig ? { type: info.rig.type, trailer: info.rig.trailer ? +info.rig.trailer.rotation.y.toFixed(3) : null, children: info.rig.root.children.length } : null; },
   use: (i, id) => { const c = cars[i]; c.item = id; c.ammo = ITEMS[id].ammo; c.holdT = 0; useItem(c); },
