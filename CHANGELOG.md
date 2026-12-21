@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B220 · 2026-12-21 · Tsunami Beach: the race camera rides up over the wave as it passes instead of sitting inside it, so you can see the cars being carried
 - B219 · 2026-12-21 · Race score cards are smaller and split into the top corners, so the middle of the screen is clear
 - B218 · 2026-12-21 · Pick a character voice for each car on its lobby card; Big Doug removed; a softer boost whoosh
 - B217 · 2026-12-21 · Starport: in the U-turn the big world swings over the top instead of sliding through the screen, and the wing bridges, kickers, hauler deck and road are less mirror-like

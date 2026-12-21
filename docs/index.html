@@ -4381,7 +4381,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":219,"date":"2026-12-21","name":"Race score cards are smaller and split into the top corners, so the middle of the screen is clear"};
+const BUILD = {"n":220,"date":"2026-12-21","name":"Tsunami Beach: the race camera rides up over the wave as it passes instead of sitting inside it, so you can see the cars being carried"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -18086,7 +18086,7 @@ float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN
   float streak = smoothstep(0.5, 0.9, tsN(vec2((vWP.x + vWP.z) * 0.35, vWP.y * 0.08 - uTime * 0.9))) * smoothstep(0.25, 0.85, vV) * step(0.0, vU) * uCurl; // foam running down the face
   float toe = (1.0 - smoothstep(0.0, 1.4, vDep)) * smoothstep(-2.5, 0.0, vU);                                     // churning where it meets the beach
   float back = (0.45 + 0.55 * n1) * (1.0 - smoothstep(0.0, 6.0, -vU)) * step(vU, 0.0);                           // the surge behind it
-  float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.8)));
+  float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.5 * smoothstep(0.35, 0.75, n1))));  // (behind: streaks of foam, not a white blanket over the cars)
   tsFoam = smoothstep(0.28, 0.66, f * lace * 1.35) * 0.95;
   tsLace = lace;
   vec3 deep = vec3(0.02, 0.2, 0.26), mid = vec3(0.06, 0.5, 0.56), thin = vec3(0.32, 0.9, 0.82);
@@ -18096,8 +18096,8 @@ float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN
   body = mix(body, vec3(0.75, 0.88, 0.9), f * 0.35);                                                            // milky where it is all bubbles
   diffuseColor.rgb = mix(body, vec3(0.95, 0.98, 1.0), tsFoam);
   float a = mix(0.6, 0.97, smoothstep(0.3, 2.8, vDep));
-  if (vU < -0.3) a = min(max(a, 0.72), 0.85); // (you can still make out your car under the surge)
-  diffuseColor.a = max(a, tsFoam);
+  if (vU < -0.3) a = min(max(a, 0.55), 0.72); // (you can still make out your car under the surge)
+  diffuseColor.a = max(a, tsFoam) * smoothstep(3.0, 12.0, length(vViewPosition)); // fades right at the lens, so a camera inside the surge still sees the cars
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.1, 0.85, tsFoam);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -18133,6 +18133,7 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() { float t = n(vec2(vX * 0.08, vS * 3.0 - uTime * 1.6)) * 0.6 + n(vec2(vX * 0.3, vS * 7.0 - uTime * 3.1)) * 0.4;
   float a = smoothstep(0.35, 0.8, t) * (1.0 - vS) * smoothstep(0.0, 0.15, vS) * uCurl * vA * 0.75;
+  a *= smoothstep(4.0, 22.0, distance(vWP, cameraPosition)); // thins out right at the lens
   gl_FragColor = vec4(vec3(1.0), a); }`,
   });
   const spray = new T.Mesh(sg, sm); spray.frustumCulled = false; spray.renderOrder = 3; spray.userData.dynamic = true;
@@ -18793,6 +18794,33 @@ tsunamiReset = function () {
   for (const b of BEACH.balls) b.tw = null;
   for (const c of cars) { c.twFloat = 0; c.twDepth = 0; c.twWas = 0; }
   return twBaseReset.apply(this, arguments);
+};
+// the race camera rides up over the crest as the wave passes it (it used to sit inside the wave for a few
+// seconds, a white wall of foam), and swings a little to the land side, looking down on the cars being carried
+TUNING.tsuWater.camLift = 1;
+TUNING_RANGES.tsuWater.camLift = [0, 1, 1, 'Wave water: camera lifts over the wave (1 = on)'];
+const twCamFwd = new T.Vector3(), twCamTgt = new T.Vector3();
+const twBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) {
+  twBaseUpdateCamera(dt);
+  const W = TUNING.tsuWater;
+  if (!curTrack || curTrack.theme !== 'beach' || !tsu.on || !tsu.wave || tsu.cut || !W.camLift) { TW.camW = 0; return; }
+  const fc = tsuFront(tsu.rel) - tsuAlong(camera.position.x, camera.position.z);
+  const want = state === 'race' && tsu.rel > -5 && tsu.rel < W.last && fc > -150 && fc < 45 ? 1 : 0;
+  TW.camW = Math.max(0, Math.min(1, (TW.camW || 0) + (want ? 1.8 : -0.7) * dt));
+  const w = smooth01(TW.camW); if (w <= 0) return;
+  if (!netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, -1); // nobody is knocked out as off screen while the camera rides the wave
+  // where it was looking: the pack
+  camera.getWorldDirection(twCamFwd);
+  let n = 0; twCamTgt.set(0, 0, 0);
+  for (const c of activeCars()) if (c.alive && !c.falling) { twCamTgt.x += c.pos.x; twCamTgt.y += (c.gy || 0) + (c.y || 0) + 1; twCamTgt.z += c.pos.z; n++; }
+  if (n) twCamTgt.multiplyScalar(1 / n); else twCamTgt.copy(camera.position).addScaledVector(twCamFwd, 25);
+  const dist = camera.position.distanceTo(twCamTgt), look = twCamFwd.multiplyScalar(dist).add(camera.position);
+  twCamTgt.lerp(look, 1 - w); // blends in from the chase cam's own aim, no jump
+  const crest = TSU_OUT + TUNING.tsunami.height + 6; // over the top of the wave
+  camera.position.y += Math.max(0, crest - camera.position.y) * w;
+  camera.position.x += tsu.dir.x * 12 * w; camera.position.z += tsu.dir.z * 12 * w;
+  camera.up.set(0, 1, 0); camera.lookAt(twCamTgt);
 };
 window.__tsuWater = { at: (x, z) => Object.assign({}, tsuWaterAt(x, z)) };
 
