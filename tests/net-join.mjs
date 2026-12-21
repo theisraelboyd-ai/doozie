@@ -1,16 +1,20 @@
 // Network join test (house rule 4): a host and two laptops join by room code, play a round and leave.
 // Uses a local PeerServer, so it needs no internet.   node tests/net-join.mjs   (run node build.mjs first)
+import { readFileSync } from 'node:fs';
 import { launch, startPeerServer, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
 
 const site = await startSite(), peers = await startPeerServer();
 const browser = await launch();
 const q = `?peerhost=127.0.0.1&peerport=${peers.port}`;
+// three games on one computer: draw only some of the frames, or the software graphics can't keep up
+const thin = readFileSync(new URL('../tools/soak-page.js', import.meta.url), 'utf8') + '\nwindow.__soak.thin = true; window.__soak.every = 10;';
 const errors = [];
 async function open(label, name) {
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } }); // own storage = own room code
   const page = await ctx.newPage();
   errors.push(watchErrors(page, label));
   if (name) await page.addInitScript(n => { try { localStorage.setItem('doozie-name', n); } catch (e) {} }, name);
+  await page.addInitScript(thin);
   await page.goto(site.url + q, { waitUntil: 'domcontentloaded', timeout: 90000 }); // each game loading slows the next on one computer
   await waitFor(page, () => window.__net && window.__net.room && document.querySelector('.pj-code'), null, 90000, `${label}: room never opened`);
   // three games share one computer's software graphics here, so keep them light
