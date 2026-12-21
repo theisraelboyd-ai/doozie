@@ -4378,7 +4378,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":241,"date":"2026-12-21","name":"Bigfoot furry model with slow walk + head turn; horse speed bug + canter, lorry smoke; Starport smooth jump arcs + plated scenery; no black flashes on Fancy; Beach funfair/verges/people; Volcano brighter dusk + kerbs; moving water on Dunes/Thistle/Forest"};
+const BUILD = {"n":242,"date":"2026-12-21","name":"Hold the Flag works on hilly tracks; a phone that joins mid-race drives in the next match; leftover weapon props cleared between matches"};
 // ===== src/00-b-touchpad.js =====
 // ---------- Touch pad: thumbs + tilt ----------
 // makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
@@ -4788,7 +4788,7 @@ function runController() {
     else if (m.t === 'state') {
       if (role === 'player' && hello) {
         const labels = { menu: 'Start screen – press START when everyone\'s in', countdown: 'Get ready…', race: 'GO GO GO!', roundEnd: 'Round over', matchEnd: 'Match over – START to play again', paused: 'Paused' };
-        if (Date.now() > sayUntil) status(labels[m.s] || m.s);
+        if (Date.now() > sayUntil) status(!seated && m.s !== 'menu' && m.s !== 'matchEnd' ? 'Match in progress – you\'ll drive in the next one' : labels[m.s] || m.s); // no car yet: don't say GO
         if (seated && (m.s === 'race' || m.s === 'countdown')) $('pc-how').style.display = 'none'; // no time to choose: thumb steering
       }
       $('pc-start').style.display = (m.s === 'menu' || m.s === 'matchEnd') ? '' : 'none';
@@ -11475,6 +11475,7 @@ function placeCars(atIdx) {
 
 function startMatch() {
   audio();
+  if (!netClient) seatWaitingPhones(); // anyone who scanned in mid-match drives in this one, also on Play again (16-phones.js)
   cars.forEach((c, i) => {
     const s = settings.slots[i];
     c.active = s !== 'off'; c.human = s === 'keys' || s === 'pad' || s === 'phone' || s === 'touch' || s === 'net'; c.points = 0; c.alive = false;
@@ -15612,7 +15613,7 @@ function dropFlagMesh() { if (flag.g) { scene.remove(flag.g); flag.g = null; } f
 function placeFlag(i, lat) {
   const k = ((i % N) + N) % N;
   if (!flag.g) { flag.g = netMark(makeFlagMesh(), 'flag'); scene.add(flag.g); }
-  flag.holder = null; flag.x = P[k].x + NRM[k].x * lat; flag.z = P[k].z + NRM[k].z * lat; flag.cd = 0.6;
+  flag.holder = null; flag.x = P[k].x + NRM[k].x * lat; flag.z = P[k].z + NRM[k].z * lat; flag.y = P[k].y; flag.cd = 0.6; // y: the road's height there (hilly tracks)
 }
 function dropFlag(car) {
   // fall to the road where the holder was (kept on the tarmac so it can be reached)
@@ -15642,13 +15643,13 @@ function flagTick(dt) {
         if (h.flagT >= FLAG_WIN) { const ranking = activeCars().slice().sort((a, b) => b.flagT - a.flagT); return endRound(ranking); }
       }
     } else if (flag.cd <= 0) {
-      for (const c of activeCars()) if (c.alive && !c.falling && !(c.ghostT > 0) && Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) < 3.4) { grabFlag(c, false); break; }
+      for (const c of activeCars()) if (c.alive && !c.falling && !(c.ghostT > 0) && Math.hypot(c.pos.x - flag.x, c.pos.z - flag.z) < 3.4 && Math.abs(carY(c) - flag.y) < 6) { grabFlag(c, false); break; }
     }
   }
   const t = wt;
   flag.g.scale.setScalar(flag.holder ? 1.6 : 1.3);
-  if (flag.holder) flag.g.position.set(flag.holder.pos.x, flag.holder.y + 1.1, flag.holder.pos.z);
-  else flag.g.position.set(flag.x, Math.sin(t * 3) * 0.25, flag.z);
+  if (flag.holder) flag.g.position.set(flag.holder.pos.x, carY(flag.holder) + 1.1, flag.holder.pos.z);
+  else flag.g.position.set(flag.x, flag.y + Math.sin(t * 3) * 0.25, flag.z);
   flag.g.rotation.y = flag.holder ? flag.holder.h + Math.PI / 2 : t * 1.5;
   const cl = flag.g.userData.cloth.geometry.attributes.position;
   for (let v = 0; v < cl.count; v++) { const x = cl.getX(v) + 0.9; cl.setZ(v, Math.sin(t * 9 - x * 3) * 0.15 * x); }
@@ -35550,6 +35551,27 @@ let _srkLast = performance.now();
 const _srkDraw = draw;
 draw = function () { const now = performance.now(), dt = Math.min(0.1, (now - _srkLast) / 1000); _srkLast = now; try { skyRocketFx(dt); } catch (e) {} return _srkDraw.apply(this, arguments); };
 window.__skyRocket = Object.assign(SKY_ROCKET, { make: (c = 0xab47bc, g = 0xd500f9) => skyRocketDress(new T.Mesh(), c, g) });
+
+// ===== src/44-tidy.js =====
+// ---------- Tidy up between matches (12-21) ----------
+// Weapon pick-ups, hiding-place props, mines and roof weapons are built fresh each round and simply taken out of
+// the scene when they're done with, so their shapes stayed on the graphics card: about 60-100 more after every
+// match, all day long. When a new match starts, every shape that has been drawn but isn't in the scene any more
+// is let go. Nothing breaks if one is needed again: three.js just sends it over again.
+const TIDY = { live: new Set(), freed: 0 };
+{
+  const G = T.BufferGeometry.prototype, add = G.addEventListener, off = G.dispose; // three.js listens for 'dispose' on each shape it sends to the card
+  G.addEventListener = function (type) { if (type === 'dispose') TIDY.live.add(this); return add.apply(this, arguments); };
+  G.dispose = function () { TIDY.live.delete(this); return off.apply(this, arguments); };
+}
+function tidyShapes() {
+  const used = new Set(); scene.traverse(o => { if (o.geometry) used.add(o.geometry); });
+  let n = 0; for (const g of [...TIDY.live]) if (!used.has(g)) { g.dispose(); n++; }
+  TIDY.freed += n; return n;
+}
+const tidyBaseRound = newRound;
+newRound = function () { if (roundNo === 0 && !netClient) { try { tidyShapes(); } catch (e) { console.warn('tidy:', e); } } return tidyBaseRound.apply(this, arguments); };
+window.__tidy = { TIDY, tidyShapes };
 
 })();
 </script>

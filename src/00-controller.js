@@ -193,7 +193,7 @@ function runController() {
     else if (m.t === 'state') {
       if (role === 'player' && hello) {
         const labels = { menu: 'Start screen – press START when everyone\'s in', countdown: 'Get ready…', race: 'GO GO GO!', roundEnd: 'Round over', matchEnd: 'Match over – START to play again', paused: 'Paused' };
-        if (Date.now() > sayUntil) status(labels[m.s] || m.s);
+        if (Date.now() > sayUntil) status(!seated && m.s !== 'menu' && m.s !== 'matchEnd' ? 'Match in progress – you\'ll drive in the next one' : labels[m.s] || m.s); // no car yet: don't say GO
         if (seated && (m.s === 'race' || m.s === 'countdown')) $('pc-how').style.display = 'none'; // no time to choose: thumb steering
       }
       $('pc-start').style.display = (m.s === 'menu' || m.s === 'matchEnd') ? '' : 'none';
