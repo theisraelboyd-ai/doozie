@@ -63,9 +63,12 @@ function onPhoneMessage(p, m) {
       if (p.net) { phoneSend(p, netLobbyMsg()); netSendSetup(p); toast(`<b>${p.name || 'A player'}</b> is waiting – they'll join the next match`); sfx('ui.select'); setJoinPanelCount(); }
     }
   } else if (m.t === 'in') {
-    p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost; p.inp.fire = !!m.fire;
+    p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost;
+    if (m.fire && !p.inp.fire) p.inp.shot = true; // a tap that starts and ends between two frames still fires (05-input.js)
+    p.inp.fire = !!m.fire;
     p.lastIn = performance.now();
-  } else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
+  } else if (m.t === 'lag') phoneSend(p, { t: 'lag', at: m.at }); // the phone times the round trip
+  else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
   else if (m.t === 'pause') { if (p.role === 'player' && !fbOpenNow) togglePause(); }
   else if (m.t === 'flag' || m.t === 'note') { if (!p.net) fbFromPhone(p, m); }
   else if (m.t === 'voteA' || m.t === 'voteDone') { if (!p.net) voteFromPhone(p, m); }
@@ -194,7 +197,7 @@ function toggleTouchPlayer() {
   }
   buildMenu();
 }
-makeTouchPad(document.getElementById('touchpad'), o => { touchInput.st = o.st; touchInput.thr = o.thr; touchInput.boost = o.boost; touchInput.fire = o.fire; });
+makeTouchPad(document.getElementById('touchpad'), o => { touchInput.st = o.st; touchInput.thr = o.thr; touchInput.boost = o.boost; touchInput.fire = o.fire; }, { say: t => toast(t) });
 document.getElementById('btnTouch').onclick = () => { audio(); toggleTouchPlayer(); };
 document.getElementById('tpPause').onclick = () => togglePause();
 document.addEventListener('click', e => {

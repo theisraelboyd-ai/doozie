@@ -1,9 +1,6 @@
-// ---------- Touch pad + phone controller page ----------
-// makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
-// It is used two ways:
-//   1. on the big screen's own touchscreen ("Play on this phone")
-//   2. on a phone that scanned the QR code (this file's runController), which sends the
-//      buttons to the big screen over WebRTC.
+// ---------- Phone controller page ----------
+// A phone that scanned the QR code runs only this page: it sends the driving pad
+// (00-b-touchpad.js) to the big screen over WebRTC.
 const URLQ = new URLSearchParams(location.search);
 const JOIN_CODE = (URLQ.get('join') || '').toUpperCase().replace(/[^A-Z]/g, '');
 
@@ -37,40 +34,12 @@ function peerOptions() {
   return host ? { host, port: Number(URLQ.get('peerport') || 9000), path: '/', secure: false, debug: 0, config } : { debug: 0, config };
 }
 
-function makeTouchPad(root, onChange, opts = {}) {
-  root.innerHTML = `
-    <div class="tp-left">
-      <div class="tp-row tp-top"><button class="tp-btn tp-fire" data-k="fire">FIRE</button><button class="tp-btn tp-boost" data-k="boost">BOOST</button></div>
-      <div class="tp-row"><button class="tp-btn tp-steer" data-k="left">◀</button><button class="tp-btn tp-steer" data-k="right">▶</button></div>
-    </div>
-    <div class="tp-right">
-      <div class="tp-row"><button class="tp-btn tp-brake" data-k="brake">BRAKE</button><button class="tp-btn tp-gas" data-k="gas">GO</button></div>
-    </div>`;
-  const held = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set(), boost: new Set(), fire: new Set() };
-  const out = { st: 0, thr: 0, boost: false, fire: false };
-  const emit = () => {
-    out.st = (held.right.size ? 1 : 0) - (held.left.size ? 1 : 0);
-    out.thr = (held.gas.size ? 1 : 0) - (held.brake.size ? 1 : 0);
-    out.boost = held.boost.size > 0; out.fire = held.fire.size > 0;
-    root.querySelectorAll('.tp-btn').forEach(b => b.classList.toggle('on', held[b.dataset.k].size > 0));
-    onChange(out);
-  };
-  root.querySelectorAll('.tp-btn').forEach(b => {
-    const k = b.dataset.k;
-    const down = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} held[k].add(e.pointerId); if (opts.tap) opts.tap(); emit(); };
-    const up = e => { e.preventDefault(); held[k].delete(e.pointerId); emit(); };
-    b.addEventListener('pointerdown', down);
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
-    b.addEventListener('contextmenu', e => e.preventDefault());
-  });
-  return out;
-}
-
 function runController() {
   document.title = 'DOOZIE! controller';
   document.body.className = 'controller';
   document.body.innerHTML = `
-    <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-item"></span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span>
+    <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span><span id="pc-lag"></span>
+      <button id="pc-steer" class="pc-small"></button>
       <button id="pc-flag" class="pc-small pc-devonly" title="Flag this moment">🚩</button><button id="pc-note" class="pc-small pc-devonly" title="Add a note">📝</button>
       <button id="pc-start" class="pc-small">START</button><button id="pc-pause" class="pc-small">II</button></div>
     <div id="pc-notebox" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(5,10,20,.92);flex-direction:column;gap:10px;padding:70px 16px 16px;box-sizing:border-box">
@@ -88,6 +57,14 @@ function runController() {
       <button class="pc-link" id="pc-justwatch" data-role="viewer">👀 Just watch &amp; cheer</button>
     </div>
     <div id="pc-pad"></div>
+    <div id="pc-how">
+      <div class="ph-q">How do you want to steer?</div>
+      <div class="ph-row">
+        <button class="ph-opt" data-m="thumb"><b>Left thumb</b><small>Press or slide left and right</small></button>
+        <button class="ph-opt" data-m="tilt"><b>Tilt the phone</b><small>Turn it like a steering wheel. Tap the left side to fire</small></button>
+      </div>
+      <div class="ph-tip">Right thumb: hold <b>GO</b>, slide up to <b>FIRE</b> without letting go. Look at the TV, not the phone.</div>
+    </div>
     <div id="pc-view" class="pc-panel">
       <div class="pc-cheers">${['👏', '😂', '😱', '🔥', '👻', '🦶'].map(e => `<button class="pc-cheer" data-e="${e}">${e}</button>`).join('')}</div>
       <div class="pc-powers">
@@ -99,14 +76,13 @@ function runController() {
       <div class="pc-soon">More creatures coming: the Kraken, a UFO, Nessie…</div>
       <button id="pc-tochopper" class="pc-link">🚁 Ride a chopper</button>
       <button id="pc-toplayer" class="pc-link">Switch to player</button>
-    </div>
-    <div id="pc-rotate">Turn your phone sideways ↻</div>`;
+    </div>`;
   const $ = id => document.getElementById(id);
   const status = t => { $('pc-status').textContent = t; };
   let cid = '';
   try { cid = sessionStorage.getItem('doozie-cid') || ''; } catch (e) {}
   if (!cid) { cid = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('doozie-cid', cid); } catch (e) {} }
-  let peer = null, conn = null, role = null, lastHeard = 0, lastTry = 0, hello = false, firstTap = true;
+  let peer = null, conn = null, role = null, lastHeard = 0, lastTry = 0, hello = false, seated = false, firstTap = true, sayUntil = 0;
   const cool = { rocket: 0, boost: 0, bigfoot: 0, ghost: 0 };
 
   function show(which) {
@@ -114,16 +90,53 @@ function runController() {
     $('pc-pad').style.display = which === 'player' ? 'flex' : 'none';
     $('pc-view').style.display = which === 'viewer' ? 'flex' : 'none';
     document.body.classList.toggle('pc-is-player', which === 'player');
+    if (which !== 'player') $('pc-how').style.display = 'none';
+    layout();
   }
+  // Driving is always landscape. If the phone's rotation is locked upright, draw the pad sideways
+  // instead of nagging: turn = 90 (top of the pad on the phone's right edge) or -90.
+  let turn = 0, side = 90;
+  function layout() {
+    const w = window.innerWidth, h = window.innerHeight, was = turn;
+    turn = role === 'player' && h > w ? side : 0;
+    const b = document.body;
+    b.classList.toggle('pc-turn', turn !== 0);
+    b.style.setProperty('--pw', (turn ? h : w) + 'px'); b.style.setProperty('--ph', (turn ? w : h) + 'px');
+    b.style.setProperty('--pt', turn === 90 ? `translate(${w}px,0) rotate(90deg)` : turn === -90 ? `translate(0,${h}px) rotate(-90deg)` : 'none');
+    if (was !== turn) window.scrollTo(0, 0);
+  }
+  window.addEventListener('resize', layout);
+  // the tilt sensor says which long edge is up, so the sideways pad is never upside down
+  function onLean(upX) { if (Math.abs(upX) > 0.45 && Math.sign(upX) * 90 !== side) { side = Math.sign(upX) * 90; if (turn) layout(); } }
   show('choose');
   function grabScreen() {
     if (!firstTap) return; firstTap = false;
     try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
   }
-  const pad = makeTouchPad($('pc-pad'), () => sendInput(), { tap: grabScreen });
+  // Android turns itself to landscape; iPhones can't be told to, so layout() covers those
+  function goLandscape() {
+    grabScreen();
+    setTimeout(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }, 400);
+  }
+  const pad = makeTouchPad($('pc-pad'), () => padMoved(), { tap: grabScreen, modeBtn: $('pc-steer'), turn: () => turn, lean: onLean, say: t => { status(t); sayUntil = Date.now() + 5000; } });
+  pad.setItem('', 0, '');
+  // Buttons go to the TV the instant they change; steering at most 40 times a second, so a stream of
+  // tilt readings can't queue up and add delay
+  let sentAt = 0, sentKeys = '', sendLater = 0;
+  function padMoved() {
+    const keysNow = pad ? [pad.thr, pad.boost, pad.fire].join() : '', wait = 25 - (performance.now() - sentAt);
+    if (keysNow !== sentKeys || wait <= 0) { sentKeys = keysNow; sendInput(); }
+    else if (!sendLater) sendLater = setTimeout(sendInput, wait);
+  }
+  // first time: ask how to steer. After that, remember (iPhones need the tap that got us here to allow tilt)
+  function askSteer() {
+    if (pad.saved) { pad.setMode(pad.saved, true); return; }
+    $('pc-how').style.display = 'flex';
+  }
+  document.querySelectorAll('.ph-opt').forEach(b => b.onclick = () => { $('pc-how').style.display = 'none'; pad.saved = b.dataset.m; pad.setMode(b.dataset.m); });
   function send(m) { try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false; }
-  function sendInput() { if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
+  function sendInput() { clearTimeout(sendLater); sendLater = 0; sentAt = performance.now(); if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
   function sendJoin() { if (role) send({ t: 'join', role, cid, name: myName() }); }
   // the name everyone sees on the TV (kept on this phone for next time)
   const nameBox = $('pc-name');
@@ -143,6 +156,7 @@ function runController() {
     status('Type your name so everyone knows it\'s you!'); return true;
   }
   setInterval(sendInput, 100); // heartbeat so a lost packet never leaves a button stuck
+  setInterval(() => { if (role === 'player' && hello) send({ t: 'lag', at: performance.now() }); }, 1000); // there-and-back time, shown by the dot
 
   // Chopper: open the full game page as a rider (src/26-chopper.js), in this same tab
   function toChopper() {
@@ -152,8 +166,8 @@ function runController() {
     location.href = location.pathname + '?' + q.toString();
   }
   $('pc-tochopper').onclick = toChopper;
-  document.querySelectorAll('.pc-choice, #pc-justwatch').forEach(b => b.onclick = () => { if (b.dataset.role !== 'viewer' && needName()) return; if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
-  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
+  document.querySelectorAll('.pc-choice, #pc-justwatch').forEach(b => b.onclick = () => { if (b.dataset.role !== 'viewer' && needName()) return; if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); if (role === 'player') { goLandscape(); askSteer(); } status('Joining…'); sendJoin(); });
+  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); goLandscape(); askSteer(); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
   document.querySelectorAll('.pc-cheer').forEach(b => b.onclick = () => { send({ t: 'cheer', e: b.dataset.e }); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); });
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
   $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
@@ -170,16 +184,17 @@ function runController() {
     lastHeard = Date.now();
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
-      hello = true; role = m.role; show(m.role);
+      hello = true; role = m.role; seated = role === 'player'; show(m.role);
       $('pc-who').textContent = m.name;
       document.body.style.setProperty('--car', m.css || '#7e57c2');
       status(m.note || (m.role === 'viewer' ? 'Watching – cheer or cause chaos!' : 'You\'re in!'));
-    } else if (m.t === 'wait') { hello = true; status('Match in progress – you\'ll drive in the next one'); }
+    } else if (m.t === 'wait') { hello = true; seated = false; status('Match in progress – you\'ll drive in the next one'); }
     else if (m.t === 'full') { hello = true; role = 'viewer'; status('All four cars are taken – joining as a viewer'); sendJoin(); }
     else if (m.t === 'state') {
       if (role === 'player' && hello) {
         const labels = { menu: 'Start screen – press START when everyone\'s in', countdown: 'Get ready…', race: 'GO GO GO!', roundEnd: 'Round over', matchEnd: 'Match over – START to play again', paused: 'Paused' };
-        status(labels[m.s] || m.s);
+        if (Date.now() > sayUntil) status(labels[m.s] || m.s);
+        if (seated && (m.s === 'race' || m.s === 'countdown')) $('pc-how').style.display = 'none'; // no time to choose: thumb steering
       }
       $('pc-start').style.display = (m.s === 'menu' || m.s === 'matchEnd') ? '' : 'none';
       if ($('pc-free')) $('pc-free').textContent = `${m.free} car${m.free === 1 ? '' : 's'} free · ${m.viewers} watching`;
@@ -187,9 +202,10 @@ function runController() {
     else if (m.t === 'cool') {
       cool[m.k] = Date.now() + m.s * 1000;
     } else if (m.t === 'msg') status(m.text);
-    else if (m.t === 'item') $('pc-item').textContent = m.icon ? m.icon + (m.ammo > 1 ? '×' + m.ammo : '') : '';
+    else if (m.t === 'item') pad.setItem(m.icon, m.ammo, m.name);
+    else if (m.t === 'lag') { const ms = Math.round(performance.now() - m.at); if (ms >= 0) $('pc-lag').textContent = ms + ' ms'; }
     else if (m.t === 'vote' || m.t === 'voteImg' || m.t === 'voteEnd') phoneVote(m, send); // Jo's tap-vote screen (src/25-vote.js)
-    else if (m.t === 'kicked') { role = null; hello = false; show('choose'); status('You were taken out of the car – choose again'); }
+    else if (m.t === 'kicked') { role = null; hello = seated = false; show('choose'); status('You were taken out of the car – choose again'); }
   }
   // power buttons count down while cooling
   setInterval(() => {
