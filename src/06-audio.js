@@ -18,11 +18,14 @@ TUNING.sound = {
   skids: 1,      // tyre squeal level
   reverb: 0.16,  // how much room the effects sit in
   duck: 0.55,    // how far the music dips under knock-outs and explosions (0 = never)
+  boost: 0.7,    // boost (X) whoosh level. Quentin 12-21: the recorded boost was "really annoying", so it's a soft code-built whoosh now
+  boostRec: 0,   // 1 = play the old recorded boost files again instead
 };
 TUNING_RANGES.sound = {
   master: [0.2, 3, 0.05, 'Sound: overall level'], music: [0, 2, 0.05, 'Sound: music level'], sfx: [0, 2, 0.05, 'Sound: effects level'],
   engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'], swell: [1, 2, 0.05, 'Sound: music lift when quiet'], swellQuiet: [2, 30, 1, 'Sound: quiet seconds before music lifts'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
+  boost: [0, 2, 0.05, 'Sound: boost whoosh level'], boostRec: [0, 1, 1, 'Sound: old recorded boost (1 = on)'],
 };
 let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null, dryBus = null;
 function audioGraph(ctx) {
@@ -186,10 +189,14 @@ const SFX = {
   } },
   respawn: { v: 0.6, f(t, o) { const g = aEnv(aG(o), t, 0.15, 0.2, 0.3); const bp = aF('bandpass', 600, 2, g); aSlide(bp.frequency, 400, 5000, t, 0.45); aN(t, 0.5, bp); [523, 784, 1046].forEach((f, i) => aBell(f, t + 0.1 + i * 0.06, 0.4, 0.1, o, 2, 0.8)); } },
   boost: { gap: 0.1, v: 0.9, f(t, o, k) {
-    // turbo: a jet whoosh sweeping up, a spooling whine, and a little exhaust pop at the start
-    const g = aEnv(aG(o), t, 0.05, 0.65 * k, 0.65); const bp = aF('bandpass', 400, 1.3, g); bp.frequency.setValueAtTime(400, t); bp.frequency.exponentialRampToValueAtTime(3800, t + 0.32); bp.frequency.exponentialRampToValueAtTime(900, t + 0.7); aN(t, 0.75, bp);
-    const wh = aEnv(aG(o), t, 0.1, 0.06 * k, 0.5); aO('sine', 900, t, 0.65, wh).frequency.exponentialRampToValueAtTime(3200, t + 0.55);
-    const p = aEnv(aG(o), t, 0.001, 0.35 * k, 0.07); aN(t, 0.08, aF('lowpass', 900, 1, p));
+    // turbo (12-21 remake): a short, dark "whumf" of air and exhaust. No whistle or whine, nothing above ~1.5 kHz
+    // to cut through, under half a second, so it still reads when every car boosts every few seconds
+    k *= TUNING.sound.boost;
+    const th = aEnv(aG(o), t, 0.004, 0.35 * k, 0.16); aO('sine', 85, t, 0.2, th).frequency.exponentialRampToValueAtTime(42, t + 0.18); // the kick in the back
+    const w = aEnv(aG(o), t, 0.03, 1.0 * k, 0.38); const lp = aF('lowpass', 260, 1, w);
+    lp.frequency.setValueAtTime(260, t); lp.frequency.exponentialRampToValueAtTime(1500, t + 0.12); lp.frequency.exponentialRampToValueAtTime(220, t + 0.45); aN(t, 0.48, lp); // a rush of air
+    const r = aEnv(aG(o), t + 0.02, 0.04, 0.07 * k, 0.32); aO('sawtooth', 52, t + 0.02, 0.38, aF('lowpass', 320, 1, r)).frequency.exponentialRampToValueAtTime(70, t + 0.3); // exhaust rumble
+    const p = aEnv(aG(o), t, 0.001, 0.22 * k, 0.05); aN(t, 0.06, aF('lowpass', 700, 1, p)); // a little pop
   } },
   'halo.sling': { gap: 0.2, v: 0.9, f(t, o, k, at) { // Starport halo jump: a big slingshot whoomp, then a hum that rises through the flight and peaks as you land
     const T = haloFlight(at); if (at && at.pos) at.sndHalo = { pred: T / haloCal, t0: typeof raceT !== 'undefined' ? raceT : 0 };
@@ -406,5 +413,5 @@ function sfx(name, at, k = 1) {
   sfxLast.set(name, now); sfxVoices++; setTimeout(() => sfxVoices--, 700);
   k = Math.max(0, Math.min(1, isFinite(k) ? k : 1));
   sfxFilesLoad();
-  try { const rec = sfxFiles.bufs.has(name), o = sndOut(at, rec ? (SAMPLE_GAIN[name] || 1) : s.v != null ? s.v : 1, rec); if (!sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
+  try { const rec = sfxFiles.bufs.has(name) && !(name === 'boost' && !TUNING.sound.boostRec), o = sndOut(at, rec ? (SAMPLE_GAIN[name] || 1) : s.v != null ? s.v : 1, rec); if (!rec || !sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
 }

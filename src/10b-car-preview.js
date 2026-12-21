@@ -61,4 +61,4 @@ function carStatBars(ct) {
   return rows.map(([l, v]) => `<div class="st-stat"><span>${l}</span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`).join('');
 }
 // a controller choosing its car on its own card (A on your card): D-pad left / right flips through cars
-const padPick = { slot: -1, pad: -1 };
+const padPick = { slot: -1, pad: -1, row: 0 }; // row 0 = car, 1 = character voice

@@ -176,62 +176,6 @@
         ]
       }
     },
-    "doug": {
-      "name": "Big Doug",
-      "voice": "Adult voice actor doing a cartoon voice: a huge, very deep-voiced, dim but lovable gentle giant who speaks in quick short grunts and single words, never slow or drawn out. Clear studio recording.",
-      "lines": {
-        "start": [
-          "GO!",
-          "Doug drive!",
-          "Vroom."
-        ],
-        "pickup": [
-          "Ooh!",
-          "Mine.",
-          "Shiny!",
-          "Doug like.",
-          "Present!",
-          "Yum?"
-        ],
-        "fire": [
-          "SMASH!",
-          "Bonk!",
-          "Sorry!",
-          "Take!",
-          "Boom.",
-          "Oops."
-        ],
-        "hurt": [
-          "Ow!",
-          "Hey!",
-          "Ouch.",
-          "Why?",
-          "Rude!",
-          "Ooof!"
-        ],
-        "ko": [
-          "Uh oh.",
-          "Bye!",
-          "Doug sad."
-        ],
-        "win": [
-          "DOUG WIN!",
-          "Yay!",
-          "Hugs!"
-        ],
-        "taunt": [
-          "Doug big. You small. Bye!",
-          "Doug coming. Beep beep!",
-          "Move, little car!"
-        ],
-        "reply": [
-          "Mean! Doug tell Mum.",
-          "Doug cross now.",
-          "Huh? Doug confused."
-        ]
-      },
-      "redo": true
-    },
     "maureen": {
       "name": "Maureen",
       "voice": "Adult voice actress: a tired, totally unimpressed northern English delivery driver, deadpan and dry, has been on shift forever, funny because nothing excites her. Clear studio recording.",

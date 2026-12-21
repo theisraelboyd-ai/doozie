@@ -80,11 +80,28 @@ function duelTick() {
 function voiceNewMatch() {
   if (netClient || !voiceCast().length) return;
   for (const c of cars) c.voiceId = null;
-  for (const c of activeCars()) voiceAssign(c);
+  const cast = voiceCast(), act = activeCars();
+  for (const c of act) { const want = settings.voiceOf && settings.voiceOf[c.i]; if (want && cast.includes(want)) c.voiceId = want; } // picked in the lobby
+  for (const c of act) if (!c.voiceId) voiceAssign(c); // the rest get someone nobody picked
   const names = window.__voiceNames || {};
   toast(activeCars().map(c => `<b style="color:${c.color.css}">${c.color.name}</b> ${names[c.voiceId] || c.voiceId}`).join(' · '));
 }
-fetch('voices-cast.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.cast) window.__voiceNames = Object.fromEntries(Object.entries(j.cast).map(([id, c]) => [id, c.name])); }).catch(() => {});
+fetch('voices-cast.json').then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || !j.cast) return;
+  window.__voiceNames = Object.fromEntries(Object.entries(j.cast).map(([id, c]) => [id, c.name]));
+  settings.voiceOf = settings.voiceOf.map(v => v in window.__voiceNames ? v : 'random'); // a saved pick of someone who's left the cast
+  if (state === 'menu') buildMenu(); // the lobby cards can show the names now
+}).catch(() => {});
+// picked a character on a lobby card: they say their start line so you know who it is
+let voicePrevSrc = null;
+function voicePreview(id) {
+  if (!actx || settings.sound === 'off' || typeof sfxFiles === 'undefined') return;
+  sfxFilesLoad();
+  const list = sfxFiles.bufs.get(`voice.${id}.start`) || sfxFiles.bufs.get(`voice.${id}.win`); if (!list || !list.length) return;
+  try { if (voicePrevSrc) voicePrevSrc.stop(); } catch (e) {}
+  const s = voicePrevSrc = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
+  s.connect(aG(sndOut(null, 1, true), TUNING.sound.voices)); s.start(actx.currentTime + 0.005);
+}
 let voiceStateWas = '';
 setInterval(() => { // GO!: one car (yours if you're playing) shouts as the race starts
   if (state === 'countdown' && voiceStateWas !== 'countdown' && roundNo <= 1) voiceNewMatch();
