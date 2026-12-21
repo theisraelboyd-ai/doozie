@@ -20,8 +20,8 @@ for (const [name, frac, opts] of JSON.parse(list)) {
     Q.day.day = o.day || 0; Q.day.lead = null; }, o);
   await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
   await page.evaluate(o => { const Q = window.__forestPlay; Q.day.day = o.day || 0; Q.day.lead = null; }, o);
-  // opts.hero 'lion' | 'oak': a close look at a set piece (opts.dist, opts.h, opts.ang)
-  if (o.hero) Object.assign(o, await page.evaluate(o => { const F = window.__forest, c = o.hero === 'lion' ? F.lion : { x: F.oakXZ[0], z: F.oakXZ[1] }, gy = F.gH(c.x, c.z), a = o.ang || 0, d = o.dist || 40;
+  // opts.hero 'lion' | 'oak' | a detail-pass spot (mill, windmill, castle, stones, jetty, treehouse, well): a close look at a set piece (opts.dist, opts.h, opts.ang)
+  if (o.hero) Object.assign(o, await page.evaluate(o => { const F = window.__forest, c = o.hero === 'lion' ? F.lion : o.hero === 'oak' ? { x: F.oakXZ[0], z: F.oakXZ[1] } : window.__forestDetail.spots[o.hero], gy = F.gH(c.x, c.z), a = o.ang != null ? o.ang : (c.a || 0), d = o.dist || 40;
     return { pos: [c.x + Math.cos(a) * d, gy + (o.h || 12), c.z + Math.sin(a) * d], look: [c.x, gy + (o.lookH || 8), c.z] }; }, o));
   const url = await page.evaluate(([f, o]) => window.__look.snap(f, o), [frac, o]);
   const info = await page.evaluate(() => window.__look.info());
