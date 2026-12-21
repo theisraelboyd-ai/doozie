@@ -154,6 +154,16 @@ function starportTick(dt, t) {
     }
     c.mesh.shadow.visible = false; c.mesh.ring.visible = false;
   }
+  // in the air, draw the car at its true height (Quentin, 12-21 21:30: "a pull down and pop up after every jump
+  // linked to speed"). The physics measures the height above the ground where the car stood at the start of its
+  // last tick; the mesh was put at that height above the ground where the car is NOW, a tick further on. Over a
+  // gap the ground falls and climbs 2 m per metre, so the drawn car sank up to a metre leaving the lip and
+  // jumped up crossing the far edge, more the faster you went. The flight itself was smooth all along.
+  for (const c of cars) {
+    if (!c.active || !c.air || c.falling || c.spRolled || c.gyTick == null || !c.mesh.group.visible) continue;
+    const dy = c.gyTick - (c.gy || 0); if (!dy || Math.abs(dy) > 4) continue;
+    c.mesh.group.position.y += dy; if (c.mount) c.mount.position.y += dy;
+  }
   for (const r of S.rocks) { r.m.rotation.x += r.sx * dt; r.m.rotation.y += r.sy * dt; }
   for (const l of S.navLights || []) l.m.visible = Math.sin(t * 5 + l.ph * 4) > -0.2;
   for (const b of S.beacons) b.m.material.color.setHex(Math.sin(t * 6 + b.gap.k0) > 0 ? 0xff4fa0 : 0x5a1035);
@@ -301,7 +311,7 @@ function starportDrops(dt, m) {
     }
     sp.prevGone.set(c, c.gone);
   }
-  if (m.beam) m.beam.material.opacity = sp.drops.size ? 0.16 : 0.06;
+  if (m.beam) m.beam.material.opacity = sp.drops.size ? 0.3 : 0.12;
 }
 
 // how far through the halo jump sample k is (0..1), or -1 if it isn't

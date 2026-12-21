@@ -502,6 +502,14 @@ function vAnimLorry(c, g, rig, A, fw, move, dt) {
   rig.trailer.rotation.y = rel + A.jack;
   rig.trailer.rotation.z = -A.jack * 0.08; // it leans as it whips round
   for (const w of rig.tw) w.rotation.x += fw * dt / 0.55;
+  // exhaust smoke from the two stacks, drifting off behind; a darker puff when it pulls away
+  if (c.alive && !c.falling && Math.random() < dt * (5 + Math.min(10, Math.abs(fw) * 0.3))) {
+    const sx = Math.sin(h), sz = Math.cos(h), side = Math.random() < 0.5 ? -1.1 : 1.1;
+    const x = g.position.x + sz * side + sx * 0.66, z = g.position.z - sx * side + sz * 0.66;
+    const dark = A.lastFw != null && fw - A.lastFw > 0.08 ? 0x3a3a3a : 0x8a8a8a;
+    burst(x, g.position.y + 4.3, z, dark, 2, 1.2, 2.5, 1.1);
+  }
+  A.lastFw = fw;
   const blink = c.item === 'jack' && c.alive && Math.sin(A.t * 14) > 0;
   for (const b of rig.beacons) b.visible = c.item !== 'jack' || blink;
 }
@@ -550,7 +558,7 @@ function vKnee(h, f, a, b, out) {
 }
 function vAnimHorse(c, info, rig, A, fw, sp, move, dt) {
   const run = Math.min(1, Math.abs(fw) / 12);
-  A.ph += Math.abs(fw) * dt / 3.4 * PI * 2; // one stride every 3.4 m
+  const sv = Math.abs(fw); A.ph += Math.min(sv / 3.4, 1.0 + sv * 0.035) * dt * PI * 2; // a rolling canter: strides lengthen with speed, never more than ~2.2 a second
   const kick = move && move.move === 'kick' ? move.t : -1, kk = kick >= 0 && kick < 0.75 ? Math.sin(kick / 0.75 * PI) : 0;
   const OFF = [0, 0.55, 3.2, 3.75];
   rig.legs.forEach((l, i) => {
@@ -688,7 +696,10 @@ function vHorseGround(car, V, dt) {
   if (!P0 || !n) return;
   const off = Math.abs((car.pos.x - P0.x) * n.x + (car.pos.z - P0.z) * n.z) > ROAD_W;
   const st = (car.stats && car.stats.top) || 1;
-  car.jetMul = (car.jetMul || 1) * (off ? F.topSpeed * V.horseOff / F.vergeTop : V.horseRoad / st);
+  // multiply onto whatever the weapons code left (flamethrower etc.), never onto our own last value:
+  // with weapons off nothing resets jetMul each frame, and it used to snowball (Quentin: "double the distance")
+  const base = car._hSet != null && car.jetMul === car._hSet ? car._hBase : (car.jetMul || 1);
+  car._hBase = base; car.jetMul = car._hSet = base * (off ? F.topSpeed * V.horseOff / F.vergeTop : V.horseRoad / st);
   car._hOff = off;
   if (off && !car.air && Math.random() < dt * 14 * Math.min(1, Math.hypot(car.vel.x, car.vel.y) / 20)) burst(car.pos.x - Math.sin(car.h) * 1.4, carY(car) + 0.2, car.pos.z - Math.cos(car.h) * 1.4, 0xcbb48a, 2, 3, 1.5, 0.5); // kicked-up turf
 }

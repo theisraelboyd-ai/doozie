@@ -23,6 +23,41 @@ KITS.starport = function (def) {
   const baseTick = themeTick;
   themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); lookSpTick(dt, t); };
 };
+// a glass dome, radius 1: faceted panes in different blues, some lit warm from inside, on a low metal ring
+function lookSpDomeGeo() {
+  const r = lookRand('sp-dome'), ring = lookGeo([[hdLathe([[1.12, 0], [1.12, 0.07], [1.04, 0.12], [0.98, 0.12]], 24), 0x9aa3b6, [0, 0, 0]], [new T.CylinderGeometry(0.1, 0.14, 0.08, 8), 0xc9d2e2, [0, 0.98, 0]]]);
+  const ico = new T.IcosahedronGeometry(1, 3), p = ico.attributes.position, pos = [], nor = [], col = [], c = new T.Color(), v = new T.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; if (cy < 0.05) continue;
+    const q = r(); c.setHex(q < 0.1 ? 0xffd9a0 : q < 0.3 ? 0x5f86a0 : q < 0.6 ? 0x3c5a72 : 0x2a4256).multiplyScalar(0.85 + r() * 0.3);
+    v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.x += p.getX(i + j) / 3, v.y += p.getY(i + j) / 3, v.z += p.getZ(i + j) / 3;
+    for (let j = 0; j < 3; j++) { pos.push(p.getX(i + j), Math.max(0, p.getY(i + j)), p.getZ(i + j)); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+  }
+  const out = new T.BufferGeometry(), a = ring.attributes, join = (x, y) => new T.Float32BufferAttribute([...x.array, ...y], 3);
+  out.setAttribute('position', join(a.position, pos)); out.setAttribute('normal', join(a.normal, nor)); out.setAttribute('color', join(a.color, col)); return out;
+}
+// a bank of radiator panels in a 1 x 1 x 1 box (the kit stretches it: 3 m thick, up to 60 m long)
+function lookSpFinGeo() {
+  const P = [[new T.BoxGeometry(1.3, 0.12, 1), 0x6a7388, [0, -0.44, 0]], [new T.BoxGeometry(0.5, 0.05, 1), 0xaeb7c8, [0, 0.47, 0]]];
+  for (let i = 0; i < 9; i++) { const z = -0.445 + i * 0.111; P.push([new T.BoxGeometry(0.22, 0.78, 0.094), i % 3 === 1 ? 0x2c3a58 : 0x35466a, [0, 0.03, z]]); P.push([new T.BoxGeometry(0.42, 0.9, 0.012), 0x8d96aa, [0, 0.02, z + 0.055]]); P.push([new T.BoxGeometry(0.26, 0.03, 0.094), 0x6f86b8, [0, 0.16, z]]); }
+  return lookGeo(P);
+}
+// painted deck plating: plates, seams, rivets, scuffs; 'kick' has hazard stripes down both sides and tyre marks,
+// 'wing' a walkway line and access hatches
+function lookSpPlates(g, w, h, nx, ny, kind) {
+  const r = lookRand('sp-plates-' + kind), pw = w / nx, ph = h / ny, base = kind === 'kick' ? [70, 78, 98] : [112, 121, 146];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const t = 0.86 + r() * 0.24; g.fillStyle = `rgb(${base.map(v => Math.round(v * t)).join(',')})`; g.fillRect(i * pw, j * ph, pw, ph);
+    g.strokeStyle = 'rgba(12,16,28,0.75)'; g.lineWidth = 3; g.strokeRect(i * pw, j * ph, pw, ph); g.strokeStyle = 'rgba(210,222,245,0.22)'; g.lineWidth = 1.5; g.strokeRect(i * pw + 3, j * ph + 3, pw - 6, ph - 6);
+    g.fillStyle = 'rgba(16,20,32,0.7)'; for (let k = 0; k < 4; k++) { g.fillRect(i * pw + 9 + k * (pw - 20) / 3, j * ph + 9, 3, 3); g.fillRect(i * pw + 9 + k * (pw - 20) / 3, (j + 1) * ph - 12, 3, 3); }
+    if (kind === 'wing' && r() < 0.3) { g.fillStyle = 'rgba(30,36,54,0.55)'; g.fillRect(i * pw + pw * 0.3, j * ph + ph * 0.3, pw * 0.4, ph * 0.4); g.strokeStyle = 'rgba(255,190,60,0.8)'; g.lineWidth = 2; g.strokeRect(i * pw + pw * 0.3, j * ph + ph * 0.3, pw * 0.4, ph * 0.4); }
+  }
+  for (let i = 0; i < 260; i++) { g.fillStyle = r() < 0.5 ? 'rgba(14,16,26,0.16)' : 'rgba(200,210,235,0.10)'; g.fillRect(r() * w, r() * h, 1 + r() * 3, 8 + r() * 46); }
+  if (kind === 'kick') {
+    for (const cx of [0.4, 0.6]) { const gr = g.createLinearGradient((cx - 0.07) * w, 0, (cx + 0.07) * w, 0); gr.addColorStop(0, 'rgba(8,8,14,0)'); gr.addColorStop(0.5, 'rgba(8,8,14,0.45)'); gr.addColorStop(1, 'rgba(8,8,14,0)'); g.fillStyle = gr; g.fillRect((cx - 0.07) * w, 0, 0.14 * w, h); }
+    for (const x0 of [0, w - 34]) { g.save(); g.beginPath(); g.rect(x0, 0, 34, h); g.clip(); g.fillStyle = '#14161e'; g.fillRect(x0, 0, 34, h); g.fillStyle = '#f2b632'; for (let y = -40; y < h + 40; y += 44) { g.beginPath(); g.moveTo(x0, y + 34); g.lineTo(x0 + 34, y); g.lineTo(x0 + 34, y + 22); g.lineTo(x0, y + 56); g.fill(); } g.restore(); }
+  } else { g.fillStyle = 'rgba(235,240,252,0.75)'; g.fillRect(w / 2 - 3, 0, 6, h * 0.55); }
+}
 function lookSpTick(dt, t) {
   if (!curTrack || curTrack.id !== 'starport' || !LOOK_SP.built) return;
   const L = LOOK_SP;
@@ -134,6 +169,19 @@ function lookSpDress(def) {
     // the towers on the ring floor: tiered, with a lit band and a crown, not plain posts
     const tower = hdLathe([[0.6, -0.5], [0.6, -0.1], [0.5, -0.06], [0.5, 0.18], [0.36, 0.22], [0.36, 0.38], [0.44, 0.4], [0.44, 0.44], [0.22, 0.47], [0.05, 0.5]], 10);
     S.ring.g.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'CylinderGeometry' && o.material.isMeshLambertMaterial && o.material.color.getHex() === 0x8e97b0) o.geometry = tower; });
+    // the domes: faceted glass over a deck ring, a few panes lit from inside; the long slabs: radiator banks
+    const domeG = lookSpDomeGeo(), finG = lookSpFinGeo(), partM = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x10161f, fog: false });
+    S.ring.g.traverse(o => { if (!o.isInstancedMesh || !o.material.isMeshLambertMaterial) return; const c = o.material.color.getHex();
+      if (o.geometry.type === 'SphereGeometry' && c === 0x7fd0ff) { o.geometry = domeG; o.material = partM; } else if (o.geometry.type === 'BoxGeometry' && c === 0x55607e) { o.geometry = finG; o.material = partM; } });
+  }
+
+  // the kicker ramps, the wing crossings and the mothership's drop beam (they were single flat colours)
+  {
+    const kickT = lookTex(512, 256, (g, w, h) => lookSpPlates(g, w, h, 8, 3, 'kick')), wingT = lookTex(512, 512, (g, w, h) => lookSpPlates(g, w, h, 4, 4, 'wing'), true);
+    const kickMt = new T.MeshStandardMaterial({ map: kickT, roughness: 0.78, metalness: 0.15, envMapIntensity: 0.5, emissive: 0x1a2030 }), wingMt = new T.MeshStandardMaterial({ map: wingT, roughness: 0.78, metalness: 0.15, envMapIntensity: 0.5, emissive: 0x141a2c, side: T.DoubleSide });
+    const fade = lookTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#cccccc'); gr.addColorStop(0.35, '#555555'); gr.addColorStop(1, '#000000'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(255,255,255,${0.22 * (1 - i / 9)})`; g.fillRect(0, i * h / 9, w, 3); } });
+    trackGroup.traverse(o => { if (o.userData.kickRamp) o.material = kickMt; else if (o.userData.wingTop) o.material = wingMt; else if (o.userData.dropBeam) { o.material.map = fade; o.material.needsUpdate = true; } });
   }
 
   // ---------- materials and shapes ----------
