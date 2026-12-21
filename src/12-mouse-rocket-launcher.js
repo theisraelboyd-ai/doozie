@@ -72,9 +72,11 @@ const rTmp = new T.Vector3();
 function explode(x, z, byGun = true, y) {
   if (y == null) y = groundAt(x, z);
   if (typeof boomFx === 'function') boomFx(x, y, z, BLAST_R, 0xff6f00);
-  burst(x, y + 1, z, 0xff6f00, 24, 12, 12, 0.8);
-  burst(x, y + 1, z, 0xffeb3b, 16, 9, 10, 0.6);
-  burst(x, y + 1, z, 0x616161, 10, 5, 6, 1.2);
+  if (!(typeof fxStyled === 'function' && fxStyled())) { // (stylised effects: boomFx already gives the fireball, smoke and sparks)
+    burst(x, y + 1, z, 0xff6f00, 24, 12, 12, 0.8);
+    burst(x, y + 1, z, 0xffeb3b, 16, 9, 10, 0.6);
+    burst(x, y + 1, z, 0x616161, 10, 5, 6, 1.2);
+  }
   noise(0.5, 0.45, 500); tone(110, 0.4, 'square', 0.1, -70);
   let hitNames = [];
   for (const c of cars) {
@@ -111,7 +113,7 @@ function updateGun(dt) {
     const step = Math.min(1, dt / left);
     r.m.lookAt(tgt);
     r.m.position.lerp(tgt, step);
-    if (Math.random() < 0.8) burst(r.m.position.x, r.m.position.y, r.m.position.z, 0xbdbdbd, 1, 1, 0, 0.4);
+    if (!(typeof fxStyled === 'function' && fxStyled()) && Math.random() < 0.8) burst(r.m.position.x, r.m.position.y, r.m.position.z, 0xbdbdbd, 1, 1, 0, 0.4);
     if (r.t >= r.dur) {
       // lands on the car it chased, or on the ground where it was aimed
       const hitT = r.target && r.target.alive && !r.target.falling;
