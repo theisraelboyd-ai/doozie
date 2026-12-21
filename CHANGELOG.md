@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B230 · 2026-12-21 · The five funny vehicles get a heavy design pass: the lorry gets a roof fairing, chrome grille, driver and detailed trailer; the tractor gets lugged tyres, a cab, a farmer and a beacon; the bike gets mudguards, a basket and a kitted-out rider; the horse gets a rounder body, bridle and jockey silks; the saucer gets more detail and a bigger alien
 - B229 · 2026-12-21 · The Showroom (?showroom) now includes the five funny vehicles and their own weapons
 - B228 · 2026-12-21 · No more mid-race pauses: headlights no longer rebuild every shader (the Dunes sandstorm freeze), everything is prepared before the countdown behind a loading screen showing the lap map, weapon spots and tips, and switching levels frees graphics memory (it used to build up and freeze the menu)
 - B227 · 2026-12-21 · Tsunami Beach: the sign's drop zone is solid ground, the JUMP boards stand on the verge and flash, plank-wood ramps, the wave throws spray and spins cars as it hits, the Cliff bends roof route ends on a 'Welcome to Tsunami Beach' turbo berm, and beach-goers scream and run for the hills when the wave comes

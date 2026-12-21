@@ -4381,7 +4381,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":229,"date":"2026-12-21","name":"The Showroom (?showroom) now includes the five funny vehicles and their own weapons"};
+const BUILD = {"n":230,"date":"2026-12-21","name":"The five funny vehicles get a heavy design pass: the lorry gets a roof fairing, chrome grille, driver and detailed trailer; the tractor gets lugged tyres, a cab, a farmer and a beacon; the bike gets mudguards, a basket and a kitted-out rider; the horse gets a rounder body, bridle and jockey silks; the saucer gets more detail and a bigger alien"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -33331,121 +33331,195 @@ function vWheelGeo(r, w, spokes, thin) {
   }
   return P;
 }
-const VEH_TINY = { x: 0.5, z: 0, r: 0.001, w: 0.001 }; // the car's own wheels, shrunk away (horse, saucer, bike's are its own)
-
-// a rider: jersey in the car's paint, a helmet in paint, returns { g, legs } (legs: hip points for IK)
+const VEH_TINY = { x: 0.5, z: 0, r: 0.001, w: 0.001 }; // the car's own wheels, shrunk away (they have their own)
+// design pass 2 (Quentin 12-21 18:27: "need a heavy design revise and uplift"): more materials for the people and props
+Object.assign(SB_MAT, {
+  tint: new T.MeshPhysicalMaterial({ color: 0x6d8ea8, metalness: 0.1, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.36, depthWrite: false }),
+  tweed: new T.MeshStandardMaterial({ color: 0x6b5a45, roughness: 0.9 }),
+  denim: new T.MeshStandardMaterial({ color: 0x35507a, roughness: 0.8 }),
+  shirt: new T.MeshStandardMaterial({ color: 0xb23a2e, roughness: 0.7 }),
+  wicker: new T.MeshStandardMaterial({ color: 0xb08850, roughness: 0.9 }),
+  bread: new T.MeshStandardMaterial({ color: 0xd99a4a, roughness: 0.8 }),
+  yellowRim: new T.MeshPhysicalMaterial({ color: 0xf2b705, metalness: 0.2, roughness: 0.35, clearcoat: 0.8 }),
+  boot: new T.MeshPhysicalMaterial({ color: 0x141414, roughness: 0.3, clearcoat: 1 }),
+  lens: new T.MeshPhysicalMaterial({ color: 0x111820, metalness: 0.9, roughness: 0.08, clearcoat: 1 }),
+  eyeW: new T.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.4 }),
+  panel: new T.MeshStandardMaterial({ color: 0x252a33, roughness: 0.5, metalness: 0.4 }),
+  glowG: new T.MeshStandardMaterial({ color: 0x9dff8a, emissive: 0x5cff40, emissiveIntensity: 2.2 }),
+  glowR: new T.MeshStandardMaterial({ color: 0xff6a5a, emissive: 0xff2a1a, emissiveIntensity: 2.2 }),
+});
+// a person sitting at a wheel (lorry driver, farmer): x across, seat height, z of the hips
+function vDriver(P, x, y, z, o = {}) {
+  const top = o.top || 'white', cap = o.cap || 'paint';
+  P.push([sbBox(0.44, 0.56, 0.3, 0.12), top, [x, y + 0.34, z]], [new T.SphereGeometry(0.16, 16, 12), 'skin', [x, y + 0.8, z + 0.02]]);
+  P.push([new T.SphereGeometry(0.175, 16, 8, 0, PI * 2, 0, PI * 0.45), cap, [x, y + 0.84, z + 0.01], [0, 0, 0], [1, o.flat ? 0.55 : 1, 1]], [sbBox(0.3, 0.035, 0.16, 0.015), cap, [x, y + 0.84, z + 0.2], [-0.15, 0, 0]]);
+  P.push([new T.SphereGeometry(0.024, 6, 4), 'eye', [x - 0.06, y + 0.82, z + 0.16]], [new T.SphereGeometry(0.024, 6, 4), 'eye', [x + 0.06, y + 0.82, z + 0.16]], [new T.SphereGeometry(0.04, 8, 6), 'skin', [x, y + 0.76, z + 0.18]]);
+  const wy = y + 0.42, wz = z + 0.42;
+  for (const s of [-1, 1]) P.push([sbBar([x + s * 0.22, y + 0.55, z], [x + s * 0.2, wy, wz - 0.05], 0.055, 8), o.arms || top]);
+  P.push([new T.TorusGeometry(0.2, 0.03, 8, 24), 'trim', [x, wy, wz], [-1.0, 0, 0]], [sbBar([x, wy - 0.05, wz + 0.05], [x, y - 0.1, z + 0.75], 0.03, 6), 'trim']);
+  P.push([sbBox(0.46, 0.14, 0.5, 0.06), o.legs || 'trim', [x, y + 0.06, z + 0.2]], [sbBox(0.5, 0.5, 0.5, 0.1), 'trim', [x, y - 0.2, z - 0.05]]); // lap, seat
+}
+// a chunky tractor tyre with chevron lugs and a painted rim (axle along x)
+function vLugWheel(r, w, rim = 'yellowRim', lugs = 16) {
+  const P = [[vCyl(r * 0.9, w, 26), 'rubber', [0, 0, 0], ZR], [vCyl(r * 0.6, w + 0.03, 22), rim, [0, 0, 0], ZR], [vCyl(r * 0.25, w + 0.08, 14), 'trim', [0, 0, 0], ZR]];
+  for (let i = 0; i < lugs; i++) {
+    const a = i / lugs * PI * 2;
+    for (const s of [-1, 1]) P.push([sbBox(w * 0.5, r * 0.16, r * 0.2, 0.02), 'rubber', [s * w * 0.24, Math.sin(a) * r * 0.92, Math.cos(a) * r * 0.92], [-a, s * 0.45, 0]]);
+  }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; for (const s of [-1, 1]) P.push([vCyl(0.035, 0.05, 6), 'chrome', [s * (w / 2 + 0.04), Math.sin(a) * r * 0.17, Math.cos(a) * r * 0.17], ZR]); }
+  return P;
+}
+// a rider (bicycle or jockey): torso group leans forward from the hips; returns { g, torso }
 function vRider(paint, o = {}) {
-  const g = new T.Group(), lean = o.lean ?? 0.55;
+  const g = new T.Group(), lean = o.lean ?? 0.55, jockey = !!o.jockey;
   const torso = new T.Group(); torso.position.set(0, o.hipY ?? 1.6, o.hipZ ?? -0.45); torso.rotation.x = lean; g.add(torso);
-  vAdd(torso, [
-    [sbBox(0.44, 0.62, 0.3, 0.12), 'paint', [0, 0.32, 0]], [sbBox(0.46, 0.08, 0.32, 0.03), 'white', [0, 0.5, 0]],
-    [new T.SphereGeometry(0.15, 14, 10), 'skin', [0, 0.78, 0.05]],
-    [new T.SphereGeometry(0.175, 16, 10, 0, PI * 2, 0, PI * 0.55), 'paint', [0, 0.8, 0.03]], // helmet
-    [sbBox(0.26, 0.05, 0.12, 0.02), 'trim', [0, 0.82, 0.18], [-0.2, 0, 0]], // peak
-    [new T.SphereGeometry(0.025, 6, 4), 'eye', [-0.06, 0.78, 0.18]], [new T.SphereGeometry(0.025, 6, 4), 'eye', [0.06, 0.78, 0.18]],
-  ], { paint });
+  const P = [
+    [sbBox(0.44, 0.62, 0.3, 0.13), 'paint', [0, 0.32, 0]],
+    [new T.SphereGeometry(0.15, 16, 12), 'skin', [0, 0.78, 0.06]], [new T.SphereGeometry(0.035, 8, 6), 'skin', [0, 0.75, 0.21]],
+    [new T.SphereGeometry(0.178, 18, 10, 0, PI * 2, 0, PI * 0.55), 'paint', [0, 0.8, 0.04]],
+    [sbBox(0.27, 0.07, 0.07, 0.03), 'lens', [0, 0.79, 0.19]], // sunglasses / goggles
+  ];
+  if (jockey) {
+    P.push([sbBox(0.18, 0.18, 0.02, 0.01), 'white', [0, 0.36, 0.155], [0, 0, PI / 4]], [sbBox(0.18, 0.18, 0.02, 0.01), 'white', [0, 0.36, -0.155], [0, 0, PI / 4]]); // silks diamonds
+    P.push([sbBox(0.45, 0.06, 0.31, 0.02), 'white', [0, 0.06, 0]], [new T.SphereGeometry(0.05, 8, 6), 'white', [0, 0.98, 0.04]], [sbBox(0.3, 0.035, 0.14, 0.015), 'white', [0, 0.8, 0.22], [-0.2, 0, 0]]); // belt, pompom, peak
+  } else {
+    P.push([sbBox(0.46, 0.07, 0.31, 0.03), 'white', [0, 0.5, 0]], [sbBox(0.46, 0.03, 0.31, 0.015), 'trim', [0, 0.44, 0]]); // a band round the jersey
+    P.push([sbBox(0.22, 0.18, 0.02, 0.02), 'white', [0, 0.3, -0.155]], [sbBox(0.04, 0.1, 0.02, 0.01), 'trim', [0, 0.3, -0.165]]); // race number
+    for (const x of [-0.07, 0, 0.07]) P.push([sbBox(0.03, 0.02, 0.18, 0.01), 'trim', [x, 0.97, 0.02]]); // helmet vents
+  }
+  vAdd(torso, P, { paint });
   return { g, torso };
 }
 
 // ----- the bodies -----
 Object.assign(STYLED, {
   lorry: {
-    wheels: { f: { x: 1.0, z: 1.6, r: 0.55, w: 0.36 }, r: { x: 1.0, z: -0.55, r: 0.55, w: 0.5 } }, roof: { y: 3.22, z: 1.45 },
+    wheels: { f: { x: 1.0, z: 1.6, r: 0.56, w: 0.38 }, r: { x: 1.0, z: -0.55, r: 0.56, w: 0.52 } }, roof: { y: 3.98, z: 1.05 },
     parts() {
       const P = [];
       P.push([sideBody(s => {
-        s.moveTo(2.52, 0.8); s.lineTo(2.46, 0.44); sbArch(s, 1.6, 0.55, 0.68, 0.44); s.lineTo(0.78, 0.44); s.lineTo(0.76, 2.98);
-        s.quadraticCurveTo(0.76, 3.16, 0.98, 3.16); s.lineTo(2.25, 3.16); s.quadraticCurveTo(2.54, 3.12, 2.55, 2.85); s.lineTo(2.52, 0.8);
-      }, 2.3, 0.1), 'paint']);
-      P.push([new T.BoxGeometry(2.0, 1.02, 0.05), 'glass', [0, 2.42, 2.56], [-0.06, 0, 0]]); // windscreen
-      P.push([sbBox(1.72, 0.85, 0.06, 0.04), 'trim', [0, 1.2, 2.56]]); // grille
-      for (const y of [0.95, 1.15, 1.35]) P.push([sbBox(1.6, 0.05, 0.04, 0.02), 'chrome', [0, y, 2.6]]);
-      P.push([sbBox(2.36, 0.36, 0.36, 0.1), 'trim', [0, 0.52, 2.5]]);
-      P.push([sbBox(2.2, 0.08, 0.5, 0.03), 'trim', [0, 3.2, 2.2]]); // sun visor
+        s.moveTo(2.58, 0.85); s.lineTo(2.52, 0.46); sbArch(s, 1.6, 0.56, 0.7, 0.46); s.lineTo(0.8, 0.46); s.lineTo(0.78, 3.05);
+        s.quadraticCurveTo(0.78, 3.2, 0.98, 3.2); s.lineTo(2.3, 3.2); s.quadraticCurveTo(2.6, 3.18, 2.62, 2.9); s.lineTo(2.64, 1.9); s.lineTo(2.58, 0.85);
+      }, 2.34, 0.12), 'paint']);
+      // roof fairing: the big swoop over the cab
+      P.push([sideBody(s => { s.moveTo(0.84, 3.1); s.lineTo(2.3, 3.1); s.quadraticCurveTo(1.75, 3.2, 1.38, 3.76); s.quadraticCurveTo(1.16, 3.93, 0.88, 3.93); s.quadraticCurveTo(0.8, 3.92, 0.82, 3.6); s.lineTo(0.84, 3.1); }, 2.24, 0.1), 'paint']);
+      P.push([sideBody(s => { s.moveTo(1.5, 3.5); s.quadraticCurveTo(1.22, 3.86, 0.86, 3.86); s.lineTo(0.86, 3.8); s.quadraticCurveTo(1.2, 3.79, 1.44, 3.48); s.lineTo(1.5, 3.5); }, 2.27, 0.02), 'white']);
+      // windscreen in two panes with a rubber frame and wipers
       for (const x of [-1, 1]) {
-        P.push([sbBox(0.04, 0.78, 0.95, 0.03), 'glass', [x * 1.16, 2.45, 1.85]]); // door windows
-        P.push([new T.BoxGeometry(0.02, 0.16, 1.62), 'white', [x * 1.16, 1.45, 1.65]]); // stripe
-        P.push([new T.CylinderGeometry(0.14, 0.14, 0.06, 18), 'head', [x * 0.85, 0.82, 2.6], XR]);
-        P.push([sbBox(0.12, 0.42, 0.1, 0.03), 'trim', [x * 1.28, 2.25, 2.3]]); // big mirrors
-        P.push([vCyl(0.3, 1.0, 16), 'chrome', [x * 0.98, 0.78, 0.2], XR]); // fuel tanks
-        P.push([sbBar([x * 1.06, 0.95, 0.66], [x * 1.06, 3.75, 0.66], 0.085, 12), 'chrome']); // exhaust stacks
-        P.push([sbBox(0.6, 0.1, 1.35, 0.04), 'trim', [x * 1.0, 1.15, -0.55]]); // rear mudguards
-        P.push([sbBox(0.3, 0.14, 0.05, 0.03), 'tail', [x * 0.75, 0.78, -1.62]]);
-        P.push([sbBar([x * 0.88, 3.17, 0.95], [x * 0.88, 3.3, 0.95], 0.05, 8), 'trim'], [vCyl(0.07, 0.55, 12, 0.13), 'chrome', [x * 0.88, 3.32, 1.15], [-PI / 2, 0, 0]]); // air horns
+        P.push([sbBox(0.98, 1.0, 0.05, 0.03), 'glass', [x * 0.52, 2.46, 2.78]], [sbBox(0.5, 0.05, 0.03, 0.02), 'white', [x * 0.38, 2.82, 2.81], [0, 0, x * -0.5]], [sbBar([x * 0.8, 2.0, 2.82], [x * 0.25, 2.5, 2.82], 0.016, 4), 'trim']); // glass, a sky glint, wipers
+        P.push([sbBox(0.05, 1.08, 0.06, 0.02), 'trim', [x * 1.04, 2.46, 2.78]]);
       }
-      for (const x of [-0.6, -0.2, 0.2, 0.6]) P.push([sbBox(0.22, 0.12, 0.14, 0.04), 'amber', [x, 3.24, 2.38]]); // roof beacons
-      P.push([sbBox(1.3, 0.34, 2.7, 0.06), 'trim', [0, 0.66, -0.35]]); // chassis
-      P.push([vCyl(0.62, 0.12, 22), 'trim', [0, 0.92, -0.6]]); // fifth wheel
+      P.push([sbBox(0.08, 1.05, 0.07, 0.02), 'paint', [0, 2.46, 2.79]], [sbBox(2.12, 0.06, 0.07, 0.02), 'trim', [0, 2.98, 2.78]], [sbBox(2.12, 0.06, 0.07, 0.02), 'trim', [0, 1.94, 2.79]]);
+      // grille, badge, lights, bumper
+      P.push([sbBox(1.86, 0.96, 0.08, 0.06), 'chrome', [0, 1.32, 2.71]], [sbBox(1.7, 0.82, 0.06, 0.04), 'trim', [0, 1.32, 2.74]]);
+      for (let i = 0; i < 5; i++) P.push([sbBox(1.62, 0.06, 0.06, 0.02), 'chrome', [0, 1.0 + i * 0.16, 2.8]]);
+      P.push([vCyl(0.14, 0.05, 20), 'gold', [0, 1.86, 2.75], XR], [new T.TorusGeometry(0.14, 0.025, 6, 20), 'chrome', [0, 1.86, 2.78]]);
+      for (const x of [-1, 1]) {
+        P.push([sbBox(0.56, 0.3, 0.14, 0.06), 'chrome', [x * 0.86, 0.86, 2.71]], [sbBox(0.36, 0.18, 0.04, 0.03), 'head', [x * 0.8, 0.86, 2.79]], [sbBox(0.12, 0.18, 0.04, 0.02), 'amber', [x * 1.06, 0.86, 2.79]]);
+        P.push([vCyl(0.08, 0.05, 14), 'head', [x * 0.62, 0.48, 2.88], XR]); // fog lights
+        P.push([sbBox(0.04, 0.78, 0.95, 0.03), 'glass', [x * 1.19, 2.45, 1.85]], [sbBox(0.05, 0.86, 1.02, 0.02), 'trim', [x * 1.175, 2.45, 1.85]]); // door windows
+        P.push([new T.BoxGeometry(0.02, 0.15, 1.7), 'white', [x * 1.18, 1.62, 1.68]], [new T.BoxGeometry(0.02, 0.05, 1.7), 'trim', [x * 1.18, 1.45, 1.68]]); // stripes
+        P.push([sbBox(0.05, 0.05, 0.16, 0.02), 'chrome', [x * 1.19, 1.9, 1.3]]); // door handle
+        P.push([sbBox(0.28, 0.06, 0.42, 0.02), 'chrome', [x * 1.12, 0.72, 0.98]], [sbBox(0.28, 0.06, 0.42, 0.02), 'chrome', [x * 1.12, 1.08, 0.98]]); // steps
+        P.push([sbBar([x * 1.17, 2.8, 2.3], [x * 1.42, 2.7, 2.45], 0.025, 6), 'trim'], [sbBox(0.12, 0.52, 0.24, 0.05), 'trim', [x * 1.46, 2.42, 2.45]], [new T.BoxGeometry(0.01, 0.44, 0.18), 'chrome', [x * 1.46, 2.42, 2.33]]); // mirrors
+        P.push([vCyl(0.3, 1.0, 18), 'chrome', [x * 0.98, 0.8, 0.22], XR], [vCyl(0.315, 0.06, 18), 'trim', [x * 0.98, 0.8, 0.55], XR], [vCyl(0.315, 0.06, 18), 'trim', [x * 0.98, 0.8, -0.1], XR]); // fuel tanks + straps
+        P.push([sbBar([x * 1.1, 1.0, 0.66], [x * 1.1, 4.05, 0.66], 0.085, 14), 'chrome'], [vCyl(0.09, 0.14, 14), 'trim', [x * 1.1, 4.1, 0.66]]); // exhaust stacks
+        P.push([sbBox(0.62, 0.1, 1.35, 0.04), 'trim', [x * 1.0, 1.17, -0.55]], [sbBox(0.42, 0.45, 0.04, 0.02), 'rubber', [x * 1.0, 0.72, -1.25]]); // rear guards + flaps
+        P.push([sbBox(0.3, 0.14, 0.05, 0.03), 'tail', [x * 0.72, 0.8, -1.62]]);
+      }
+      for (const x of [-0.66, -0.22, 0.22, 0.66]) P.push([sbBox(0.24, 0.12, 0.14, 0.05), 'amber', [x, 3.27, 2.4]]); // roof beacons
+      P.push([sbBox(2.44, 0.38, 0.42, 0.13), 'silver', [0, 0.5, 2.65]], [sbBox(2.2, 0.08, 0.1, 0.03), 'trim', [0, 0.64, 2.88]]);
+      P.push([sbBox(1.3, 0.34, 2.7, 0.06), 'trim', [0, 0.66, -0.35]], [vCyl(0.62, 0.12, 24), 'trim', [0, 0.92, -0.6]]);
+      vDriver(P, -0.5, 1.82, 1.55, { top: 'white', cap: 'paint' }); // driver on the right, UK style
       return P;
     },
   },
   tractor: {
-    wheels: { f: { x: 0.86, z: 1.45, r: 0.5, w: 0.36 }, r: { x: 1.02, z: -0.85, r: 0.95, w: 0.62 } }, roof: { y: 2.98, z: -0.6 },
+    wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 3.2, z: -0.6 },
     parts() {
       const P = [];
-      P.push([sideBody(s => { s.moveTo(2.08, 1.0); s.lineTo(2.02, 0.62); s.lineTo(-0.3, 0.62); s.lineTo(-0.3, 1.6); s.lineTo(1.72, 1.6); s.quadraticCurveTo(2.08, 1.55, 2.08, 1.0); }, 1.12, 0.08), 'paint']); // bonnet
-      P.push([sbBox(1.5, 0.5, 1.7, 0.08), 'paint', [0, 1.38, -0.6]]); // cab floor / tub
-      P.push([sbBox(0.96, 0.72, 0.06, 0.04), 'trim', [0, 1.1, 2.08]]);
-      for (const y of [0.9, 1.1, 1.3]) P.push([sbBox(0.86, 0.04, 0.04, 0.02), 'chrome', [0, y, 2.12]]);
-      P.push([sbBox(1.05, 0.42, 0.36, 0.06), 'trim', [0, 0.64, 2.25]]); // front weights
-      P.push([sbBar([0.34, 1.55, 1.25], [0.34, 2.95, 1.25], 0.075, 12), 'chrome'], [vCyl(0.1, 0.16, 12), 'trim', [0.34, 3.0, 1.25]]); // exhaust stack
-      P.push([sbBox(1.8, 0.14, 1.85, 0.06), 'paint', [0, 2.92, -0.6]]); // cab roof
+      P.push([sideBody(s => { s.moveTo(2.14, 1.08); s.quadraticCurveTo(2.16, 0.64, 1.9, 0.62); s.lineTo(-0.3, 0.62); s.lineTo(-0.3, 1.62); s.lineTo(1.55, 1.68); s.quadraticCurveTo(2.12, 1.66, 2.14, 1.08); }, 1.14, 0.13), 'paint']); // bonnet
       for (const x of [-1, 1]) {
-        for (const z of [0.25, -1.42]) P.push([sbBar([x * 0.76, 1.6, z], [x * 0.76, 2.88, z], 0.05, 8), 'trim']);
-        P.push([sbBox(0.04, 1.15, 1.5, 0.03), 'glass', [x * 0.76, 2.25, -0.58]]);
-        P.push([new T.CylinderGeometry(1.1, 1.1, 0.7, 24, 1, true, 0, PI).rotateZ(PI / 2), 'paint', [x * 1.02, 0.95, -0.85]]); // rear fenders
-        P.push([new T.CylinderGeometry(0.11, 0.11, 0.06, 16), 'head', [x * 0.36, 1.38, 2.11], XR]);
-        P.push([sbBox(0.16, 0.12, 0.05, 0.03), 'tail', [x * 1.15, 1.6, -1.6]]);
-        // front loader arms: from the cab sides down to the fork frame
-        P.push([sbBar([x * 0.68, 1.75, -0.2], [x * 0.68, 1.95, 1.0], 0.07, 8), 'trim'], [sbBar([x * 0.68, 1.95, 1.0], [x * 0.68, 1.0, 2.55], 0.07, 8), 'trim']);
-        P.push([sbBar([x * 0.68, 1.0, 2.55], [x * 0.68, 0.72, 2.75], 0.06, 8), 'chrome']);
+        for (let i = 0; i < 5; i++) P.push([sbBox(0.03, 0.05, 0.6, 0.02), 'trim', [x * 0.575, 1.18 + i * 0.08, 1.3]]); // side vents
+        P.push([new T.BoxGeometry(0.02, 0.06, 2.0), 'white', [x * 0.575, 0.98, 0.85]], [sbBox(0.03, 0.18, 0.42, 0.04), 'white', [x * 0.575, 1.3, 0.55]]); // stripe, name panel
+        P.push([vCyl(0.14, 0.06, 18), 'chrome', [x * 0.34, 1.44, 2.13], XR], [vCyl(0.105, 0.05, 18), 'head', [x * 0.34, 1.44, 2.17], XR]); // round headlamps
+        for (const z of [0.3, -1.5]) P.push([sbBar([x * 0.8, 1.62, z], [x * 0.8, 2.98, z], 0.055, 10), 'paint']); // cab posts
+        P.push([sbBox(0.04, 1.2, 1.66, 0.03), 'tint', [x * 0.8, 2.3, -0.6]], [sbBox(0.05, 0.05, 1.7, 0.02), 'trim', [x * 0.8, 1.7, -0.6]]); // side glass
+        P.push([new T.CylinderGeometry(1.12, 1.12, 0.72, 26, 1, true, 0, PI).rotateZ(PI / 2), 'paint', [x * 1.03, 0.98, -0.85]], [sbBox(0.74, 0.05, 0.25, 0.02), 'paint', [x * 1.03, 1.38, -1.98], [0.6, 0, 0]]); // rear fenders
+        P.push([sbBox(0.14, 0.12, 0.1, 0.03), 'tail', [x * 1.25, 1.78, -1.7]], [sbBox(0.14, 0.1, 0.1, 0.03), 'amber', [x * 1.25, 1.95, -0.1]]);
+        P.push([sbBar([x * 0.7, 1.75, -0.2], [x * 0.7, 2.0, 1.0], 0.085, 10), 'paint'], [sbBar([x * 0.7, 2.0, 1.0], [x * 0.7, 1.0, 2.6], 0.085, 10), 'paint']); // loader arms
+        P.push([sbBar([x * 0.62, 1.4, 0.2], [x * 0.62, 1.8, 1.55], 0.035, 6), 'chrome'], [sbBar([x * 0.7, 1.0, 2.6], [x * 0.7, 0.72, 2.8], 0.07, 8), 'trim']); // ram, fork mount
+        P.push([sbBox(0.3, 0.05, 0.22, 0.02), 'trim', [x * 0.95, 1.42, 0.45]], [sbBox(0.3, 0.05, 0.22, 0.02), 'trim', [x * 0.95, 1.1, 0.45]]); // steps
+        P.push([sbBox(0.16, 0.12, 0.08, 0.03), 'head', [x * 0.6, 2.98, 0.42]]); // work lights
       }
-      P.push([new T.BoxGeometry(1.45, 1.1, 0.04), 'glass', [0, 2.25, 0.25]], [new T.BoxGeometry(1.45, 1.1, 0.04), 'glass', [0, 2.25, -1.42]]);
-      P.push([sbBox(0.6, 0.55, 0.5, 0.1), 'trim', [0, 1.85, -0.95]]); // seat
-      P.push([sbBar([-0.7, 0.72, 2.75], [0.7, 0.72, 2.75], 0.06, 8), 'chrome'], [sbBar([-0.68, 1.0, 2.55], [0.68, 1.0, 2.55], 0.06, 8), 'trim']);
-      for (const x of [-0.45, 0, 0.45]) P.push([sbBar([x, 0.72, 2.75], [x, 0.78, 3.5], 0.04, 6), 'chrome']); // bale spikes
-      P.push([sbBox(0.4, 0.2, 0.3, 0.05), 'trim', [0, 0.55, -1.65]]); // tow hitch
+      P.push([sbBox(1.0, 0.82, 0.06, 0.06), 'chrome', [0, 1.12, 2.13]], [sbBox(0.86, 0.68, 0.06, 0.04), 'trim', [0, 1.12, 2.15]]);
+      for (let i = 0; i < 5; i++) P.push([sbBox(0.8, 0.04, 0.03, 0.015), 'chrome', [0, 0.86 + i * 0.13, 2.19]]);
+      P.push([sbBox(1.55, 0.16, 0.22, 0.05), 'trim', [0, 0.5, 1.45]]); // front axle
+      for (let i = 0; i < 3; i++) P.push([sbBox(1.05, 0.13, 0.38, 0.04), i % 2 ? 'paint' : 'trim', [0, 0.52 + i * 0.15, 2.32]]); // weights
+      P.push([sbBox(1.56, 0.5, 1.76, 0.1), 'paint', [0, 1.38, -0.6]]); // cab tub
+      P.push([sbBox(1.95, 0.16, 2.05, 0.07), 'paint', [0, 3.04, -0.6]], [sbBox(1.8, 0.06, 1.9, 0.03), 'white', [0, 3.14, -0.6]]); // roof
+      P.push([vCyl(0.1, 0.08, 14), 'trim', [0.6, 3.2, -1.25]], [new T.SphereGeometry(0.12, 14, 10, 0, PI * 2, 0, PI / 2), 'amber', [0.6, 3.23, -1.25]]); // beacon
+      P.push([new T.BoxGeometry(1.5, 1.2, 0.04), 'tint', [0, 2.3, 0.3]], [new T.BoxGeometry(1.5, 1.2, 0.04), 'tint', [0, 2.3, -1.5]]);
+      P.push([sbBar([0.34, 1.6, 1.3], [0.34, 3.0, 1.3], 0.075, 12), 'chrome'], [vCyl(0.09, 0.12, 12), 'trim', [0.34, 3.05, 1.3]], [sbBox(0.18, 0.02, 0.18, 0.01), 'trim', [0.34, 3.12, 1.3], [0.3, 0, 0]]); // exhaust + flap
+      P.push([sbBar([-0.72, 0.72, 2.8], [0.72, 0.72, 2.8], 0.06, 8), 'chrome'], [sbBar([-0.7, 1.0, 2.6], [0.7, 1.0, 2.6], 0.07, 8), 'paint']);
+      for (const x of [-0.45, 0, 0.45]) P.push([sbBar([x, 0.72, 2.8], [x, 0.8, 3.55], 0.04, 6), 'chrome'], [new T.ConeGeometry(0.04, 0.12, 6), 'chrome', [x, 0.8, 3.6], [PI / 2 - 0.1, 0, 0]]); // bale spikes
+      P.push([sbBox(0.4, 0.2, 0.3, 0.05), 'trim', [0, 0.55, -1.65]]);
+      vDriver(P, 0, 1.85, -0.78, { top: 'denim', arms: 'shirt', cap: 'tweed', flat: 1, legs: 'denim' }); // the farmer, flat cap and overalls
       return P;
     },
   },
   bike: {
-    wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 1.12, z: -0.92 },
+    wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 1.14, z: -0.95 },
     parts() {
       const P = [], R = [0, 0.62, -0.95], BB = [0, 0.5, -0.15], S = [0, 1.33, -0.42], H1 = [0, 1.42, 0.62], H2 = [0, 1.12, 0.71], F = [0, 0.62, 0.95];
-      P.push([sbBar(S, BB, 0.045), 'paint'], [sbBar(BB, H2, 0.055), 'paint'], [sbBar(S, H1, 0.045), 'paint'], [sbBar(H1, H2, 0.06), 'paint']);
+      P.push([sbBar(S, BB, 0.05), 'paint'], [sbBar(BB, H2, 0.062), 'paint'], [sbBar(S, H1, 0.05), 'paint'], [sbBar(H1, H2, 0.07), 'paint']);
+      P.push([sbBar([0, 0.73, 0.15], [0, 0.85, 0.32], 0.066), 'white'], [sbBar([0, 1.36, 0.2], [0, 1.38, 0.32], 0.054), 'white']); // decal bands
       for (const x of [-0.07, 0.07]) {
-        P.push([sbBar([x, BB[1], BB[2]], [x, R[1], R[2]], 0.025), 'paint'], [sbBar([x, S[1], S[2]], [x, R[1], R[2]], 0.025), 'paint']);
-        P.push([sbBar([x, H2[1], H2[2]], [x, F[1], F[2]], 0.03), 'chrome']);
+        P.push([sbBar([x, BB[1], BB[2]], [x, R[1], R[2]], 0.028), 'paint'], [sbBar([x, S[1], S[2]], [x, R[1], R[2]], 0.028), 'paint']);
+        P.push([sbBar([x, H2[1], H2[2]], [x, F[1], F[2]], 0.032), 'chrome']);
         P.push([sbBar([x * 2, 1.05, -0.6], [x * 2, 1.05, -1.25], 0.02), 'trim'], [sbBar([x * 2, 1.05, -1.25], [x * 2, R[1], R[2]], 0.02), 'trim']); // rack
       }
+      P.push([new T.TorusGeometry(0.68, 0.045, 6, 22, 1.7), 'paint', [0, 0.62, -0.95], [0, PI / 2, 0]], [new T.TorusGeometry(0.68, 0.045, 6, 22, 1.5), 'paint', [0, 0.62, 0.95], [0, -PI / 2, 0]]); // mudguards
       P.push([sbBox(0.3, 0.03, 0.66, 0.01), 'trim', [0, 1.06, -0.92]]);
-      P.push([sbBar(H1, [0, 1.62, 0.55], 0.035), 'trim'], [sbBar([-0.34, 1.62, 0.55], [0.34, 1.62, 0.55], 0.025), 'chrome']);
-      for (const x of [-0.34, 0.34]) P.push([vCyl(0.035, 0.12, 8), 'rubber', [x * 0.95, 1.62, 0.55], ZR]);
-      P.push([sbBar(S, [0, 1.5, -0.47], 0.025), 'chrome'], [sbBox(0.2, 0.08, 0.34, 0.04), 'leather', [0, 1.53, -0.5]]);
-      P.push([sbBox(0.1, 0.06, 0.05, 0.02), 'head', [0, 1.35, 0.78]], [sbBox(0.12, 0.05, 0.04, 0.02), 'tail', [0, 1.02, -1.27]]);
-      P.push([new T.CylinderGeometry(0.17, 0.17, 0.02, 20), 'chrome', [0, 0.5, -0.13], ZR]); // chain ring
-      P.push([sbBar([0.04, 0.5, -0.15], [0.04, 0.62, -0.95], 0.012, 4), 'trim']); // chain
+      P.push([sbBar(H1, [0, 1.62, 0.55], 0.035), 'trim'], [sbBar([-0.34, 1.62, 0.55], [0.34, 1.62, 0.55], 0.026), 'chrome']);
+      for (const x of [-0.34, 0.34]) P.push([vCyl(0.036, 0.13, 8), 'rubber', [x * 0.95, 1.62, 0.55], ZR]);
+      P.push([sbBar(S, [0, 1.5, -0.47], 0.026), 'chrome'], [sideBody(s => { s.moveTo(-0.2, 0); s.quadraticCurveTo(-0.22, 0.08, -0.1, 0.08); s.lineTo(0.18, 0.05); s.quadraticCurveTo(0.22, 0.02, 0.18, 0); s.lineTo(-0.2, 0); }, 0.18, 0.03), 'leather', [0, 1.5, -0.5]]); // saddle
+      // a wicker basket on the bars, with a baguette and some flowers in it
+      P.push([sbBox(0.44, 0.3, 0.36, 0.05), 'wicker', [0, 1.4, 0.96]], [sbBox(0.38, 0.04, 0.3, 0.01), 'leather', [0, 1.54, 0.96]]);
+      for (const y of [1.3, 1.42]) P.push([sbBox(0.46, 0.025, 0.38, 0.01), 'leather', [0, y, 0.96]]);
+      P.push([vCyl(0.055, 0.62, 10, 0.045), 'bread', [0.08, 1.62, 0.96], [0.5, 0, 0.35]]);
+      for (const [x, z, c] of [[-0.1, 0.9, 'tail'], [-0.05, 1.04, 'glowY'], [-0.15, 1.0, 'white']]) P.push([sbBar([x, 1.5, z], [x - 0.03, 1.72, z + 0.02], 0.01, 4), 'alien'], [new T.SphereGeometry(0.045, 8, 6), c, [x - 0.03, 1.74, z + 0.02]]);
+      P.push([sbBox(0.1, 0.06, 0.05, 0.02), 'head', [0, 1.3, 1.15]], [sbBox(0.12, 0.05, 0.04, 0.02), 'tail', [0, 1.02, -1.27]]);
+      P.push([new T.CylinderGeometry(0.17, 0.17, 0.02, 22), 'chrome', [0.05, 0.5, -0.13], ZR], [sbBar([0.06, 0.5, -0.15], [0.06, 0.62, -0.95], 0.013, 4), 'trim']); // chain ring + chain
+      P.push([vCyl(0.035, 0.2, 10), 'white', [0, 0.86, 0.12], [-0.85, 0, 0]], [vCyl(0.025, 0.03, 8), 'trim', [0, 0.95, 0.2], [-0.85, 0, 0]]); // bottle
       return P;
     },
   },
-  horse: { wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 1.98, z: -0.95 }, parts() { return []; } },
+  horse: { wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 2.02, z: -0.98 }, parts() { return []; } },
   ufo: {
     wheels: { f: VEH_TINY, r: VEH_TINY }, roof: { y: 1.62, z: -1.15 },
     parts() {
       const P = [];
-      const low = [[0.02, 0], [0.55, 0.03], [1.25, 0.17], [1.72, 0.42], [1.84, 0.52]].map(([r, y]) => new T.Vector2(r, y));
-      const up = [[1.84, 0.54], [1.7, 0.62], [1.2, 0.76], [0.8, 0.84], [0.02, 0.86]].map(([r, y]) => new T.Vector2(r, y));
-      P.push([new T.LatheGeometry(low, 40), 'silver'], [new T.LatheGeometry(up, 40), 'paint']);
-      P.push([new T.TorusGeometry(1.83, 0.07, 8, 48), 'silver', [0, 0.53, 0], XR]);
-      P.push([new T.SphereGeometry(0.74, 28, 12, 0, PI * 2, 0, PI / 2), 'dome', [0, 0.84, 0.05]]);
-      P.push([vCyl(0.3, 0.3, 16, 0.24), 'trim', [0, 0.98, 0.05]]); // the pilot's seat
-      P.push([new T.SphereGeometry(0.2, 18, 12), 'alien', [0, 1.3, 0.1], [0, 0, 0], [1, 1.2, 1]], [sbBox(0.2, 0.3, 0.16, 0.07), 'alien', [0, 1.1, 0.08]]);
+      const low = [[0.02, -0.04], [0.5, -0.02], [1.2, 0.15], [1.7, 0.4], [1.86, 0.52]].map(([r, y]) => new T.Vector2(r, y));
+      const up = [[1.86, 0.54], [1.72, 0.62], [1.25, 0.76], [0.85, 0.84], [0.02, 0.86]].map(([r, y]) => new T.Vector2(r, y));
+      P.push([new T.LatheGeometry(low, 48), 'silver'], [new T.LatheGeometry(up, 48), 'paint']);
+      P.push([new T.TorusGeometry(1.85, 0.075, 8, 56), 'silver', [0, 0.53, 0], XR], [new T.TorusGeometry(1.3, 0.025, 6, 48), 'white', [0, 0.765, 0], XR], [new T.TorusGeometry(0.9, 0.02, 6, 40), 'silver', [0, 0.84, 0], XR]);
+      P.push([new T.TorusGeometry(1.0, 0.03, 6, 40), 'trim', [0, 0.06, 0], XR], [new T.TorusGeometry(0.6, 0.05, 6, 32), 'silver', [0, 0.0, 0], XR]); // rings underneath
+      for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; P.push([sbBox(0.03, 0.02, 0.32, 0.01), 'trim', [Math.sin(a) * 1.5, 0.71, Math.cos(a) * 1.5], [0.27, a, 0]]); } // panel seams
+      for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + PI / 3; P.push([new T.SphereGeometry(0.16, 12, 8), 'panel', [Math.sin(a) * 1.05, 0.05, Math.cos(a) * 1.05], [0, 0, 0], [1, 0.5, 1]]); } // landing pods
+      P.push([new T.SphereGeometry(0.76, 32, 14, 0, PI * 2, 0, PI / 2), 'dome', [0, 0.84, 0.05]], [new T.TorusGeometry(0.76, 0.04, 8, 40), 'silver', [0, 0.85, 0.05], XR]);
+      P.push([vCyl(0.32, 0.26, 18, 0.26), 'panel', [0, 0.97, -0.08]]); // the seat
+      // the pilot: a big head, big shiny eyes, two antennae, hands on the controls
+      P.push([new T.SphereGeometry(0.23, 22, 16), 'alien', [0, 1.36, 0.05], [0, 0, 0], [1, 1.15, 0.95]], [sbBox(0.24, 0.3, 0.18, 0.08), 'alien', [0, 1.1, 0.02]], [sbBox(0.2, 0.08, 0.02, 0.02), 'trim', [0, 1.22, 0.2]]);
       for (const x of [-1, 1]) {
-        P.push([new T.SphereGeometry(0.075, 10, 8), 'eye', [x * 0.085, 1.33, 0.27], [0, x * 0.4, 0.5 * x], [1, 1.5, 0.6]]);
-        P.push([sbBar([x * 0.06, 1.5, 0.08], [x * 0.14, 1.72, 0.05], 0.012, 4), 'alien'], [new T.SphereGeometry(0.04, 8, 6), 'glowY', [x * 0.14, 1.73, 0.05]]);
-        P.push([vCyl(0.13, 0.32, 14, 0.07), 'trim', [x * 0.55, 0.62, -1.5], [-PI / 2 - 0.15, 0, 0]], [new T.CircleGeometry(0.12, 14), 'glowW', [x * 0.55, 0.58, -1.67], [0, PI, 0]]); // thrusters
+        P.push([new T.SphereGeometry(0.085, 14, 10), 'eye', [x * 0.095, 1.38, 0.24], [0, x * 0.45, x * 0.5], [1, 1.5, 0.55]], [new T.SphereGeometry(0.02, 6, 4), 'eyeW', [x * 0.08, 1.42, 0.285]]);
+        P.push([sbBar([x * 0.07, 1.58, 0.05], [x * 0.17, 1.8, 0.02], 0.012, 4), 'alien'], [new T.SphereGeometry(0.04, 8, 6), x > 0 ? 'glowY' : 'glowR', [x * 0.17, 1.81, 0.02]]);
+        P.push([sbBar([x * 0.14, 1.18, 0.05], [x * 0.12, 1.08, 0.36], 0.03, 6), 'alien'], [new T.SphereGeometry(0.04, 8, 6), 'alien', [x * 0.12, 1.08, 0.38]]); // arms
+        P.push([vCyl(0.14, 0.34, 16, 0.08), 'trim', [x * 0.6, 0.62, -1.52], [-PI / 2 - 0.15, 0, 0]], [new T.CircleGeometry(0.12, 16), 'glowW', [x * 0.6, 0.58, -1.69], [0, PI, 0]]); // thrusters
+        P.push([sideBody(s => { s.moveTo(-0.35, 0); s.lineTo(0.25, 0); s.lineTo(-0.15, 0.32); s.lineTo(-0.35, 0.3); s.lineTo(-0.35, 0); }, 0.05, 0.02), 'paint', [x * 0.95, 0.66, -1.05], [0, 0, x * -0.25]]); // tail fins
       }
-      for (const x of [-0.45, 0.45]) P.push([sbBox(0.28, 0.07, 0.06, 0.03), 'head', [x, 0.5, 1.75], [0, x * 0.5, 0]]);
+      P.push([sbBox(0.5, 0.12, 0.2, 0.04), 'panel', [0, 1.0, 0.42], [-0.4, 0, 0]], [sbBox(0.08, 0.04, 0.03, 0.01), 'glowR', [-0.14, 1.06, 0.48], [-0.4, 0, 0]], [sbBox(0.08, 0.04, 0.03, 0.01), 'glowG', [0.0, 1.06, 0.48], [-0.4, 0, 0]], [sbBox(0.08, 0.04, 0.03, 0.01), 'glowY', [0.14, 1.06, 0.48], [-0.4, 0, 0]]); // control panel
+      for (const x of [-0.45, 0.45]) P.push([sbBox(0.3, 0.07, 0.06, 0.03), 'head', [x, 0.5, 1.77], [0, x * 0.5, 0]]);
       return P;
     },
   },
@@ -33470,87 +33544,119 @@ function vehRig(info) {
   info.model.add(root);
   if (type === 'lorry') {
     const tr = new T.Group(); tr.position.set(0, 0, -0.6); root.add(tr); rig.trailer = tr;
-    vAdd(tr, [
-      [sbBox(2.42, 2.4, 6.3, 0.1), 'white', [0, 2.35, -3.55]], [sbBox(0.08, 0.1, 6.32, 0.03), 'trim', [-1.2, 3.52, -3.55]], [sbBox(0.08, 0.1, 6.32, 0.03), 'trim', [1.2, 3.52, -3.55]],
-      [sbBox(1.2, 0.3, 6.0, 0.06), 'trim', [0, 1.02, -3.5]], [sbBox(2.44, 0.18, 6.3, 0.05), 'paint', [0, 1.2, -3.55]],
-      [sbBox(2.36, 2.3, 0.05, 0.03), 'trim', [0, 2.35, -6.7]], [sbBox(2.2, 2.14, 0.05, 0.03), 'white', [0, 2.35, -6.73]], [sbBox(0.04, 2.14, 0.03, 0.01), 'trim', [0, 2.35, -6.77]],
-      ...[-0.55, 0.55].map(x => [sbBar([x, 1.4, -6.78], [x, 3.3, -6.78], 0.025, 6), 'chrome']),
-      [sbBox(2.3, 0.22, 0.24, 0.06), 'trim', [0, 0.6, -6.6]],
-      ...[-1, 1].flatMap(x => [
-        [sbBox(0.3, 0.14, 0.05, 0.03), 'tail', [x * 0.85, 0.75, -6.74]], [sbBox(0.08, 0.7, 0.08, 0.02), 'trim', [x * 0.75, 0.6, -1.6]],
-        [sbBox(0.5, 0.1, 2.3, 0.04), 'trim', [x * 1.0, 1.12, -5.7]], [sbBox(0.45, 0.5, 0.04, 0.02), 'rubber', [x * 1.0, 0.55, -6.95]],
-      ]),
-    ], mats);
+    const TP = [
+      [sbBox(2.44, 2.5, 6.3, 0.08), 'white', [0, 2.4, -3.55]], [sbBox(2.48, 0.18, 6.32, 0.05), 'paint', [0, 1.24, -3.55]],
+      [sbBox(1.2, 0.3, 6.0, 0.06), 'trim', [0, 1.0, -3.5]], [sbBox(2.3, 0.22, 0.26, 0.06), 'trim', [0, 0.6, -6.62]],
+      [sbBox(2.3, 2.32, 0.05, 0.03), 'silver', [0, 2.4, -6.7]], [sbBox(1.08, 2.2, 0.05, 0.03), 'white', [-0.56, 2.4, -6.73]], [sbBox(1.08, 2.2, 0.05, 0.03), 'white', [0.56, 2.4, -6.73]],
+    ];
+    for (const x of [-0.85, -0.3, 0.3, 0.85]) TP.push([sbBar([x, 1.35, -6.79], [x, 3.45, -6.79], 0.025, 6), 'chrome'], [sbBox(0.08, 0.1, 0.05, 0.02), 'trim', [x, 2.3, -6.8]]);
+    for (const x of [-1, 1]) {
+      TP.push([sbBox(0.08, 0.1, 6.34, 0.03), 'silver', [x * 1.22, 3.64, -3.55]], [sbBox(0.08, 0.08, 6.34, 0.03), 'silver', [x * 1.22, 1.36, -3.55]]); // rails
+      for (const z of [-0.42, -6.68]) TP.push([sbBox(0.1, 2.5, 0.1, 0.03), 'silver', [x * 1.21, 2.4, z]]); // corner posts
+      for (let i = 0; i < 5; i++) TP.push([sbBox(0.04, 0.08, 0.12, 0.02), 'amber', [x * 1.24, 3.5, -0.8 - i * 1.4]]); // marker lights
+      TP.push([sbBox(0.05, 0.55, 2.9, 0.02), 'trim', [x * 1.14, 0.86, -3.05]]); // side skirts
+      TP.push([sbBox(0.08, 0.72, 0.08, 0.02), 'trim', [x * 0.75, 0.6, -1.6]], [sbBox(0.2, 0.04, 0.24, 0.02), 'trim', [x * 0.75, 0.24, -1.6]]); // landing legs
+      TP.push([sbBox(0.52, 0.1, 2.3, 0.04), 'trim', [x * 1.0, 1.14, -5.7]], [sbBox(0.45, 0.5, 0.04, 0.02), 'rubber', [x * 1.0, 0.55, -6.95]]);
+      TP.push([sbBox(0.2, 0.14, 0.05, 0.03), 'tail', [x * 0.98, 0.62, -6.77]], [sbBox(0.16, 0.14, 0.05, 0.03), 'amber', [x * 0.74, 0.62, -6.77]], [sbBox(0.16, 0.14, 0.05, 0.03), 'tail', [x * 0.52, 0.62, -6.77]]);
+    }
+    vAdd(tr, TP, mats);
     const dm = new T.MeshStandardMaterial({ map: vehDecal(info.color), roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2 });
-    for (const x of [-1, 1]) { const d = new T.Mesh(new T.PlaneGeometry(6.0, 1.5), dm); d.position.set(x * 1.222, 2.4, -3.55); d.rotation.y = x * PI / 2; tr.add(d); }
+    for (const x of [-1, 1]) { const d = new T.Mesh(new T.PlaneGeometry(6.0, 1.55), dm); d.position.set(x * 1.222, 2.45, -3.55); d.rotation.y = x * PI / 2; tr.add(d); }
     rig.tw = [];
-    for (const z of [-5.25, -6.2]) { const w = new T.Group(); w.position.set(0, 0.55, z); vAdd(w, [...vWheelGeo(0.55, 0.46).map(p => { p[2] = [-1.0, 0, 0]; return p; }), ...vWheelGeo(0.55, 0.46).map(p => { p[2] = [1.0, 0, 0]; return p; })]); tr.add(w); rig.tw.push(w); }
+    const tw = r => { const P = []; for (const x of [-1, 1]) P.push([vCyl(r, 0.46, 24), 'rubber', [x, 0, 0], ZR], [vCyl(r * 0.64, 0.48, 22), 'silver', [x, 0, 0], ZR], [vCyl(r * 0.26, 0.52, 12), 'trim', [x, 0, 0], ZR], [vCyl(r * 0.1, 0.56, 8), 'chrome', [x, 0, 0], ZR]); return P; };
+    for (const z of [-5.25, -6.2]) { const w = new T.Group(); w.position.set(0, 0.56, z); vAdd(w, tw(0.56)); tr.add(w); rig.tw.push(w); }
     rig.beacons = info.model.children.filter(m => m.material === VM.amber);
   } else if (type === 'tractor') {
     const bale = new T.Group(); bale.position.set(0, 1.05, 3.1); vAdd(bale, vBaleParts(0.78, 1.15)); bale.visible = false; root.add(bale); rig.bale = bale;
+    rig.tw = []; rig.steer = [];
+    for (const [x, z, r, w, front] of [[-1.03, -0.85, 0.98, 0.62, 0], [1.03, -0.85, 0.98, 0.62, 0], [-0.86, 1.45, 0.52, 0.38, 1], [0.86, 1.45, 0.52, 0.38, 1]]) {
+      const hold = new T.Group(); hold.position.set(x, r, z); root.add(hold);
+      const spin = vAdd(new T.Group(), vLugWheel(r, w, 'yellowRim', front ? 12 : 18)); hold.add(spin);
+      rig.tw.push({ spin, r }); if (front) rig.steer.push(hold);
+    }
   } else if (type === 'bike') {
-    rig.wf = vAdd(new T.Group(), vWheelGeo(0.62, 0, 18, true)); rig.wf.position.set(0, 0.62, 0.95);
-    rig.wr = vAdd(new T.Group(), vWheelGeo(0.62, 0, 18, true)); rig.wr.position.set(0, 0.62, -0.95);
+    rig.wf = vAdd(new T.Group(), vWheelGeo(0.62, 0, 20, true)); rig.wf.position.set(0, 0.62, 0.95);
+    rig.wr = vAdd(new T.Group(), vWheelGeo(0.62, 0, 20, true)); rig.wr.position.set(0, 0.62, -0.95);
     root.add(rig.wf, rig.wr);
-    rig.crank = vAdd(new T.Group(), [[sbBar([0.13, 0, 0], [0.13, 0.18, 0], 0.02), 'chrome'], [sbBar([-0.13, 0, 0], [-0.13, -0.18, 0], 0.02), 'chrome'], [vCyl(0.03, 0.3, 8), 'chrome', [0, 0, 0], ZR]]);
+    rig.crank = vAdd(new T.Group(), [[sbBar([0.13, 0, 0], [0.13, 0.18, 0], 0.022), 'chrome'], [sbBar([-0.13, 0, 0], [-0.13, -0.18, 0], 0.022), 'chrome'], [vCyl(0.03, 0.3, 8), 'chrome', [0, 0, 0], ZR],
+      [sbBox(0.1, 0.03, 0.08, 0.01), 'trim', [0.18, 0.18, 0]], [sbBox(0.1, 0.03, 0.08, 0.01), 'trim', [-0.18, -0.18, 0]]]);
     rig.crank.position.set(0, 0.5, -0.15); root.add(rig.crank);
     rig.bell = vAdd(new T.Group(), [[new T.SphereGeometry(0.07, 14, 8, 0, PI * 2, 0, PI / 2), 'chrome'], [vCyl(0.02, 0.05, 6), 'trim', [0, -0.02, 0]]]);
     rig.bell.position.set(0.22, 1.66, 0.55); root.add(rig.bell);
     const r = vRider(paint, { hipY: 1.58, hipZ: -0.45, lean: 0.6 }); root.add(r.g); rig.rider = r;
-    const arms = [-1, 1].map(() => new T.Mesh(vUnit(0.05), paint)), legs = [];
-    for (const a of arms) { a.castShadow = true; root.add(a); }
-    for (let i = 0; i < 4; i++) { const m = new T.Mesh(vUnit(i % 2 ? 0.055 : 0.075), i % 2 ? VM.skin : VM.trim); m.castShadow = true; root.add(m); legs.push(m); }
-    const shoes = [0, 1].map(() => { const m = new T.Mesh(sbBox(0.1, 0.07, 0.2, 0.03), VM.trim); root.add(m); return m; });
-    Object.assign(rig, { arms, legs, shoes });
+    const arms = [], legs = [];
+    for (let i = 0; i < 4; i++) { const m = new T.Mesh(vUnit(i % 2 ? 0.045 : 0.06), i % 2 ? VM.skin : paint); m.castShadow = true; root.add(m); arms.push(m); } // upper arm in the jersey, bare forearm
+    for (let i = 0; i < 4; i++) { const m = new T.Mesh(vUnit(i % 2 ? 0.055 : 0.078), i % 2 ? VM.skin : VM.trim); m.castShadow = true; root.add(m); legs.push(m); }
+    const shoes = [0, 1].map(() => { const m = new T.Mesh(sbBox(0.11, 0.08, 0.22, 0.035), VM.white); m.castShadow = true; root.add(m); return m; });
+    const gloves = [0, 1].map(() => { const m = new T.Mesh(new T.SphereGeometry(0.055, 10, 8), VM.trim); root.add(m); return m; });
+    Object.assign(rig, { arms, legs, shoes, gloves });
     vAnimBike({ item: null }, info, rig, { ph: 0.6, yaw: 0, t: 0 }, 0, 0, null, 0); // a pose for the car pictures
-  } else if (type === 'horse') {
-    const hash = (info.color >>> 0) % 997, coat = VEH_COATS[hash % VEH_COATS.length];
-    const cm = new T.MeshPhysicalMaterial({ color: coat[0], roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 }), mm = new T.MeshStandardMaterial({ color: coat[1], roughness: 0.8 });
-    const hoof = new T.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.1 });
-    const hm = { paint, coat: cm, mane: mm, hoof };
-    const body = new T.Group(); root.add(body); rig.body = body;
-    vAdd(body, [
-      [new T.SphereGeometry(1, 24, 16), 'coat', [0, 1.4, 0], [0, 0, 0], [0.5, 0.52, 1.05]],
-      [new T.SphereGeometry(1, 20, 14), 'coat', [0, 1.45, 0.72], [0, 0, 0], [0.47, 0.55, 0.5]],
-      [new T.SphereGeometry(1, 20, 14), 'coat', [0, 1.5, -0.75], [0, 0, 0], [0.5, 0.55, 0.55]],
-      [sbBox(1.02, 0.1, 0.95, 0.04), 'paint', [0, 1.88, -0.05]], [sbBox(1.04, 0.42, 0.06, 0.02), 'white', [0, 1.7, 0.4]], // saddle cloth + number board
-      [sbBox(0.6, 0.12, 0.55, 0.06), 'leather', [0, 1.97, -0.02]],
-      ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.95, 0.0], [x * 0.34, 1.35, 0.12], 0.012, 4), 'trim'], [sbBox(0.08, 0.04, 0.14, 0.02), 'chrome', [x * 0.34, 1.34, 0.12]]]),
-    ], hm);
-    const neck = new T.Group(); neck.position.set(0, 1.6, 0.95); body.add(neck); rig.neck = neck;
-    vAdd(neck, [
-      [sbBox(0.36, 0.9, 0.5, 0.17), 'coat', [0, 0.38, 0.12], [0.55, 0, 0]],
-      [sbBox(0.08, 0.8, 0.2, 0.04), 'mane', [0, 0.52, -0.06], [0.55, 0, 0]],
-      [sbBox(0.3, 0.3, 0.72, 0.13), 'coat', [0, 0.84, 0.5], [0.62, 0, 0]],
-      [sbBox(0.26, 0.24, 0.24, 0.1), 'mane', [0, 0.62, 0.8], [0.62, 0, 0]], // muzzle
-      ...[-1, 1].flatMap(x => [[new T.ConeGeometry(0.055, 0.15, 8), 'coat', [x * 0.1, 1.1, 0.2], [-0.5, 0, x * 0.25]], [new T.SphereGeometry(0.04, 8, 6), 'eye', [x * 0.15, 0.98, 0.42]]]),
-      [sbBar([-0.15, 0.66, 0.72], [-0.25, 1.38, 0.0], 0.012, 4), 'leather'], [sbBar([0.15, 0.66, 0.72], [0.25, 1.38, 0.0], 0.012, 4), 'leather'], // reins
-    ], hm);
-    const tail = new T.Group(); tail.position.set(0, 1.72, -1.25); body.add(tail); rig.tail = tail;
-    vAdd(tail, [[new T.ConeGeometry(0.16, 0.9, 10), 'mane', [0, -0.35, -0.2], [PI - 0.45, 0, 0]]], hm);
-    rig.legs = [];
-    for (const [x, z, y, hind] of [[-0.24, 0.72, 1.22, 0], [0.24, 0.72, 1.22, 0], [-0.24, -0.78, 1.28, 1], [0.24, -0.78, 1.28, 1]]) {
-      const up = new T.Group(); up.position.set(x, y, z); body.add(up);
-      vAdd(up, [[sbBox(0.2, 0.62, 0.26, 0.09), 'coat', [0, -0.25, 0]]], hm);
-      const lo = new T.Group(); lo.position.set(0, -0.55, 0); up.add(lo);
-      vAdd(lo, [[sbBox(0.12, 0.52, 0.14, 0.05), 'coat', [0, -0.25, 0]], [sbBox(0.15, 0.12, 0.18, 0.04), 'hoof', [0, -0.6, 0.02]]], hm);
-      rig.legs.push({ up, lo, hind });
-    }
-    rig.hoof = hoof;
-    const r = vRider(paint, { hipY: 2.02, hipZ: -0.1, lean: 0.85 }); body.add(r.g); rig.rider = r;
-    vAdd(body, [...[-1, 1].flatMap(x => [[sbBar([x * 0.2, 2.02, -0.1], [x * 0.3, 1.75, 0.18], 0.07, 8), 'trim'], [sbBar([x * 0.3, 1.75, 0.18], [x * 0.3, 1.42, 0.08], 0.055, 8), 'trim'], [sbBox(0.1, 0.08, 0.22, 0.03), 'trim', [x * 0.32, 1.38, 0.12]],
-      [sbBar([x * 0.18, 2.42, 0.45], [x * 0.12, 2.15, 0.85], 0.045, 8), 'paint']])], { paint }); // legs in short stirrups, arms to the reins
-  } else if (type === 'ufo') {
+  } else if (type === 'horse') vHorseRig(info, rig, root, paint);
+  else if (type === 'ufo') {
     const glow = new T.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false });
-    const ring = new T.Mesh(new T.RingGeometry(0.5, 1.35, 40).rotateX(PI / 2), glow); ring.position.y = 0.01; root.add(ring); rig.glow = ring;
+    const ring = new T.Mesh(new T.RingGeometry(0.62, 1.3, 48).rotateX(PI / 2), glow); ring.position.y = -0.05; root.add(ring); rig.glow = ring;
+    const core = new T.Mesh(new T.CircleGeometry(0.5, 32).rotateX(PI / 2), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false })); core.position.y = -0.045; root.add(core);
     const lights = new T.Group(); lights.position.y = 0.53; root.add(lights); rig.lights = lights;
-    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, m = new T.Mesh(new T.SphereGeometry(0.085, 10, 8), i % 2 ? VM.glowY : VM.glowW); m.position.set(Math.sin(a) * 1.83, 0, Math.cos(a) * 1.83); lights.add(m); }
+    for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2, m = new T.Mesh(new T.SphereGeometry(0.085, 10, 8), i % 3 === 0 ? VM.glowY : i % 3 === 1 ? VM.glowW : VM.glowG); m.position.set(Math.sin(a) * 1.85, 0, Math.cos(a) * 1.85); lights.add(m); }
     rig.beamGlow = new T.MeshBasicMaterial({ color: 0x8dff7a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
     const cone = new T.Mesh(new T.CylinderGeometry(0.6, 1.3, 1.2, 24, 1, true).translate(0, -0.6, 0), rig.beamGlow); root.add(cone);
     info.model.position.y += 0.85; // hovering from the start (car pictures too); vAnimUfo bobs it
   }
   return rig;
 }
+// the horse: a sculpted side outline pushed out and rounded (body, then neck + head), tapered legs, mane, bridle
+function vHorseRig(info, rig, root, paint) {
+  const hash = (info.color >>> 0) % 997, coat = VEH_COATS[hash % VEH_COATS.length];
+  const cm = new T.MeshPhysicalMaterial({ color: coat[0], roughness: 0.45, clearcoat: 0.45, clearcoatRoughness: 0.35 }), mm = new T.MeshStandardMaterial({ color: coat[1], roughness: 0.75 });
+  const dark = new T.MeshStandardMaterial({ color: new T.Color(coat[0]).multiplyScalar(0.55), roughness: 0.6 });
+  const hoof = new T.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.1 });
+  const hm = { paint, coat: cm, mane: mm, hoof, dark };
+  const body = new T.Group(); root.add(body); rig.body = body;
+  vAdd(body, [
+    [new T.CapsuleGeometry(0.42, 1.05, 8, 20), 'coat', [0, 1.4, -0.05], [PI / 2, 0, 0], [0.82, 1, 1.1]], // the barrel
+    [new T.SphereGeometry(0.44, 20, 14), 'coat', [0, 1.46, 0.62], [0, 0, 0], [0.8, 1.02, 0.95]], // chest
+    [new T.SphereGeometry(0.47, 20, 14), 'coat', [0, 1.5, -0.72], [0, 0, 0], [0.86, 0.98, 1.0]], // rump
+    [new T.CylinderGeometry(0.405, 0.405, 0.95, 20, 1, true, 1.99, 2.3), 'paint', [0, 1.4, -0.08], [PI / 2, 0, 0], [0.86, 1, 1.12]], [sbBox(0.74, 0.2, 0.3, 0.02), 'white', [0, 1.55, -0.33]], // saddle cloth + number patch
+    [sideBody(s => { s.moveTo(-0.32, 0); s.quadraticCurveTo(-0.34, 0.14, -0.22, 0.14); s.quadraticCurveTo(0, 0.06, 0.2, 0.15); s.quadraticCurveTo(0.32, 0.12, 0.28, 0); s.lineTo(-0.32, 0); }, 0.55, 0.05), 'leather', [0, 1.88, -0.05]], // saddle
+    [sbBox(0.82, 0.06, 0.1, 0.02), 'leather', [0, 1.4, 0.2]], // girth
+    ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.88, 0.0], [x * 0.36, 1.32, 0.1], 0.012, 4), 'trim'], [new T.TorusGeometry(0.06, 0.012, 4, 12), 'chrome', [x * 0.36, 1.27, 0.1], [0, PI / 2, 0]]]), // stirrups
+  ], hm);
+  const neck = new T.Group(); neck.position.set(0, 1.58, 0.82); body.add(neck); rig.neck = neck;
+  const NP = [
+    [sideBody(s => {
+      s.moveTo(-0.22, 0); s.lineTo(0.3, -0.05); s.quadraticCurveTo(0.5, 0.3, 0.62, 0.62); s.lineTo(0.92, 0.42); s.quadraticCurveTo(1.08, 0.4, 1.08, 0.55);
+      s.lineTo(1.0, 0.7); s.lineTo(0.56, 1.0); s.quadraticCurveTo(0.4, 1.07, 0.3, 0.96); s.quadraticCurveTo(0.06, 0.55, -0.22, 0);
+    }, 0.36, 0.11, 16), 'coat'],
+    [sbBox(0.3, 0.22, 0.24, 0.1), 'dark', [0, 0.53, 1.0], [0.55, 0, 0]], // muzzle
+    [sbBox(0.05, 0.42, 0.08, 0.02), 'white', [0, 0.78, 0.82], [-0.95, 0, 0], [1, 1, 1]], // blaze down the face
+    [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.6, 0.93], [0.6, 0, 0]], [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.86, 0.6], [-0.9, 0, 0]], // bridle in the team colour
+    [sbBox(0.1, 0.18, 0.12, 0.04), 'mane', [0, 1.02, 0.5], [0.4, 0, 0]], // forelock
+  ];
+  for (const x of [-1, 1]) {
+    NP.push([new T.ConeGeometry(0.06, 0.18, 10), 'coat', [x * 0.1, 1.1, 0.38], [-0.35, 0, x * 0.2]], [new T.ConeGeometry(0.03, 0.1, 6), 'dark', [x * 0.1, 1.1, 0.4], [-0.35, 0, x * 0.2]]);
+    NP.push([new T.SphereGeometry(0.055, 10, 8), 'eyeW', [x * 0.16, 0.92, 0.62]], [new T.SphereGeometry(0.04, 10, 8), 'eye', [x * 0.185, 0.92, 0.64]]);
+    NP.push([sbBox(0.03, 0.09, 0.1, 0.01), 'trim', [x * 0.19, 0.94, 0.55]]); // blinkers
+    NP.push([sbBar([x * 0.17, 0.58, 0.9], [x * 0.22, 0.78, -0.3], 0.014, 4), 'leather']); // reins, back to the jockey's hands
+    NP.push([new T.SphereGeometry(0.025, 6, 4), 'trim', [x * 0.12, 0.5, 1.08]]); // nostrils
+  }
+  for (let i = 0; i < 7; i++) { const u = i / 6; NP.push([sbBox(0.1, 0.2, 0.16, 0.05), 'mane', [0, 0.09 + u * 0.92, -0.27 + u * 0.48], [0.5 - u * 0.4, 0, (i % 2 ? 0.15 : -0.15)]]); } // mane tufts along the crest
+  vAdd(neck, NP, hm);
+  const tail = new T.Group(); tail.position.set(0, 1.74, -1.12); body.add(tail); rig.tail = tail;
+  vAdd(tail, [[new T.ConeGeometry(0.12, 0.3, 10), 'mane', [0, -0.05, -0.1], [-2.3, 0, 0]], [new T.ConeGeometry(0.17, 0.85, 12), 'mane', [0, -0.42, -0.28], [PI - 0.35, 0, 0]], [new T.ConeGeometry(0.12, 0.7, 10), 'mane', [0.06, -0.48, -0.2], [PI - 0.15, 0, 0.12]]], hm);
+  rig.legs = [];
+  for (const [x, z, y, hind] of [[-0.2, 0.7, 1.22, 0], [0.2, 0.7, 1.22, 0], [-0.22, -0.78, 1.32, 1], [0.22, -0.78, 1.32, 1]]) {
+    const up = new T.Group(); up.position.set(x, y, z); body.add(up);
+    vAdd(up, [[vCyl(0.09, 0.62, 12, hind ? 0.17 : 0.14), 'coat', [0, -0.27, hind ? -0.03 : 0]]], hm);
+    const lo = new T.Group(); lo.position.set(0, -0.56, 0); up.add(lo);
+    vAdd(lo, [[vCyl(0.06, 0.5, 10, 0.08), 'coat', [0, -0.25, 0]], [new T.SphereGeometry(0.085, 10, 8), 'coat', [0, -0.5, 0.01]], [vCyl(0.1, 0.12, 12, 0.08), 'hoof', [0, -0.6, 0.02]], [vCyl(0.1, 0.08, 12, 0.09), 'white', [0, -0.5, 0.01]]], hm); // fetlock, sock, hoof
+    rig.legs.push({ up, lo, hind });
+  }
+  rig.hoof = hoof;
+  const r = vRider(paint, { hipY: 2.02, hipZ: -0.1, lean: 0.85, jockey: true }); body.add(r.g); rig.rider = r;
+  vAdd(body, [...[-1, 1].flatMap(x => [[sbBar([x * 0.2, 2.02, -0.1], [x * 0.32, 1.76, 0.2], 0.075, 8), 'white'], [sbBar([x * 0.32, 1.76, 0.2], [x * 0.34, 1.38, 0.1], 0.06, 8), 'boot'], [sbBox(0.1, 0.08, 0.22, 0.03), 'boot', [x * 0.35, 1.3, 0.14]],
+    [sbBar([x * 0.18, 2.42, 0.45], [x * 0.14, 2.2, 0.82], 0.048, 8), 'paint'], [new T.SphereGeometry(0.05, 8, 6), 'white', [x * 0.14, 2.18, 0.86]]])], { paint }); // white breeches, boots in short stirrups, arms to the reins
+}
+
 function vBaleParts(r, w) {
   const P = [[vCyl(r, w, 26), 'hay', [0, 0, 0], ZR]];
   for (const x of [-1, 1]) for (const k of [0.3, 0.55, 0.8]) P.push([new T.TorusGeometry(r * k, 0.025, 4, 24), 'hayDark', [x * (w / 2 + 0.005), 0, 0], [0, PI / 2, 0]]);
@@ -33587,7 +33693,7 @@ WEAPON_MODEL.jack = g => {
 };
 
 // ----- where the moving parts go, every frame (TV and joined laptops: worked out from the car's motion) -----
-const _vP = new T.Vector3(), _vQ = new T.Vector3(), _vK = new T.Vector3();
+const _vP = new T.Vector3(), _vQ = new T.Vector3(), _vK = new T.Vector3(), _vE = new T.Vector3();
 function vehAnim(dt) {
   dt = Math.min(0.1, dt || 0);
   for (const c of cars) {
@@ -33599,7 +33705,7 @@ function vehAnim(dt) {
     if (m) m.t += dt;
     const move = m && m.t < 2 ? m : null;
     if (rig.type === 'lorry') vAnimLorry(c, g, rig, A, fw, move, dt);
-    else if (rig.type === 'tractor') rig.bale.visible = c.item === 'hay' && c.alive;
+    else if (rig.type === 'tractor') vAnimTractor(c, rig, A, fw, dt);
     else if (rig.type === 'bike') vAnimBike(c, info, rig, A, fw, sp, move, dt);
     else if (rig.type === 'horse') vAnimHorse(c, info, rig, A, fw, sp, move, dt);
     else if (rig.type === 'ufo') vAnimUfo(c, info, rig, A, sp, move, dt);
@@ -33626,6 +33732,12 @@ function vAnimLorry(c, g, rig, A, fw, move, dt) {
   const blink = c.item === 'jack' && c.alive && Math.sin(A.t * 14) > 0;
   for (const b of rig.beacons) b.visible = c.item !== 'jack' || blink;
 }
+function vAnimTractor(c, rig, A, fw, dt) {
+  rig.bale.visible = c.item === 'hay' && c.alive;
+  for (const t of rig.tw) t.spin.rotation.x += fw * dt / t.r;
+  const st = Math.max(-0.45, Math.min(0.45, A.yaw * 0.25)); // front wheels steer into the bend
+  for (const h of rig.steer) h.rotation.y += (st - h.rotation.y) * Math.min(1, dt * 10);
+}
 function vAnimBike(c, info, rig, A, fw, sp, move, dt) {
   const turbo = move && move.move === 'bell' && move.t < TUNING.vehicles.bellTime;
   rig.wf.rotation.x += fw * dt / 0.62; rig.wr.rotation.x += fw * dt / 0.62;
@@ -33650,7 +33762,10 @@ function vAnimBike(c, info, rig, A, fw, sp, move, dt) {
     rig.shoes[s].position.set(pedal.x, pedal.y - 0.02, pedal.z + 0.04);
     // arms from the shoulders to the grips
     const sh = _vB.set(0, 0.52, 0.02); sh.applyEuler(tq.rotation).add(tq.position); sh.x = side * 0.22;
-    vSeg(rig.arms[s], sh, _vK.set(side * 0.31, 1.62, 0.55));
+    const grip = _vK.set(side * 0.31, 1.62, 0.55);
+    const el = _vE.copy(sh).add(grip).multiplyScalar(0.5); el.x += side * 0.08; el.y -= 0.07; // elbows out and a little down
+    vSeg(rig.arms[s * 2], sh, el); vSeg(rig.arms[s * 2 + 1], el, grip);
+    rig.gloves[s].position.copy(grip);
   }
 }
 // where a knee goes between hip and foot, bending forward (+z)
