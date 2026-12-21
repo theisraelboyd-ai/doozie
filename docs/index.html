@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":216,"date":"2026-12-21","name":"Cars get liveries (racing stripes, darker lower body, side flashes), the van gets rear windows and doors, missiles and bullets leave from the roof weapon, and the title screen car pictures show the real cars with wheels"};
+const BUILD = {"n":217,"date":"2026-12-21","name":"Starport: in the U-turn the big world swings over the top instead of sliding through the screen, and the wing bridges, kickers, hauler deck and road are less mirror-like"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -19604,12 +19604,18 @@ function spBendTick() {
   scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) spBendHook(m); if (!o.isPoints && !o.isSprite) o.frustumCulled = false; }); // (bent, things far ahead are drawn high up where their unbent bounds aren't)
 }
 
+const _spWA = new T.Vector3(), _spWB = new T.Vector3();
 function starportTick(dt, t) {
   if (STARPORT.world) { // the world sits on the open side of whichever halo you're on (the other halo hides the far side), up ahead
     const w = STARPORT.world, bs = STARPORT.ring && STARPORT.ring.bands, mid = bs && bs.length > 1 ? (bs[0] + bs[1]) / 2 : 220, want = camTarget.z < mid ? -1 : 1;
     if (w.lastZ == null || Math.abs(camTarget.z - w.lastZ) > 100) w.side = want; w.lastZ = camTarget.z; // (a new round or a jump cut: straight there)
     w.side += Math.max(-dt * 0.25, Math.min(dt * 0.25, want - w.side)); // (slides across while the U-turn shot circles the cars)
-    const sd = w.side, px = -sd * 1200, py = 1500, pz = sd * 2200; w.m.position.set(px, py, pz); w.air.position.set(px, py, pz);
+    // (12-21, Quentin: in the second U-turn the world "comes completely through the screen": sliding straight
+    // across, it passed within 1500 m of the camera, inside its own 2400 m radius. Now it swings over the top on
+    // an arc that keeps its distance, rising up one side and setting on the other.)
+    const sd = w.side, u = (sd + 1) / 2, A = _spWA.set(1200, 1500, -2200), Bv = _spWB.set(-1200, 1500, 2200), th = Math.acos(A.dot(Bv) / A.lengthSq());
+    const ka = Math.sin((1 - u) * th) / Math.sin(th), kb = Math.sin(u * th) / Math.sin(th), px = A.x * ka + Bv.x * kb, py = A.y * ka + Bv.y * kb, pz = A.z * ka + Bv.z * kb;
+    w.m.position.set(px, py, pz); w.air.position.set(px, py, pz);
     w.U.uSun.value.set(-sd * 0.9 + sd * 0.12, 0.05, -sd * 0.5 - sd * 0.22).normalize(); // (lit from the side, a little towards you: day, night and the line between all in view)
   }
   if (STARPORT.world) { const w = STARPORT.world; w.m.rotation.y += dt * 0.004; w.m.updateMatrix(); w.U.uRot.value.setFromMatrix4(w.m.matrix); w.U.uT.value += dt * 0.003; } // the world turns, slowly
@@ -26610,7 +26616,7 @@ function lookSpDress(def) {
   }, true);
   trackGroup.traverse(o => {
     const m = o.material; if (!(o.isMesh && m && m.isMeshStandardMaterial && m.vertexColors && m.emissive && m.emissive.getHex() === 0x1a2440)) return;
-    m.metalness = 0.5; m.roughness = 0.42; m.envMapIntensity = 0.8; m.map = deckTex; m.bumpMap = deckTex; m.bumpScale = 0.6; m.needsUpdate = true;
+    m.metalness = 0.3; m.roughness = 0.6; m.envMapIntensity = 0.6; m.map = deckTex; // (12-21: less mirror-like under the bright photo sky) m.bumpMap = deckTex; m.bumpScale = 0.6; m.needsUpdate = true;
     const g = o.geometry, n = g.attributes.position.count; if (g.attributes.uv) return;
     const uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[i * 2] = i % 2; uv[i * 2 + 1] = Math.floor(i / 2) * SPACING / 8; }
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
@@ -26938,6 +26944,10 @@ function lookSpDress(def) {
       nozzle(p, 0, 0, -2.6, 0.45, -1, 0x9fe8ff); return p; })());
     for (const q of S.shuttles || []) { const kill = q.g.children.filter(k => k.isMesh && !k.material.transparent); for (const k of kill) q.g.remove(k); const o = new T.Mesh(shut, mat); o.castShadow = true; q.g.add(o); }
   }
+  // (12-21, Quentin: "the small bridges are quite reflective": the wing crossings, kicker ramps and the hauler's
+  // deck were half-metal mirrors of the bright photo sky; now matt plating like the road)
+  trackGroup.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.userData.hd || m.userData.spMatt) return;
+    if ([0x8c96b4, 0x58607a, 0x4b5165, 0x6d7896].includes(m.color.getHex())) { m.userData.spMatt = true; m.roughness = 0.78; m.metalness = 0.15; m.envMapIntensity = 0.5; m.needsUpdate = true; } });
   // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------
   const keep = new Set();
   for (const a of [S.navLights, S.beacons, S.warn, S.swarmWarn]) for (const o of a || []) if (o && o.m) keep.add(o.m);
