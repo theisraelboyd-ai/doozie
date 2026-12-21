@@ -88,7 +88,7 @@ function lookSpDress(def) {
   }, true);
   trackGroup.traverse(o => {
     const m = o.material; if (!(o.isMesh && m && m.isMeshStandardMaterial && m.vertexColors && m.emissive && m.emissive.getHex() === 0x1a2440)) return;
-    m.metalness = 0.5; m.roughness = 0.42; m.envMapIntensity = 0.8; m.map = deckTex; m.bumpMap = deckTex; m.bumpScale = 0.6; m.needsUpdate = true;
+    m.metalness = 0.3; m.roughness = 0.6; m.envMapIntensity = 0.6; m.map = deckTex; // (12-21: less mirror-like under the bright photo sky) m.bumpMap = deckTex; m.bumpScale = 0.6; m.needsUpdate = true;
     const g = o.geometry, n = g.attributes.position.count; if (g.attributes.uv) return;
     const uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[i * 2] = i % 2; uv[i * 2 + 1] = Math.floor(i / 2) * SPACING / 8; }
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
@@ -416,6 +416,10 @@ function lookSpDress(def) {
       nozzle(p, 0, 0, -2.6, 0.45, -1, 0x9fe8ff); return p; })());
     for (const q of S.shuttles || []) { const kill = q.g.children.filter(k => k.isMesh && !k.material.transparent); for (const k of kill) q.g.remove(k); const o = new T.Mesh(shut, mat); o.castShadow = true; q.g.add(o); }
   }
+  // (12-21, Quentin: "the small bridges are quite reflective": the wing crossings, kicker ramps and the hauler's
+  // deck were half-metal mirrors of the bright photo sky; now matt plating like the road)
+  trackGroup.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.userData.hd || m.userData.spMatt) return;
+    if ([0x8c96b4, 0x58607a, 0x4b5165, 0x6d7896].includes(m.color.getHex())) { m.userData.spMatt = true; m.roughness = 0.78; m.metalness = 0.15; m.envMapIntensity = 0.5; m.needsUpdate = true; } });
   // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------
   const keep = new Set();
   for (const a of [S.navLights, S.beacons, S.warn, S.swarmWarn]) for (const o of a || []) if (o && o.m) keep.add(o.m);
