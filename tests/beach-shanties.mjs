@@ -35,6 +35,15 @@ try {
   });
   if (run.smashed && run.down >= 1 && run.alive) pass('A car driving wide smashes straight through a hut and keeps racing'); else fail('Hut smash: ' + JSON.stringify(run));
   if (run.near > 0 && run.moved > 3) pass(`The beach-goers scatter as the car comes (ran up to ${run.moved} m, closest the car got: ${run.closest} m)`); else fail('Scatter: ' + JSON.stringify(run));
+  // (Quentin 12-21) when the tsunami comes everyone on the beach screams and runs across the road into the hills
+  const flee = await page.evaluate(async () => {
+    const S = window.__shanties, t = window.__tsu.tsu, P = window.__tsuP, B = window.__bsign, lead = window.__shunt.tuning.shanties.panicLead;
+    S.shan.screamed = false; t.go = true; t.mt = t.at - lead - 0.5;
+    const t0 = performance.now(); while (performance.now() - t0 < 90000 && !(t.rel > 2)) await new Promise(r => setTimeout(r, 100));
+    const inland = S.shan.list.filter(p => { const q = P(p.k); return (p.x - q.x) * q.nx + (p.z - q.z) * q.nz > B.edge(p.k) + 5; }).length;
+    return { n: S.shan.list.length, inland, swept: S.shan.list.filter(p => p.swept).length, screamed: !!S.shan.screamed, rel: +t.rel.toFixed(1) };
+  });
+  if (flee.screamed && flee.inland >= flee.n * 0.5 && flee.inland + flee.swept === flee.n) pass(`The wave comes: the beach-goers scream and run over the road into the hills (${flee.inland} of ${flee.n} made it; the wave caught ${flee.swept})`); else fail('Run from the wave: ' + JSON.stringify(flee));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();

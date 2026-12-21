@@ -792,6 +792,11 @@
       "prompt": "rocket launching straight up into the sky, roaring hiss fading away, dry close-mic recording, no reverb, no echo",
       "secs": 2,
       "done": true
+    },
+    "crowd.scream": {
+      "name": "Beach crowd screams and runs from the wave",
+      "prompt": "crowd of people on a beach screaming in panic and running away from a huge wave, lots of men and women shrieking and yelling, feet pounding on sand, realistic film sound effect, dry close-mic recording, no reverb, no echo",
+      "secs": 4
     }
   }
 }
