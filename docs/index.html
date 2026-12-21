@@ -4381,7 +4381,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":238,"date":"2026-12-21","name":"Volcano Run loads much faster on the K16 (look shaders split so Windows compiles each in a moment)"};
+const BUILD = {"n":239,"date":"2026-12-21","name":"Sunfall Dunes: computer cars never aim across a dune bank, and back out if they get stuck"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -19017,6 +19017,9 @@ TUNING.dunes = {
   pyrCamFov: 55,     // ... its lens
   pyrCamIn: 0.8,     // ... how fast it swings up and back down (1/s)
   stuckGap: 140,     // a car this far behind the leader loses its short cut / pyramid knock-out protection (m)
+  aiEdge: 3,         // computer cars never aim closer than this to a dune bank (m): no aiming across the sand into the border
+  aiStuck: 2.5,      // a computer car that hasn't got 4 m further round in this long gets itself out (s)
+  aiStuckGo: 2,      // ... backing off the bank if it faces it, then driving for the middle of the road this long (s)
 };
 TUNING_RANGES.dunes = {
   sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
@@ -19029,6 +19032,8 @@ TUNING_RANGES.dunes = {
   pyrCam: [0, 1, 1, 'Dunes: high pyramid shot'], pyrCamUp: [30, 200, 1, 'Dunes: pyramid shot height (m)'],
   pyrCamBack: [0, 120, 1, 'Dunes: pyramid shot behind the pack (m)'], pyrCamFov: [30, 80, 1, 'Dunes: pyramid shot lens'],
   pyrCamIn: [0.2, 4, 0.1, 'Dunes: pyramid shot swing speed'], stuckGap: [40, 400, 5, 'Dunes: stuck car protection ends (m behind)'],
+  aiEdge: [0, 8, 0.5, 'Dunes: computer cars keep off the banks (m)'], aiStuck: [0.5, 8, 0.1, 'Dunes: stuck computer car gets out after (s)'],
+  aiStuckGo: [0.5, 5, 0.1, 'Dunes: ... and heads for the middle for (s)'],
 };
 const dunesOn = () => !!(curTrack && curTrack.id === 'dunes' && DUNES.L);
 // where a car is: metres into a section (or -1)
@@ -19123,10 +19128,42 @@ finishRespawn = function (car) {
 };
 
 // ----- computer drivers -----
+// whatever picked a computer car's target (the flag, a rival, a road), it stays on a road at its own spot:
+// one aimed across a dune bank drove into it and stayed there, pressing on the border (Quentin 12-21, after the rug)
+function dunesKeepIn(car, p) {
+  let bk = car.idx, bd = 1e18;
+  for (let o = -10; o <= 50; o++) { const k = (car.idx + o + N) % N, dx = p.x - P[k].x, dz = p.z - P[k].z, d = dx * dx + dz * dz; if (d < bd) { bd = d; bk = k; } }
+  const lat = dunesLat(p.x, p.z, bk), m = TUNING.dunes.aiEdge;
+  let best = lat, gap = 1e9;
+  for (const [lo, hi] of dunesLanes(bk)) { const a = lo + m, b = hi - m, c = a > b ? (lo + hi) / 2 : Math.max(a, Math.min(b, lat)); if (Math.abs(c - lat) < gap) { gap = Math.abs(c - lat); best = c; } }
+  if (best === lat) return p;
+  const along = (p.x - P[bk].x) * TAN[bk].x + (p.z - P[bk].z) * TAN[bk].z;
+  return { x: P[bk].x + TAN[bk].x * along + NRM[bk].x * best, z: P[bk].z + TAN[bk].z * along + NRM[bk].z * best };
+}
+// a computer car that stops getting round (pinned on a bank, bouncing on the spot, nose in the sand) gets itself
+// out: backs off once if it faces away from the road, then drives for the middle of the road a little ahead
+function dunesUnstick(car) {
+  const C = TUNING.dunes;
+  if (state !== 'race' || raceT < 3 || !car.alive || car.falling) { car.dSt = null; return null; }
+  const s = car.dSt || (car.dSt = { p: car.prog, t: raceT, go: 0, n: 0 });
+  if (car.prog > s.p + 4 / SPACING) { s.p = car.prog; s.t = raceT; }
+  if (s.go <= raceT && raceT - s.t > C.aiStuck) {
+    s.go = raceT + C.aiStuckGo; s.t = raceT; s.p = car.prog; s.n++;
+    const ka = (car.idx + 4) % N, want = Math.atan2(P[ka].x - car.pos.x, P[ka].z - car.pos.z);
+    if (Math.abs(wrapAng(want - car.h)) > 0.8 && car.ai) { car.ai.rev = 0.8; car.ai.stuck = 0; }
+  }
+  if (s.go > raceT) { const k = (car.idx + 6) % N; return { x: P[k].x, z: P[k].z }; }
+  return null;
+}
 const dunesBaseAiTarget = modeAiTarget;
 modeAiTarget = function (car) {
-  const base = dunesBaseAiTarget(car);
-  if (base || !dunesOn()) return base;
+  if (!dunesOn()) return dunesBaseAiTarget(car);
+  const out = dunesUnstick(car); if (out) return out;
+  const t = dunesAiTarget(car, dunesBaseAiTarget(car));
+  return t && dunesKeepIn(car, t);
+};
+function dunesAiTarget(car, base) {
+  if (base) return base;
   const D = DUNES, S = D.S, sp = car.vel.length(), ti = (car.idx + Math.round((14 + sp * 0.55) / SPACING)) % N;
   const at = lat => ({ x: P[ti].x + NRM[ti].x * lat, z: P[ti].z + NRM[ti].z * lat });
   // the pyramid: choose a road on the way in, keep it to the far side
@@ -19148,7 +19185,7 @@ modeAiTarget = function (car) {
     return at(car.dCut ? 40 * Math.sin(Math.PI * u) * 0.85 : -1); // main road: along the line of boost pads
   }
   return null;
-};
+}
 
 // ----- weapons: the pyramid's roads, the floating oasis weapon, hideouts in sand piles and pots -----
 function dunesPot(rnd) { // a stack of clay pots on a crate: a market stall's stock (3-4 m across)
@@ -19369,7 +19406,7 @@ function dunesHighCam(dt) {
 }
 const dunesBaseUpdateCamera = updateCamera;
 updateCamera = function (dt) { dunesBaseUpdateCamera(dt); dunesHighCam(dt); };
-window.__dunesPlay = { high: dunesHigh, clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
+window.__dunesPlay = { aim: c => modeAiTarget(c), high: dunesHigh, clock: dunesClock, lanes: dunesLanes, pyrU: dunesPyrU, sideOff: dunesSideOff, midH: dunesMidH, ground: dunesGround, lat: dunesLat, sec: dunesIn, padAt: dunesPadAt };
 
 // ===== src/28-forest.js =====
 // ---------- Magical Forest: how the woods play ----------
