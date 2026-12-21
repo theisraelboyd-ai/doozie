@@ -203,7 +203,7 @@ KITS.dunes = function (def) {
     g.fillStyle = '#8f5f35'; g.fillRect(0, 0, w * 0.06, h); g.fillRect(w * 0.94, 0, w * 0.06, h);
     for (let y = 0; y < h; y += 16) { g.fillStyle = (y / 16) % 2 ? '#f4e6cc' : '#b23a22'; g.fillRect(w * 0.06, y, w * 0.035, 16); g.fillRect(w * 0.905, y, w * 0.035, 16); }
   });
-  roadTex.wrapS = roadTex.wrapT = T.RepeatWrapping;
+  roadTex.wrapS = roadTex.wrapT = T.RepeatWrapping; D.roadTex = roadTex;
   const stoneTex = cvTex(128, 256, (g, w, h) => {
     g.fillStyle = '#c9b28c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8d7a60'; g.lineWidth = 3;
     for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 32) % 2 * 32; x < w; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }

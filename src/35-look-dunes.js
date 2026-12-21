@@ -211,6 +211,7 @@ function lookDunesDress(def) {
     P_(new T.SphereGeometry(0.2, 12, 9), 0x8a5a36, S_.fur, [0, 1.75, 0.02]), P_(new T.SphereGeometry(0.235, 12, 9, 0, Math.PI * 2, 0, 1.9), c === col.white ? col.red : col.white, S_.cloth, [0, 1.78, -0.02]),
     P_(hdLathe([[0.24, -0.03], [0.245, 0], [0.245, 0.04], [0.24, 0.07]], 12), 0x2a1d14, S_.cloth, [0, 1.86, -0.02])]);
   G.fans = [col.red, col.blue, col.white, col.gold2, col.teal, col.purple].map(fan);
+  L.G = G; L.col = col; L.free = free; L.claim = claim; L.lookGeo = lookGeo; // (35b-look-dunes-more.js builds on these)
   // ---- for the kit's own props (03-x-kit-dunes.js: huts, stalls, ruins, tents, palms), modelled versions ----
   // a mud-brick house, 1 x 1 x 1 (scaled to the kit's size): soft plaster walls, a parapet, roof beams out the
   // front, a timber door frame and a curtain, little windows with shutters, steps up one side, a water jar
@@ -349,6 +350,7 @@ function lookDunesDress(def) {
     // the kit's step layers get a carved stone-block texture (the same stepped boxes, just dressed)
     const layerMat = new T.MeshStandardMaterial({ map: blockTex, color: 0xffffff, roughness: 0.9 });
     const layerMat2 = new T.MeshStandardMaterial({ map: blockTex, color: 0xe6d2b0, roughness: 0.9 });
+    L.pyrMats = [layerMat, layerMat2];
     trackGroup.traverse(o => { if (o.isMesh && o.geometry === boxGeo && o.parent && o.parent.isGroup && o.parent !== trackGroup && Math.abs(o.parent.position.x - pyr.x) < 1 && Math.abs(o.parent.position.z - pyr.z) < 1 && o.scale.x > 20) o.material = o.material.color.getHex() === 0xf3d79a ? layerMat : layerMat2; });
     // trims, braziers on every other step's corners, a gold band round the summit, hieroglyph banners on the near face
     const g = new T.Group(); g.position.set(pyr.x, pyr.y - 0.4, pyr.z); g.rotation.y = ry; root.add(g);
