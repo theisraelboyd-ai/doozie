@@ -4,6 +4,10 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B210 · 2026-12-21 · Volcano Run scenery pass: painted basalt, moving lava crust, lava falls, boulder walls, basalt columns, a mine, a stone gate and arch, and a Blender-rendered volcanic dusk sky
+- B209 · 2026-12-21 · Magical Forest detail pass 2: treehouses with rope bridges, a water mill, a windmill, a castle and balloons on the far hills, forest on every hill, plus fences, lanterns, logs, mushrooms, reeds, lily pads, crystals and fairy lights
+- B208 · 2026-12-21 · Starport scenery pass: Blender-baked halo floor and rim walls, modelled station modules, ships, mothership and spire, girder spokes and finer road plating; the first pickup row now sits just after the Shuttle run jump
+- B207 · 2026-12-21 · Sunfall Dunes detail pass: a sculpted dune sea and far ridges, a toppled pharaoh head, a stranded ship, a ruined aqueduct, a domed desert city, camel caravans, dust devils, stone blocks on the pyramid and sand drifting over the road edges
 - B206 · 2026-12-20 · Code clean-up: unused Haunted and old Forest track code and leftovers removed, a lint check added, README refreshed (no gameplay or look change)
 - B205 · 2026-12-19 · Just watch & cheer: the viewer's name shows on the TV for rockets, boosts, Bigfoot, ghost and emojis, and the viewer's rocket lands near the leader instead of homing in on them
 - B204 · 2026-12-19 · Thistlebridge gets its Blender-rendered sky, with fog matching the haze and reflections taken from the sky

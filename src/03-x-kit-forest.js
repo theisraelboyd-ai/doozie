@@ -221,7 +221,7 @@ KITS.forest = function (def) {
     const bd2 = brookD(x, z); if (bd2 < 16 && ld > 0.9) h = h + (-2.8 - h) * fsm(16, 5, bd2) * (out < 2 ? 0 : 1);
     const n = j * nx + i; pos.set([x, h, z], n * 3); uv.set([x / 30, z / 30], n * 2);
     const nn = 0.5 + 0.5 * Math.sin(x * 0.05 + Math.cos(z * 0.043) * 2) * Math.cos(z * 0.061 - x * 0.02);
-    const wet = h < -1.6, bank = road ? 0 : fsm(0, 6, out) * fsm(14, 4, out);
+    const wet = h < -1.6 && (ld < 1.2 || bd2 < 18), bank = road ? 0 : fsm(0, 6, out) * fsm(14, 4, out);
     meadow[n] = (forestIn(bk, 'Deer Meadow') >= 0 || inVillage(bk)) ? 1 : 0;
     // summer
     if (wet) c.setRGB(0.42, 0.38, 0.26); else if (meadow[n]) c.setRGB(0.52 + nn * 0.12, 0.70 + nn * 0.06, 0.30); else c.setRGB(0.30 + nn * 0.1, 0.50 + nn * 0.1, 0.20 + nn * 0.04);
@@ -256,7 +256,7 @@ KITS.forest = function (def) {
   // island with a blossom tree in the lake
   { const isl = new T.Mesh(new T.SphereGeometry(1, 20, 10), std(0x6a9a40)); isl.scale.set(22, 3, 26); isl.position.set(lake.x, F.waterY - 1.6, lake.z); addTo(isl);
     const t = new T.Mesh(new T.CylinderGeometry(0.6, 0.9, 6, 7), barkM); t.position.set(lake.x, F.waterY + 3, lake.z); addTo(t);
-    const bl = new T.Mesh(new T.IcosahedronGeometry(5, 1), std(0xffb8d8, { flatShading: true })); bl.position.set(lake.x, F.waterY + 8, lake.z); addTo(bl); }
+    const bl = new T.Mesh(new T.IcosahedronGeometry(5, 1), std(0xffb8d8, { flatShading: true })); bl.position.set(lake.x, F.waterY + 8, lake.z); addTo(bl); F.island = [t, bl]; }
 
   // ---------- the road ----------
   const roadM = new T.MeshStandardMaterial({ map: roadTex, color: 0xb48a5a, roughness: 0.95, metalness: 0, side: T.DoubleSide }); roadM.userData.keep = true; F.roadM = roadM;
@@ -270,7 +270,7 @@ KITS.forest = function (def) {
   };
   { const ks = []; for (let k = 0; k <= N; k++) ks.push(k % N); strip(ks, () => 0, () => F.road, k => P[k].y, roadM); }
   // the secret route through the oak's roots: a pale mossy path
-  { const ks = []; for (let k = 0; k < N; k++) { const u = forestOakU(k); if (u > F.cutFrom + 0.02 && u < F.cutTo - 0.02) ks.push(k); }
+  { const ks = []; for (let k = 0; k < N; k++) { const u = forestOakU(k); if (u > F.cutFrom && u < F.cutTo && forestCutLat(u) > 2.5) ks.push(k); } // (it starts and ends tucked under the road's edge, so it blends into the main route)
     const cutM = new T.MeshStandardMaterial({ map: roadTex, color: 0xc8b090, roughness: 0.95, side: T.DoubleSide }); cutM.userData.keep = true; F.cutM = cutM;
     strip(ks, k => forestCutLat(forestOakU(k)), () => 5.5, k => gH(P[k].x + NRM[k].x * forestCutLat(forestOakU(k)), P[k].z + NRM[k].z * forestCutLat(forestOakU(k))) + 0.05, cutM); }
 
@@ -325,10 +325,14 @@ KITS.forest = function (def) {
   // ---------- 3 Squirrel Woods: log hops and the hollow log ----------
   {
     const s = sec('Squirrel Woods');
+    // planks for the log ramps (no randoms: the rnd2 sequence after this stays where it was)
+    const plankTx = cvTex(256, 256, (g, w, h) => { for (let i = 0; i < 8; i++) { const y = i * h / 8; g.fillStyle = ['#b08454', '#a07444', '#bc9060', '#9a6e40'][i % 4]; g.fillRect(0, y, w, h / 8);
+      g.fillStyle = 'rgba(60,35,15,.55)'; g.fillRect(0, y, w, 3); for (let q = 0; q < 6; q++) { g.fillStyle = 'rgba(70,45,20,.18)'; g.fillRect(0, y + 6 + q * 4.5 + Math.sin(i * 3 + q) * 2, w, 1.4); }
+      g.fillStyle = '#3a2a1a'; for (const x of [18, w - 22]) { g.beginPath(); g.arc(x, y + h / 16, 3, 0, 7); g.fill(); } } });
     for (const a of F.logs) {
       const k = kAt(s.from + a), p = P[k], m = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, F.road * 2 + 8, 16), barkTx ? barkM : std(0x7a5232)); m.rotation.set(0, Math.atan2(TAN[k].x, TAN[k].z), Math.PI / 2, 'YXZ');
       m.position.set(p.x, p.y - 0.6, p.z); m.castShadow = true; addTo(m);
-      const k2 = kAt(s.from + a - F.logLen / 2), q = P[k2], pl = new T.Mesh(new T.BoxGeometry(F.road * 2, 0.25, F.logLen + 0.6), std(0xa87a4a));
+      const k2 = kAt(s.from + a - F.logLen / 2), q = P[k2], pl = new T.Mesh(new T.BoxGeometry(F.road * 2, 0.25, F.logLen + 0.6), std(0xffffff, { map: plankTx }));
       pl.position.set(q.x, q.y - 0.05, q.z); pl.rotation.set(-Math.atan2(F.logH, F.logLen), Math.atan2(TAN[k2].x, TAN[k2].z), 0, 'YXZ'); pl.castShadow = pl.receiveShadow = true; addTo(pl);
     }
     const k = kAt(s.from + F.hollowLog), p = P[k], R = F.hollowR, Ln = F.hollowLen, g = new T.Group();
@@ -336,7 +340,7 @@ KITS.forest = function (def) {
     barkT.wrapS = barkT.wrapT = T.RepeatWrapping; barkT.repeat.set(6, 2);
     if (barkTx) { barkT.dispose(); } const hlTx = barkTx ? barkTx.clone() : barkT; if (barkTx) { hlTx.repeat.set(5, 2); hlTx.needsUpdate = true; }
     const outer = new T.Mesh(new T.CylinderGeometry(R + 1, R + 1, Ln, 40, 1, true), std(0xffffff, { map: hlTx })); outer.rotation.x = Math.PI / 2; g.add(outer);
-    const inner = new T.Mesh(new T.CylinderGeometry(R, R, Ln, 28, 1, true), std(0xc49a68, { side: T.BackSide })); inner.rotation.x = Math.PI / 2; g.add(inner);
+    const inner = new T.Mesh(new T.CylinderGeometry(R, R, Ln, 28, 1, true), std(0xc49a68, { side: T.BackSide })); inner.rotation.x = Math.PI / 2; g.add(inner); F.hollowInner = inner; // (35c-look-forest-detail.js gives it wood grain)
     const ringT = cvTex(128, 128, (gx, w, h) => { gx.fillStyle = '#d8b07a'; gx.fillRect(0, 0, w, h); gx.strokeStyle = '#a87a4a'; gx.lineWidth = 2; for (let r = 8; r < 64; r += 7) { gx.beginPath(); gx.arc(64, 64, r, 0, 7); gx.stroke(); } });
     for (const e of [-1, 1]) { const rg = new T.Mesh(new T.RingGeometry(R, R + 1, 28), std(0xffffff, { map: ringT, side: T.DoubleSide })); rg.position.z = e * Ln / 2; g.add(rg); }
     const moss = new T.Mesh(new T.SphereGeometry(1, 12, 6), std(0x5f9a3a)); moss.scale.set(7, 2, 15); moss.position.y = R + 0.5; g.add(moss);
@@ -380,7 +384,7 @@ KITS.forest = function (def) {
   {
     const s = sec('Babbling Brook'), kb = kAt(s.from + F.kickEnd - F.kickLen / 2), p = P[kb];
     for (const sd of [-1, 1]) { const bank = new T.Mesh(new T.SphereGeometry(1, 16, 8), std(0x5f8f3a)), e = sd * (F.road + 3.5); bank.scale.set(3.5, 2.6, F.kickLen * 0.8); bank.position.set(p.x + NRM[kb].x * e, p.y - 0.4, p.z + NRM[kb].z * e); bank.rotation.y = Math.atan2(TAN[kb].x, TAN[kb].z); addTo(bank); } // mossy banks either side of the kicker (never over the road)
-    for (let q = -3; q <= 3; q++) { const st = new T.Mesh(new T.CylinderGeometry(1.6, 1.9, 0.8, 10), std(0x9a9a92)); const e = q * 3.4; st.position.set(fx + NRM[kF].x * e + TAN[kF].x * (q % 2 ? 2.5 : -2.5), F.fordY + 0.2, fz + NRM[kF].z * e + TAN[kF].z * (q % 2 ? 2.5 : -2.5)); addTo(st); }
+    F.ford0 = []; for (let q = -3; q <= 3; q++) { const st = new T.Mesh(new T.CylinderGeometry(1.6, 1.9, 0.8, 10), std(0x9a9a92)); const e = q * 3.4; st.position.set(fx + NRM[kF].x * e + TAN[kF].x * (q % 2 ? 2.5 : -2.5), F.fordY + 0.2, fz + NRM[kF].z * e + TAN[kF].z * (q % 2 ? 2.5 : -2.5)); addTo(st); F.ford0.push(st); }
     const fy = gH(falls.x, falls.z);
     for (let q = 0; q < 16; q++) { const rr0 = 6 + rnd2() * 6, r = rockSc(new T.Mesh(rockGeo(rr0), rockM), rr0); const e = -6 - rnd2() * 18, a = (rnd2() - 0.5) * 44; r.position.set(falls.x - bx * (e + 6) * -1 + TAN[kF].x * a, fy + rnd2() * 14, falls.z - bz * (e + 6) * -1 + TAN[kF].z * a); r.castShadow = true; addTo(r); }
     const ft = cvTex(64, 256, (gx, w, h) => { gx.fillStyle = '#bfe8ff'; gx.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { gx.fillStyle = 'rgba(255,255,255,.7)'; gx.fillRect(rnd2() * w, rnd2() * h, 2, 20 + rnd2() * 40); } });

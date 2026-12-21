@@ -376,7 +376,7 @@ KITS.starport = function (def) {
         for (const sg of [-1, 1]) { const l = mesh(new T.SphereGeometry(0.35, 8, 6), glow(sg > 0 ? 0xff3b3b : 0x3bff6a), ...pt(sv, m + sg * (w - 0.2), 0.35)); l.castShadow = false; S.navLights.push({ m: l, ph: i * 0.6 + (sg > 0 ? 0 : 0.3) }); } }
       // the ship: a long hull parked beside the road on the side away from the swing, engines glowing
       const side = g.off >= 0 ? -1 : 1, ship = new T.Group(), mid = pt(g.len / 2, side * (ROAD_W + 18), -5);
-      ship.position.set(...mid); ship.rotation.y = Math.atan2(g.tx, g.tz); addTo(ship);
+      ship.position.set(...mid); ship.rotation.y = Math.atan2(g.tx, g.tz); ship.userData.wingShip = g; addTo(ship); // (35-look-starport.js swaps in a modelled ship)
       const hull = new T.Mesh(new T.CylinderGeometry(7, 9, g.len + 40, 14), hullM); hull.rotation.x = Math.PI / 2; ship.add(hull);
       const nose = new T.Mesh(new T.ConeGeometry(7, 22, 14), hullM); nose.rotation.x = Math.PI / 2; nose.position.z = (g.len + 40) / 2 + 11; ship.add(nose);
       const fin = new T.Mesh(boxGeo, hullM); fin.scale.set(1.2, 14, 18); fin.position.set(0, 10, -(g.len + 40) / 2 + 10); ship.add(fin);
@@ -390,7 +390,7 @@ KITS.starport = function (def) {
     const deckSM = mat(0x8a93ad, { metalness: 0.5 }), hullSM = mat(0x4b5470, { metalness: 0.6 }), rampM = mat(0x6d7896, { metalness: 0.4 });
     const stripM = glow(0x3ee6ff), hazM2 = glow(0xffd23f), engM2 = glow(0xff7a3e);
     for (const sh of S.ships) {
-      const f = new T.Group(); f.position.set(sh.x, P[sh.k0].y, sh.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[sh.k0]), Math.atan2(sh.tx, sh.tz), 0); addTo(f); // local +z along the road
+      const f = new T.Group(); f.position.set(sh.x, P[sh.k0].y, sh.z); f.rotation.order = 'YXZ'; f.rotation.set(-Math.atan(GRADE[sh.k0]), Math.atan2(sh.tx, sh.tz), 0); f.userData.dock = sh; addTo(f); // local +z along the road
       const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, add = (geo, m, x, y, z, sx, sy, sz) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = o.receiveShadow = true; f.add(o); return o; };
       const ry = u => H * Math.sin(u * Math.PI / 2);
       for (let i = 0; i < 8; i++) { // the curved nose ramp, in eight plates
@@ -399,11 +399,11 @@ KITS.starport = function (def) {
         for (const sx of [-1, 1]) { const e = add(boxGeo, stripM, sx * (sh.half - 0.25), (y0 + y1) / 2 + 0.02, (z0 + z1) / 2, 0.5, 0.1, ln + 0.1); e.rotation.x = a; e.castShadow = false; }
       }
       add(boxGeo, deckSM, 0, H - 0.3, R0 + L / 2, W, 0.6, L);                          // the deck you drive on
-      add(boxGeo, hullSM, 0, H - 6, R0 + L / 2 + 4, W + 5, 10.5, L + 8);               // the hull under it (clear of the road: it starts where the space does)
+      add(boxGeo, hullSM, 0, H - 6, R0 + L / 2 + 4, W + 5, 10.5, L + 8).userData.shell = 1; // the hull under it (clear of the road: it starts where the space does)
       for (const sx of [-1, 1]) {
         add(boxGeo, stripM, sx * (sh.half - 0.2), H + 0.02, R0 + L / 2, 0.4, 0.1, L).castShadow = false; // deck edge lights
-        add(boxGeo, hullSM, sx * (sh.half + 9), H - 5, R0 + L * 0.6, 14, 1.4, L * 0.4);                   // stub wings
-        const en = add(new T.CylinderGeometry(2.6, 3.2, 5, 14), engM2, sx * (sh.half - 1), H - 6, R0 + L + 9, 1, 1, 1); en.rotation.x = Math.PI / 2; en.castShadow = false; // engines at the tail
+        add(boxGeo, hullSM, sx * (sh.half + 9), H - 5, R0 + L * 0.6, 14, 1.4, L * 0.4).userData.shell = 1; // stub wings
+        const en = add(new T.CylinderGeometry(2.6, 3.2, 5, 14), engM2, sx * (sh.half - 1), H - 6, R0 + L + 9, 1, 1, 1); en.rotation.x = Math.PI / 2; en.castShadow = false; en.userData.shell = 1; // engines at the tail
       }
       add(boxGeo, hazM2, 0, H + 0.03, R0 + L - 0.6, W, 0.1, 1.2).castShadow = false;   // hazard bar at the tail edge: off you go
     }
@@ -456,9 +456,9 @@ KITS.starport = function (def) {
     for (const s of [-1, 1]) { const e = mesh(boxGeo, stripe, s * (wide / 2 - 0.3), 0.02, 0, g); e.scale.set(0.5, 0.1, half * 2); }
     for (let z = -half + 6; z < half - 4; z += 8) { const c = mesh(boxGeo, stripe, 0, 0.02, z, g); c.scale.set(wide * 0.6, 0.06, 0.5); }
     // bow and stern blocks below deck level, engines at the stern
-    const bow = mesh(new T.ConeGeometry(wide * 0.55, 10, 4), hullM, 0, -3.5, half + 4.5, g); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55);
+    const bow = mesh(new T.ConeGeometry(wide * 0.55, 10, 4), hullM, 0, -3.5, half + 4.5, g); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.55); hull.userData.shell = keel.userData.shell = bow.userData.shell = 1;
     for (const s of [-1, 1]) {
-      const eng = mesh(new T.CylinderGeometry(1.8, 2.2, 6, 12), mat(0x3b3f4d, { metalness: 0.6 }), s * wide * 0.28, -4, -half - 2.5, g); eng.rotation.x = Math.PI / 2;
+      const eng = mesh(new T.CylinderGeometry(1.8, 2.2, 6, 12), mat(0x3b3f4d, { metalness: 0.6 }), s * wide * 0.28, -4, -half - 2.5, g); eng.rotation.x = Math.PI / 2; eng.userData.shell = 1;
       const fl = new T.Mesh(new T.ConeGeometry(1.7, 14, 12, 1, true), glow(0x7fd0ff, { transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false })); fl.position.set(s * wide * 0.28, -4, -half - 12); fl.rotation.x = -Math.PI / 2; g.add(fl);
     }
     // corner running lights
@@ -502,9 +502,9 @@ KITS.starport = function (def) {
     const shellM = mat(0x606a85, { metalness: 0.6, roughness: 0.4 }), darkM = mat(0x2a2f40);
     const body = new T.Mesh(new T.CylinderGeometry(34, 48, 10, 8), shellM); body.castShadow = true; g.add(body);
     const top = new T.Mesh(new T.CylinderGeometry(14, 30, 10, 8), shellM); top.position.y = 9; g.add(top);
-    const tower = new T.Mesh(boxGeo, darkM); tower.scale.set(8, 14, 18); tower.position.set(0, 19, -8); g.add(tower);
-    for (let a = 0; a < 8; a++) { const arm = new T.Mesh(boxGeo, darkM); arm.scale.set(4, 3, 30); arm.position.set(Math.sin(a * Math.PI / 4) * 52, -1, Math.cos(a * Math.PI / 4) * 52); arm.rotation.y = a * Math.PI / 4; g.add(arm);
-      const l = new T.Mesh(new T.SphereGeometry(1.4, 10, 6), glow(a % 2 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(Math.sin(a * Math.PI / 4) * 66, -1, Math.cos(a * Math.PI / 4) * 66); g.add(l); }
+    const tower = new T.Mesh(boxGeo, darkM); tower.scale.set(8, 14, 18); tower.position.set(0, 19, -8); g.add(tower); body.userData.shell = top.userData.shell = tower.userData.shell = 1; // (35-look-starport.js swaps the shells for a modelled ship)
+    for (let a = 0; a < 8; a++) { const arm = new T.Mesh(boxGeo, darkM); arm.scale.set(4, 3, 30); arm.position.set(Math.sin(a * Math.PI / 4) * 52, -1, Math.cos(a * Math.PI / 4) * 52); arm.rotation.y = a * Math.PI / 4; arm.userData.shell = 1; g.add(arm);
+      const l = new T.Mesh(new T.SphereGeometry(1.4, 10, 6), glow(a % 2 ? 0xff4fa0 : 0x3ee6ff)); l.position.set(Math.sin(a * Math.PI / 4) * 66, -1, Math.cos(a * Math.PI / 4) * 66); l.userData.shell = 1; g.add(l); }
     const bay = new T.Mesh(new T.CircleGeometry(12, 24), glow(0xffd23f, { side: T.DoubleSide })); bay.rotation.x = Math.PI / 2; bay.position.y = -5.1; g.add(bay);
     const beam = new T.Mesh(new T.CylinderGeometry(10, 16, 60, 24, 1, true), glow(0xffd23f, { transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.y = -35; g.add(beam);
     g.position.set(cx, 70, cz);

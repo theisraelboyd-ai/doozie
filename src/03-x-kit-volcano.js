@@ -316,16 +316,16 @@ KITS.volcano = function (def) {
   tg.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   tg.setIndex(idx); tg.computeVertexNormals();
   const terrain = new T.Mesh(tg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
-  terrain.receiveShadow = true; addTo(terrain);
+  terrain.receiveShadow = true; addTo(terrain); VOLC.terrain = terrain; VOLC.groundGrid = { hs, x0, z0, nx, nz, G };
   // the plain round the mountain: a ring, so it never covers the lava inside the crater (it hid the moat before)
   const plain = new T.Mesh(new T.RingGeometry(VOLC.RIM_R + 10, 3000, 96, 1), new T.MeshStandardMaterial({ color: 0x2a2727, roughness: 1 }));
-  plain.rotation.x = -Math.PI / 2; plain.position.y = -0.6; addTo(plain);
+  plain.rotation.x = -Math.PI / 2; plain.position.y = -0.6; addTo(plain); VOLC.plain = plain;
 
   // ---- lava: the moat round the cone, the summit vent, glow lights ----
   const lavaM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 1.6, roughness: 0.6 });
   lavaM.userData.keep = true;
   const moat = new T.Mesh(new T.CircleGeometry(VOLC.WALL_IN + 12, 120), lavaM); // one disc under the whole crater: the cone stands up out of it
-  moat.rotation.x = -Math.PI / 2; moat.position.y = VOLC.MOAT_Y + 1.4; moat.userData.dynamic = true; addTo(moat);
+  moat.rotation.x = -Math.PI / 2; moat.position.y = VOLC.MOAT_Y + 1.4; moat.userData.dynamic = true; addTo(moat); VOLC.moat = moat;
   const vent = new T.Mesh(new T.CircleGeometry(VOLC.VENT_R + 3, 40), lavaM);
   vent.rotation.x = -Math.PI / 2; vent.position.set(0, VOLC.VENT_Y - 4.5, 0); vent.userData.dynamic = true; addTo(vent);
   const craterLight = new T.PointLight(0xff6a1f, 2500, 180, 1.6); craterLight.position.set(0, VOLC.VENT_Y + 10, 0); addTo(craterLight);
@@ -385,7 +385,7 @@ KITS.volcano = function (def) {
   // half), two on the run round the foot on lap 3 (from the rim, inner half then outer half).
   VOLC.spills = [];
   {
-    const spillM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 2, roughness: 0.5 });
+    const spillM = new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 2, roughness: 0.5 }); VOLC.spillM = spillM;
     spillM.userData.keep = true;
     const mk = (k, side, lvl, r0, r1) => {
       const g = new T.Group(); g.userData.dynamic = true;
@@ -445,7 +445,7 @@ KITS.volcano = function (def) {
     for (const sg of [1, -1]) {
       if (VOLC.side[k][sg > 0 ? 'L' : 'R'] !== 'wall') continue;
       const w = sg * (ROAD_W + SH[k] + 0.6), m = new T.Mesh(boxGeo, wallM);
-      m.scale.set(1.4, 1.6, 1); m.position.set(P[k].x + NRM[k].x * w, P[k].y + 0.6, P[k].z + NRM[k].z * w); volAlong(m, k, SPACING * 3 + 0.3); m.castShadow = true; addTo(m);
+      m.scale.set(1.4, 1.6, 1); m.position.set(P[k].x + NRM[k].x * w, P[k].y + 0.6, P[k].z + NRM[k].z * w); volAlong(m, k, SPACING * 3 + 0.3); m.castShadow = true; m.userData.volWall = { k, sg }; addTo(m);
     }
   }
   // berms: a banked lip rising from the road edge, striped so the bend reads from far off
@@ -480,8 +480,8 @@ KITS.volcano = function (def) {
   }
   // the rickety bits: wobbly plank decks on thin stilts, a mine shack over the trestle
   {
-    const woodM = new T.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true });
-        let shackAt = -1;
+    const woodM = new T.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1, flatShading: true }); VOLC.woodM = woodM;
+    let shackAt = -1;
     for (let k = 0; k < N; k++) {
       if (!rick(k)) continue;
       const p = P[k], yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k];
@@ -532,10 +532,10 @@ KITS.volcano = function (def) {
   // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral
   {
     const k = K(def.lapStarts[1]), yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] + 1;
-    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 });
+    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 }); VOLC.archM = archM; VOLC.archK = k;
     for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, 7, 1.2); m.position.copy(trackPoint(k, sg * w, 3.5)); addTo(m); }
     const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
-    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); // across the road (it lay along it before: a floating bar)
+    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); VOLC.archTop = top; // across the road (it lay along it before: a floating bar)
   }
 
   // ---- cracks in the road (28-volcano.js): glowing cracks open up as the volcano wakes, three sets, each
@@ -576,7 +576,8 @@ KITS.volcano = function (def) {
     const a = rnd() * 6.283, r = VOLC.RIM_R + 20 + rnd() * 260, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (minTrackDist(x, z) < ROAD_W + SHOULDER + 6) continue;
     const m = new T.Mesh(new T.DodecahedronGeometry(1 + rnd() * 2.5), boulderM);
-    m.position.set(x, VOLC.ground(x, z) + 0.5, z); m.rotation.set(rnd() * 3, rnd() * 3, 0); m.castShadow = true; addTo(m);
+    m.position.set(x, VOLC.ground(x, z) + 0.5, z); m.rotation.set(rnd() * 3, rnd() * 3, 0); m.castShadow = true; m.userData.volBoulder = true; addTo(m);
   }
+  VOLC.kitMats = { deck: deckM, pier: pierM, wall: wallM, boulder: boulderM, lava: lavaM };
   themeTick = (dt, t) => { if (typeof volcanoTick === 'function') volcanoTick(dt, t); };
 };
