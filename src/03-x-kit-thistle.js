@@ -331,14 +331,19 @@ KITS.thistle = function (def) {
   }
   TB.houseMat = houseMat; TB.charMat = charMat;
 
-  // ---- the courtyard: a huge ring of cobbles round a central garden ----
+  // ---- the courtyard: a huge ring of big flagstones round a central garden ----
+  // (Quentin 12-21: the small cobbles were too busy and the camera struggled there; big bold flags instead.
+  // thBigFlags lays the flagstone pattern at twice the size of the lane's)
+  const thBigFlags = m => { if (!m.userData.thLook) return m; const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = sh.fragmentShader.replace('float s = 1.0 / uLkS[lki];', 'float s = 0.4 / uLkS[lki];'); };
+    m.customProgramCacheKey = () => 'thlook-bigflags'; m.needsUpdate = true; return m; };
   {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
     cx.fillStyle = '#6f675c'; cx.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const g = 120 + ((x * 7 + y * 13) % 5) * 10; cx.fillStyle = `rgb(${g},${g - 8},${g - 20})`; cx.beginPath(); cx.ellipse(x * 16 + 8 + (y % 2) * 8, y * 16 + 8, 7, 6.5, 0, 0, 7); cx.fill(); }
     const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70, 70); tex.colorSpace = T.SRGBColorSpace;
-    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), KD.cobble ? LK(new T.MeshStandardMaterial({ color: 0x9c9384, roughness: 0.9 }), KD.cobble) : new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; addTo(ring);
+    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), KD.flag ? thBigFlags(LK(new T.MeshStandardMaterial({ color: 0xb3a88f, roughness: 0.9 }), KD.flag)) : new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; ring.userData.dynamic = true; addTo(ring); // (dynamic: keeps its own big-flag material out of the look merge)
     // the central garden: a lawn with a low stone wall round it, open where the garden road goes through
     const G = TB.GROAD, GY = 0.1, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
     put(cyl, 0x6aa84a, TW.x, GY / 2, TW.z, TB.ISLE, GY, TB.ISLE);
