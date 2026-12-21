@@ -210,10 +210,18 @@ function dunesPot(rnd) { // a stack of clay pots on a crate: a market stall's st
   return g;
 }
 function dunesPile(rnd) { // a heap of blown sand
-  const g = new T.Group(), geo = new T.IcosahedronGeometry(1, 2), p = geo.attributes.position, v = new T.Vector3();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.85 + (rnd ? rnd() : Math.random()) * 0.3); if (v.y < 0) v.y *= 0.2; p.setXYZ(i, v.x, v.y, v.z); }
-  geo.computeVertexNormals();
-  const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0xe0ac68, roughness: 1 })); m.scale.set(2.6, 2.2, 2.6); m.castShadow = m.receiveShadow = true; g.add(m);
+  // a wind-shaped mound: one steep side, a soft crest, ripples down it (12-21: it was a ball of jagged triangles)
+  const g = new T.Group(), geo = new T.CircleGeometry(1.25, 40, 0, Math.PI * 2), R = rnd || Math.random, ph = R() * 6;
+  for (let i = 0; i < 539; i++) R(); // (the old mound drew this many: keeps every later pick the same)
+  const pos = [], idx = [], rings = 14, seg = 40; geo.dispose();
+  for (let j = 0; j <= rings; j++) for (let i = 0; i < seg; i++) {
+    const u = j / rings, a = i / seg * Math.PI * 2, r = u * (1.18 + 0.1 * Math.sin(a * 2 + ph) + 0.05 * Math.sin(a * 5 + ph * 2)), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const lean = 0.22 * (1 - u), h = Math.pow(Math.cos(Math.min(1, u) * Math.PI / 2), 1.35) * (1 + 0.12 * Math.sin(a + ph)) + 0.025 * Math.sin((x * 0.8 + z) * 15 + Math.sin(a * 3) * 0.8) * Math.sin(u * Math.PI);
+    pos.push(x + lean, h * 0.95 - 0.05, z);
+    if (j < rings) { const p0 = j * seg + i, p1 = j * seg + (i + 1) % seg; idx.push(p0, p1, p0 + seg, p1, p1 + seg, p0 + seg); }
+  }
+  const mg = new T.BufferGeometry(); mg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); mg.setIndex(idx); mg.computeVertexNormals();
+  const m = new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0xe2a268, roughness: 1, side: T.DoubleSide })); m.scale.set(2.6, 2.2, 2.6); m.castShadow = m.receiveShadow = true; g.add(m);
   return g;
 }
 if (typeof HIDEOUT_PROPS !== 'undefined') HIDEOUT_PROPS.dunes = rnd => (rnd && rnd() < 0.5 ? dunesPile(rnd) : dunesPot(rnd));

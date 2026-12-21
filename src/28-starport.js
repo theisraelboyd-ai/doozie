@@ -301,7 +301,7 @@ function starportDrops(dt, m) {
     }
     sp.prevGone.set(c, c.gone);
   }
-  if (m.beam) m.beam.material.opacity = sp.drops.size ? 0.16 : 0.06;
+  if (m.beam) m.beam.material.opacity = sp.drops.size ? 0.3 : 0.12;
 }
 
 // how far through the halo jump sample k is (0..1), or -1 if it isn't

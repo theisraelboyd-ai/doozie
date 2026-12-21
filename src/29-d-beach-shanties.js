@@ -63,9 +63,10 @@ function shanBuild() {
   }
   if (!shan.list.length) return;
   const n = shan.list.length;
-  const body = new T.InstancedMesh(new T.CylinderGeometry(0.32, 0.26, 1.15, 7), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
-  const legs = new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.2, 0.8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
-  const head = new T.InstancedMesh(new T.SphereGeometry(0.27, 8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), n);
+  const HD = typeof beachPersonGeo === 'function' && typeof beachHDOn === 'function' && beachHDOn(), hdM = HD && new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }); // (modelled people: 41-beach-polish.js)
+  const body = HD ? new T.InstancedMesh(beachPersonGeo('body'), hdM, n) : new T.InstancedMesh(new T.CylinderGeometry(0.32, 0.26, 1.15, 7), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
+  const legs = HD ? new T.InstancedMesh(beachPersonGeo('legs'), hdM, n) : new T.InstancedMesh(new T.CylinderGeometry(0.24, 0.2, 0.8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), n);
+  const head = HD ? new T.InstancedMesh(beachPersonGeo('head'), hdM, n) : new T.InstancedMesh(new T.SphereGeometry(0.27, 8, 6), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), n);
   const c = new T.Color();
   shan.list.forEach((p, i) => { body.setColorAt(i, c.setHex(p.shirt)); legs.setColorAt(i, c.setHex(p.skin)); head.setColorAt(i, c.setHex(p.skin)); });
   for (const m of [body, legs, head]) { m.castShadow = true; m.frustumCulled = false; m.userData.dynamic = true; trackGroup.add(m); }

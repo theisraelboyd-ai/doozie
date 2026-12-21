@@ -53,7 +53,7 @@ function bhFlush() {
         if (q.length >= 7) d.scale.set(q[4], q[5], q[6]); else d.scale.setScalar(q[4] || 1);
         d.updateMatrix(); im.setMatrixAt(n, d.matrix); im.setColorAt(n, c.setHex(b.cols[i]));
       });
-      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.dynamic = true; // (instanced already: kept out of the bakes)
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.userData.dynamic = true; im.userData.bh = b.key; // (instanced already: kept out of the bakes)
       b.parent.add(im);
     }
   }
