@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B209 · 2026-12-21 · Magical Forest detail pass 2: treehouses with rope bridges, a water mill, a windmill, a castle and balloons on the far hills, forest on every hill, plus fences, lanterns, logs, mushrooms, reeds, lily pads, crystals and fairy lights
 - B208 · 2026-12-21 · Starport scenery pass: Blender-baked halo floor and rim walls, modelled station modules, ships, mothership and spire, girder spokes and finer road plating; the first pickup row now sits just after the Shuttle run jump
 - B207 · 2026-12-21 · Sunfall Dunes detail pass: a sculpted dune sea and far ridges, a toppled pharaoh head, a stranded ship, a ruined aqueduct, a domed desert city, camel caravans, dust devils, stone blocks on the pyramid and sand drifting over the road edges
 - B206 · 2026-12-20 · Code clean-up: unused Haunted and old Forest track code and leftovers removed, a lint check added, README refreshed (no gameplay or look change)
