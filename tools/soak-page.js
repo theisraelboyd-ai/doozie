@@ -31,7 +31,8 @@
   addEventListener('error', e => { const k = String(e.message) + ' @ ' + String(e.error && e.error.stack || '').split('\n').slice(1, 4).map(x => x.trim().replace(/https?:\S*\//, '')).join(' < '); K.errs[k] = (K.errs[k] || 0) + 1; });
   addEventListener('unhandledrejection', e => { const k = 'promise: ' + String(e.reason && e.reason.message || e.reason); K.errs[k] = (K.errs[k] || 0) + 1; });
   // ----- graphics card -----
-  const G = WebGL2RenderingContext.prototype, show = () => !K.fast || loading() || K.frames % K.every === 0;
+  // K.thin: normal clock, but only one frame in K.every is drawn (several games sharing one computer)
+  const G = WebGL2RenderingContext.prototype, show = () => !(K.fast || K.thin) || (loading() && !K.thin) || K.frames % K.every === 0;
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const b = G[n]; G[n] = function () { if (show()) return b.apply(this, arguments); }; }
   const sz = new Map(), bz = new Map(), bound = new Map(), bb = new Map(); let unit = 0;
   const wrap = (n, after) => { const b = G[n]; G[n] = function () { const r = b.apply(this, arguments); after.call(this, arguments, r); return r; }; };

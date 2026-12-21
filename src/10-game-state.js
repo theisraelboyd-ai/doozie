@@ -29,6 +29,7 @@ function placeCars(atIdx) {
 
 function startMatch() {
   audio();
+  if (!netClient) seatWaitingPhones(); // anyone who scanned in mid-match drives in this one, also on Play again (16-phones.js)
   cars.forEach((c, i) => {
     const s = settings.slots[i];
     c.active = s !== 'off'; c.human = s === 'keys' || s === 'pad' || s === 'phone' || s === 'touch' || s === 'net'; c.points = 0; c.alive = false;
