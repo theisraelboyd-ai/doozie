@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B214 · 2026-12-21 · Showroom: open the game with ?showroom to see every car and every weapon in turn
 - B213 · 2026-12-21 · Tsunami Beach look pass: detailed seaside props, a new rolling tsunami wave that washes over the road, and a Blender-rendered sky and coastline
 - B212 · 2026-12-21 · Sunfall Dunes clean-up: the rug short cut meets the road at both ends, the pyramid fork has tiled sand with outer kerbs only, obelisks and torches are out of the driving lines, carved stone, a giant torso, modelled camels, shepherds and sphinx heads, and lantern strings
 - B211 · 2026-12-21 · Thistlebridge detail pass 2: crop fields, stone walls, hedgerows and animals past the hedges, grass and wild flowers on the verges, a castle keep, church village, watermill, ruin, stone circle and tournament camp, plus banners, ivy, guards and bunting in the town

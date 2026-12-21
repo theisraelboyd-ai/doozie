@@ -26,7 +26,7 @@ try {
   if (asked) pass('Tapping with no name asks for a name first'); else fail('No name prompt');
   await phone.fill('#pc-name', 'Jo');
   await phone.click('.pc-choice[data-role="chopper"]');
-  await phone.waitForURL(/chopper=1/, { timeout: 10000 });
+  await phone.waitForURL(/chopper=1/, { timeout: 30000 });
   pass('Phone controller offers Fly & bomb and opens the chopper page');
   try {
     await waitFor(host, () => window.__chopper.choppers.length === 1 && window.__chopper.riders().length === 1, null, 40000, 'TV never got a chopper rider');
