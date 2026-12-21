@@ -111,6 +111,15 @@
   .slot.off .st-add { display: flex; align-items: center; justify-content: center; height: clamp(150px, 25vh, 262px); font-family: var(--disp); font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--mute); }
   .slot.me { border-color: var(--text); }
   .slot.picking { border-color: var(--acc); background: var(--panel-hi); }
+  .slot .st-voice { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; margin-top: 4px; font-family: var(--disp); font-weight: 600; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }
+  .slot .st-voice b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot .st-voice b::before { content: '\266A  '; color: var(--acc); }
+  .slot .st-voice span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); font-size: 15px; line-height: 1; color: var(--mute); }
+  .slot .st-voice span:hover { background: rgba(255,255,255,.16); color: var(--text); }
+  .slot.picking.pk-voice .st-voice { color: var(--text); }
+  .slot.picking.pk-voice .st-voice span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
+  .slot.picking.pk-voice .st-voice span.voice-prev { animation-name: nudgeL; }
+  .slot.picking.pk-voice .st-carname span { background: rgba(255,255,255,.06); border-color: var(--line); color: var(--mute); animation: none; }
   .slot.picking .st-carname span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
   .slot.picking .st-carname span.car-prev { animation-name: nudgeL; }
   @keyframes nudge { 50% { transform: translateX(3px); } } @keyframes nudgeL { 50% { transform: translateX(-3px); } }
@@ -227,7 +236,7 @@
   /* ---- small screens ---- */
   @media (max-height: 520px), (max-width: 700px) {
     h1 { font-size: 46px; } .tag { margin: 2px 0 8px; font-size: 14px; }
-    #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot .st-voice { font-size: 12px; padding: 0 6px; } .slot .st-voice span { width: 20px; height: 20px; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
     #go { font-size: 20px; padding: 8px 44px; margin-top: 10px; }
     .lb-top { flex-direction: column; align-items: center; gap: 8px; } .lb-logo { width: 120px; height: 120px; margin: 0; } .lb-top #phoneJoin { position: static; } #phoneJoin { padding: 5px 8px; font-size: 11px; } .pj-qr { width: 70px; height: 70px; } body.is-touch .pj-qr, .pj-long { display: none; } .pj-code { font-size: 16px; }
     #hud { gap: 4px; top: 6px; } .card { min-width: 74px; padding: 3px 7px 5px; } .card .nm { font-size: 11px; letter-spacing: 1px; } .card .nm small { display: none; } .card .pts { font-size: 20px; } .card .pips span { width: 7px; height: 3px; } .card .lbl { display: none; } .card .itm { width: 24px; min-width: 24px; height: 24px; line-height: 22px; font-size: 14px; top: 4px; right: 4px; }
@@ -4370,7 +4379,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":217,"date":"2026-12-21","name":"Starport: in the U-turn the big world swings over the top instead of sliding through the screen, and the wing bridges, kickers, hauler deck and road are less mirror-like"};
+const BUILD = {"n":218,"date":"2026-12-21","name":"Pick a character voice for each car on its lobby card; Big Doug removed; a softer boost whoosh"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -4624,6 +4633,7 @@ const KEYSETS = [
 const settings = {
   slots: ['keys', 'keys', 'cpu', 'cpu'], // keys | pad | cpu | off
   carOf: ['classic', 'classic', 'classic', 'classic'], // body each colour drives
+  voiceOf: ['random', 'random', 'random', 'random'], // character voice each colour has (an id from voices-cast.json, or 'random')
   padOf: [null, null, null, null], // gamepad index driving each slot
   autoGas: false, // kids assist: accelerate automatically
   target: 5,
@@ -4667,6 +4677,7 @@ const CAR_TYPES = {
   random: { name: 'Random', icon: '🎲', blurb: 'surprise me' },
 };
 const SOUND_ORDER = ['all', 'sfx', 'off'], SOUND_NAMES = { all: 'Music + effects', sfx: 'Effects only', off: 'Off' };
+try { const v = JSON.parse(localStorage.getItem('doozie-voices') || 'null'); if (Array.isArray(v) && v.length === 4) settings.voiceOf = v.map(x => typeof x === 'string' ? x : 'random'); } catch (e) {}
 try { const s = localStorage.getItem('doozie-sound'); if (SOUND_ORDER.includes(s)) settings.sound = s; } catch (e) {}
 let netClient = null; // set when this screen has joined someone else's game (see 21-net.js)
 
@@ -10280,11 +10291,14 @@ TUNING.sound = {
   skids: 1,      // tyre squeal level
   reverb: 0.16,  // how much room the effects sit in
   duck: 0.55,    // how far the music dips under knock-outs and explosions (0 = never)
+  boost: 0.7,    // boost (X) whoosh level. Quentin 12-21: the recorded boost was "really annoying", so it's a soft code-built whoosh now
+  boostRec: 0,   // 1 = play the old recorded boost files again instead
 };
 TUNING_RANGES.sound = {
   master: [0.2, 3, 0.05, 'Sound: overall level'], music: [0, 2, 0.05, 'Sound: music level'], sfx: [0, 2, 0.05, 'Sound: effects level'],
   engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'], swell: [1, 2, 0.05, 'Sound: music lift when quiet'], swellQuiet: [2, 30, 1, 'Sound: quiet seconds before music lifts'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
+  boost: [0, 2, 0.05, 'Sound: boost whoosh level'], boostRec: [0, 1, 1, 'Sound: old recorded boost (1 = on)'],
 };
 let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null, dryBus = null;
 function audioGraph(ctx) {
@@ -10448,10 +10462,14 @@ const SFX = {
   } },
   respawn: { v: 0.6, f(t, o) { const g = aEnv(aG(o), t, 0.15, 0.2, 0.3); const bp = aF('bandpass', 600, 2, g); aSlide(bp.frequency, 400, 5000, t, 0.45); aN(t, 0.5, bp); [523, 784, 1046].forEach((f, i) => aBell(f, t + 0.1 + i * 0.06, 0.4, 0.1, o, 2, 0.8)); } },
   boost: { gap: 0.1, v: 0.9, f(t, o, k) {
-    // turbo: a jet whoosh sweeping up, a spooling whine, and a little exhaust pop at the start
-    const g = aEnv(aG(o), t, 0.05, 0.65 * k, 0.65); const bp = aF('bandpass', 400, 1.3, g); bp.frequency.setValueAtTime(400, t); bp.frequency.exponentialRampToValueAtTime(3800, t + 0.32); bp.frequency.exponentialRampToValueAtTime(900, t + 0.7); aN(t, 0.75, bp);
-    const wh = aEnv(aG(o), t, 0.1, 0.06 * k, 0.5); aO('sine', 900, t, 0.65, wh).frequency.exponentialRampToValueAtTime(3200, t + 0.55);
-    const p = aEnv(aG(o), t, 0.001, 0.35 * k, 0.07); aN(t, 0.08, aF('lowpass', 900, 1, p));
+    // turbo (12-21 remake): a short, dark "whumf" of air and exhaust. No whistle or whine, nothing above ~1.5 kHz
+    // to cut through, under half a second, so it still reads when every car boosts every few seconds
+    k *= TUNING.sound.boost;
+    const th = aEnv(aG(o), t, 0.004, 0.35 * k, 0.16); aO('sine', 85, t, 0.2, th).frequency.exponentialRampToValueAtTime(42, t + 0.18); // the kick in the back
+    const w = aEnv(aG(o), t, 0.03, 1.0 * k, 0.38); const lp = aF('lowpass', 260, 1, w);
+    lp.frequency.setValueAtTime(260, t); lp.frequency.exponentialRampToValueAtTime(1500, t + 0.12); lp.frequency.exponentialRampToValueAtTime(220, t + 0.45); aN(t, 0.48, lp); // a rush of air
+    const r = aEnv(aG(o), t + 0.02, 0.04, 0.07 * k, 0.32); aO('sawtooth', 52, t + 0.02, 0.38, aF('lowpass', 320, 1, r)).frequency.exponentialRampToValueAtTime(70, t + 0.3); // exhaust rumble
+    const p = aEnv(aG(o), t, 0.001, 0.22 * k, 0.05); aN(t, 0.06, aF('lowpass', 700, 1, p)); // a little pop
   } },
   'halo.sling': { gap: 0.2, v: 0.9, f(t, o, k, at) { // Starport halo jump: a big slingshot whoomp, then a hum that rises through the flight and peaks as you land
     const T = haloFlight(at); if (at && at.pos) at.sndHalo = { pred: T / haloCal, t0: typeof raceT !== 'undefined' ? raceT : 0 };
@@ -10668,7 +10686,7 @@ function sfx(name, at, k = 1) {
   sfxLast.set(name, now); sfxVoices++; setTimeout(() => sfxVoices--, 700);
   k = Math.max(0, Math.min(1, isFinite(k) ? k : 1));
   sfxFilesLoad();
-  try { const rec = sfxFiles.bufs.has(name), o = sndOut(at, rec ? (SAMPLE_GAIN[name] || 1) : s.v != null ? s.v : 1, rec); if (!sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
+  try { const rec = sfxFiles.bufs.has(name) && !(name === 'boost' && !TUNING.sound.boostRec), o = sndOut(at, rec ? (SAMPLE_GAIN[name] || 1) : s.v != null ? s.v : 1, rec); if (!rec || !sfxSample(name, now + 0.005, o, k)) s.f(now + 0.005, o, k, at); } catch (e) {}
 }
 
 // ===== src/07-particles.js =====
@@ -11332,7 +11350,7 @@ function carStatBars(ct) {
   return rows.map(([l, v]) => `<div class="st-stat"><span>${l}</span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`).join('');
 }
 // a controller choosing its car on its own card (A on your card): D-pad left / right flips through cars
-const padPick = { slot: -1, pad: -1 };
+const padPick = { slot: -1, pad: -1, row: 0 }; // row 0 = car, 1 = character voice
 
 // ===== src/11-ui.js =====
 // ---------- UI ----------
@@ -11396,13 +11414,25 @@ function cycleCar(i, dir) {
   sfx('ui.move');
   buildMenu();
 }
+// character voice per car (Quentin 12-21: "the characters we should be able to select with each car").
+// The list is the cast in voices-cast.json (loaded by 20-v-voices.js), with Random first.
+function voiceChoices() { return ['random', ...Object.keys(window.__voiceNames || {})]; }
+function voiceLabel(id) { return id === 'random' ? 'Random voice' : (window.__voiceNames || {})[id] || 'Random voice'; }
+function cycleVoice(i, dir) {
+  const list = voiceChoices(); let k = list.indexOf(settings.voiceOf[i]); if (k < 0) k = 0;
+  const id = settings.voiceOf[i] = list[(k + dir + list.length) % list.length];
+  try { localStorage.setItem('doozie-voices', JSON.stringify(settings.voiceOf)); } catch (e) {}
+  sfx('ui.move');
+  if (id !== 'random' && typeof voicePreview === 'function') voicePreview(id); // let them hear who they picked
+  buildMenu();
+}
 const TRACK_BLURB = {
   random: 'A different track every match',
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };
 function buildMenu() {
   const nc = netClient, lob = nc && nc.lobby;
-  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf;
+  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf, voiceOf = (lob ? lob.voiceOf : settings.voiceOf) || settings.voiceOf;
   const wrap = document.getElementById('slots'); wrap.innerHTML = '';
   COLORS.forEach((c, i) => {
     const s = slots[i], ct = CAR_TYPES[carOf[i]] || CAR_TYPES.classic, mine = nc && nc.slot === i;
@@ -11410,25 +11440,28 @@ function buildMenu() {
     const d = document.createElement('button');
     d.className = 'slot ' + s + (mine ? ' me' : ''); d.style.setProperty('--c', c.css);
     d.dataset.slot = i;
-    if (padPick.slot === i) d.classList.add('picking');
+    if (padPick.slot === i) d.classList.add('picking', padPick.row ? 'pk-voice' : 'pk-car');
     const band = `<div class="st-band"><em>0${i + 1}</em>${c.name}</div>`;
     if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
     else {
       const pic = carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
       const art = pic ? `<img alt="" src="${pic}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
-      const hint = lob ? '' : padPick.slot === i ? 'D-pad ◀ ▶ · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
+      const hint = lob ? '' : padPick.slot === i ? '◀ ▶ change · ▲ ▼ car / voice · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
       d.innerHTML = `${band}
       <div class="st-car">${art}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : '<i></i>'}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-blurb">${ct.blurb}</div>
+      <div class="st-voice">${!nc || mine ? '<span class="voice-prev">&#8249;</span>' : '<i></i>'}<b>${voiceLabel(voiceOf[i])}</b>${!nc || mine ? '<span class="voice-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-stats">${carStatBars(ct)}</div>
       <div class="st-who"><span>${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
     }
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
-      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
+      const vdir = e.target.closest('.voice-prev') ? -1 : e.target.closest('.voice-next') ? 1 : 0;
+      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); if (mine && vdir) netSend({ t: 'voice', dir: vdir }); return; }
       if (dir) { cycleCar(i, dir); return; }
+      if (vdir) { cycleVoice(i, vdir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
       // click cycles Keyboard -> Controller -> Computer -> Empty
       if (s === 'pad') settings.padOf[i] = null;
@@ -11651,14 +11684,16 @@ function padMenu(i, p, now, hit) {
   if (padPick.pad === i) {
     const ph = padNav.held[i] || (padNav.held[i] = {}), pr = padNav.rep[i] || (padNav.rep[i] = {});
     const pd = { l: now[14] || ax < -0.55, r: now[15] || ax > 0.55, ud: now[12] || now[13] || Math.abs(ay) > 0.55 };
+    const change = dir => padPick.row ? cycleVoice(own, dir) : cycleCar(own, dir);
     for (const d of ['l', 'r']) {
-      if (pd[d] && !ph[d]) { pr[d] = t + 380; cycleCar(own, d === 'l' ? -1 : 1); }
-      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; cycleCar(own, d === 'l' ? -1 : 1); }
+      if (pd[d] && !ph[d]) { pr[d] = t + 380; change(d === 'l' ? -1 : 1); }
+      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; change(d === 'l' ? -1 : 1); }
       ph[d] = pd[d];
     }
     if (hit(4)) cycleCar(own, -1);
     if (hit(5)) cycleCar(own, 1);
-    if (hit(0) || hit(1) || (pd.ud && !ph.ud)) { padPickEnd(true); ph.u = ph.d = true; }
+    if (pd.ud && !ph.ud) { padPick.row = padPick.row ? 0 : 1; audio(); sfx('ui.move'); buildMenu(); } // up / down: car row <-> voice row
+    if (hit(0) || hit(1)) { padPickEnd(true); ph.u = ph.d = true; }
     ph.ud = pd.ud;
     padNavShow();
     return true;
@@ -11686,12 +11721,12 @@ window.addEventListener('mousemove', () => { padNav.on = false; for (const el of
 
 function padPickStart(pad, slot) {
   audio(); sfx('ui.select');
-  padPick.pad = pad; padPick.slot = slot; padNav.key = 'slot:' + slot;
+  padPick.pad = pad; padPick.slot = slot; padPick.row = 0; padNav.key = 'slot:' + slot;
   buildMenu();
 }
 function padPickEnd(sound) {
   if (padPick.pad < 0) return;
-  padPick.pad = -1; padPick.slot = -1;
+  padPick.pad = -1; padPick.slot = -1; padPick.row = 0;
   if (sound) { audio(); sfx('ui.select'); }
   if (state === 'menu') buildMenu();
 }
@@ -13229,6 +13264,7 @@ function onPhoneMessage(p, m) {
   else if (m.t === 'flag' || m.t === 'note') { if (!p.net) fbFromPhone(p, m); }
   else if (m.t === 'voteA' || m.t === 'voteDone') { if (!p.net) voteFromPhone(p, m); }
   else if (m.t === 'car') { if (p.slot >= 0 && state === 'menu') cycleCar(p.slot, m.dir < 0 ? -1 : 1); }
+  else if (m.t === 'voice') { if (p.slot >= 0 && state === 'menu') cycleVoice(p.slot, m.dir < 0 ? -1 : 1); }
   else if (m.t === 'cheer') { if (CHEERS.includes(m.e)) showCheer(m.e, p); }
   else if (m.t === 'power' && p.role === 'viewer') viewerPower(p, m.k);
   else if (m.t === 'drop' && p.chopper) chopperDrop(p, m); // chopper riders (src/26-chopper.js)
@@ -15324,7 +15360,13 @@ function engineRender(types, secs = 5, cruise = 1) {
     for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(secs);
   }));
 }
-function boostSound(car) { if (actx) sfx('boost', car, car.human ? 0.6 : 0.3); }
+// computer cars boost every few seconds too: theirs are quieter and never pile on top of another boost
+let boostHeardT = -9;
+function boostSound(car) {
+  if (!actx) return;
+  const now = actx.currentTime; if (!car.human && now - boostHeardT < 1.5) return;
+  boostHeardT = now; sfx('boost', car, car.human ? 0.6 : 0.22);
+}
 
 // crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {
@@ -15939,11 +15981,28 @@ function duelTick() {
 function voiceNewMatch() {
   if (netClient || !voiceCast().length) return;
   for (const c of cars) c.voiceId = null;
-  for (const c of activeCars()) voiceAssign(c);
+  const cast = voiceCast(), act = activeCars();
+  for (const c of act) { const want = settings.voiceOf && settings.voiceOf[c.i]; if (want && cast.includes(want)) c.voiceId = want; } // picked in the lobby
+  for (const c of act) if (!c.voiceId) voiceAssign(c); // the rest get someone nobody picked
   const names = window.__voiceNames || {};
   toast(activeCars().map(c => `<b style="color:${c.color.css}">${c.color.name}</b> ${names[c.voiceId] || c.voiceId}`).join(' · '));
 }
-fetch('voices-cast.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.cast) window.__voiceNames = Object.fromEntries(Object.entries(j.cast).map(([id, c]) => [id, c.name])); }).catch(() => {});
+fetch('voices-cast.json').then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || !j.cast) return;
+  window.__voiceNames = Object.fromEntries(Object.entries(j.cast).map(([id, c]) => [id, c.name]));
+  settings.voiceOf = settings.voiceOf.map(v => v in window.__voiceNames ? v : 'random'); // a saved pick of someone who's left the cast
+  if (state === 'menu') buildMenu(); // the lobby cards can show the names now
+}).catch(() => {});
+// picked a character on a lobby card: they say their start line so you know who it is
+let voicePrevSrc = null;
+function voicePreview(id) {
+  if (!actx || settings.sound === 'off' || typeof sfxFiles === 'undefined') return;
+  sfxFilesLoad();
+  const list = sfxFiles.bufs.get(`voice.${id}.start`) || sfxFiles.bufs.get(`voice.${id}.win`); if (!list || !list.length) return;
+  try { if (voicePrevSrc) voicePrevSrc.stop(); } catch (e) {}
+  const s = voicePrevSrc = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
+  s.connect(aG(sndOut(null, 1, true), TUNING.sound.voices)); s.start(actx.currentTime + 0.005);
+}
 let voiceStateWas = '';
 setInterval(() => { // GO!: one car (yours if you're playing) shouts as the race starts
   if (state === 'countdown' && voiceStateWas !== 'countdown' && roundNo <= 1) voiceNewMatch();
@@ -15996,7 +16055,7 @@ function netSetupMsg() {
 }
 function netSendSetup(p) { const m = netSetupMsg(); if (p) phoneSend(p, m); else for (const q of netPlayers()) phoneSend(q, m); }
 function netLobbyMsg() {
-  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames() };
+  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, voiceOf: settings.voiceOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames() };
 }
 function carSnap(c) {
   const g = c.mesh.group, ring = c.mesh.ring;
