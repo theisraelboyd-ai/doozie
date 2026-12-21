@@ -12,7 +12,7 @@ async function open(label, name) {
   errors.push(watchErrors(page, label));
   if (name) await page.addInitScript(n => { try { localStorage.setItem('doozie-name', n); } catch (e) {} }, name);
   await page.goto(site.url + q, { waitUntil: 'domcontentloaded', timeout: 90000 }); // each game loading slows the next on one computer
-  await waitFor(page, () => window.__net && window.__net.room && document.querySelector('.pj-code'), null, 30000, `${label}: room never opened`);
+  await waitFor(page, () => window.__net && window.__net.room && document.querySelector('.pj-code'), null, 90000, `${label}: room never opened`);
   // three games share one computer's software graphics here, so keep them light
   await page.evaluate(() => { window.__shunt.settings.gfx = 'low'; });
   return page;
