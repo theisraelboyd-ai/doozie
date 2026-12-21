@@ -10,6 +10,8 @@
 const SHOWROOM = { on: false, page: 'cars', i: 0, t: 0, auto: true, drive: false, k0: 0, base: 0, cam: new T.Vector3(), look: new T.Vector3(), camOk: false, el: null, prev: {}, padPrev: {} };
 // one entry per car: turntable seconds, then driving seconds
 const SR_CAR = { spin: 5, drive: 7 };
+const srCars = () => CAR_ORDER.filter(t => t !== 'random'); // the five cars, then the funny vehicles (43-vehicles.js)
+const SR_BIG = { monster: 1.35, van: 1.12, lorry: 1.75, tractor: 1.12, bike: 0.85, ufo: 1.15 }; // turntable distance per body
 // one entry per weapon, in the order they show. tg: target cars as [metres ahead (- = behind), metres to the side];
 // thr: throttle for RED and for the targets; fire: seconds at which RED uses it (one per shot); len: seconds on show;
 // cam: [metres behind RED (- = in front, looking back), to the side, up, look this far ahead of RED]
@@ -27,6 +29,12 @@ const SR_WEAPONS = [
   { id: 'ram', tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
   { id: 'punch', tg: [[0, 3.8], [0.5, -3.8], [30, 0]], thr: [0.35, 0.35], fire: [1.2, 2.4], len: 4.5, cam: [9, 0.01, 6.5, 2], look: 'A boxing glove on a spring shoves the car alongside, both sides' },
   { id: 'swarm', tg: [[26, -6], [32, 6], [38, 0]], thr: [0, 0.3], fire: [1.4], len: 7, cam: [10, 5, 6.5, 16], look: 'Four little missiles fan out, each one locks on to a car' },
+  // each funny vehicle's own weapon, shown on that vehicle (veh)
+  { id: 'jack', veh: 'lorry', tg: [[-3, 4.5], [-7, -4.5], [-10, 3.5]], thr: [0.3, 0.3], fire: [1.5, 3.6], len: 6, cam: [15, 9, 11, -4], look: 'The lorry\'s trailer whips out sideways and bats away the cars beside and behind it' },
+  { id: 'hay', veh: 'tractor', tg: [[24, 0], [30, -3], [36, 3]], fire: [1.0, 2.0, 3.0], len: 7, cam: [9, 5, 5, 14], look: 'Three round hay bales roll off the tractor\'s loader and bowl down the road' },
+  { id: 'bell', veh: 'bike', tg: [[10, 0], [13, -2.5], [13, 2.5]], thr: [0.5, 0.15], fire: [1.2], len: 6, cam: [8, 4, 3.5, 10], look: 'Ding-ding! The cars in front of the bicycle are blown aside, then the rider pedals like mad' },
+  { id: 'kick', veh: 'horse', tg: [[-5, 0], [-7, -2.5], [-7, 2.5]], fire: [1.4, 3.4], len: 5.5, cam: [-2, 10, 4.5, -4], look: 'The horse bucks: both back legs kick out and the cars behind go flying' },
+  { id: 'beam', veh: 'ufo', tg: [[18, 0], [30, -4], [30, 4]], fire: [1.2], len: 6, cam: [10, 6, 6, 12], look: 'The spaceship\'s beam lifts the car ahead off the road, spins it and drops it with no speed' },
   { id: 'nuke', tg: [[44, 0], [48, -4], [48, 4]], fire: [1.2], len: 10, cam: [16, 12, 13, 26], look: 'Hazard circle and a sky beam on the target, a white flash, fireball dome, dust wall and mushroom cloud' },
 ];
 function srStraight() { // the straightest, flattest stretch of the lap (90 m of road), where everything is staged
@@ -59,11 +67,12 @@ function srStage() {
   for (const c of cars) { c.ghostT = 0; c.ai.rev = 0; c.ai.stuck = 0; }
   S.t = 0; S.shot = 0; S.camOk = false;
   if (S.page === 'cars') {
-    setCarType(red, CAR_ORDER[S.i % 5]); applyGfx();
+    setCarType(red, srCars()[S.i % srCars().length]); applyGfx();
     srPut(red, 0, 0);
     cars.forEach((c, i) => { if (i) srPut(c, 160 + i * 9, (i - 2) * 3.6); }); // out of the way, far up the road
   } else {
     const w = srWeapon();
+    if (red.type !== (w.veh || 'classic')) { setCarType(red, w.veh || 'classic'); applyGfx(); }
     srPut(red, 0, 0);
     cars.forEach((c, i) => { if (!i) return; const p = w.tg[i - 1]; if (p) srPut(c, p[0], p[1]); else srPut(c, 200 + i * 9, 0); });
     srArm(red, w.id);
@@ -71,7 +80,7 @@ function srStage() {
   srPanel();
 }
 function srNext(d) {
-  const S = SHOWROOM, n = S.page === 'cars' ? 5 : SR_WEAPONS.length;
+  const S = SHOWROOM, n = S.page === 'cars' ? srCars().length : SR_WEAPONS.length;
   S.i = ((S.i + d) % n + n) % n; srStage();
 }
 function srSwitch() { const S = SHOWROOM; S.page = S.page === 'cars' ? 'weapons' : 'cars'; S.i = 0; srStage(); }
@@ -128,7 +137,7 @@ function srCamera(dt) {
     want.set(red.pos.x - f.x * (9 + v * 0.05), gy + 4.2, red.pos.z - f.z * (9 + v * 0.05));
     look.set(red.pos.x + f.x * 8, gy + 1.2, red.pos.z + f.z * 8); fov = 52; k = 8;
   } else if (S.page === 'cars') {
-    const big = red.type === 'monster' ? 1.35 : red.type === 'van' ? 1.12 : 1, a = red.h + 2.3 + S.t * 0.55, rad = 8.2 * big;
+    const big = SR_BIG[red.type] || 1, a = red.h + 2.3 + S.t * 0.55, rad = 8.2 * big;
     want.set(red.pos.x + Math.sin(a) * rad, gy + 1.9 * big + Math.sin(S.t * 0.4) * 0.4, red.pos.z + Math.cos(a) * rad);
     look.set(red.pos.x, gy + 0.9 * big, red.pos.z); fov = 40; k = 6;
   } else {
@@ -171,9 +180,9 @@ function srPanel() {
       else if (a === 'auto') { S.auto = !S.auto; srPanel(); } else if (a === 'drive') srDrive(!S.drive);
     });
   }
-  const cars5 = S.page === 'cars', n = cars5 ? 5 : SR_WEAPONS.length;
+  const cars5 = S.page === 'cars', n = cars5 ? srCars().length : SR_WEAPONS.length;
   let name, look;
-  if (cars5) { const ct = CAR_TYPES[CAR_ORDER[S.i % 5]]; name = ct.name; look = `<div style="margin-bottom:4px">${ct.blurb}</div>${carStatBars(ct)}`; }
+  if (cars5) { const ct = CAR_TYPES[srCars()[S.i % srCars().length]]; name = ct.name; look = `<div style="margin-bottom:4px">${ct.blurb}</div>${carStatBars(ct)}`; }
   else { const w = srWeapon(); name = ITEMS[w.id].name + (ITEMS[w.id].super ? ' <span style="font-size:15px;color:#ffb300;font-style:normal">SUPER</span>' : ''); look = w.look; }
   S.el.innerHTML = `<div class="sr-tab">Showroom · ${cars5 ? 'Cars' : 'Weapons'} ${S.i + 1} of ${n}${S.drive ? ' · you drive' : S.auto ? '' : ' · paused'}</div>
 <h2>${name}</h2><div class="sr-look">${look}</div>
