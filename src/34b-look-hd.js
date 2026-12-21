@@ -10,13 +10,13 @@
 //      rocks and bushes, palm fronds with leaflets, sagging cloth. Each returns a geometry already at size, to use
 //      as a lookGeo part with scale [1, 1, 1].
 // Nothing here changes how any track drives.
-const LOOK_SURF = { paint: 0, stone: 1, wood: 2, cloth: 3, metal: 4, leaf: 5, clay: 6, plaster: 7, fur: 8, sand: 9 };
+const LOOK_SURF = { paint: 0, stone: 1, wood: 2, cloth: 3, metal: 4, leaf: 5, clay: 6, plaster: 7, fur: 8, sand: 9, hull: 10 }; // (hull: spaceship plating, Starport 12-21)
 
 function lookMatHD(o = {}) {
-  const { glowOn, ao = 1, ...rest } = o;
+  const { glowOn, ao = 1, dust = 1, ...rest } = o;
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...rest });
   const glow = { value: glowOn != null ? glowOn : 0 }; m.userData.glow = glow; m.userData.keep = true; m.userData.hd = true;
-  const U = m.userData.hdU = { uGlow: glow, uAO: { value: ao }, uDust: { value: new T.Color(0xd9a86a) }, uDetail: { value: 1 } };
+  const U = m.userData.hdU = { uGlow: glow, uAO: { value: ao }, uDust: { value: new T.Color(0xd9a86a) }, uDetail: { value: 1 }, uDustAmt: { value: dust } };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -36,7 +36,7 @@ function lookMatHD(o = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying float vGlow; varying float vSurf; varying vec3 vHW; varying vec3 vHN; varying float vLY;
-        uniform float uGlow, uAO, uDetail; uniform vec3 uDust;
+        uniform float uGlow, uAO, uDetail, uDustAmt; uniform vec3 uDust;
         float hh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(hh(i), hh(i + vec3(1,0,0)), f.x), mix(hh(i + vec3(0,1,0)), hh(i + vec3(1,1,0)), f.x), f.y),
@@ -71,12 +71,20 @@ function lookMatHD(o = {}) {
             c *= 0.84 + 0.22 * big + 0.1 * (gr - 0.5) - 0.07 * step(0.8, fract(vLY * 1.3)); hdRough = 0.75; hdH = g * 0.4; hdK = 0.35;
           } else if (s < 8.5) {           // fur / hide: soft mottling
             c *= 0.82 + 0.3 * big + 0.12 * (gr - 0.5); hdRough = 0.95; hdH = gr * 0.5; hdK = 0.35;
+          } else if (s > 9.5) {           // hull plating (ships, station modules): panels of slightly different
+            // metal on a grid picked by which way the face points, dark seams between them, fading with distance
+            vec3 an = abs(vHN); vec2 q = an.y > 0.6 ? p.xz : (an.x > an.z ? p.zy : p.xy);
+            vec2 pc = q / vec2(3.2, 1.6); pc.x += 0.5 * mod(floor(pc.y), 2.0); vec2 cell = floor(pc), f = fract(pc); // (staggered rows, like real plating)
+            float seam = (1.0 - smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)))) * (1.0 - smoothstep(20.0, 110.0, dist));
+            float tint = hh(vec3(cell, 3.7));
+            c *= 0.88 + 0.16 * tint + 0.08 * (big - 0.5) - seam * 0.32;
+            hdMetal = 0.7; hdRough = 0.3 + 0.28 * tint + 0.12 * g; hdH = (1.0 - seam) * 0.8 + g * 0.15; hdK = 0.45;
           } else {                        // sand heaps
             c *= 0.9 + 0.2 * big; hdRough = 1.0; hdH = g; hdK = 0.6;
           }
           // sand dust: settles on tops and round the foot of everything
           float up = clamp(vHN.y, 0.0, 1.0), dust = smoothstep(0.55, 0.95, up) * smoothstep(0.35, 0.7, fb(p * 0.9)) * 0.55 + (1.0 - smoothstep(0.0, 0.9, vLY)) * 0.45 * uAO;
-          if (s < 3.5 || s > 4.5) c = mix(c, uDust, clamp(dust, 0.0, 0.7) * (s > 8.5 ? 0.0 : 1.0));
+          if (s < 3.5 || s > 4.5) c = mix(c, uDust, clamp(dust, 0.0, 0.7) * (s > 8.5 ? 0.0 : 1.0) * uDustAmt);
           // contact shadow: darker where a prop meets the ground
           c *= mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 1.4, vLY)), uAO);
           diffuseColor.rgb = c; hdK *= mid;
