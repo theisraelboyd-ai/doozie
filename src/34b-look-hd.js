@@ -145,6 +145,18 @@ function hdRock(w, h, d, seed = 1, detail = 2, flat = 0.25) {
   g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y - h * 0.04, 0); // (sits on the ground, a touch sunk in)
   return hdWeld(g);
 }
+// a chipped boulder: a lump with its bulges sliced off flat, so it shows broken faces instead of a smooth pebble
+function hdCrag(w, h, d, seed = 1, cuts = 11) {
+  const g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new T.Vector3(), r = lookRand('crag' + seed), planes = [];
+  for (let i = 0; i < cuts; i++) { const y = 1 - (i + 0.5) / cuts * 1.7, a = i * 2.4 + r() * 0.9, q = Math.sqrt(Math.max(0, 1 - y * y)); planes.push([new T.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), 0.62 + r() * 0.26]); }
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    for (let n = 0; n < 2; n++) for (const [q, lim] of planes) { const e = v.dot(q) - lim; if (e > 0) v.addScaledVector(q, -e); }
+    v.y = Math.max(v.y, -0.6); p.setXYZ(i, v.x * w / 1.6, (v.y + 0.6) * h / 1.4, v.z * d / 1.6);
+  }
+  g.computeVertexNormals(); g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y - h * 0.05, 0);
+  return g; // (not welded: each face keeps its own hard edge)
+}
 // weld a non-indexed geometry's matching corners so its normals come out smooth
 function hdWeld(g) {
   const p = g.attributes.position, map = new Map(), idx = [], pos = [];

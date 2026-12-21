@@ -55,6 +55,13 @@ function ribbon(inner, outer, y, colorFn, withUV) {
   m.receiveShadow = true;
   return addTo(m);
 }
+// give each step along a strip its own flat colour (stripes with hard edges, not a blur from one colour to the next)
+function crispStrip(m) {
+  if (!m.geometry.index) return m;
+  const g = m.geometry.toNonIndexed(), c = g.attributes.color; // (two triangles per step, the first one starts at the step)
+  for (let i = 0; i + 5 < c.count; i += 6) for (let j = 1; j < 6; j++) c.setXYZ(i + j, c.getX(i), c.getY(i), c.getZ(i));
+  m.geometry.dispose(); m.geometry = g; return m;
+}
 function skirts(depth, color) {
   const mat = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 1 });
   for (const sgn of [-1, 1]) {

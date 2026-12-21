@@ -278,4 +278,5 @@ KITS.beach = function (def) {
   const base = themeTick; themeTick = (dt, t) => { if (base) base(dt, t); bpTick(dt, t); };
 };
 window.__beachPolish = BPOL;
+// the first beach was built before the later beach files had loaded: build it again with all of them
 if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
