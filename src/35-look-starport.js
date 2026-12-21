@@ -11,7 +11,11 @@
 //   Then the kit's hundreds of small static lamps, plates and thrusters are merged into a few meshes
 //   (lookMergeStatic): on this track everything is drawn every frame (the world is bent round the halo), so
 //   that is what keeps the TV box smooth with all the new detail.
-const LOOK_SP = { lanes: [], blink: null, holo: [], built: false };
+const LOOK_SP = { lanes: [], blink: null, holo: [], built: false, tiles: {} };
+// 12-21 scenery pass switches: tiles = the Blender-baked halo floor and rim wall (docs/models/starport/floor.jpg,
+// wall.jpg, 2k each); floorGain / wallGain brighten or darken them (they are drawn unlit)
+TUNING.spScenery = { tiles: 1, floorGain: 1.0, wallGain: 1.0 };
+TUNING_RANGES.spScenery = { tiles: [0, 1, 1, 'Starport: Blender floor and wall tiles'], floorGain: [0.3, 2, 0.05, 'Starport: halo floor brightness'], wallGain: [0.3, 2, 0.05, 'Starport: rim wall brightness'] };
 const lookSpBaseKit = KITS.starport;
 KITS.starport = function (def) {
   lookSpBaseKit(def);
@@ -31,7 +35,7 @@ function lookSpTick(dt, t) {
 
 function lookSpDress(def) {
   const S = STARPORT, L = LOOK_SP, rnd = lookRand('starport-look');
-  L.lanes = []; L.holo = []; L.built = false;
+  L.lanes = []; L.holo = []; L.built = false; L.tiles = {}; window.__lookSpTiles = () => L.tiles;
   const root = new T.Group(); root.name = 'starportLook'; trackGroup.add(root);
   const edgeW = k => ROAD_W + SH[k];
   // ---------- lighting and a space sky to reflect ----------
@@ -68,72 +72,147 @@ function lookSpDress(def) {
   curTrack.env = LOOK_SP.env;
   // the deck plating: a touch more metal so it picks up the space reflections
   // and panels: seams across every 8 m, a seam down each side, rivets and faint scuffs (the strips get uvs here)
-  const deckTex = lookTex(128, 256, (g, w, h) => {
-    g.fillStyle = '#e8ecf6'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '60,70,100'},${rnd() * 0.12})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 1 + rnd() * 2); }
-    g.fillStyle = 'rgba(30,36,60,.55)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h / 2, w, 2);
-    g.fillStyle = 'rgba(30,36,60,.35)'; g.fillRect(w / 2 - 1, 0, 2, h);
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 4, w, 1);
-    for (const y of [10, h / 2 + 8]) for (let x = 6; x < w; x += 20) { g.fillStyle = 'rgba(30,36,60,.5)'; g.fillRect(x, y, 3, 3); }
+  // (12-21: finer plating: four plates across, two along every 8 m, bevelled seams with rivet rows, brushed
+  // grain, darker worn tyre lanes and scuffs; the same picture bumps the light, so the seams catch it)
+  const deckTex = lookTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#dfe3ea'; g.fillRect(0, 0, w, h);
+    const pw = w / 4, ph = h / 2;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const t = 0.9 + rnd() * 0.16; g.fillStyle = `rgb(${Math.round(223 * t)},${Math.round(227 * t)},${Math.round(234 * t)})`; g.fillRect(i * pw, j * ph, pw, ph); }
+    for (let i = 0; i < 2600; i++) { const x = rnd() * w, y = rnd() * h; g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '70,78,100'},${0.04 + rnd() * 0.06})`; g.fillRect(x, y, 1, 4 + rnd() * 18); } // brushed grain, along the road
+    for (const cx of [0.27, 0.73]) { const gr = g.createLinearGradient((cx - 0.11) * w, 0, (cx + 0.11) * w, 0); gr.addColorStop(0, 'rgba(40,44,60,0)'); gr.addColorStop(0.5, 'rgba(40,44,60,0.16)'); gr.addColorStop(1, 'rgba(40,44,60,0)'); g.fillStyle = gr; g.fillRect((cx - 0.11) * w, 0, 0.22 * w, h);
+      for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(30,32,44,${0.05 + rnd() * 0.08})`; g.fillRect((cx + (rnd() - 0.5) * 0.16) * w, rnd() * h, 2 + rnd() * 3, 20 + rnd() * 60); } } // tyre lanes
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(30,34,50,${0.05 + rnd() * 0.1})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 4 + rnd() * 20, 2 + rnd() * 6, rnd() * 3, 0, 6.3); g.fill(); } // scuffs
+    for (let i = 0; i <= 4; i++) { g.fillStyle = 'rgba(25,30,48,.7)'; g.fillRect(i * pw - 2, 0, 3, h); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(i * pw + 1, 0, 1, h); }
+    for (let j = 0; j <= 2; j++) { g.fillStyle = 'rgba(25,30,48,.7)'; g.fillRect(0, j * ph - 2, w, 3); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(0, j * ph + 1, w, 1); }
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(30,36,56,.6)'; g.fillRect(i * pw + 6 + k * (pw - 12) / 7, j * ph + 5, 2, 2); g.fillRect(i * pw + 6 + k * (pw - 12) / 7, j * ph + ph - 7, 2, 2); }
   }, true);
   trackGroup.traverse(o => {
     const m = o.material; if (!(o.isMesh && m && m.isMeshStandardMaterial && m.vertexColors && m.emissive && m.emissive.getHex() === 0x1a2440)) return;
-    m.metalness = 0.5; m.roughness = 0.42; m.envMapIntensity = 0.8; m.map = deckTex; m.needsUpdate = true;
+    m.metalness = 0.5; m.roughness = 0.42; m.envMapIntensity = 0.8; m.map = deckTex; m.bumpMap = deckTex; m.bumpScale = 0.6; m.needsUpdate = true;
     const g = o.geometry, n = g.attributes.position.count; if (g.attributes.uv) return;
     const uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[i * 2] = i % 2; uv[i * 2 + 1] = Math.floor(i / 2) * SPACING / 8; }
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
   });
-  // the halo's rim walls: dark plating dotted with thousands of lit windows
+  // the halo's floor and rim walls (12-21): baked in Blender (tools/sky/starport_tiles.py), a city of station
+  // blocks, domes, radiator fields, pads and light channels seen from above, and a wall of window decks, ribs,
+  // balconies and hangar mouths. They load in the background; the painted tiles stay until they arrive.
   const winTex = lookTex(64, 64, (g, w, h) => { g.fillStyle = '#4a5372'; g.fillRect(0, 0, w, h); g.fillStyle = '#3a4260'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h);
     for (let i = 0; i < 6; i++) { const on = rnd() < 0.7; g.fillStyle = on ? (rnd() < 0.7 ? '#cfefff' : '#ffd9a0') : '#262c40'; g.fillRect(6 + (i % 3) * 19, 10 + Math.floor(i / 3) * 26, 9, 12); } }, true);
   winTex.repeat.set(220, 220);
-  if (S.ring) S.ring.g.traverse(o => { const m = o.material; if (o.isMesh && m && m.isMeshLambertMaterial && m.color.getHex() === 0xb4bccf && o.geometry.type === 'RingGeometry') { if (!m.userData.lookWin) { m.userData.lookWin = true; m.map = winTex; m.color.setHex(0xffffff); m.emissive.setHex(0x222a40); m.emissiveMap = winTex; m.emissiveIntensity = 1; m.needsUpdate = true; } } });
+  const rimMeshes = [], floorMeshes = [];
+  if (S.ring) S.ring.g.traverse(o => { const m = o.material; if (!o.isMesh || !m) return;
+    if (m.isMeshLambertMaterial && m.color.getHex() === 0xb4bccf && o.geometry.type === 'RingGeometry') rimMeshes.push(o);
+    if (m.isMeshBasicMaterial && m.map && o.geometry.type === 'CylinderGeometry') floorMeshes.push(o); });
+  { const rm = rimMeshes[0] && rimMeshes[0].material;
+    if (rm && !rm.userData.lookWin) { rm.userData.lookWin = true; rm.map = winTex; rm.color.setHex(0xffffff); rm.emissive.setHex(0x222a40); rm.emissiveMap = winTex; rm.emissiveIntensity = 1; rm.needsUpdate = true; } }
+  if (TUNING.spScenery.tiles && S.ring) {
+    const ld = new T.TextureLoader(), base = 'models/starport/';
+    ld.load(base + 'floor.jpg', t => { if (curTrack.id !== 'starport') return t.dispose();
+      t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
+      t.repeat.set(Math.round(2 * Math.PI * HALO.R / 200), HALO.width / 100); // (one tile = 200 m round the ring by 100 m across)
+      for (const o of floorMeshes) { o.material.map = t; o.material.color.setScalar(TUNING.spScenery.floorGain); o.material.needsUpdate = true; } LOOK_SP.tiles.floor = true; });
+    ld.load(base + 'wall.jpg', t => { if (curTrack.id !== 'starport') return t.dispose();
+      t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.anisotropy = 8;
+      const wallM = new T.MeshBasicMaterial({ map: t, side: T.DoubleSide, fog: false, color: new T.Color().setScalar(TUNING.spScenery.wallGain) });
+      const n = Math.round(2 * Math.PI * HALO.R / 120); // (one tile = 120 m along, the wall's full 68 m tall)
+      for (const o of rimMeshes) { const g = o.geometry, uv = g.attributes.uv, seg = g.parameters.thetaSegments + 1;
+        if (!g.userData.lookUV) { g.userData.lookUV = true; for (let i = 0; i < uv.count; i++) uv.setXY(i, (i % seg) / (seg - 1) * n, 1 - Math.floor(i / seg) / g.parameters.phiSegments); uv.needsUpdate = true; }
+        o.material = wallM; } LOOK_SP.tiles.wall = true; });
+  }
+  // the spokes out to the hub: open lattice girders (they were solid slabs, wearing the rim's window tiles)
+  if (S.ring) {
+    const truss = lookTex(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#9aa3b6'; g.lineCap = 'square';
+      g.lineWidth = 12; g.beginPath(); g.moveTo(6, 0); g.lineTo(6, h); g.moveTo(w - 6, 0); g.lineTo(w - 6, h); g.stroke();
+      g.lineWidth = 7; g.beginPath(); g.moveTo(6, 0); g.lineTo(w - 6, h / 2); g.lineTo(6, h); g.moveTo(6, h / 2); g.lineTo(w - 6, h / 2); g.stroke();
+      g.fillStyle = '#5c6478'; g.fillRect(0, 0, 3, h); g.fillRect(w - 3, 0, 3, h);
+      g.fillStyle = '#ff5a4a'; g.fillRect(w / 2 - 3, h / 2 - 3, 6, 6); }, true);
+    truss.repeat.set(1, HALO.R / 26);
+    S.ring.g.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'BoxGeometry' && o.material.isMeshLambertMaterial && o.material.color.getHex() === 0xffffff && o.material.emissiveMap) {
+      o.material = new T.MeshLambertMaterial({ map: truss, alphaTest: 0.5, side: T.DoubleSide, color: 0xc8cfdc, emissive: 0x141a28, fog: false }); } });
+    // the towers on the ring floor: tiered, with a lit band and a crown, not plain posts
+    const tower = hdLathe([[0.6, -0.5], [0.6, -0.1], [0.5, -0.06], [0.5, 0.18], [0.36, 0.22], [0.36, 0.38], [0.44, 0.4], [0.44, 0.44], [0.22, 0.47], [0.05, 0.5]], 10);
+    S.ring.g.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'CylinderGeometry' && o.material.isMeshLambertMaterial && o.material.color.getHex() === 0x8e97b0) o.geometry = tower; });
+  }
 
   // ---------- materials and shapes ----------
-  const mat = lookMat({ roughness: 0.5, metalness: 0.45, glowOn: 1 }), matlo = lookMat({ roughness: 0.7, metalness: 0.2, glowOn: 1 });
-  const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 8), C16 = new T.CylinderGeometry(1, 1, 1, 16), SPH = new T.SphereGeometry(1, 10, 7), CN4 = new T.ConeGeometry(1, 1, 4), TOR = new T.TorusGeometry(1, 0.08, 6, 24);
-  const c = { hull: 0xb8c0d6, hull2: 0x8a93ad, dark: 0x2a3044, dark2: 0x3b4152, white: 0xe8ecf6, cyan: 0x3ee6ff, pink: 0xff4fa0, gold: 0xffd23f, orange: 0xff8a3a, win: 0xbfe8ff, green: 0x7dff9a, panel: 0x1b2a6a, teal: 0x2aa3a0, red: 0xff3b3b };
+  // (12-21 scenery pass, Quentin: "backgrounds need a full detailed pass" to sit with the photo sky): every
+  // module is modelled now, not stacked boxes: lathed hulls with weld bands, rounded plating, struts, nozzles,
+  // and painted in the shader with real panelled metal (LOOK_SURF.hull: plates of slightly different metal,
+  // dark seams, shine), so they read as machines, not toys. Calmer colours: white and gunmetal hulls, a little
+  // safety orange, and lights only where a real station would have them.
+  const mat = lookMatHD({ roughness: 0.45, metalness: 0.6, glowOn: 1, ao: 0.25, dust: 0, envMapIntensity: 1.1 }), matlo = mat;
+  const deckMat = lookMatHD({ roughness: 0.8, metalness: 0.25, glowOn: 1, ao: 0, dust: 0, envMapIntensity: 0.6 });
+  const HS = LOOK_SURF.hull, PS = LOOK_SURF.paint, MS = LOOK_SURF.metal;
+  const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 8), C16 = new T.CylinderGeometry(1, 1, 1, 16), SPH = new T.SphereGeometry(1, 16, 10), CN4 = new T.ConeGeometry(1, 1, 4);
+  const c = { hull: 0xd4d8df, hull2: 0x8f95a1, dark: 0x2c3039, dark2: 0x454b57, white: 0xeceef2, cyan: 0x3ee6ff, pink: 0xff4fa0, gold: 0xffc23a, orange: 0xd9692a, win: 0xcfe9ff, warm: 0xffd8a0, green: 0x7dff9a, panel: 0x16224a, teal: 0x3d7c86, red: 0xff3b3b, rust: 0x9a5a36, slate: 0x4f6178, olive: 0x6f7258 };
   const G = {};
-  // habitat: a long cylinder hull with end caps, rows of lit windows, a docking ring and an antenna (along +z)
-  { const p = [[C16, c.hull, [0, 0, 0], [6, 24, 6], [Math.PI / 2, 0, 0]], [SPH, c.hull2, [0, 0, 12], [6, 6, 3]], [SPH, c.hull2, [0, 0, -12], [6, 6, 3]], [C16, c.dark2, [0, 0, 0], [6.3, 2, 6.3], [Math.PI / 2, 0, 0]], [C16, c.dark2, [0, 0, 7], [6.3, 1, 6.3], [Math.PI / 2, 0, 0]], [C16, c.dark2, [0, 0, -7], [6.3, 1, 6.3], [Math.PI / 2, 0, 0]]];
-    for (let i = 0; i < 8; i++) for (const a of [0.5, 1.3, 2.1, -0.5, -1.3, -2.1]) p.push([B, c.win, [Math.sin(a) * 6.02, Math.cos(a) * 6.02, -10 + i * 2.8], [0.9, 0.5, 1.2], [0, 0, -a], i % 3 ? 1 : 0.4]);
-    p.push([C8, c.hull2, [0, 8, 4], [0.25, 6, 0.25]], [SPH, c.red, [0, 11.2, 4], [0.45, 0.45, 0.45], [0, 0, 0], 1], [B, c.panel, [12, 0, 0], [14, 0.2, 6]], [B, c.panel, [-12, 0, 0], [14, 0.2, 6]], [C8, c.dark2, [0, 0, 0], [0.35, 28, 0.35], [0, 0, Math.PI / 2]]);
+  const rb = (w, h, d, r) => hdRBox(w, h, d, r, 1);
+  // a hull lathed round its long axis: prof [[radius, along], ...], laid along +z
+  const hullZ = (prof, seg = 20) => hdLathe(prof, seg).rotateX(Math.PI / 2);
+  // a ring of window lights round a hull of radius r at z, n windows, between angles a0..a1
+  const winRing = (p, r, z, n, a0, a1, col, sz = [0.7, 0.3, 1.2], lit = 0.8) => { for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * (i + 0.5) / n; p.push([B, rnd() < lit ? col : c.dark, [Math.sin(a) * r, Math.cos(a) * r, z], sz, [0, 0, -a], 1, PS]); } };
+  const strut = (a, b, r = 0.18) => [hdTube([a, b], r, 6, false), c.dark2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, MS];
+  // habitat: a long pressure hull with domed ends, weld bands, lit window rows, a docking collar, a radiator wing and an antenna
+  { const p = [[hullZ([[0.01, -14.6], [2.6, -14.2], [4.7, -13.2], [5.7, -12], [6, -10.8], [6, 10.8], [5.7, 12], [4.7, 13.2], [2.6, 14.2], [0.01, 14.6]], 24), c.hull, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS]];
+    for (const z of [-10.8, -3.6, 3.6, 10.8]) p.push([new T.TorusGeometry(6.02, 0.22, 6, 32), c.dark2, [0, 0, z], [1, 1, 1], [0, 0, 0], 0, MS]);
+    for (const z of [-8.4, -6, 6, 8.4, -1.2, 1.2]) winRing(p, 6.03, z, 9, -2.2, 2.2, rnd() < 0.5 ? c.win : c.warm);
+    p.push([C16, c.hull2, [0, 0, 16], [2.2, 3, 2.2], [Math.PI / 2, 0, 0], 0, HS], [new T.TorusGeometry(2.3, 0.18, 6, 24), c.cyan, [0, 0, 17.3], [1, 1, 1], [0, 0, 0], 1, PS]);
+    p.push([rb(1.6, 3, 4, 0.3), c.orange, [0, -6.4, -6], [1, 1, 1], [0, 0, 0], 0, PS]);
+    for (const s of [-1, 1]) { p.push(strut([s * 5.6, 0, -2], [s * 11, 0, -2], 0.25), [rb(9, 0.18, 7.5, 0.06), c.panel, [s * 15.5, 0, -2], [1, 1, 1], [0, 0, 0], 0, PS]);
+      for (let i = 0; i < 3; i++) p.push([B, 0x2c3c78, [s * (12.4 + i * 3), 0.1, -2], [0.08, 0.04, 7.4], [0, 0, 0], 0, PS]); }
+    p.push(strut([0, 5.9, 4], [0, 12, 4], 0.14), [SPH, c.red, [0, 12.2, 4], [0.35, 0.35, 0.35], [0, 0, 0], 1, PS], [new T.CylinderGeometry(1.2, 0.1, 0.5, 14), c.white, [0, 9.4, 4], [1, 1, 1], [0, 0, 0], 0, PS]);
     G.hab = lookGeo(p); }
-  // landing pad: an octagonal deck, glowing ring and H, light posts, a parked shuttle and a little tower
-  { const p = [[C8, c.dark2, [0, -1, 0], [16, 2, 16]], [C8, c.hull2, [0, 0.05, 0], [15, 0.1, 15]], [TOR, c.gold, [0, 0.15, 0], [10, 10, 10], [Math.PI / 2, 0, 0], 1], [B, c.gold, [0, 0.15, 0], [1, 0.1, 8], [0, 0, 0], 1], [B, c.gold, [0, 0.15, 0], [5, 0.1, 1], [0, 0, 0], 1],
-      [CN4, c.dark, [0, -9, 0], [10, 14, 10], [Math.PI, Math.PI / 8, 0]], [C8, c.cyan, [0, -16.5, 0], [2.4, 1, 2.4], [0, 0, 0], 1]];
-    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; p.push([C8, c.hull, [Math.sin(a) * 15, 1.5, Math.cos(a) * 15], [0.2, 3, 0.2]], [SPH, i % 2 ? c.cyan : c.pink, [Math.sin(a) * 15, 3.2, Math.cos(a) * 15], [0.45, 0.45, 0.45], [0, 0, 0], 1]); }
-    // the shuttle: a wedge body, cockpit, fins, glowing engines
-    p.push([CN4, c.white, [5, 2.3, 0], [2.6, 9, 1.4], [Math.PI / 2, Math.PI / 4, 0]], [B, c.pink, [5, 1.8, -2], [9, 0.3, 3]], [SPH, c.cyan, [5, 2.9, 2.2], [0.9, 0.6, 1.4], [0, 0, 0], 0.6], [B, c.white, [5, 3.8, -3.6], [0.3, 2.6, 2]], [C8, c.cyan, [3.6, 2, -4.6], [0.7, 0.6, 0.7], [Math.PI / 2, 0, 0], 1], [C8, c.cyan, [6.4, 2, -4.6], [0.7, 0.6, 0.7], [Math.PI / 2, 0, 0], 1]);
-    p.push([B, c.hull, [-10, 4, -6], [3, 8, 3]], [B, c.win, [-10, 7, -6], [3.2, 1.2, 3.2], [0, 0, 0], 1], [B, c.dark2, [-10, 8.3, -6], [4, 0.6, 4]]);
+  // landing pad: an octagonal deck on a tapered pylon, ring of lights and markings, a parked shuttle and a little control cab
+  { const p = [[C8, c.dark2, [0, -1, 0], [16, 2, 16], [0, Math.PI / 8, 0], 0, HS], [C8, c.hull2, [0, 0.06, 0], [15.2, 0.12, 15.2], [0, Math.PI / 8, 0], 0, HS], [new T.TorusGeometry(10, 0.14, 4, 48), c.gold, [0, 0.14, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 1, PS],
+      [B, c.white, [0, 0.14, 0], [0.8, 0.06, 7], [0, 0, 0], 0, PS], [B, c.white, [0, 0.14, 0], [4.6, 0.06, 0.8], [0, 0, 0], 0, PS],
+      [hdLathe([[16, 0], [12, -4], [5, -14], [3.5, -18], [0.01, -18.5]], 8), c.dark, [0, -2, 0], [1, 1, 1], [0, Math.PI / 8, 0], 0, HS], [C8, c.cyan, [0, -20, 0], [2, 0.6, 2], [0, 0, 0], 1, PS]];
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; p.push([B, i % 2 ? c.cyan : c.white, [Math.sin(a) * 14.6, 0.2, Math.cos(a) * 14.6], [0.5, 0.12, 0.5], [0, a, 0], 1, PS]); }
+    // the shuttle: lathed body, swept wings, a fin, dark canopy, two engines
+    const sh = [[hdLathe([[0.01, -5], [1.1, -4.6], [1.5, -3], [1.6, 2], [1.3, 3.6], [0.7, 4.6], [0.01, 5]], 14), c.white, [0, 0, 0], [1, 0.8, 1], [0, 0, 0], 0, HS],
+      [rb(9, 0.3, 3.2, 0.12), c.hull2, [0, -0.4, -1.4], [1, 1, 1], [0, 0, 0], 0, HS], [rb(0.3, 2.6, 2.4, 0.1), c.white, [0, 1.6, -3.4], [1, 1, 1], [0.3, 0, 0], 0, HS],
+      [SPH, 0x0c1424, [0, 0.85, 2.6], [0.85, 0.55, 1.5], [0, 0, 0], 0.15, PS], [B, c.orange, [0, -0.39, -1.4], [9.02, 0.06, 0.4], [0, 0, 0], 0, PS]];
+    for (const s of [-1, 1]) sh.push([C16, c.dark2, [s * 0.8, 0, -5.1], [0.6, 0.8, 0.6], [Math.PI / 2, 0, 0], 0, MS], [C16, c.cyan, [s * 0.8, 0, -5.55], [0.45, 0.1, 0.45], [Math.PI / 2, 0, 0], 1, PS]);
+    for (const q of sh) { q[2] = [q[2][0] + 4, q[2][1] + 1.6, q[2][2]]; p.push(q); }
+    p.push([rb(3, 7, 3, 0.4), c.hull2, [-10, 3.5, -6], [1, 1, 1], [0, 0, 0], 0, HS], [rb(3.6, 1.4, 3.6, 0.3), c.dark, [-10, 7.6, -6], [1, 1, 1], [0, 0, 0], 0, HS]);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; p.push([B, c.win, [-10 + Math.sin(a) * 1.82, 7.6, -6 + Math.cos(a) * 1.82], [1.1, 0.7, 0.12], [0, a, 0], 1, PS]); }
     G.pad = lookGeo(p); }
-  // radar dish on a lattice mast
-  { const p = [[B, c.dark2, [0, 0, 0], [6, 3, 6]], [C8, c.hull2, [0, 6, 0], [0.8, 10, 0.8]], [new T.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, 1.1), c.white, [0, 12, 0], [7, 3, 7], [-0.9, 0, 0]], [C8, c.hull2, [0, 13.5, 2.2], [0.15, 6, 0.15], [-0.9, 0, 0]], [SPH, c.red, [0, 15.4, 4.4], [0.5, 0.5, 0.5], [0, 0, 0], 1]];
-    for (let i = 0; i < 4; i++) p.push([B, c.dark2, [0, 3 + i * 2.2, 0], [2.4, 0.15, 0.15], [0, i * 0.8, 0.6]]);
+  // radar dish: a real bowl on a yoke, a feed horn on struts, a lattice mast
+  { const bowl = hdLathe([[0.01, 0], [2.2, 0.25], [4.4, 1.0], [6.4, 2.3], [7, 2.85], [6.8, 3], [6.2, 2.5], [4.2, 1.25], [2.1, 0.5], [0.01, 0.3]], 24);
+    const p = [[rb(6, 3, 6, 0.4), c.dark2, [0, 1.5, 0], [1, 1, 1], [0, 0, 0], 0, HS], [C16, c.hull2, [0, 6, 0], [0.9, 8, 0.9], [0, 0, 0], 0, HS], [rb(3.4, 1.4, 1.4, 0.3), c.dark2, [0, 10.4, 0], [1, 1, 1], [0, 0, 0], 0, MS],
+      [bowl, c.white, [0, 12, 0.8], [1, 1, 1], [-0.9, 0, 0], 0, PS]];
+    const tip = new T.Vector3(0, 6.2, 0).applyEuler(new T.Euler(-0.9, 0, 0)).add(new T.Vector3(0, 12, 0.8));
+    for (const a of [0, 2.09, 4.19]) { const e = new T.Vector3(Math.cos(a) * 5.6, 2.2, Math.sin(a) * 5.6).applyEuler(new T.Euler(-0.9, 0, 0)).add(new T.Vector3(0, 12, 0.8)); p.push(strut(e.toArray(), tip.toArray(), 0.1)); }
+    p.push([C8, c.dark, tip.toArray(), [0.5, 1.2, 0.5], [-0.9, 0, 0], 0, MS], [SPH, c.red, [0, 7.5, 0.9], [0.3, 0.3, 0.3], [0, 0, 0], 1, PS]);
     G.dish = lookGeo(p); }
-  // fuel tanks: three spheres in a frame, striped
-  { const p = []; for (let i = 0; i < 3; i++) { const x = (i - 1) * 7.5; p.push([SPH, c.white, [x, 6, 0], [3.4, 3.4, 3.4]], [C16, c.orange, [x, 6, 0], [3.45, 0.8, 3.45]], [C8, c.dark2, [x, 1.5, 0], [0.4, 3, 0.4]]); }
-    p.push([B, c.dark2, [0, 0, 0], [24, 1, 6]], [C8, c.hull2, [0, 9.6, 0], [0.35, 22, 0.35], [0, 0, Math.PI / 2]], [B, c.gold, [0, 0.55, 3.05], [24, 0.3, 0.1], [0, 0, 0], 1]);
+  // fuel tanks: three spheres with weld bands in a strut frame, a pipe manifold
+  { const p = []; for (let i = 0; i < 3; i++) { const x = (i - 1) * 7.5; p.push([SPH, i === 1 ? c.hull2 : c.white, [x, 6, 0], [3.4, 3.4, 3.4], [0, 0, 0], 0, HS], [new T.TorusGeometry(3.42, 0.12, 5, 32), c.dark2, [x, 6, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 0, MS], [new T.TorusGeometry(3.42, 0.1, 5, 32), c.orange, [x, 6, 0], [1, 1, 1], [0, 0, 0], 0, PS]);
+      for (const s of [-1, 1]) p.push(strut([x + s * 2.4, 0.6, 0], [x + s * 1.2, 4, 0], 0.22)); }
+    p.push([rb(24, 1, 6, 0.3), c.dark2, [0, 0.4, 0], [1, 1, 1], [0, 0, 0], 0, HS], [hdTube([[-11, 9.4, 0], [11, 9.4, 0]], 0.35, 8), c.hull2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, MS], [B, c.gold, [0, 0.95, 3.05], [24, 0.1, 0.1], [0, 0, 0], 1, PS]);
     G.tanks = lookGeo(p); }
-  // cargo: stacked containers in station colours on a pallet deck with a crane arm
-  { const p = [[B, c.dark2, [0, -0.6, 0], [22, 1.2, 12]]], cols = [c.orange, c.teal, c.white, c.pink, 0x5a6aa0, c.gold];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) for (let l = 0; l < 3 - (i % 2); l++) p.push([B, cols[(i * 3 + j * 2 + l) % cols.length], [-7.5 + i * 5, 1.25 + l * 2.6, -2.8 + j * 5.6], [4.6, 2.5, 5.2]]);
-    p.push([B, c.gold, [10, 7, 0], [1, 14, 1]], [B, c.gold, [4, 14, 0], [13, 0.9, 0.9]], [C8, c.dark, [0, 11, 0], [0.06, 6, 0.06]], [B, c.orange, [0, 7.6, 0], [4.6, 2.5, 5.2]], [SPH, c.red, [10, 14.6, 0], [0.4, 0.4, 0.4], [0, 0, 0], 1]);
+  // cargo: stacked containers in muted shipping colours on a pallet deck, with a gantry crane
+  { const p = [[rb(22, 1.2, 12, 0.3), c.dark2, [0, -0.6, 0], [1, 1, 1], [0, 0, 0], 0, HS]], cols = [c.rust, c.slate, c.white, c.olive, c.hull2, c.orange], box = rb(4.6, 2.5, 5.2, 0.1);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) for (let l = 0; l < 3 - (i % 2); l++) { const col = cols[(i * 3 + j * 2 + l) % cols.length], x = -7.5 + i * 5, y = 1.25 + l * 2.6, z = -2.8 + j * 5.6;
+      p.push([box, col, [x, y, z], [1, 1, 1], [0, 0, 0], 0, PS]); for (const dz of [-2.0, -1, 0, 1, 2.0]) p.push([B, new T.Color(col).multiplyScalar(0.78).getHex(), [x, y, z + dz], [4.66, 2.2, 0.12], [0, 0, 0], 0, PS]); }
+    for (const s of [-1, 1]) p.push([rb(0.8, 14, 0.8, 0.1), c.gold, [s * 10.5, 7, 4.5], [1, 1, 1], [0, 0, 0], 0, PS], [rb(0.8, 14, 0.8, 0.1), c.gold, [s * 10.5, 7, -4.5], [1, 1, 1], [0, 0, 0], 0, PS]);
+    p.push([rb(22, 1, 1, 0.1), c.gold, [0, 14, 4.5], [1, 1, 1], [0, 0, 0], 0, PS], [rb(22, 1, 1, 0.1), c.gold, [0, 14, -4.5], [1, 1, 1], [0, 0, 0], 0, PS], [rb(2.4, 1.6, 10, 0.2), c.dark2, [3, 13.6, 0], [1, 1, 1], [0, 0, 0], 0, HS], [C8, c.dark, [3, 10.5, 0], [0.05, 5, 0.05], [0, 0, 0], 0, MS], [SPH, c.red, [10.5, 14.7, 4.5], [0.3, 0.3, 0.3], [0, 0, 0], 1, PS]);
     G.cargo = lookGeo(p); }
-  // antenna mast: a tall lattice with cross bars and a blinking tip (the tips are separate glow points)
-  { const p = [[B, c.dark2, [0, 0, 0], [4, 2, 4]]]; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) p.push([C8, c.hull2, [a * 0.8, 15, b * 0.8], [0.12, 30, 0.12]]);
-    for (let i = 0; i < 10; i++) p.push([B, c.hull2, [0, 2 + i * 2.8, 0], [1.8, 0.1, 0.1], [0, i * 0.5, 0]]);
-    p.push([C8, c.hull, [0, 33, 0], [0.08, 6, 0.08]], [B, c.white, [0, 24, 0], [5, 0.2, 0.2]], [B, c.white, [0, 20, 0], [3.4, 0.2, 0.2], [0, 1.57, 0]]);
+  // antenna mast: a four-leg lattice with cross braces, dishes and a whip (the blinking tip is a separate glow point)
+  { const p = [[rb(4, 2, 4, 0.3), c.dark2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS]];
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) p.push(strut([a * 1.4, 0.5, b * 1.4], [a * 0.5, 31, b * 0.5], 0.12));
+    for (let i = 0; i < 10; i++) { const y = 2 + i * 2.9, w = 1.4 - 0.9 * y / 31; for (const [a, b, c2, d] of [[-1, -1, 1, 1], [1, -1, -1, 1]]) p.push(strut([a * w, y, b * w], [c2 * w, y + 2.9, d * w], 0.05)); }
+    p.push(strut([0, 31, 0], [0, 37, 0], 0.06), [new T.CylinderGeometry(1.4, 0.1, 0.5, 12), c.white, [1.2, 24, 0], [1, 1, 1], [0, 0, -1.4], 0, PS], [rb(0.6, 3.2, 0.3, 0.1), c.white, [-0.9, 19, 0], [1, 1, 1], [0, 0, 0], 0, PS]);
     G.mast = lookGeo(p); }
-  // solar array: a long spine with blue panels
-  { const p = [[B, c.hull2, [0, 0, 0], [0.5, 0.5, 60]]]; for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { p.push([B, c.panel, [s * 5.5, 0, -25 + i * 10], [10, 0.15, 8.6]], [B, 0x3a5ab0, [s * 5.5, 0.08, -25 + i * 10], [9.6, 0.02, 0.1]], [B, 0x3a5ab0, [s * 5.5, 0.08, -25 + i * 10], [0.1, 0.02, 8.4]]); }
-    p.push([C16, c.hull, [0, 0, 32], [2, 6, 2], [Math.PI / 2, 0, 0]]); G.solar = lookGeo(p); }
-  // the truss under the deck: a cross beam, two diagonals, a lamp (one per 12 m)
-  G.truss = lookGeo([[B, c.dark2, [0, -3.2, 0], [26, 0.6, 0.6]], [B, c.dark2, [6, -5.2, 0], [0.5, 4.8, 0.5], [0, 0, 0.7]], [B, c.dark2, [-6, -5.2, 0], [0.5, 4.8, 0.5], [0, 0, -0.7]], [B, c.dark2, [0, -7.4, 0], [6, 0.5, 0.5]], [SPH, c.cyan, [0, -7.9, 0], [0.4, 0.4, 0.4], [0, 0, 0], 1]]);
-  // a lamp post on the deck edge: slim pole leaning out over space, a glowing head
-  G.post = lookGeo([[B, c.dark2, [0, 0.2, 0], [0.8, 0.4, 0.8]], [C8, c.hull2, [0, 2.6, 0], [0.12, 5, 0.12]], [B, c.hull2, [0.6, 5.0, 0], [1.4, 0.15, 0.25]], [B, c.cyan, [1.2, 4.85, 0], [0.9, 0.15, 0.5], [0, 0, 0], 1]]);
-  G.stud = lookGeo([[B, c.cyan, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1]]);
-  G.studP = lookGeo([[B, c.pink, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1]]);
+  // solar array: a truss spine with framed cells
+  { const p = [[rb(0.7, 0.7, 60, 0.15), c.hull2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS]];
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { p.push([rb(10, 0.16, 8.6, 0.05), c.panel, [s * 5.6, 0, -25 + i * 10], [1, 1, 1], [0, 0, 0], 0, PS], [B, c.hull2, [s * 5.6, 0.04, -25 + i * 10 - 4.3], [10, 0.2, 0.18], [0, 0, 0], 0, MS], [B, c.hull2, [s * 0.75, 0.04, -25 + i * 10], [0.2, 0.2, 8.6], [0, 0, 0], 0, MS]);
+      for (let j = 1; j < 4; j++) p.push([B, 0x2a3d82, [s * (0.6 + j * 2.5), 0.09, -25 + i * 10], [0.06, 0.02, 8.4], [0, 0, 0], 0, PS]); }
+    p.push([hullZ([[0.01, -3], [2, -2.6], [2.2, 0], [2, 2.6], [0.01, 3]], 14), c.hull, [0, 0, 32], [1, 1, 1], [0, 0, 0], 0, HS]); G.solar = lookGeo(p); }
+  // the truss under the deck: a box beam, two diagonals, a lower chord and a lamp (one per 12 m)
+  G.truss = lookGeo([[rb(26, 0.7, 0.7, 0.12), c.dark2, [0, -3.2, 0], [1, 1, 1], [0, 0, 0], 0, MS], strut([4, -3.2, 0], [8.2, -7.4, 0], 0.22), strut([-4, -3.2, 0], [-8.2, -7.4, 0], 0.22), [rb(17, 0.5, 0.5, 0.1), c.dark2, [0, -7.4, 0], [1, 1, 1], [0, 0, 0], 0, MS], [C8, c.cyan, [0, -7.75, 0], [0.5, 0.2, 0.5], [0, 0, 0], 1, PS]]);
+  // a lamp post on the deck edge: slim pole leaning out over space, a hooded head with a light bar
+  G.post = lookGeo([[rb(0.8, 0.4, 0.8, 0.1), c.dark2, [0, 0.2, 0], [1, 1, 1], [0, 0, 0], 0, MS], [new T.CylinderGeometry(0.09, 0.14, 5, 8), c.hull2, [0, 2.6, 0], [1, 1, 1], [0, 0, 0], 0, MS], [rb(1.6, 0.22, 0.4, 0.08), c.dark2, [0.6, 5.05, 0], [1, 1, 1], [0, 0, 0], 0, MS], [B, c.cyan, [0.9, 4.92, 0], [1.1, 0.06, 0.25], [0, 0, 0], 1, PS]]);
+  G.stud = lookGeo([[B, c.cyan, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1, PS]]);
+  G.studP = lookGeo([[B, c.white, [0, 0, 0], [0.25, 0.08, 0.9], [0, 0, 0], 1, PS]]);
 
   // ---------- where the decks are ----------
   const inJump = k => S.jumps && S.jumps.some(J => { let d = k - J.k0; if (d < 0) d += N; return d <= J.len + 4; });
@@ -180,10 +259,14 @@ function lookSpDress(def) {
   // ---------- hero: the Starport control spire beside the start, rising from the halo floor ----------
   {
     const k = Math.round(N * 0.985) % N, sd = 1, [x, , z] = at(k, sd * 70, 0), base = HALO.floor;
-    const p = [[C16, c.dark2, [0, 30, 0], [14, 60, 14]], [C16, c.hull, [0, 70, 0], [6, 40, 6]], [C16, c.hull2, [0, 96, 0], [24, 6, 24]], [C16, c.win, [0, 96, 0], [24.3, 2, 24.3], [0, 0, 0], 1], [SPH, c.hull, [0, 101, 0], [18, 5, 18]],
-      [C8, c.hull2, [0, 118, 0], [0.6, 30, 0.6]], [SPH, c.red, [0, 133, 0], [1.4, 1.4, 1.4], [0, 0, 0], 1], [TOR, c.cyan, [0, 85, 0], [10, 10, 10], [Math.PI / 2, 0, 0], 1], [TOR, c.pink, [0, 60, 0], [15.5, 15.5, 15.5], [Math.PI / 2, 0, 0], 1]];
-    for (let i = 0; i < 12; i++) p.push([B, c.win, [Math.sin(i / 12 * 6.28) * 14.05, 10 + (i % 4) * 12, Math.cos(i / 12 * 6.28) * 14.05], [2, 6, 0.3], [0, i / 12 * 6.28, 0], 1]);
-    for (const a of [0, 2.09, 4.19]) p.push([B, c.hull2, [Math.sin(a) * 20, 96, Math.cos(a) * 20], [3, 1, 18], [0, a, 0]], [B, c.dark2, [Math.sin(a) * 30, 96, Math.cos(a) * 30], [10, 2.5, 10], [0, a, 0]]);
+    // (12-21: modelled: a stepped podium, a tapering lathed column with lit window bands, the glass control ring
+    // with its outriggers, a domed cap and a mast)
+    const p = [[hdLathe([[22, 0], [22, 6], [18, 7], [18, 14], [14, 15], [12.5, 40], [9, 62], [6.5, 80], [6.5, 90], [0.01, 90]], 32), c.hull2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS],
+      [hdLathe([[8, 90], [24, 92.5], [25, 96], [24, 99.5], [17, 101], [10, 104], [0.01, 106]], 40), c.hull, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS],
+      [new T.CylinderGeometry(25.05, 25.05, 2.4, 48, 1, true), c.win, [0, 96, 0], [1, 1, 1], [0, 0, 0], 1, PS], strut([0, 105, 0], [0, 134, 0], 0.5), [SPH, c.red, [0, 134, 0], [1.4, 1.4, 1.4], [0, 0, 0], 1, PS],
+      [new T.TorusGeometry(10.5, 0.4, 6, 48), c.cyan, [0, 78, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 1, PS], [new T.TorusGeometry(18.2, 0.5, 6, 48), c.cyan, [0, 14.3, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 1, PS]];
+    for (let lv = 0; lv < 14; lv++) { const y = 18 + lv * 4.4, r = 12.5 - (y - 15) * (3.5 / 47) + 0.05; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; if (rnd() < 0.7) p.push([B, rnd() < 0.6 ? c.win : c.warm, [Math.sin(a) * r, y, Math.cos(a) * r], [2.2, 1.6, 0.2], [0, a, 0], 1, PS]); } }
+    for (const a of [0, 2.09, 4.19]) p.push([rb(3, 1.6, 18, 0.5), c.hull2, [Math.sin(a) * 33, 96, Math.cos(a) * 33], [1, 1, 1], [0, a, 0], 0, HS], [rb(10, 3, 10, 1), c.dark2, [Math.sin(a) * 44, 96, Math.cos(a) * 44], [1, 1, 1], [0, a, 0], 0, HS], [SPH, c.red, [Math.sin(a) * 49.5, 96, Math.cos(a) * 49.5], [0.8, 0.8, 0.8], [0, 0, 0], 1, PS]);
     lookBatch(root, lookGeo(p), mat, [[x, base, z, 0, 1]], { cell: 100000 });
     tips.push(x, base + 133, z);
   }
@@ -229,6 +312,109 @@ function lookSpDress(def) {
       im.frustumCulled = false; g.add(im); spNoBend(im);
       L.lanes.push({ g, off: rnd() * 400, v, y, z: bz + side * (HALO.width / 2 + out), span: n * (big ? 260 : 120) });
     }
+  }
+  // ---------- ships (12-21): the kit's box-built ships swapped for modelled hulls; the decks, ramps, wing
+  // tops and every light the game blinks stay exactly where they were (nothing here is solid) ----------
+  {
+    const unshell = g => { const kill = []; g.traverse(o => { if (o.userData.shell) kill.push(o); }); for (const o of kill) o.parent.remove(o); };
+    const one = (g, parts, m = mat) => { const o = new T.Mesh(lookGeo(parts), m); o.castShadow = false; o.receiveShadow = true; g.add(o); return o; };
+    const nozzle = (p, x, y, z, r, dir, glowCol) => { // an engine bell pointing along dir (+1 / -1 on z), lit inside
+      p.push([hdLathe([[r * 0.7, 0], [r * 0.78, 0.4 * r], [r * 0.95, 1.2 * r], [r, 1.6 * r], [r * 0.9, 1.62 * r], [r * 0.65, 0.5 * r]], 18), c.dark2, [x, y, z], [1, 1, 1], [dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0], 0, MS]);
+      p.push([C16, glowCol, [x, y, z + dir * 0.35 * r], [r * 0.68, 0.1, r * 0.68], [Math.PI / 2, 0, 0], 1, PS]);
+    };
+    const wingShape = (span, root, tip, sweep, th) => { const s = new T.Shape(); s.moveTo(0, 0); s.lineTo(span, -sweep); s.lineTo(span, -sweep - tip); s.lineTo(0, -root); s.closePath();
+      const g = new T.ExtrudeGeometry(s, { depth: th, bevelEnabled: true, bevelThickness: th * 0.3, bevelSize: th * 0.3, bevelSegments: 1 }); g.translate(0, 0, -th / 2); g.rotateX(Math.PI / 2); return g; }; // (span along +x, length along +z backwards from 0 to root, thickness y)
+    const portholes = (p, x, y, z0, z1, n, col, side) => { for (let i = 0; i < n; i++) p.push([B, rnd() < 0.75 ? col : c.dark, [x, y, z0 + (z1 - z0) * (i + 0.5) / n], [0.12, 0.45, 0.8], [0, 0, 0], 1, PS]); };
+    // docked ships you drive over: a heavy hull under the deck, a nose fairing under the ramp, swept stub
+    // wings, sponsons with lit ports, and an engine block at the tail
+    trackGroup.traverse(f => {
+      const sh = f.userData.dock; if (!sh) return; unshell(f);
+      const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, top = H - 0.75, p = [], dk = [];
+      // (the deck and the nose ramp plates keep their exact places, now in panelled hull metal)
+      for (const o of [...f.children]) if (o.isMesh && o.geometry.type === 'BoxGeometry' && !o.material.isMeshBasicMaterial && o.material.color) {
+        dk.push([B, 0x5d6782, o.position.toArray(), o.scale.toArray(), [o.rotation.x, o.rotation.y, o.rotation.z], 0, HS]); f.remove(o); }
+      { const o = new T.Mesh(lookGeo(dk), deckMat); o.receiveShadow = true; f.add(o); } // (audit 12-21: in shiny hull metal the deck blazed white in the sun; driven-on plating is rougher and darker)
+      // (audit 12-21: nothing past the tail, z > R0 + L: the cars drop off there straight back onto the road)
+      p.push([rb(W + 6, 9, L, 2.4), c.hull2, [0, top - 4.5, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+      p.push([rb(W * 0.55, 4, L * 0.75, 1.6), c.dark2, [0, top - 10, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+      const a = Math.atan2(H, R0), len = Math.hypot(R0, H) * 0.92, off = 0.9 + 2.2;
+      p.push([rb(W + 3, 4.4, len, 1.6), c.hull, [0, H / 2 - Math.cos(a) * off, R0 / 2 + Math.sin(a) * off], [1, 1, 1], [-a, 0, 0], 0, HS]);
+      for (const s of [-1, 1]) {
+        p.push([rb(3.2, 4, L * 0.8, 1.2), c.hull, [s * (W / 2 + 4.6), top - 6.5, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+        portholes(p, s * (W / 2 + 6.25), top - 6.3, R0 + 6, R0 + L - 4, Math.round(L / 3), rnd() < 0.5 ? c.win : c.warm);
+        const wg = wingShape(16, L * 0.45, L * 0.16, L * 0.22, 0.9); if (s < 0) wg.scale(-1, 1, 1);
+        p.push([wg, c.hull2, [s * (W / 2 + 6), top - 7.5, R0 + L * 0.85], [1, 1, 1], [0, 0, 0], 0, HS]);
+        p.push([SPH, s > 0 ? 0x3bff6a : c.red, [s * (W / 2 + 22), top - 7.5, R0 + L * 0.85 - L * 0.3], [0.5, 0.5, 0.5], [0, 0, 0], 1, PS]);
+        p.push([B, c.orange, [s * (W / 2 + 3.02), top - 2.5, R0 + L / 2], [0.06, 0.8, L * 0.85], [0, 0, 0], 0, PS]);
+      }
+      // lift thrusters under the stern, glowing down into space (a docked ship holding station)
+      p.push([rb(W + 2, 3, 8, 1), c.dark2, [0, top - 9.5, R0 + L - 6], [1, 1, 1], [0, 0, 0], 0, HS]);
+      for (const x of [-W / 3, 0, W / 3]) { p.push([hdLathe([[1.5, 0], [1.7, -0.6], [2.1, -2.2], [1.9, -2.3], [1.2, -0.7]], 16), c.dark2, [x, top - 11, R0 + L - 6], [1, 1, 1], [0, 0, 0], 0, MS], [C16, 0xff9a4e, [x, top - 11.3, R0 + L - 6], [1.4, 0.1, 1.4], [0, 0, 0], 1, PS]); }
+      one(f, p);
+    });
+    // the wing crossings' parked ships: a long lathed fuselage, canopy, tail fin, three engines, lit ports
+    trackGroup.traverse(ship => {
+      const g = ship.userData.wingShip; if (!g) return;
+      for (const o of [...ship.children]) if (o.geometry && (o.geometry.type === 'CylinderGeometry' || o.geometry.type === 'ConeGeometry' || (o.scale.y > 10))) ship.remove(o); // (keep the wing root that reaches under the crossing)
+      const L2 = (g.len + 40) / 2, p = [];
+      p.push([hullZ([[0.01, -L2 - 3], [5.4, -L2 - 2.6], [7.2, -L2], [8.6, -L2 * 0.4], [8.8, L2 * 0.4], [8.2, L2], [6.6, L2 + 8], [4, L2 + 15], [1.6, L2 + 19], [0.01, L2 + 20]], 28), c.hull, [0, 0, 0], [1, 0.86, 1], [0, 0, 0], 0, HS]);
+      for (const z of [-L2 * 0.6, -L2 * 0.2, L2 * 0.2, L2 * 0.6]) p.push([new T.TorusGeometry(8.75, 0.2, 5, 36), c.dark2, [0, 0, z], [1, 0.86, 1], [0, 0, 0], 0, MS]);
+      p.push([SPH, 0x0c1424, [0, 4.6, L2 + 6], [3.2, 2.2, 6.5], [0, 0, 0], 0.2, PS]);
+      const fin = wingShape(13, 22, 9, 12, 1.0); fin.rotateZ(Math.PI / 2); p.push([fin, c.hull2, [0, 6.5, -L2 + 18], [1, 1, 1], [0, 0, 0], 0, HS]);
+      p.push([B, c.orange, [0, 7.39, 0], [0.5, 0.06, L2 * 1.6], [0, 0, 0], 0, PS]);
+      for (const s of [-1, 1]) { portholes(p, s * 8.7, 0.6, -L2 * 0.8, L2 * 0.8, Math.round(L2 / 1.6), c.win); portholes(p, s * 8.4, -2.2, -L2 * 0.8, L2 * 0.8, Math.round(L2 / 2.2), c.warm); }
+      for (const [x, y] of [[-3.6, -1], [3.6, -1], [0, 3.2]]) nozzle(p, x, y, -L2 - 2.4, 2.6, -1, 0x6fd6ff);
+      one(ship, p);
+    });
+    // the cargo hauler sailing through the Hauler drop: rounded hull, keel, bow, ribbed sides, engine block
+    if (S.hauler) {
+      const { g, half, wide } = S.hauler; unshell(g); const p = [];
+      p.push([rb(wide, 6, half * 2, 1.4), 0x7a4a33, [0, -3.25, 0], [1, 1, 1], [0, 0, 0], 0, HS], [rb(wide * 0.7, 3, half * 1.8, 1.2), 0x4a3024, [0, -7.4, 0], [1, 1, 1], [0, 0, 0], 0, HS]);
+      p.push([hullZ([[wide * 0.5, 0], [wide * 0.48, 3], [wide * 0.36, 7], [wide * 0.14, 10], [0.01, 10.5]], 4), 0x7a4a33, [0, -3.6, half - 0.5], [1, 0.32, 1], [0, 0, Math.PI / 4], 0, HS]);
+      for (let z = -half + 3; z < half - 2; z += 4) for (const s of [-1, 1]) p.push([rb(0.5, 5.2, 0.7, 0.15), 0x5a3626, [s * (wide / 2 + 0.15), -3.4, z], [1, 1, 1], [0, 0, 0], 0, PS]);
+      for (const s of [-1, 1]) portholes(p, s * (wide / 2 + 0.05), -1.6, -half + 2, half - 2, 12, c.warm);
+      p.push([rb(wide * 0.8, 6, 5, 1.2), c.dark2, [0, -4, -half - 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+      for (const s of [-1, 1]) nozzle(p, s * wide * 0.28, -4, -half - 4.4, 2, -1, 0x7fd0ff);
+      one(g, p);
+    }
+    // the mothership: a layered saucer with window decks, a command tower, eight arms with pods, a lit bay ring
+    if (S.mother) {
+      const g = S.mother.g; unshell(g); const p = [];
+      p.push([hdLathe([[12, -5.2], [28, -5.0], [44, -3.4], [50, -1.2], [52, 0.6], [50, 2.6], [42, 4.8], [31, 8], [22, 12.5], [15, 15], [7, 16.2], [0.01, 16.4]], 48), c.hull2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS]);
+      p.push([hdLathe([[12.2, -5.25], [11.6, -4], [11.6, 3], [0.01, 3]], 32), c.dark, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, MS]); // (the bay's well)
+      for (const [r, y] of [[52.1, 0.6], [44.5, 4.4], [31.5, 8], [22.5, 12.4]]) p.push([new T.TorusGeometry(r, 0.35, 6, 64), c.dark2, [0, y, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 0, MS]);
+      for (const [r, y, n] of [[49.2, 2.9, 64], [39, 6, 52], [27, 10, 40]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283; if (rnd() < 0.8) p.push([B, rnd() < 0.6 ? c.win : c.warm, [Math.sin(a) * r, y, Math.cos(a) * r], [1.6, 0.6, 0.15], [0, a, 0], 1, PS]); }
+      p.push([new T.TorusGeometry(12.4, 0.5, 6, 48), 0xffd23f, [0, -5.25, 0], [1, 1, 1], [Math.PI / 2, 0, 0], 1, PS]);
+      p.push([rb(10, 14, 18, 2), c.hull, [0, 21, -10], [1, 1, 1], [0, 0, 0], 0, HS], [rb(12, 3, 10, 1.2), c.dark2, [0, 29, -6], [1, 1, 1], [0, 0, 0], 0, HS], [B, c.win, [0, 29, -1.0], [10.6, 1.0, 0.2], [0, 0, 0], 1, PS], strut([0, 30.5, -8], [0, 42, -8], 0.25), [SPH, c.red, [0, 42.3, -8], [0.7, 0.7, 0.7], [0, 0, 0], 1, PS]);
+      for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4, sx = Math.sin(ang), cz = Math.cos(ang);
+        p.push([rb(4, 3, 18, 1), c.dark2, [sx * 58, -1, cz * 58], [1, 1, 1], [0, ang, 0], 0, HS], [hullZ([[0.01, -4], [2.4, -3.4], [3, 0], [2.4, 3.4], [0.01, 4]], 14), c.hull, [sx * 68, -1, cz * 68], [1, 1, 1], [0, ang, 0], 0, HS], [SPH, a % 2 ? c.pink : c.cyan, [sx * 72.2, -1, cz * 72.2], [1.1, 1.1, 1.1], [0, 0, 0], 1, PS]); }
+      for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283 + 0.13, r = 20 + (i % 3) * 7; p.push([rb(3 + (i % 2) * 2, 1.6, 2.4, 0.4), c.dark2, [Math.sin(a) * r, -5.4, Math.cos(a) * r], [1, 1, 1], [0, a, 0], 0, HS]); }
+      const o = one(g, p); o.castShadow = true;
+    }
+    // ships out past the rims: freighters (a spine of container blocks, a bridge, engines) and fighters
+    const matSky = lookMatHD({ roughness: 0.45, metalness: 0.6, glowOn: 1, ao: 0, dust: 0, fog: false, envMapIntensity: 1.1 });
+    const freighterParts = len => { const p = [], u = len / 100;
+      p.push([hullZ([[0.01, -50 * u], [5 * u, -49 * u], [6 * u, -44 * u], [6 * u, 38 * u], [5 * u, 44 * u], [2.5 * u, 49 * u], [0.01, 50 * u]], 16), c.hull2, [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, HS]);
+      const cols = [c.rust, c.slate, c.white, c.olive, c.orange, c.hull2];
+      for (let i = 0; i < 7; i++) for (const [x, y] of [[0, 8.5], [8.5, 0], [-8.5, 0], [0, -8.5]]) if ((i + x + y) % 3 !== 1 || x === 0) p.push([rb(8 * u, 8 * u, 10 * u, 0.6 * u), cols[(i * 2 + Math.abs(x + y)) % cols.length], [x * u, y * u, (-32 + i * 11) * u], [1, 1, 1], [0, 0, 0], 0, PS]);
+      p.push([rb(12 * u, 9 * u, 10 * u, 1.5 * u), c.hull, [0, 9 * u, 42 * u], [1, 1, 1], [0, 0, 0], 0, HS], [B, c.win, [0, 11 * u, 47.1 * u], [10 * u, 1.2 * u, 0.2 * u], [0, 0, 0], 1, PS]);
+      for (const [x, y] of [[-4, 0], [4, 0], [0, 4], [0, -4]]) nozzle(p, x * u, y * u, -50 * u, 2.6 * u, -1, 0x7fd0ff);
+      for (let i = 0; i < 8; i++) p.push([B, c.pink, [6.05 * u, 0, (-36 + i * 9) * u], [0.1, 0.6 * u, 1.6 * u], [0, 0, 0], 1, PS]);
+      // (the kit's ships point along +x: turn the parts round)
+      for (const q of p) { const [x, y, z] = q[2]; q[2] = [z, y, -x]; q[4] = [q[4][0], (q[4][1] || 0) + Math.PI / 2, q[4][2]]; }
+      return p; };
+    const fighterParts = () => { const p = [[hullZ([[0.01, -4], [0.9, -3.6], [1.1, 0], [0.7, 3], [0.01, 5]], 10), c.white, [0, 0, 0], [1, 0.6, 1], [0, 0, 0], 0, HS], [wingShape(4, 5, 1.5, 3.5, 0.2), c.hull2, [0.6, 0, 1.5], [1, 1, 1], [0, 0, 0], 0, HS]];
+      const w2 = wingShape(4, 5, 1.5, 3.5, 0.2); w2.scale(-1, 1, 1); p.push([w2, c.hull2, [-0.6, 0, 1.5], [1, 1, 1], [0, 0, 0], 0, HS], [SPH, 0x0c1424, [0, 0.5, 1.6], [0.5, 0.35, 1.2], [0, 0, 0], 0.2, PS]);
+      nozzle(p, 0, 0, -4, 0.6, -1, 0x7fd0ff); for (const q of p) { const [x, y, z] = q[2]; q[2] = [z, y, -x]; q[4] = [q[4][0], (q[4][1] || 0) + Math.PI / 2, q[4][2]]; } return p; };
+    const reship = (g, parts) => { const kill = []; for (const o of g.children) if (o.isMesh && !o.material.transparent) kill.push(o); for (const o of kill) g.remove(o); const o = new T.Mesh(lookGeo(parts), matSky); o.frustumCulled = false; g.add(o); spNoBend(g); };
+    for (const o of S.outside || []) { const kids = o.g.children.filter(k => k.isMesh && !k.material.transparent); if (!kids.length) continue;
+      const big = kids[0].scale.x; reship(o.g, big > 20 ? freighterParts(big) : fighterParts()); }
+    if (S.sweepShip) reship(S.sweepShip.g, freighterParts(280));
+    // the shuttle swarm (they cross the Shuttle run): little lathed shuttles with swept wings
+    const shut = lookGeo((() => { const p = [[hullZ([[0.01, -2.6], [0.8, -2.3], [1.0, 0], [0.6, 1.8], [0.01, 2.6]], 12), c.white, [0, 0, 0], [1, 0.7, 1], [0, 0, 0], 0, HS], [SPH, 0x0c1424, [0, 0.4, 0.9], [0.45, 0.3, 0.9], [0, 0, 0], 0.2, PS]];
+      for (const s of [-1, 1]) { const w = wingShape(2.4, 2.4, 0.8, 1.6, 0.14); if (s < 0) w.scale(-1, 1, 1); p.push([w, c.pink, [s * 0.5, -0.1, 0.4], [1, 1, 1], [0, 0, 0], 0, PS]); }
+      nozzle(p, 0, 0, -2.6, 0.45, -1, 0x9fe8ff); return p; })());
+    for (const q of S.shuttles || []) { const kill = q.g.children.filter(k => k.isMesh && !k.material.transparent); for (const k of kill) q.g.remove(k); const o = new T.Mesh(shut, mat); o.castShadow = true; q.g.add(o); }
   }
   // ---------- merge the kit's (and our) small static meshes: far fewer draw calls ----------
   const keep = new Set();

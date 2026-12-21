@@ -146,7 +146,10 @@ TRACKS.push({
     for (let pass = 0; pass < 3; pass++) { const o = []; for (let i = 0; i < y.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += y[(i + j + y.length) % y.length]; o.push(s / (2 * w + 1)); } y = o; }
     P.forEach((p, i) => { p.y = y[i]; });
   },
-  crates: [0.060, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796], // crate rows (weapons lane reads this), clear of every ramp, gap and landing
+  // crate rows (weapons lane reads this), clear of every ramp, gap and landing. (12-21, Quentin OK'd: the first row
+  // used to sit at 0.060, ~120 m before the Shuttle run jump; the first drops and mines shoved cars into the gap,
+  // ending 2 of 3 automated Knockout rounds after ~12 s. It now sits just after that jump's landing.)
+  crates: [0.104, 0.1435, 0.50, 0.5744, 0.6466, 0.7422, 0.796],
   gaps: [['Hauler drop', 20, 15], ['Shuttle run', 70, 14], ['Mothership dive', 150, 14], ['Mothership dive', 450, 14],
          ['Second run', 160, 14], ['Planetfall', 160, 14]],
   // docked starships to drive over (Quentin, 12-17: "rising up and then going over onto a spaceship and then off
