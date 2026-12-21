@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B216 · 2026-12-21 · Cars get liveries (racing stripes, darker lower body, side flashes), the van gets rear windows and doors, missiles and bullets leave from the roof weapon, and the title screen car pictures show the real cars with wheels
 - B215 · 2026-12-21 · Tsunami Beach: the wave's water now pushes things; cars get dragged, floated and turned by the surge, then pulled back by the backwash; loose huts and moored boats get carried, beach balls float off, with splashes
 - B214 · 2026-12-21 · Showroom: open the game with ?showroom to see every car and every weapon in turn
 - B213 · 2026-12-21 · Tsunami Beach look pass: detailed seaside props, a new rolling tsunami wave that washes over the road, and a Blender-rendered sky and coastline
