@@ -28,11 +28,11 @@ async function mem() {
 }
 // the watcher: runs after every game frame
 await page.evaluate(({ kids }) => {
-  const K = window.__soak, S = window.__shunt; K.log = { nan: [], still: [], states: {} };
+  const K = window.__soak, S = window.__shunt; K.log = { nan: [], still: [], states: {}, ends: 0 }; let was = '';
   const still = [0, 0, 0, 0]; let lastT = 0;
   K.onFrame = () => {
     if (K.kidTick) K.kidTick();
-    K.log.states[S.state] = (K.log.states[S.state] || 0) + 1;
+    K.log.states[S.state] = (K.log.states[S.state] || 0) + 1; if (S.state === 'matchEnd' && was !== 'matchEnd') K.log.ends++; was = S.state; // (counted here: children mashing A start the next match at once)
     if (S.state !== 'race') { still.fill(0); lastT = 0; return; }
     const dt = Math.max(0, S.raceT - lastT); lastT = S.raceT;
     S.cars.forEach((c, i) => {
@@ -61,18 +61,18 @@ while (Date.now() - T0 < mins * 60000 && n < maxN && !crashed) {
   }
   if (!order.length) order = [...tracks].sort(() => rnd() - 0.5);
   const cfg = { track: order.pop(), mode: modes[n % modes.length], skill: skillOf !== '' ? +skillOf : Math.floor(n / modes.length) % 3, carOf: [0, 1, 2, 3].map(() => pick(cars)), gfx, target, slots: kids === 'race' ? ['pad', 'pad', rnd() < 0.5 ? 'pad' : 'cpu', 'cpu'] : ['cpu', 'cpu', 'cpu', rnd() < 0.2 ? 'off' : 'cpu'] };
-  n++; const w0 = Date.now(), t0 = await page.evaluate(() => performance.now());
+  n++; const w0 = Date.now(), t0 = await page.evaluate(() => { window.__soak.log.ends = 0; return performance.now(); });
   await page.evaluate(c => { const S = window.__shunt; if (S.state !== 'menu') { if (S.state !== 'matchEnd') dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' })); } Object.assign(S.settings, c, { padOf: c.slots.map((s, i) => (s === 'pad' ? i : null)) }); S.startMatch(); }, cfg);
   let end = '', rounds = 0, loadS = 0, lastS = '', rt = 0;
   for (;;) {
     await page.waitForTimeout(250);
-    const r = await page.evaluate(() => ({ s: window.__shunt.state, rt: window.__shunt.raceT, load: window.__soak.loading(), pts: Math.max(...window.__shunt.cars.map(c => c.points)) }));
+    const r = await page.evaluate(() => ({ s: window.__shunt.state, rt: window.__shunt.raceT, load: window.__soak.loading(), ends: window.__soak.log.ends, pts: Math.max(...window.__shunt.cars.map(c => c.points)) }));
     if (r.load) { loadS = (Date.now() - w0) / 1000; if (loadS > 150) { end = 'loading screen never ended'; break; } continue; }
     if (r.s === 'menu' && Date.now() - w0 > 8000 && !lastS) { end = 'match never started'; break; }
     if (r.s === 'paused') await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })));
     if (r.s === 'race') { if (r.rt < rt) rounds++; rt = r.rt; }
     lastS = r.s;
-    if (r.s === 'matchEnd') { end = 'finished'; break; }
+    if (r.s === 'matchEnd' || r.ends) { end = 'finished'; break; }
     if (r.s === 'race' && r.rt > cap) { end = `round still going at ${cap}s`; break; }
     if (Date.now() - w0 > 400000) { end = 'took too long'; break; }
   }
