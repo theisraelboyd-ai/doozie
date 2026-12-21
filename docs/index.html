@@ -4381,7 +4381,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":225,"date":"2026-12-21","name":"Five funny new vehicles, each with its own weapon: Lorry (Jackknife), Tractor (Hay bales), Bicycle (Bell boost), Horse (Buck kick) and Spaceship (Abducto-beam)"};
+const BUILD = {"n":226,"date":"2026-12-21","name":"Thistlebridge: big bold flagstones in the courtyard instead of busy cobbles; the Coaching Inn's far wing is now a stable block with an awning and horses that scatter (and bolt when you smash the doors); smaller modelled hay carts hide the weapons"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -8756,6 +8756,9 @@ KITS.thistle = function (def) {
         if (thTownD(p.x, p.z) < TW.r + 10) continue;
         if (thRiverDist(p.x, p.z) < TB.GORGE + 6) continue;
         if (thPolyDist(TB.INNCUT, p.x, p.z) < TB.INNW + 2) continue; // the shortcut's way in and out
+        { const C = TB.INNCUT, iry = Math.atan2(C[2][0] - C[0][0], C[2][1] - C[0][1]), ex = p.x - C[1][0], ez = p.z - C[1][1];
+          const lx = ex * Math.cos(iry) - ez * Math.sin(iry), lz = ex * Math.sin(iry) + ez * Math.cos(iry);
+          if (lx > 0 && lx < TB.INNW + 15 && Math.abs(lz) < 13) continue; } // the inn's stable stalls open straight onto the road
         // no hedge across another bit of the lane's fields
         const o = lane(p.x, p.z); if (Math.abs(o.k - k) > 30 && Math.abs(o.k - k) < N - 30 && Math.abs(o.lat) < o.lim) continue;
         (lim < 20 ? wall : hedge).push([p.x, p.y, p.z, Math.atan2(TAN[k].x, TAN[k].z)]);
@@ -8824,14 +8827,19 @@ KITS.thistle = function (def) {
   }
   TB.houseMat = houseMat; TB.charMat = charMat;
 
-  // ---- the courtyard: a huge ring of cobbles round a central garden ----
+  // ---- the courtyard: a huge ring of big flagstones round a central garden ----
+  // (Quentin 12-21: the small cobbles were too busy and the camera struggled there; big bold flags instead.
+  // thBigFlags lays the flagstone pattern at twice the size of the lane's)
+  const thBigFlags = m => { if (!m.userData.thLook) return m; const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = sh.fragmentShader.replace('float s = 1.0 / uLkS[lki];', 'float s = 0.4 / uLkS[lki];'); };
+    m.customProgramCacheKey = () => 'thlook-bigflags'; m.needsUpdate = true; return m; };
   {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
     cx.fillStyle = '#6f675c'; cx.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const g = 120 + ((x * 7 + y * 13) % 5) * 10; cx.fillStyle = `rgb(${g},${g - 8},${g - 20})`; cx.beginPath(); cx.ellipse(x * 16 + 8 + (y % 2) * 8, y * 16 + 8, 7, 6.5, 0, 0, 7); cx.fill(); }
     const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(70, 70); tex.colorSpace = T.SRGBColorSpace;
-    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), KD.cobble ? LK(new T.MeshStandardMaterial({ color: 0x9c9384, roughness: 0.9 }), KD.cobble) : new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; addTo(ring);
+    const ring = new T.Mesh(new T.RingGeometry(TB.ISLE - 2, TW.r - 2, 160, 3), KD.flag ? thBigFlags(LK(new T.MeshStandardMaterial({ color: 0xb3a88f, roughness: 0.9 }), KD.flag)) : new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(TW.x, 0.02, TW.z); ring.receiveShadow = true; ring.userData.dynamic = true; addTo(ring); // (dynamic: keeps its own big-flag material out of the look merge)
     // the central garden: a lawn with a low stone wall round it, open where the garden road goes through
     const G = TB.GROAD, GY = 0.1, gp = (u, v) => [G.a[0] + G.ux * u + G.px * v, G.a[1] + G.uz * u + G.pz * v];
     put(cyl, 0x6aa84a, TW.x, GY / 2, TW.z, TB.ISLE, GY, TB.ISLE);
@@ -9047,27 +9055,54 @@ KITS.thistle = function (def) {
     const g = new T.Group(); g.position.set(mx, thHill(mx, mz) - 0.06 + 0.0, mz); g.rotation.y = ry; addTo(g);
     const gy = (() => { const o = lane(mx, mz); return P[o.k].y - 0.06; })(); g.position.y = gy;
     const half = TB.INNW + 0.5;
+    // each wing runs out from the arch until just short of the lane (Quentin 12-21: the far wing stuck into the road and
+    // cars kept crashing into it). The short wing is the stable block: its stalls open onto the road under an awning.
+    const wingL = [-1, 1].map(s => { let L = 20;
+      for (let v = -8; v <= 8; v += 1) for (let u = 1; u <= 20; u += 0.5) { /* (from 1 m out: the bent passage itself counts as drivable at the arch) */ const [x, z] = loc(mx, mz, ry, v, s * (half + u)); if (drivable(x, z)) { L = Math.min(L, u - 1.8); break; } }
+      return Math.max(3, Math.floor(L * 2) / 2); });
     for (const s of [-1, 1]) {
-      blk(0xece0c4, s * (half + 10), 0, 0, 20, 12, 16, 0, g);
-      for (const yy of [4, 8]) blk(0x4a3424, s * (half + 10), yy - 0.25, 8.05, 20.1, 0.5, 0.2, 0, g);
-      for (const yy of [4, 8]) blk(0x4a3424, s * (half + 10), yy - 0.25, -8.05, 20.1, 0.5, 0.2, 0, g);
-      for (let i = 0; i < 4; i++) for (const yy of [1.5, 5.5, 9]) blk(0x2c3440, s * (half + 3 + i * 4.6), yy, 8.1, 1.4, 1.7, 0.15, 0, g, { emissive: 0xffb74d, emissiveIntensity: 0.15 });
+      const L = wingL[s < 0 ? 0 : 1], cx = s * (half + L / 2);
+      blk(0xece0c4, cx, 0, 0, L, 12, 16, 0, g);
+      for (const yy of [4, 8]) blk(0x4a3424, cx, yy - 0.25, 8.05, L + 0.1, 0.5, 0.2, 0, g);
+      for (const yy of [4, 8]) blk(0x4a3424, cx, yy - 0.25, -8.05, L + 0.1, 0.5, 0.2, 0, g);
+      for (let i = 0; i < 4 && 3 + i * 4.6 < L - 1; i++) for (const yy of [1.5, 5.5, 9]) blk(0x2c3440, s * (half + 3 + i * 4.6), yy, 8.1, 1.4, 1.7, 0.15, 0, g, { emissive: 0xffb74d, emissiveIntensity: 0.15 });
     }
     blk(0xece0c4, 0, 8, 0, half * 2, 4, 16, 0, g); // the room over the arch
     if (LOOK) { // (look pass) timber framing, a stone plinth, chimneys and dormers on the inn
-      for (const s of [-1, 1]) { blk(0xa79f8e, s * (half + 10), 0, 0, 20.4, 0.9, 16.4, 0, g);
-        for (const e of [-1, 1]) for (let i = 0; i <= 6; i++) { const x = s * (half + 0.2 + i * 3.27); blk(0x3e2c1e, x, 0.9, e * 8.07, 0.3, 11.1, 0.2, 0, g);
-          if (i < 6 && i % 2 === 0) for (const yy of [4.2, 8.2]) { const b = blk(0x3e2c1e, x + s * 1.63, yy, e * 8.08, 0.18, 4.2, 0.12, 0, g); b.rotation.z = s * 0.66; } }
-        for (const e of [-1, 1]) blk(0x3e2c1e, s * (half + 20.07), 0.9, e * 4, 0.2, 11.1, 0.3, 0, g);
-        blk(0xa08f7c, s * (half + 16), 12, -2, 1.6, 9, 1.4, 0, g); blk(0x8f8070, s * (half + 16), 21, -2, 1.9, 0.4, 1.7, 0, g);
-        for (const xx of [6, 12]) { const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
+      for (const s of [-1, 1]) { const L = wingL[s < 0 ? 0 : 1], n = Math.max(1, Math.round(L / 3.27)), st = L / n;
+        blk(0xa79f8e, s * (half + L / 2), 0, 0, L + 0.4, 0.9, 16.4, 0, g);
+        for (const e of [-1, 1]) for (let i = 0; i <= n; i++) { const x = s * (half + 0.2 + i * (st - 0.4 / n)); blk(0x3e2c1e, x, 0.9, e * 8.07, 0.3, 11.1, 0.2, 0, g);
+          if (i < n && i % 2 === 0) for (const yy of [4.2, 8.2]) { const b = blk(0x3e2c1e, x + s * st / 2, yy, e * 8.08, 0.18, 4.2, 0.12, 0, g); b.rotation.z = s * 0.66; } }
+        for (const e of [-1, 1]) blk(0x3e2c1e, s * (half + L + 0.07), 0.9, e * 4, 0.2, 11.1, 0.3, 0, g);
+        if (L > 17) { blk(0xa08f7c, s * (half + 16), 12, -2, 1.6, 9, 1.4, 0, g); blk(0x8f8070, s * (half + 16), 21, -2, 1.9, 0.4, 1.7, 0, g); }
+        for (const xx of [6, 12]) { if (xx > L - 2) continue; const dx = s * (half + xx); blk(0xece0c4, dx, 12.4, 6.2, 2.4, 2.2, 3, 0, g); put(prism, 0x6b4a3a, dx, 14.6, 6.2, 3, 1.6, 3.4, 0, g); blk(0x3a4a5c, dx, 12.9, 7.75, 1.2, 1.2, 0.08, 0, g); }
       }
     }
-    put(prism, 0x6b4a3a, 0, 12, 0, 18, 7, (half + 20) * 2 + 2, Math.PI / 2, g); // ridge along the building
+    { const a = -(half + wingL[0]) - 1, b = half + wingL[1] + 1; put(prism, 0x6b4a3a, (a + b) / 2, 12, 0, 18, 7, b - a, Math.PI / 2, g); } // ridge along the building
+    // the stable block's end wall: three stalls with half doors, a hay rack over each, lanterns, and a deep awning
+    // over the road edge on brackets from the wall (nothing stands in the road: the horses there run off as you come)
+    if (wingL[1] < 12) {
+      const ex = half + wingL[1];
+      for (const sz of [-5, 0, 5]) {
+        blk(0x221a14, ex + 0.03, 0, sz, 0.1, 3.6, 3.6, 0, g); // the dark stall opening
+        blk(0x6d4426, ex + 0.12, 0, sz, 0.14, 1.7, 3.4, 0, g); blk(0x4a2e1a, ex + 0.2, 0.75, sz, 0.08, 0.12, 3.4, 0, g); // the half door
+        const d2 = blk(0x4a2e1a, ex + 0.2, 0.1, sz, 0.08, 1.5, 0.12, 0, g); d2.rotation.x = 1.1; // its brace
+        blk(0x5a3a22, ex + 0.3, 3.9, sz, 0.5, 0.2, 3.2, 0, g); blk(0xe0bd62, ex + 0.45, 4.1, sz, 0.5, 0.55, 2.9, 0, g); // the hay rack
+        blk(0x3e2c1e, ex + 0.08, 0, sz + 1.9, 0.22, 4.0, 0.22, 0, g); blk(0x3e2c1e, ex + 0.08, 0, sz - 1.9, 0.22, 4.0, 0.22, 0, g);
+      }
+      const AW = 6.5, ay = 6.2, aw = new T.Group(); aw.position.set(ex, ay, 0); aw.rotation.z = -0.22; g.add(aw);
+      blk(0x7a4f32, AW / 2, 0, 0, AW, 0.18, 17.2, 0, aw); // the planked lean-to roof
+      for (let i = 0; i < 9; i++) blk(0x8e3b2a, AW / 2, 0.18, -7.6 + i * 1.9, AW + 0.2, 0.12, 1.0, 0, aw); // tile courses
+      blk(0x4a2e1a, AW, -0.35, 0, 0.25, 0.5, 17.4, 0, aw); // the fascia
+      for (const sz of [-7.5, -2.5, 2.5, 7.5]) { const br = blk(0x3e2c1e, 1.2, -2.4, sz, 0.22, 3.2, 0.22, 0, aw); br.rotation.z = -0.85; } // brackets
+      for (const sz of [-2.5, 2.5]) { put(cyl6, 0x2b2b2b, ex + 0.5, 5.2, sz, 0.05, 0.5, 0.05, 0, g); put(new T.SphereGeometry(0.32, 8, 6), 0xffcc66, ex + 0.5, 4.8, sz, 1, 1.3, 1, 0, g, { emissive: 0xffaa33, emissiveIntensity: 1.1 }); }
+      const sb = new T.Mesh(new T.PlaneGeometry(2.6, 1.1), new T.MeshBasicMaterial({ map: signTexture(['STABLES'], '#3a2a1e', '#f5e6b0'), side: T.DoubleSide }));
+      sb.position.set(ex + 0.12, 4.9, 0); sb.rotation.y = Math.PI / 2; g.add(sb);
+    }
     blk(0x3a2a1e, 0, 0.02, 0, half * 2, 0.05, 16, 0, g); // the dark passage floor
     const sign = new T.Mesh(new T.PlaneGeometry(9, 4), new T.MeshBasicMaterial({ map: signTexture(['THE', 'THISTLE INN'], '#2e4a2a', '#f5e6b0'), side: T.DoubleSide }));
     sign.position.set(0, 9.8, 8.3); g.add(sign);
-    TB.innFrame = { x: mx, z: mz, y: gy, ry, half };
+    TB.innFrame = { x: mx, z: mz, y: gy, ry, half, wing: wingL };
     // the carriage doors (smashable) at the way in, the end the lane comes from
     const doors = new T.Group(); doors.userData.dynamic = true; g.add(doors); doors.position.set(0, 0, -8.4);
     for (const s of [-1, 1]) {
@@ -9087,6 +9122,8 @@ KITS.thistle = function (def) {
         for (const s of [-1, 1]) {
           const x = (p.x + q.x) / 2 + nx * s * (TB.INNW + 0.8), z = (p.z + q.z) / 2 + nz * s * (TB.INNW + 0.8);
           if (Math.hypot(x - mx, z - mz) < 22) continue; // the inn itself
+          { const ex = x - mx, ez = z - mz, lx = ex * Math.cos(ry) - ez * Math.sin(ry), lz = ex * Math.sin(ry) + ez * Math.cos(ry);
+            if (lx > half - 1 && lx < half + wingL[1] + 16 && Math.abs(lz) < 16) continue; } // (keep the stable stalls open to the road)
           const o = lane(x, z); if (Math.abs(o.lat) < o.lim + 0.5) continue;
           blk(0x9a9080, x, P[o.k].y - 0.06, z, 1.2, 1.6, p.distanceTo(q) + 0.3, ang);
           if (i % 6 === 0) { put(cyl6, 0x3b3026, x, P[o.k].y + 2, z, 0.18, 4, 0.18); const l = put(new T.SphereGeometry(0.45, 8, 6), 0xffcc66, x, P[o.k].y + 4.1, z, 1, 1, 1, 0, undefined, { emissive: 0xffaa33, emissiveIntensity: 1.2 }); void l; }
@@ -14006,7 +14043,8 @@ function hideIn(e, prop, r) {
   const beam = new T.Mesh(hideBeamGeo, hideBeamMat); beam.scale.setScalar(1 / TUNING.pickups.hideScale); beam.renderOrder = 3; prop.add(beam); // a gold beam: there's a weapon in here
   prop.position.set(e.x, 0, e.z); prop.rotation.y = Math.atan2(TAN[e.k].x, TAN[e.k].z) + Math.PI / 2 * Math.sign(e.lat || 1);
   e.hide = { g: prop, r: Math.max(r || 3, TUNING.pickups.hideR), broken: false, colors: [], top };
-  prop.traverse(o => { if (o !== beam && o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
+  if (prop.userData.burst) e.hide.colors.push(...prop.userData.burst); // (a one-mesh, vertex-coloured prop says what it bursts into)
+  else prop.traverse(o => { if (o !== beam && o.material && o.material.color) e.hide.colors.push(o.material.color.getHex()); });
   return e;
 }
 function addHideout({ x, z, item, r, prop } = {}) {
@@ -20354,6 +20392,7 @@ TUNING.thistle = {
   gardenAi: 0.4,    // share of computer cars that take the garden road
   grace: 150,       // in the courtyard nobody is knocked out for being off screen or behind unless this far behind (m)
   stallSlow: 0.86,  // speed kept smashing through a market stall
+  cartSize: 1.2,    // the hay carts that hide the good weapons, x their real size (Quentin 12-21: smaller, more detailed)
 };
 TUNING_RANGES.thistle = {
   cobbleTop: [15, 40, 1, 'Thistlebridge: top speed on the cobbles'],
@@ -20376,6 +20415,7 @@ TUNING_RANGES.thistle = {
   gardenAi: [0, 1, 0.05, 'Thistlebridge: computer cars taking the garden road'],
   grace: [0, 400, 10, 'Thistlebridge: courtyard knock-out protection (m behind)'],
   stallSlow: [0.3, 1, 0.02, 'Thistlebridge: speed kept smashing a stall'],
+  cartSize: [0.6, 2.5, 0.05, 'Thistlebridge: hay cart size (new round)'],
 };
 // the church bell: a deep FM bell with a hum under it
 SFX['thistle.bell'] = { v: 0.9, gap: 0.4, f(t, o) { aBell(196, t, 3.2, 0.32, o, 2.76, 3.2); aBell(392, t + 0.005, 2.2, 0.12, o, 3.1, 1.6); aBell(98, t, 3.6, 0.18, o, 2.0, 1.2); } };
@@ -20422,11 +20462,11 @@ edgeCheck = function (car, dt) {
   const fr = TB.innFrame;
   if (fr && Math.abs(x - fr.x) < 45 && Math.abs(z - fr.z) < 45) {
     const dx = x - fr.x, dz = z - fr.z, c = Math.cos(fr.ry), s = Math.sin(fr.ry), lx = dx * c - dz * s, lz = dx * s + dz * c, ax = Math.abs(lx), az = Math.abs(lz);
-    const H = fr.half, R = 1.2; // (car radius)
-    if (az < 8 + R && ax > H - 0.4 && ax < H + 20 + R) {
+    const H = fr.half, R = 1.2, W = fr.wing ? fr.wing[lx < 0 ? 0 : 1] : 20; // (car radius; each wing's length out from the arch)
+    if (az < 8 + R && ax > H - 0.4 && ax < H + W + R) {
       const sx = Math.sign(lx) || 1, sz = Math.sign(lz) || 1;
       let pen = 8 + R - az, nx = s * sz, nz = c * sz; // out of the front or back
-      if (H + 20 + R - ax < pen) { pen = H + 20 + R - ax; nx = c * sx; nz = -s * sx; } // out of the far end
+      if (H + W + R - ax < pen) { pen = H + W + R - ax; nx = c * sx; nz = -s * sx; } // out of the far end
       if (ax - (H - 0.4) < pen) { pen = ax - (H - 0.4); nx = -c * sx; nz = s * sx; } // back into the passage
       thWall(car, nx, nz, pen); return;
     }
@@ -20545,6 +20585,12 @@ function thLootProp(town) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b(0x5a3a22, sx * 3.3, 0, sz * 1.4, 0.25, 3.6, 0.25);
     b(0xc62828, 0, 3.6, 0, 7.6, 0.5, 3.6); b(0xf5f5f5, 0, 4.1, 0, 7.6, 0.4, 3.0);
     for (let i = 0; i < 3; i++) b(0xb98a52, -2.2 + i * 2.2, 1.2, 0, 1.5, 1.3, 1.5);
+  } else if (typeof thGeo === 'function' && TUNING.thistleLook && TUNING.thistleLook.on && settings.gfx !== 'low') {
+    // a two-wheeled farm cart heaped with hay, roped down, a pitchfork stuck in the top (Quentin 12-21: smaller and
+    // more detailed). Modelled at its real size (about 2.4 x 4.4 m) and shrunk back against the hideout size up-scale.
+    const m = new T.Mesh(thCartGeo || (thCartGeo = thGeo(thCartParts())), thVMat()); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    g.scale.setScalar(TUNING.thistle.cartSize / ((typeof TUNING.pickups !== 'undefined' && TUNING.pickups.hideScale) || 1));
+    g.userData.burst = [0xe6c36a, 0xd4b058, 0x7a5232, 0xf0d27f];
   } else { // a hay cart
     b(0x7a5232, 0, 0.9, 0, 3.2, 1.2, 5.6);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, 0.35, 12), M(0x4a3424)); w.rotation.z = Math.PI / 2; w.position.set(sx * 1.75, 0.9, sz * 1.8); g.add(w); }
@@ -20552,6 +20598,42 @@ function thLootProp(town) {
     b(0x6b4a2a, 0, 1.1, 3.8, 0.25, 0.25, 2.4);
   }
   return g;
+}
+let thCartGeo = null;
+function thCartParts() {
+  const G = TH_G, B = G.box, K = TH_LOOK.K, P2 = [], add = (geo, c, p, s, r, k) => P2.push([geo, c, p, s, r || null, k]);
+  const WD = 0x7a5232, WD2 = 0x5e3e24, IRON = 0x2b2622, HAY = 0xe0bd62, HAY2 = 0xcfa64e, HAY3 = 0xeed58a;
+  // the bed, plank sides with stakes, the tailboard
+  add(B, WD2, [0, 1.05, 0], [2.2, 0.14, 4.0], null, K.wood);
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) add(B, i % 2 ? WD : 0x845a38, [sx * 1.08, 1.27 + i * 0.24, 0], [0.07, 0.2, 4.0], null, K.wood);
+    for (let i = 0; i < 4; i++) add(B, WD2, [sx * 1.14, 1.45, -1.8 + i * 1.2], [0.1, 1.0, 0.1], null, K.wood);
+  }
+  for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) add(B, WD, [0, 1.27 + i * 0.3, sz * 1.97], [2.1, 0.22, 0.07], null, K.wood);
+  add(B, IRON, [0, 0.82, -0.2], [2.7, 0.14, 0.14], null, K.iron); // the axle
+  // two big spoked wheels
+  for (const sx of [-1, 1]) {
+    const x = sx * 1.32, z = -0.2, y = 0.82, R = 0.8;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(B, i % 2 ? WD2 : 0x523620, [x, y + Math.cos(a) * R, z + Math.sin(a) * R], [0.14, 0.15, 0.44], [a, 0, 0], K.wood); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(B, IRON, [x + sx * 0.02, y + Math.cos(a) * (R + 0.07), z + Math.sin(a) * (R + 0.07)], [0.15, 0.04, 0.44], [a, 0, 0], K.iron); } // iron tyre
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; add(B, WD, [x, y, z], [0.08, R * 2 - 0.1, 0.08], [a, 0, 0], K.wood); }
+    add(G.cyl8, WD2, [x, y, z], [0.18, 0.24, 0.18], [0, 0, Math.PI / 2], K.wood);
+  }
+  // the shafts down to the ground at the front, a cross bar, and a prop stick so it stands level
+  for (const sx of [-1, 1]) add(B, WD, [sx * 0.62, 0.72, 2.85], [0.1, 0.1, 2.1], [0.33, 0, 0], K.wood);
+  add(B, WD2, [0, 0.98, 2.1], [1.34, 0.1, 0.1], null, K.wood); add(B, WD2, [0, 0.5, 2.0], [0.08, 1.0, 0.08], [-0.2, 0, 0], K.wood);
+  // the load: a heaped mound of hay that bulges over the sides, loose tufts, twine
+  add(B, HAY2, [0, 1.75, 0], [2.3, 0.9, 3.9], null, K.straw);
+  for (const [x, y, z, s, c] of [[-0.55, 2.2, -1.2, 0.95, HAY], [0.5, 2.25, -1.25, 0.9, HAY3], [0, 2.35, 0, 1.15, HAY], [-0.6, 2.25, 0.3, 0.9, HAY2],
+    [0.6, 2.2, 0.4, 0.95, HAY3], [-0.3, 2.2, 1.3, 0.9, HAY], [0.45, 2.15, 1.35, 0.85, HAY2], [0, 2.75, -0.6, 0.7, HAY3], [0.1, 2.75, 0.7, 0.65, HAY]])
+    add(G.ico0, c, [x, y, z], [s * 1.1, s * 0.7, s * 1.2], [x, z, 0], K.straw);
+  for (const [x, z, a] of [[-1.15, -0.9, 0.5], [1.2, 0.5, -0.4], [-1.1, 1.2, 0.7], [1.15, -1.4, -0.6], [0.3, 1.95, 0.2]]) add(G.cone4, HAY3, [x, 1.8, z], [0.32, 0.6, 0.12], [a, 0, x > 0 ? -1.2 : 1.2], K.straw);
+  for (const z of [-0.9, 0.9]) { add(B, 0x8a7a5a, [0, 3.02, z], [1.5, 0.05, 0.06], null, K.cloth); for (const sx of [-1, 1]) add(B, 0x8a7a5a, [sx * 1.05, 2.45, z], [0.05, 1.2, 0.06], [0, 0, -sx * 0.45], K.cloth); }
+  // a pitchfork stuck in the top
+  add(B, 0x8a6a48, [0.55, 3.35, -0.9], [0.06, 1.7, 0.06], [0.35, 0, -0.25], K.wood);
+  for (const dx of [-0.1, 0, 0.1]) add(B, IRON, [0.32 + dx, 4.1, -0.62], [0.025, 0.4, 0.025], [0.35, 0, -0.25], K.iron);
+  add(B, IRON, [0.32, 3.95, -0.68], [0.25, 0.03, 0.03], [0.35, 0, -0.25], K.iron);
+  return P2;
 }
 if (typeof HIDEOUT_PROPS !== 'undefined') HIDEOUT_PROPS.thistle = () => thLootProp(false);
 const thBaseSetupCrates = setupCrates;
@@ -24468,17 +24550,24 @@ TUNING_RANGES.thistleDetail = {
   verge: [0, 1, 1, 'Grass tufts, flowers, puddles'], set: [0, 1, 1, 'Castle keep, church, mill, ruin, camp'],
   town: [0, 1, 1, 'Banners, ivy, guards, bunting, signs'], animals: [0, 1, 1, 'Cows, sheep, horses'],
 };
-const TH2 = { wheel: null, stats: {} };
+const TH2 = { wheel: null, stats: {}, horses: null };
+// a horse (head towards +z), standing or grazing
+function th2HorseParts(graze) { const G = TH_G, B = G.box; return [[B, 0x8a5a36, [0, 1.45, 0], [0.75, 0.85, 2.0], null, 0], ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x8a5a36, [lx, 0.55, lz], [0.18, 1.1, 0.2], null, 0]),
+    ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x2a2420, [lx, 0.06, lz], [0.2, 0.12, 0.22], null, 0]),
+    [B, 0x8a5a36, [0, graze ? 1.1 : 2.0, 1.15], [0.36, 0.9, 0.5], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x8a5a36, [0, graze ? 0.45 : 2.45, graze ? 1.8 : 1.5], [0.32, 0.36, 0.75], [graze ? 1.2 : 0.15, 0, 0], 0],
+    [B, 0x2a2018, [0, graze ? 1.2 : 2.25, graze ? 1.2 : 1.05], [0.1, 0.9, 0.4], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x2a2018, [0, 1.35, -1.1], [0.14, 0.9, 0.16], [0.35, 0, 0], 0]]; }
+
 
 const th2BaseKit = KITS.thistle;
 KITS.thistle = function (def) {
   th2BaseKit(def);
-  TH2.wheel = null; TH2.stats = {};
+  TH2.wheel = null; TH2.stats = {}; TH2.horses = null;
   const D = TUNING.thistleDetail;
   if (!D.on || !TUNING.thistleLook || !TUNING.thistleLook.on || typeof thGeo !== 'function' || settings.gfx === 'low') return;
   try { th2Build(def, D); } catch (e) { console.warn('thistle detail:', e); }
+  try { if (D.animals) th2InnHorses(); } catch (e) { console.warn('thistle inn horses:', e); }
   const baseTick = themeTick;
-  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); if (TH2.wheel) TH2.wheel.rotation.x -= dt * 0.7; };
+  themeTick = (dt, t) => { if (baseTick) baseTick(dt, t); if (TH2.wheel) TH2.wheel.rotation.x -= dt * 0.7; if (TH2.horses) th2HorseTick(dt); };
 };
 
 function th2Build(def, D) {
@@ -24499,6 +24588,7 @@ function th2Build(def, D) {
     const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, at = (i, j) => gpos[((j) * (gnx + 1) + i) * 3 + 1];
     return (at(ix, iz) * (1 - tx) + at(ix + 1, iz) * tx) * (1 - tz) + (at(ix, iz + 1) * (1 - tx) + at(ix + 1, iz + 1) * tx) * tz;
   };
+  TH2.gy = gy;
   const inGround = (x, z, m = 0) => x > GX0 + m && x < GX0 + gp.width - m && z > GZ0 + m && z < GZ0 + gp.height - m;
 
   // ---- what already stands (houses, barns, trees, bales, hedges...): a coarse grid of circles ----
@@ -24933,11 +25023,7 @@ function th2Build(def, D) {
         ...[[-0.22, 0.4], [0.22, 0.4], [-0.22, -0.4], [0.22, -0.4]].map(([lx, lz]) => [B, 0x2a2a2a, [lx, 0.3, lz], [0.12, 0.6, 0.12], null, 0]),
         [B, 0x2a2a2a, [0, graze ? 0.55 : 1.15, graze ? 0.95 : 0.95], [0.32, 0.38, 0.5], [graze ? 0.9 : 0.2, 0, 0], 0], [B, 0x2a2a2a, [-0.22, graze ? 0.72 : 1.3, 0.85], [0.2, 0.08, 0.1], null, 0], [B, 0x2a2a2a, [0.22, graze ? 0.72 : 1.3, 0.85], [0.2, 0.08, 0.1], null, 0]];
       const sheepG = [thGeo(sheepParts(false)), thGeo(sheepParts(true))];
-      const horseParts = graze => [[B, 0x8a5a36, [0, 1.45, 0], [0.75, 0.85, 2.0], null, 0], ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x8a5a36, [lx, 0.55, lz], [0.18, 1.1, 0.2], null, 0]),
-        ...[[-0.25, 0.75], [0.25, 0.75], [-0.25, -0.75], [0.25, -0.75]].map(([lx, lz]) => [B, 0x2a2420, [lx, 0.06, lz], [0.2, 0.12, 0.22], null, 0]),
-        [B, 0x8a5a36, [0, graze ? 1.1 : 2.0, 1.15], [0.36, 0.9, 0.5], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x8a5a36, [0, graze ? 0.45 : 2.45, graze ? 1.8 : 1.5], [0.32, 0.36, 0.75], [graze ? 1.2 : 0.15, 0, 0], 0],
-        [B, 0x2a2018, [0, graze ? 1.2 : 2.25, graze ? 1.2 : 1.05], [0.1, 0.9, 0.4], [graze ? 1.6 : 0.5, 0, 0], 0], [B, 0x2a2018, [0, 1.35, -1.1], [0.14, 0.9, 0.16], [0.35, 0, 0], 0]];
-      const horseG = [thGeo(horseParts(false)), thGeo(horseParts(true))];
+      const horseG = [thGeo(th2HorseParts(false)), thGeo(th2HorseParts(true))];
       for (const [geos2, list, name] of [[cowG, cows, 'cows'], [sheepG, sheep, 'sheep'], [horseG, horses, 'horses']]) {
         bake(geos2[0], list.filter(p => !p[9]), name); bake(geos2[1], list.filter(p => p[9]), name);
       }
@@ -25066,8 +25152,75 @@ function th2Build(def, D) {
   flushBake();
 }
 
+// ================= the inn's horses (Quentin 12-21) =================
+// Three by the stable stalls on the road edge, three in front of the carriage doors and three inside the passage.
+// Drive at them and they gallop out of the way; smash the doors and the ones inside bolt out of the far end ahead of
+// you. When the cars have gone they walk back. Scenery only: nothing to hit. Positions are in the inn's own frame
+// (x across the passage, z along it), like TB.innFrame.
+function th2InnHorses() {
+  const fr = THISTLE.innFrame; if (!fr || !THISTLE.doors) return;
+  const r = lookRand('inn-horses'), H = fr.half, W = fr.wing ? fr.wing[1] : 20, dz0 = THISTLE.doors.position.z, fz = Math.sign(dz0) || -1;
+  const tints = [0xffffff, 0x7a5a42, 0x3a3030, 0xe0d0b8, 0xb08060, 0xffffff, 0x5a4030, 0xd8c8a8, 0x9a7050];
+  const list = [];
+  const add = (kind, x, z, a) => list.push({ kind, home: [x, z, a], x, z, a, mode: 'idle', path: [], spd: 0, t: r() * 9, tint: tints[list.length % tints.length] });
+  if (W < 12) for (const sz of [-5, 0, 5]) add('stable', H + W + 1.6 + r() * 0.8, sz + (r() - 0.5), Math.PI / 2 + (r() - 0.5) * 0.6); // heads out of the stalls
+  for (let i = 0; i < 3; i++) add('front', (i - 1) * 3.4 + (r() - 0.5), dz0 + fz * (4 + r() * 3.5), r() * 6.28);
+  for (let i = 0; i < 3; i++) add('inside', (i - 1) * 2.4, dz0 - fz * (3 + i * 3.2), (fz > 0 ? Math.PI : 0) + (r() - 0.5) * 0.8);
+  const im = new T.InstancedMesh(thGeo(th2HorseParts(false)), thVMat(), list.length), cc = new T.Color();
+  list.forEach((h, i) => im.setColorAt(i, cc.setHex(h.tint)));
+  im.castShadow = true; im.frustumCulled = false; im.userData.dynamic = true; im.userData.th2 = 'inn-horses'; addTo(im);
+  TH2.horses = { list, im, fr, H, W, dz0, fz, doorUp: true, d: new T.Object3D() };
+  th2HorseTick(0);
+}
+function th2HorseTick(dt) {
+  const S = TH2.horses, { list, im, fr, H, W, fz, d } = S, c = Math.cos(fr.ry), s = Math.sin(fr.ry);
+  const toW = (x, z) => [fr.x + x * c + z * s, fr.z - x * s + z * c];
+  // the cars, in the inn's frame
+  const cl = [];
+  if (typeof cars !== 'undefined') for (const o of cars) { if (!o.alive && o.alive !== undefined) continue; const dx = o.pos.x - fr.x, dz = o.pos.z - fr.z; if (dx * dx + dz * dz > 90 * 90) continue; cl.push([dx * c - dz * s, dx * s + dz * c]); }
+  const doorUp = !(typeof TH !== 'undefined' && TH.door && !TH.door.up), smashed = S.doorUp && !doorUp; S.doorUp = doorUp;
+  const exitZ = -fz * 8.5; // the far mouth of the passage
+  for (const h of list) {
+    let near = 1e9, nx = 0, nz = 0;
+    for (const [x, z] of cl) { const dd = Math.hypot(h.x - x, h.z - z); if (dd < near) { near = dd; nx = x; nz = z; } }
+    h.t += dt;
+    if ((h.mode === 'idle' || h.mode === 'back') && (h.kind === 'inside' ? smashed || (near < 12 && Math.abs(nx) < H + 2) : near < 22)) {
+      h.mode = 'run'; h.spd = 11 + (h.home[0] * 7.3 % 1 + 1) % 1 * 3;
+      if (h.kind === 'inside') { const side = h.home[0] < 0 || (h.home[0] === 0 && h.home[1] > 0) ? -1 : 1; // out the far end, then off to one side
+        h.path = [[h.home[0] * 0.6, exitZ - fz * 0.5], [h.home[0] * 0.6 + side * 2, -fz * 26], [side * (H + 10 + Math.abs(h.home[0]) * 2), -fz * (36 + Math.abs(h.home[1]))]]; }
+      else if (h.kind === 'front') { const side = h.x < nx ? -1 : 1; h.path = [[side * (H + 6 + Math.abs(h.home[0])), h.z + fz * 3]]; }
+      else { // stable: away from the car, along the wall (never into it), out past the end of the awning
+        const away = Math.sign(h.z - nz) || 1; h.path = [[H + W + 4.5, h.z + away * 9], [H + W + 7, h.z + away * 20]]; }
+    }
+    if (h.mode === 'run' && !h.path.length) { h.mode = 'rest'; h.t = 0; }
+    if (h.mode === 'rest' && h.t > 4 && near > 34 && (h.kind !== 'inside' || doorUp || near > 60)) {
+      h.mode = 'back'; h.spd = 2.6;
+      h.path = h.kind === 'inside' ? [[0, -fz * 20], [h.home[0] * 0.6, exitZ - fz], [h.home[0], h.home[1]]] : [[h.home[0], h.home[1]]];
+    }
+    if (h.mode === 'back' && !h.path.length) { h.mode = 'idle'; h.spd = 0; }
+    if (h.path.length && dt > 0) {
+      const [tx, tz] = h.path[0], dx = tx - h.x, dz = tz - h.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.9) h.path.shift();
+      else {
+        let da = Math.atan2(dx, dz) - h.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        h.a += Math.max(-1, Math.min(1, da)) * Math.min(1, dt * 7);
+        const v = h.spd * Math.max(0.35, Math.cos(da)), st = Math.min(dd, v * dt);
+        h.x += Math.sin(h.a) * st; h.z += Math.cos(h.a) * st;
+      }
+    } else if (h.mode === 'idle' && dt > 0) { let da = h.home[2] - h.a; da = Math.atan2(Math.sin(da), Math.cos(da)); h.a += da * Math.min(1, dt * 2); }
+  }
+  list.forEach((h, i) => {
+    const [x, z] = toW(h.x, h.z), gal = h.mode === 'run' || h.mode === 'back' ? (h.mode === 'run' ? 13 : 6) : 0;
+    const inside = Math.abs(h.x) < H && Math.abs(h.z) < 8.5;
+    const y = (inside ? fr.y : Math.max(fr.y - 0.5, TH2.gy(x, z))) + (gal ? Math.abs(Math.sin(h.t * gal)) * (h.mode === 'run' ? 0.35 : 0.08) : 0);
+    d.position.set(x, y, z); d.rotation.set(gal ? Math.sin(h.t * gal) * (h.mode === 'run' ? 0.12 : 0.03) : Math.sin(h.t * 0.7 + i) * 0.02, fr.ry + h.a, 0, 'YXZ');
+    d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+}
+
 // tests and tools: what this pass added
-window.__thDetail = { stats: () => TH2.stats };
+window.__thDetail = { stats: () => TH2.stats, horses: () => TH2.horses && TH2.horses.list.map(h => ({ kind: h.kind, mode: h.mode, x: +h.x.toFixed(1), z: +h.z.toFixed(1) })) };
 
 // ===== src/35-look-beach.js =====
 // ---------- Tsunami Beach look pass (Quentin 12-21: "a scenery pass on all levels... backgrounds need a full

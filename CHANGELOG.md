@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B226 · 2026-12-21 · Thistlebridge: big bold flagstones in the courtyard instead of busy cobbles; the Coaching Inn's far wing is now a stable block with an awning and horses that scatter (and bolt when you smash the doors); smaller modelled hay carts hide the weapons
 - B225 · 2026-12-21 · Five funny new vehicles, each with its own weapon: Lorry (Jackknife), Tractor (Hay bales), Bicycle (Bell boost), Horse (Buck kick) and Spaceship (Abducto-beam)
 - B224 · 2026-12-21 · Starport: the giant Earth is gone and boosted cars no longer spit sparks (the flames and blur stay)
 - B223 · 2026-12-21 · Magical Forest is lighter to draw (about 16% fewer draws), and after dark little lantern glows sit under the mushrooms and along the verges with a slightly brighter night, so the cars are easy to see
