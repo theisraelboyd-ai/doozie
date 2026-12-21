@@ -21,7 +21,7 @@ TUNING_RANGES.camClear = {
 // above the road there, side = how far off the middle of the road the camera may be inside it (m);
 // axis = lines up with the opening itself instead of the road (a deep gate on a bend, with open ground in front of it)
 const CAM_COVERS = {
-  thistle: () => (THISTLE.gates || []).map(g => ({ k: g.k, half: 6, under: 20, side: 6, axis: true })), // (the raised portcullis's teeth)
+  thistle: () => (THISTLE.gates || []).map(g => ({ k: g.k, half: 6, under: 20, side: 2, axis: true })), // (the raised portcullis's teeth)
   dunes: () => [{ k: 0, half: 4, under: 14.8, side: 9 }], // the start banner, under the temple gate's lintel
   forest: () => [{ k: 0, half: 3, under: 16.6, side: 7 }].concat(FOREST.hollowLogK != null ? [{ k: FOREST.hollowLogK, half: FOREST.hollowLen / 2 + 1, under: 2 * FOREST.hollowR - 2.6 - 5, side: 5 }] : [], (FOREST.rootArchK || []).map(k => ({ k, half: 2, under: 18, side: 5 }))), // (roots hang from the log's roof, lanterns from the root arches)
   volcano: () => (VOLC.archK != null ? [{ k: VOLC.archK, half: 2, under: VOLC.archH - 0.4, side: 10 }] : []),

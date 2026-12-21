@@ -85,6 +85,20 @@ let FOREST_LIM = [];
 function forestLanes(k) { return FOREST_LIM[k] || [-FOREST.verge, FOREST.verge]; }
 function forestLat(x, z, k) { return (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z; }
 
+// the chase camera's sight lines round the whole lap: returns blocked(x, z, top, r) = something r wide and as tall as
+// top stands between the camera and the cars somewhere on the lap
+TUNING.forestSight = { back: 90, high: 28, low: 14, lag: 45 }; // the camera: this far behind at most, this high, this high near the arches and the log, its turn this far behind the road's (m)
+function forestSightLines() {
+  const C = TUNING.forestSight, F = FOREST, L = [], at = m => Math.round(m / SPACING), covers = (F.rootArchK || []).concat(F.hollowLogK != null ? [F.hollowLogK] : []);
+  for (let k = 0; k < N; k += Math.max(1, at(6))) {
+    const under = covers.some(c => { const d = Math.abs(((k - c + N * 1.5) % N) - N / 2); return d * SPACING < 110; }), h = under ? C.low : C.high;
+    for (const lag of [0, C.lag / 2, C.lag]) { const t = TAN[(k - at(lag) + N) % N]; L.push([P[k].x, P[k].z, -t.x, -t.z, (P[k].y || 0), h]); }
+  }
+  return (x, z, top, r) => L.some(l => {
+    const dx = x - l[0], dz = z - l[1], a = dx * l[2] + dz * l[3]; if (a < 0 || a > C.back + r) return false; // a = this far behind the car
+    return Math.abs(dx * l[3] - dz * l[2]) < r && l[4] + l[5] * Math.min(1, a / C.back) < top;
+  });
+}
 // merge simple parts into one vertex-coloured geometry (critters, trees): [[geometry, colour, Matrix4], ...]
 function forestMerge(parts) {
   const pos = [], nor = [], col = [], c = new T.Color();
@@ -434,6 +448,12 @@ KITS.forest = function (def) {
       const mead = forestIn(nk.i, 'Deer Meadow') >= 0 || inVillage(nk.i); if (mead && nk.d < 110 && rnd2() < 0.9) continue;
       const nearH = Math.hypot(x - hollow.x, z - hollow.z) < 130, y = gH(x, z), s = 0.8 + rnd2() * 0.7 + (nearH ? 0.6 : 0), r = rnd2();
       if (nearH || r < 0.38) PL.push({ x, y, z, s: s * (nearH ? 1.3 : 1), d: nk.d }); else if (r < 0.85) BL.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d }); else BI.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d });
+    }
+    // no tree in the chase camera's way: on a bend it swings wide of the road, and a tree there used to hide every car.
+    // (taken out after planting, so everything else in the forest stays where it was)
+    const sight = forestSightLines(); F.treesCut = 0;
+    for (const [list, wide] of [[PL, 4.6], [BL, 5], [BI, 3]]) {
+      const keep = list.filter(q => !sight(q.x, q.z, q.y + 17 * q.s * 1.4, wide * q.s * 1.4 + 2)); F.treesCut += list.length - keep.length; list.splice(0, list.length, ...keep);
     }
     const inst = (geo, mat, list, colorsOn) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new T.Object3D(); m.count = list.length;
       list.forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s * 1.4); o.rotation.set(0, q.s * 11, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (colorsOn) m.setColorAt(i, c.setHex(0x4f9a3a)); });
