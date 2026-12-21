@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B233 · 2026-12-21 · Tsunami berm U-turn: high look-down camera; Volcano: soft flames on bridges, smooth lava streams, round lava pools
 - B232 · 2026-12-21 · Menu: D-pad left/right changes the track and mode; scrolling tracks is quick (backdrop builds once you stop)
 - B231 · 2026-12-21 · Horse: faster off the road, slower on it, easier pickups, Buck kick fixed
 - B230 · 2026-12-21 · The five funny vehicles get a heavy design pass: the lorry gets a roof fairing, chrome grille, driver and detailed trailer; the tractor gets lugged tyres, a cab, a farmer and a beacon; the bike gets mudguards, a basket and a kitted-out rider; the horse gets a rounder body, bridle and jockey silks; the saucer gets more detail and a bigger alien
