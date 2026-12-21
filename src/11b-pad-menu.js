@@ -26,13 +26,15 @@ function padNavShow(items) {
   return cur;
 }
 // move to the nearest item in that direction, by where things are on screen
-// the lobby moves row by row (cards, then track + mode, then START, then the buttons along the bottom),
-// so down always goes to the next row whatever is nearest on screen
+// the lobby moves row by row (cards, then track, then mode, then START, then the buttons along the bottom),
+// so down always goes to the next row whatever is nearest on screen. On the track and mode pickers
+// left / right change the track / mode itself (Quentin 12-21: no more pressing A to scroll through them).
 function padLobbyRow(key) {
   if (key.startsWith('slot:')) return 0;
-  if (key === '#pickTrack' || key === '#pickMode') return 1;
-  if (key === '#go') return 2;
-  return 3;
+  if (key === '#pickTrack') return 1;
+  if (key === '#pickMode') return 2;
+  if (key === '#go') return 3;
+  return 4;
 }
 function padNavMove(dx, dy) {
   const items = padNavItems(), cur = padNavShow(items); if (!cur) return;
@@ -41,10 +43,12 @@ function padNavMove(dx, dy) {
     let best = null;
     if (dy) {
       // nearest row above / below that has something in it, then the item closest across
-      for (let r = row + dy; r >= 0 && r <= 3 && !best; r += dy) {
+      for (let r = row + dy; r >= 0 && r <= 4 && !best; r += dy) {
         const inRow = items.filter(it => padLobbyRow(it.key) === r); if (!inRow.length) continue;
         const x0 = cx(cur); best = inRow.reduce((a, it) => Math.abs(cx(it) - x0) < Math.abs(cx(a) - x0) ? it : a);
       }
+    } else if (cur.key === '#pickTrack' || cur.key === '#pickMode') {
+      padNavStep(dx, -1); return;
     } else {
       const inRow = items.filter(it => padLobbyRow(it.key) === row).sort((a, b) => cx(a) - cx(b));
       best = inRow[inRow.indexOf(cur) + dx] || null;

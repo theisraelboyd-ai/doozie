@@ -53,10 +53,22 @@ try {
   await page.evaluate(() => { const pad = navigator.getGamepads()[0]; pad.axes[1] = 0; }); await page.waitForTimeout(200);
   f = await focus();
   /pickTrack|pickMode/.test(f || '') ? pass('Stick down reaches the track / mode pickers (' + f + ')') : fail('Stick down went to ' + f);
-  if (f === 'pickMode') { await tap(14); f = await focus(); }
+  if (f === 'pickMode') { await tap(12); f = await focus(); }
   before = await S(); await tap(5); after = await S();
   after.track !== before.track ? pass(`RB on the track picker changes the track (${before.track} -> ${after.track})`) : fail('RB on track picker did nothing');
-  await tap(15); before = await S(); await tap(0); after = await S();
+  before = after; await tap(15); after = await S();
+  after.track !== before.track && (await focus()) === 'pickTrack' ? pass(`D-pad right on the track picker changes the track (${before.track} -> ${after.track})`) : fail('D-pad right on track picker did not change the track');
+  before = after; await tap(14); after = await S();
+  after.track !== before.track ? pass('D-pad left on the track picker goes back a track') : fail('D-pad left on track picker did nothing');
+  // the backdrop only switches once the choice rests, so scrolling through tracks is quick
+  { const r0 = await page.evaluate(() => ({ want: window.__shunt.settings.track, built: window.__shunt.trackId }));
+    const ok = r0.want === 'random' || await page.waitForFunction(w => window.__shunt.trackId === w, r0.want, { timeout: 15000 }).then(() => true, () => false);
+    ok ? pass(`The track behind the menu follows once the picker rests (${r0.built} -> ${r0.want})`) : fail('Menu backdrop never switched to ' + r0.want); }
+  await tap(13); f = await focus();
+  f === 'pickMode' ? pass('D-pad down from the track picker reaches the mode picker') : fail('Below the track picker is ' + f);
+  before = await S(); await tap(15); after = await S();
+  after.mode !== before.mode ? pass('D-pad right on the mode picker changes the mode') : fail('D-pad right on mode picker did nothing');
+  before = after; await tap(0); after = await S();
   after.mode !== before.mode ? pass(`A on the mode picker changes the mode (${before.mode} -> ${after.mode})`) : fail('A on mode picker did nothing (focus ' + await focus() + ')');
   // down to START, down to Settings, open, then B closes it
   await tap(13); f = await focus();
@@ -86,9 +98,9 @@ try {
   await tap(0);
   const picked = await page.evaluate(() => !document.querySelector('#slots > .slot.picking') && window.__shunt.settings.slots[0] === 'pad');
   picked ? pass('A closes the car picker and you keep your car') : fail('A did not close the car picker');
-  // straight down from the left-hand card: track picker, then START (not the buttons in the corner)
-  await tap(13); await tap(13); f = await focus();
-  f === 'go' ? pass('Down, down from the RED card reaches START') : fail('Down, down from the RED card went to ' + f);
+  // straight down from the left-hand card: track picker, mode picker, then START (not the buttons in the corner)
+  await tap(13); await tap(13); await tap(13); f = await focus();
+  f === 'go' ? pass('Down x3 from the RED card reaches START') : fail('Down x3 from the RED card went to ' + f);
   await page.evaluate(() => { const s = window.__shunt.settings; s.slots = ['pad', 'cpu', 'cpu', 'cpu']; s.padOf = [0, null, null, null]; s.track = 'test'; });
 
   await page.evaluate(() => { window.__shunt.settings.mode = 'knockout'; window.__shunt.startMatch(); });

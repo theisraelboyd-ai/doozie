@@ -166,9 +166,17 @@ function cycleTrack(dir = 1) {
   if (netClient) return;
   const ids = [...TRACKS.map(t => t.id), 'random'];
   settings.track = ids[(ids.indexOf(settings.track) + dir + ids.length) % ids.length];
-  if (settings.track !== 'random') buildTrack(settings.track);
+  // the track behind the menu is built only once the choice rests (building one takes a second or more
+  // on the K16, so scrolling through them was very slow); START builds it straight away if it isn't yet
+  clearTimeout(menuTrackTimer);
+  if (settings.track !== 'random') menuTrackTimer = setTimeout(() => {
+    if (state === 'menu' && settings.track !== 'random' && (!curTrack || curTrack.id !== settings.track)) buildTrack(settings.track);
+  }, TUNING.menu.buildDelay * 1000);
   buildMenu();
 }
+let menuTrackTimer = 0;
+TUNING.menu = { buildDelay: 1.2 }; // s the track picker must rest before the backdrop switches
+TUNING_RANGES.menu = { buildDelay: [0, 4, 0.1, 'Menu backdrop wait (s)'] };
 document.getElementById('btnCreatures').onclick = () => { const o = ['off', 'own', 'anywhere']; settings.creatures = o[(o.indexOf(settings.creatures) + 1) % 3]; buildMenu(); };
 document.getElementById('btnWeapons').onclick = () => { settings.weapons = !settings.weapons; buildMenu(); };
 document.getElementById('btnSound').onclick = () => { audio(); settings.sound = SOUND_ORDER[(SOUND_ORDER.indexOf(settings.sound) + 1) % 3]; applySoundSetting(); try { localStorage.setItem('doozie-sound', settings.sound); } catch (e) {} audio(); sfx('ui.select'); buildMenu(); };
