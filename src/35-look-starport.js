@@ -67,7 +67,7 @@ function lookSpDress(def) {
     sg.setAttribute('color', new T.Float32BufferAttribute(cc, 3));
     es.add(new T.Mesh(sg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
     for (const [x, y, z, col, r] of [[60, 40, -40, 0xffffff, 9], [-50, 20, 60, 0x3ee6ff, 14], [20, -30, 70, 0xff4fa0, 12]]) { const s = new T.Mesh(new T.SphereGeometry(r, 12, 8), new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(3) })); s.position.set(x, y, z); es.add(s); }
-    LOOK_SP.env = new T.PMREMGenerator(renderer).fromScene(es, 0.02).texture;
+    if (LOOK_SP.env) LOOK_SP.env.dispose(); { const pm = new T.PMREMGenerator(renderer); LOOK_SP.env = pm.fromScene(es, 0.02).texture; pm.dispose(); } // (one at a time: each visit made a new one and kept the old)
   }
   curTrack.env = LOOK_SP.env;
   // the deck plating: a touch more metal so it picks up the space reflections
@@ -108,10 +108,12 @@ function lookSpDress(def) {
   if (TUNING.spScenery.tiles && S.ring) {
     const ld = new T.TextureLoader(), base = 'models/starport/';
     ld.load(base + 'floor.jpg', t => { if (curTrack.id !== 'starport') return t.dispose();
+      const tt = LOOK_SP.tileTex || (LOOK_SP.tileTex = {}); if (tt.floor && tt.floor !== t) tt.floor.dispose(); tt.floor = t; // (each visit loads them again: let the last visit's go, 12-21 memory leak)
       t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
       t.repeat.set(Math.round(2 * Math.PI * HALO.R / 200), HALO.width / 100); // (one tile = 200 m round the ring by 100 m across)
-      for (const o of floorMeshes) { o.material.map = t; o.material.color.setScalar(TUNING.spScenery.floorGain); o.material.needsUpdate = true; } LOOK_SP.tiles.floor = true; });
+      for (const o of floorMeshes) { if (o.material.map && o.material.map !== t) o.material.map.dispose(); o.material.map = t; o.material.color.setScalar(TUNING.spScenery.floorGain); o.material.needsUpdate = true; } LOOK_SP.tiles.floor = true; });
     ld.load(base + 'wall.jpg', t => { if (curTrack.id !== 'starport') return t.dispose();
+      const tt = LOOK_SP.tileTex || (LOOK_SP.tileTex = {}); if (tt.wall && tt.wall !== t) tt.wall.dispose(); tt.wall = t;
       t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.anisotropy = 8;
       const wallM = new T.MeshBasicMaterial({ map: t, side: T.DoubleSide, fog: false, color: new T.Color().setScalar(TUNING.spScenery.wallGain) });
       const n = Math.round(2 * Math.PI * HALO.R / 120); // (one tile = 120 m along, the wall's full 68 m tall)

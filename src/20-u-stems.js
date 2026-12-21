@@ -154,7 +154,7 @@ if (MUSIC_PRELOAD) {
     const lob = stems.manifest && stems.manifest.songs.lobby, f = lob && lob.stems && stemBytes.get(stemUrl(Object.values(lob.stems)[0]));
     const done = !!stems.manifest && (!lob || (f && (f.done || f.failed)));
     if (done || musicLoading.skip || performance.now() - bootT0 > 20000) { musicLoadingHide(); return; }
-    if (performance.now() - bootT0 > 300) musicLoadingShow('Loading the music…', stemsProgress(['lobby']));
+    if (performance.now() - bootT0 > 300) musicLoadingShow('Welcome to Doozie! Loading, please wait…', stemsProgress(['lobby']));
     setTimeout(boot, 100);
   };
   boot();
@@ -168,7 +168,7 @@ if (MUSIC_PRELOAD) {
     const songs = [...new Set(pick.map(t => THEME_SONG[t.theme] || 'bright'))];
     const args = arguments, self = this;
     musicLoading.busy = true;
-    musicLoadingWait(songs, 'Loading the music…', 15, () => { musicLoading.busy = false; baseStart.apply(self, args); });
+    musicLoadingWait(songs, 'Welcome to Doozie! Loading, please wait…', 15, () => { musicLoading.busy = false; baseStart.apply(self, args); });
   };
 }
 const stemsBaseMusicTick = musicTick;

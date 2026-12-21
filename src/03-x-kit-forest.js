@@ -26,7 +26,7 @@ const FOREST = {
   lionLip: 150, lionH: 2.6, lionLen: 10,          // Lion Rock (the flat top ends at 150 m)
   hollowWh: { at: 100, n: 4, len: 18, h: 0.7 },  // Firefly Hollow
   oakR: 150, cutFrom: 0.22, cutTo: 0.78,          // Great Oak Bend: the bend's radius, where the inside opens
-  herds: [['Deer Meadow', 210], ['Lion Rock', 45]], // deer herds gallop across here
+  herdPlan: [['Deer Meadow', 210], ['Lion Rock', 45]], // deer herds gallop across here
   S: {}, L: 0,
 };
 TRACKS.push({
@@ -534,7 +534,7 @@ KITS.forest = function (def) {
     const mk = (kind, x, z, herd) => deer.push({ kind, x, z, hx: x, hz: z, vx: 0, vz: 0, face: rnd2() * 6, h: 0, vy: 0, s: kind === 'fawn' ? 1.05 : 1.5, herd, ph: rnd2() * 6 });
     for (let q = 0; q < 300 && deer.filter(d => d.herd == null).length < 12; q++) { const d = 30 + rnd2() * 250, sd = rnd2() < 0.5 ? -1 : 1, p = spot('Deer Meadow', d, sd * (F.verge + 10 + rnd2() * 30)); const r = deer.length % 4; mk(r === 0 ? 'stag' : r === 3 ? 'fawn' : 'doe', p.x, p.z, null); }
     F.herds = F.herds || [];
-    F.herds = FOREST.herds.map(([name, at], hi) => { const k = kAt(sec(name).from + at), list = [];
+    F.herds = FOREST.herdPlan.map(([name, at], hi) => { const k = kAt(sec(name).from + at), list = [];
       for (let q = 0; q < 8; q++) { const r = q % 4; mk(r === 0 ? 'stag' : r === 3 ? 'fawn' : 'doe', P[k].x, P[k].z, hi); list.push(deer[deer.length - 1]); list[list.length - 1].off = { a: (rnd2() - 0.5) * 26, l: (rnd2() - 0.5) * 16, sp: 0.9 + rnd2() * 0.2 }; }
       return { k, name, at, list, t: -1, dir: 1, lap: -1 }; });
     for (const kind of ['stag', 'doe', 'fawn']) { const list = deer.filter(d => d.kind === kind), m = new T.InstancedMesh(G[kind], vc, Math.max(1, list.length)); m.count = list.length; m.castShadow = true; m.userData.dynamic = true; m.frustumCulled = false; addTo(m); F.live.deer.push({ list, m }); }
