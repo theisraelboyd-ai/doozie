@@ -335,7 +335,7 @@ KITS.volcano = function (def) {
   }
 
   // ---- the road: basalt tarmac, orange / black kerbs ----
-  const cRoad = new T.Color(0x34302f), cVerge = new T.Color(0x5b4a40), cOrange = new T.Color(0xff6a1f), cBlack = new T.Color(0x151212), cLine = new T.Color(0xe9dccb);
+  const cRoad = new T.Color(0x3d3a3b), cVerge = new T.Color(0x5b4a40), cOrange = new T.Color(0xff6a1f), cBlack = new T.Color(0x151212), cLine = new T.Color(0xe9dccb);
   const kerb = (k, i) => ((i >> 1) % 2 ? cOrange : cBlack);
   const cWood = new T.Color(0x7a5532), cWood2 = new T.Color(0x5c3d22);
   const plank = (k, i) => ((i >> 0) % 3 ? cWood : cWood2);
@@ -344,9 +344,9 @@ KITS.volcano = function (def) {
   const rb = (k0, k1, a, b, y, col) => volRibbon(k0, k1, k => clip(k, a(k)), k => clip(k, b(k)), y, col);
   const road = (k0, k1, grp) => {
     grp.add(rb(k0, k1, k => -(ROAD_W + SH[k]), k => ROAD_W + SH[k], 0, (k, i) => (rick(k) ? plank(k, i) : cVerge)));
-    grp.add(rb(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, (k, i) => (rick(k) ? plank(k, i) : cRoad)));
-    grp.add(rb(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
-    grp.add(rb(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i))));
+    grp.add(crispStrip(rb(k0, k1, () => -ROAD_W, () => ROAD_W, 0.03, (k, i) => (rick(k) ? plank(k, i) : cRoad))));
+    grp.add(crispStrip(rb(k0, k1, () => ROAD_W - 0.9, () => ROAD_W, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i)))));
+    grp.add(crispStrip(rb(k0, k1, () => -ROAD_W, () => -ROAD_W + 0.9, 0.06, (k, i) => (rick(k) ? plank(k, i) : kerb(k, i)))));
     grp.add(volRibbon(k0, k1, () => -0.2, () => 0.2, 0.05, (k, i) => ((i >> 2) % 2 ? cRoad : cLine)));
   };
   // everything but the bridge is solid road; the bridge is its own group so it can shudder while it erupts
@@ -471,7 +471,7 @@ KITS.volcano = function (def) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals();
-    const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.8 })); m.receiveShadow = true; addTo(m);
+    const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.8 })); m.receiveShadow = true; addTo(crispStrip(m));
   }
   // the eruption bridge: low steel rails
   for (let i = br0; i <= br1u; i += 3) {

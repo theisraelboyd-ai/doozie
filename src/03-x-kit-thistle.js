@@ -191,7 +191,11 @@ KITS.thistle = function (def) {
     const cBand = new T.Color(0x7db94f), cTown = new T.Color(0x8d7d63), cRock = new T.Color(0x7d6d58), cBed = new T.Color(0x6b6250), c = new T.Color();
     let hint = 0;
     for (let v = 0; v < pos.count; v++) {
-      const x = pos.getX(v), z = pos.getZ(v), td = thTownD(x, z);
+      let x = pos.getX(v), z = pos.getZ(v); const td = thTownD(x, z);
+      { // the gorge's top and bottom edges: grid corners near them slide onto the line, so the banks run smooth instead of in saw teeth
+        const r0 = thRiverDist(x, z), to = Math.abs(r0 - TB.GORGE - 8) < 5 ? TB.GORGE + 8 : Math.abs(r0 - TB.GORGE + 4) < 5 ? TB.GORGE - 4 : 0;
+        if (to) { const e = 0.5, gx = (thRiverDist(x + e, z) - r0) / e, gz = (thRiverDist(x, z + e) - r0) / e, gl = Math.hypot(gx, gz); if (gl > 0.3) { x += gx / gl * (to - r0); z += gz / gl * (to - r0); pos.setX(v, x); pos.setZ(v, z); } }
+      }
       // nearest sample, starting from the last one (neighbouring vertices are close)
       let bk = hint, bd = 1e18;
       for (let k = 0; k < N; k += 6) { const d = (x - P[k].x) ** 2 + (z - P[k].z) ** 2; if (d < bd) { bd = d; bk = k; } }
@@ -223,11 +227,13 @@ KITS.thistle = function (def) {
   waterNormal = makeWaterNormal(30);
   {
     const wm = new T.MeshStandardMaterial({ color: 0x2f7fa8, roughness: 0.1, metalness: 0.1, normalMap: waterNormal, normalScale: new T.Vector2(0.4, 0.4) });
+    if (typeof lookWater === 'function' && settings.gfx !== 'low') { wm.normalMap = null; lookWater(wm, { deep: 0.35, flow: [0.6, 0.3] }); }
     const R = TB.RIVER, pos = [], idx = [];
     const rc = new T.CatmullRomCurve3(R.map(([x, z]) => new T.Vector3(x, 0, z))), pts = rc.getSpacedPoints(80);
     pts.forEach((p, i) => { const q = pts[Math.min(pts.length - 1, i + 1)], o = pts[Math.max(0, i - 1)], tx = q.x - o.x, tz = q.z - o.z, l = Math.hypot(tx, tz) || 1, nx = -tz / l, nz = tx / l;
       pos.push(p.x + nx * 9, -13.2, p.z + nz * 9, p.x - nx * 9, -13.2, p.z - nz * 9); if (i < pts.length - 1) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); } });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g.setAttribute('uv', new T.Float32BufferAttribute(pts.flatMap(() => [0, 0.5, 1, 0.5]), 2)); // (across the river, for lookWater)
     const w = new T.Mesh(g, wm); w.material.side = T.DoubleSide; w.userData.dynamic = true; addTo(w);
     const pond = new T.Mesh(new T.CircleGeometry(TB.POND[2] - 4, 32), wm); pond.rotation.x = -Math.PI / 2; pond.position.set(TB.POND[0], -13.2, TB.POND[1]); pond.userData.dynamic = true; addTo(pond);
   }
@@ -238,8 +244,9 @@ KITS.thistle = function (def) {
   const laneKind = k => IN_TOWN[k] ? KD.flag : onBridge(k) ? KD.stone : KD.dirt;
   const rib = m => { if (KD.dirt) { thSetKind(m.geometry, i => laneKind(Math.floor(i / 2) % N)); LK(m.material, 0); } return m; };
   rib(ribbon(k => -TB.HALF, k => TB.HALF, 0.05, k => IN_TOWN[k] ? cFlag : onBridge(k) ? cStone : cLane));
-  for (const s of [-1, 1]) rib(ribbon(k => s * 3.5, k => s * 6, 0.07, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut));
-  for (const s of [-1, 1]) rib(ribbon(k => s * (TB.HALF - 0.8), k => s * TB.HALF, 0.08, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut)); // edge lines
+  const soft = KD.dirt && typeof thSoftStrip === 'function' && settings.gfx !== 'low' ? thSoftStrip : null; // (12-21: worn, ragged ruts and edges; Low keeps the plain strips)
+  for (const s of [-1, 1]) { const m = rib(ribbon(k => s * (soft ? 2.9 : 3.5), k => s * (soft ? 6.6 : 6), 0.07, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut, !!soft)); if (soft) soft(m, 2.9, 6.6, 1.3); }
+  for (const s of [-1, 1]) { const m = rib(ribbon(k => s * (TB.HALF - (soft ? 1.5 : 0.8)), k => s * (TB.HALF + (soft && !IN_TOWN[k] && !onBridge(k) ? 1.6 : 0)), 0.08, k => IN_TOWN[k] ? cFlagD : onBridge(k) ? cStone : cRut, !!soft)); if (soft) soft(m, TB.HALF - 1.5, TB.HALF + 1.6, 1.2); } // edge lines
   // marker posts along both lane edges out in the country (white with a red top), so the way is always clear
   {
     const post = [], top = [];

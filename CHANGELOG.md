@@ -4,6 +4,8 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B241 · 2026-12-21 · Bigfoot furry model with slow walk + head turn; horse speed bug + canter, lorry smoke; Starport smooth jump arcs + plated scenery; no black flashes on Fancy; Beach funfair/verges/people; Volcano brighter dusk + kerbs; moving water on Dunes/Thistle/Forest
+- B240 · 2026-12-21 · Easier phone driving: GO, FIRE and BOOST under one thumb, tilt or thumb steering, double tap to fire, always landscape
 - B239 · 2026-12-21 · Sunfall Dunes: computer cars never aim across a dune bank, and back out if they get stuck
 - B238 · 2026-12-21 · Volcano Run loads much faster on the K16 (look shaders split so Windows compiles each in a moment)
 - B237 · 2026-12-21 · No more mid-race pauses on Fancy (Dunes pyramid): warm-up prepares the exact shaders Fancy draws with; loading bar keeps moving
