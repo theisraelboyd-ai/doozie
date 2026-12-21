@@ -401,9 +401,7 @@
    "voices/sarge-win-3.mp3"
   ],
   "boost": [
-   "fx/boost-1.mp3",
-   "fx/boost-2.mp3",
-   "fx/boost-3.mp3"
+   "fx/boost-1.mp3"
   ],
   "cheer": [
    "fx/cheer-1.mp3",

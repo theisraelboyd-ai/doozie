@@ -565,177 +565,160 @@
   "effects": {
     "explode": {
       "name": "Explosion",
-      "prompt": "realistic close explosion, sharp punchy blast with a deep thump, metal debris clattering down, film sound effect, dry close-mic recording, no reverb, no echo",
+      "prompt": "realistic close explosion, sharp punchy blast with a deep thump, metal debris clattering down, film sound effect",
       "secs": 2.5,
       "done": true
     },
     "explode.big": {
       "name": "Big explosion",
-      "prompt": "huge realistic explosion, massive deep boom, shockwave and long rolling rumble, debris raining down, cinematic film sound effect, dry close-mic recording, no reverb, no echo",
+      "prompt": "huge realistic explosion, massive deep boom, shockwave and long rolling rumble, debris raining down, cinematic film sound effect",
       "secs": 3,
       "done": true
     },
     "ko.smash": {
       "name": "Knock-out crash",
-      "prompt": "realistic car crash, heavy metal impact and crunch, glass shattering, parts scraping and settling, dry close-mic recording, no reverb, no echo",
+      "prompt": "realistic car crash, heavy metal impact and crunch, glass shattering, parts scraping and settling",
       "secs": 2.5,
       "done": true
     },
     "ko.fall": {
       "name": "Fall off the track",
-      "prompt": "car tumbling off a cliff, wind rushing past, then a distant heavy metal crash far below, dry close-mic recording, no reverb, no echo",
+      "prompt": "car tumbling off a cliff, wind rushing past, then a distant heavy metal crash far below",
       "secs": 3,
       "done": true
     },
     "ko.splash": {
       "name": "Splash into the sea",
-      "prompt": "car plunging into the sea, heavy deep splash, water rushing in, bubbling, dry close-mic recording, no reverb, no echo",
+      "prompt": "car plunging into the sea, heavy deep splash, water rushing in, bubbling",
       "secs": 2.5,
       "done": true
     },
     "cheer": {
       "name": "Crowd cheer",
-      "prompt": "excited stadium crowd cheering and clapping, roar of applause, joyful, dry close-mic recording, no reverb, no echo",
+      "prompt": "excited stadium crowd cheering and clapping, roar of applause, joyful",
       "secs": 3,
       "done": true
     },
     "tsunami.hit": {
       "name": "Tsunami hit",
-      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water, realistic, dry close-mic recording, no reverb, no echo",
+      "prompt": "massive ocean wave crashing onto a beach, enormous deep roar, spray and churning water, realistic",
       "secs": 4,
       "done": true
     },
     "volcano.erupt": {
       "name": "Volcano eruption",
-      "prompt": "realistic volcano eruption, huge deep explosive boom, rumbling ground, rocks falling, hissing lava, dry close-mic recording, no reverb, no echo",
+      "prompt": "realistic volcano eruption, huge deep explosive boom, rumbling ground, rocks falling, hissing lava",
       "secs": 5,
       "done": true
     },
     "ship.flyby": {
       "name": "Spaceship fly-by",
-      "prompt": "large spaceship flying low overhead, deep powerful engine roar with doppler whoosh, film sound effect, dry close-mic recording, no reverb, no echo",
+      "prompt": "large spaceship flying low overhead, deep powerful engine roar with doppler whoosh, film sound effect",
       "secs": 2.5,
       "done": true
     },
     "fire.missile": {
       "name": "Missile launch",
-      "prompt": "rocket launching, sharp ignition burst and fiery hissing whoosh into the distance, realistic, dry close-mic recording, no reverb, no echo",
+      "prompt": "rocket launching, sharp ignition burst and fiery hissing whoosh into the distance, realistic",
       "secs": 2.5,
       "done": true
     },
     "boost": {
       "name": "Turbo boost",
-      "prompt": "race car turbo boost, engine surge with roaring exhaust and turbo whistle, short, dry close-mic recording, no reverb, no echo",
-      "secs": 2.5,
+      "prompt": "Motorbike engine high growl acceleration quickly",
+      "secs": 1.5,
       "done": true
     },
     "pickup": {
       "name": "Crate pickup",
-      "prompt": "heavy metal case latch snapping open with a bright mechanical click and shimmer, game pickup, dry close-mic recording, no reverb, no echo",
+      "prompt": "heavy metal case latch snapping open with a bright mechanical click and shimmer, game pickup",
       "secs": 1.5,
       "done": true
     },
     "fire.homing": {
       "name": "Homing missile launch",
-      "prompt": "guided missile launch, short electronic lock-on chirp then a rocket ignition and whoosh, realistic film sound effect, dry close-mic recording, no reverb, no echo",
-      "secs": 2.5,
-      "done": true
+      "prompt": "short electronic lock-on beep then a rocket ignition and whoosh, realistic film sound effect",
+      "secs": 2.5
     },
     "homing.lock": {
       "name": "Homing lock-on",
-      "prompt": "targeting system locking on, fast rising electronic beeps ending in a solid lock tone, military cockpit, dry close-mic recording, no reverb, no echo",
-      "secs": 1.2,
-      "done": true
+      "prompt": "targeting system locking on, rapid sonar beeps ending in a solid lock tone, military cockpit",
+      "secs": 1.2
     },
     "fire.gun": {
       "name": "Machine gun",
-      "prompt": "short machine gun burst, rapid realistic gunfire with shell casings tinkling, dry close-mic recording, no reverb, no echo",
-      "secs": 1.5,
-      "done": true
+      "prompt": "short machine gun burst, rapid realistic gunfire with shell casings tinkling",
+      "secs": 2
     },
     "fire.flame": {
       "name": "Flamethrower",
-      "prompt": "flamethrower burst, roaring whoosh of fire with crackling flames, dry close-mic recording, no reverb, no echo",
-      "secs": 2,
-      "done": true
+      "prompt": "flamethrower burst, roaring whoosh of fire with crackling flames",
+      "secs": 2
     },
     "fire.shell": {
       "name": "Mortar launch",
-      "prompt": "mortar firing, deep hollow thump as a shell launches, then a faint whistle, dry close-mic recording, no reverb, no echo",
-      "secs": 1.5,
-      "done": true
+      "prompt": "mortar firing, deep hollow thump as a shell launches out a pipe, then a faint whistle",
+      "secs": 5
     },
     "fire.nuke": {
       "name": "Super bomb whistle",
-      "prompt": "long bomb whistle falling from high up, descending pitch, building tension, dry close-mic recording, no reverb, no echo",
-      "secs": 3,
-      "done": true
+      "prompt": "long bomb whistle falling from high up, descending polyphonic pitch, building tension",
+      "secs": 3
     },
     "fire.swarm": {
       "name": "Missile swarm",
-      "prompt": "volley of small rockets launching in quick succession, several hissing whooshes, dry close-mic recording, no reverb, no echo",
-      "secs": 2.5,
-      "done": true
+      "prompt": "volley of small rockets launching in quick succession, several hissing whooshes",
+      "secs": 2
     },
     "fire.oil": {
       "name": "Oil slick",
-      "prompt": "thick oil glugging out of a can and splattering onto the road, dry close-mic recording, no reverb, no echo",
-      "secs": 1.5,
-      "done": true
+      "prompt": "thick oil glugging out of a can, blub, blub, blub",
+      "secs": 3
     },
     "fire.mine": {
       "name": "Drop a mine",
-      "prompt": "heavy metal disc dropped onto the road with a clunk, then a short arming beep, dry close-mic recording, no reverb, no echo",
-      "secs": 1.2,
-      "done": true
+      "prompt": "Briefcase closing with a metallic click followed by a short arming beep",
+      "secs": 1.2
     },
     "fire.drum": {
       "name": "Drum bomb",
-      "prompt": "metal barrel dropped onto the road and rolling, with a fizzing fuse, dry close-mic recording, no reverb, no echo",
-      "secs": 2,
-      "done": true
+      "prompt": "metal barrel dropped onto the road followed by a hissing sound of compressed air",
+      "secs": 2.5
     },
     "fire.shock": {
       "name": "Shockwave",
-      "prompt": "powerful shockwave blast, deep pulse thump with crackling electricity, dry close-mic recording, no reverb, no echo",
-      "secs": 2,
-      "done": true
+      "prompt": "Rapid blast to silence, then a huge shockwave blast from a large explosion",
+      "secs": 4
     },
     "fire.shield": {
       "name": "Shield on",
-      "prompt": "energy force field powering up, rising hum and shimmer, dry close-mic recording, no reverb, no echo",
-      "secs": 1.5,
-      "done": true
+      "prompt": "energy force field powering up, rising hum and shimmer",
+      "secs": 2.5
     },
     "shield.pop": {
       "name": "Shield deflect",
-      "prompt": "energy force field deflecting a hit, sharp electric zap and ring, dry close-mic recording, no reverb, no echo",
-      "secs": 1,
-      "done": true
+      "prompt": "energy force field deflecting a hit, sharp electric zap and ring",
+      "secs": 2
     },
     "fire.ram": {
       "name": "Ram boost",
-      "prompt": "car ramming boost, sudden engine roar and heavy rushing whoosh, dry close-mic recording, no reverb, no echo",
-      "secs": 2,
-      "done": true
+      "prompt": "car ramming boost, sudden engine roar and heavy rushing whoosh",
+      "secs": 2
     },
     "punch": {
       "name": "Side punch hit",
-      "prompt": "heavy spring-loaded punch hitting a car door, solid metal thud and spring twang, dry close-mic recording, no reverb, no echo",
-      "secs": 1,
-      "done": true
+      "prompt": "heavy spring-loaded punch hitting a car door with a spring boing",
+      "secs": 2
     },
     "punch.miss": {
       "name": "Side punch miss",
-      "prompt": "fast spring whoosh swinging through empty air, dry close-mic recording, no reverb, no echo",
-      "secs": 0.8,
-      "done": true
+      "prompt": "spring whoosh swinging through empty air",
+      "secs": 2
     },
     "sky.rocket": {
       "name": "Rocket into the sky",
-      "prompt": "rocket launching straight up into the sky, roaring hiss fading away, dry close-mic recording, no reverb, no echo",
-      "secs": 2,
-      "done": true
+      "prompt": "rocket launching straight up into the sky, roaring hiss fading away",
+      "secs": 2
     }
   }
 }

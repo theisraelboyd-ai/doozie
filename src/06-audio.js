@@ -18,14 +18,14 @@ TUNING.sound = {
   skids: 1,      // tyre squeal level
   reverb: 0.16,  // how much room the effects sit in
   duck: 0.55,    // how far the music dips under knock-outs and explosions (0 = never)
-  boost: 0.7,    // boost (X) whoosh level. Quentin 12-21: the recorded boost was "really annoying", so it's a soft code-built whoosh now
-  boostRec: 0,   // 1 = play the old recorded boost files again instead
+  boost: 0.7,    // level of the code-built boost whumf (only heard with boostRec 0)
+  boostRec: 1,   // 1 = Quentin's recorded boost (12-21 remake: motorbike growl); 0 = the code-built whumf
 };
 TUNING_RANGES.sound = {
   master: [0.2, 3, 0.05, 'Sound: overall level'], music: [0, 2, 0.05, 'Sound: music level'], sfx: [0, 2, 0.05, 'Sound: effects level'],
   engines: [0, 2.5, 0.05, 'Sound: engines'], engineTone: [400, 5000, 50, 'Sound: engine brightness'], engineBass: [0, 15, 0.5, 'Sound: engine bass (dB)'], blipEvery: [0, 20, 0.5, 'Sound: revs and pops every (s)'], skids: [0, 2.5, 0.05, 'Sound: tyre squeal'], reverb: [0, 0.6, 0.01, 'Sound: room echo'], swell: [1, 2, 0.05, 'Sound: music lift when quiet'], swellQuiet: [2, 30, 1, 'Sound: quiet seconds before music lifts'],
   duck: [0, 1, 0.05, 'Sound: music dips under big hits'],
-  boost: [0, 2, 0.05, 'Sound: boost whoosh level'], boostRec: [0, 1, 1, 'Sound: old recorded boost (1 = on)'],
+  boost: [0, 2, 0.05, 'Sound: boost whoosh level'], boostRec: [0, 1, 1, 'Sound: recorded boost (1) or code-built whumf (0)'],
 };
 let actx = null, sfxBus = null, musicBus = null, masterBus = null, musicFilt = null, musicDuck = null, verbSend = null, musicVerbSend = null, dryBus = null;
 function audioGraph(ctx) {
@@ -389,8 +389,8 @@ function sfxFilesLoad() {
   }).catch(() => {});
 }
 const SFX_BIG = /^(ko\.|explode|tsunami|volcano\.erupt|round\.win|match\.win|team\.win|space\.fall|cheer)/;
-// recorded files that come out too hot next to the rest (Quentin 12-18: the boost 'scream' is way too loud)
-const SAMPLE_GAIN = { boost: 0.15, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7, explode: 0.55, 'explode.big': 0.6, 'ko.smash': 0.55, 'ko.fall': 0.45, 'ko.splash': 0.55, 'fire.nuke': 0.7 }; // Quentin 12-18: explosions and falls too loud
+// recorded files that come out too hot next to the rest (Quentin 12-18: the boost 'scream' is way too loud; the 12-21 growl is louder still, so 0.1)
+const SAMPLE_GAIN = { boost: 0.1, 'fire.ram': 0.5, 'fire.missile': 0.7, 'fire.homing': 0.7, pickup: 0.7, explode: 0.55, 'explode.big': 0.6, 'ko.smash': 0.55, 'ko.fall': 0.45, 'ko.splash': 0.55, 'fire.nuke': 0.7 }; // Quentin 12-18: explosions and falls too loud
 function sfxSample(name, t, out, k) {
   const list = sfxFiles.bufs.get(name); if (!list || !list.length) return false;
   const s = actx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)];
