@@ -31,6 +31,7 @@ TUNING.thistle = {
   gardenAi: 0.4,    // share of computer cars that take the garden road
   grace: 150,       // in the courtyard nobody is knocked out for being off screen or behind unless this far behind (m)
   stallSlow: 0.86,  // speed kept smashing through a market stall
+  cartSize: 1.2,    // the hay carts that hide the good weapons, x their real size (Quentin 12-21: smaller, more detailed)
 };
 TUNING_RANGES.thistle = {
   cobbleTop: [15, 40, 1, 'Thistlebridge: top speed on the cobbles'],
@@ -53,6 +54,7 @@ TUNING_RANGES.thistle = {
   gardenAi: [0, 1, 0.05, 'Thistlebridge: computer cars taking the garden road'],
   grace: [0, 400, 10, 'Thistlebridge: courtyard knock-out protection (m behind)'],
   stallSlow: [0.3, 1, 0.02, 'Thistlebridge: speed kept smashing a stall'],
+  cartSize: [0.6, 2.5, 0.05, 'Thistlebridge: hay cart size (new round)'],
 };
 // the church bell: a deep FM bell with a hum under it
 SFX['thistle.bell'] = { v: 0.9, gap: 0.4, f(t, o) { aBell(196, t, 3.2, 0.32, o, 2.76, 3.2); aBell(392, t + 0.005, 2.2, 0.12, o, 3.1, 1.6); aBell(98, t, 3.6, 0.18, o, 2.0, 1.2); } };
@@ -99,11 +101,11 @@ edgeCheck = function (car, dt) {
   const fr = TB.innFrame;
   if (fr && Math.abs(x - fr.x) < 45 && Math.abs(z - fr.z) < 45) {
     const dx = x - fr.x, dz = z - fr.z, c = Math.cos(fr.ry), s = Math.sin(fr.ry), lx = dx * c - dz * s, lz = dx * s + dz * c, ax = Math.abs(lx), az = Math.abs(lz);
-    const H = fr.half, R = 1.2; // (car radius)
-    if (az < 8 + R && ax > H - 0.4 && ax < H + 20 + R) {
+    const H = fr.half, R = 1.2, W = fr.wing ? fr.wing[lx < 0 ? 0 : 1] : 20; // (car radius; each wing's length out from the arch)
+    if (az < 8 + R && ax > H - 0.4 && ax < H + W + R) {
       const sx = Math.sign(lx) || 1, sz = Math.sign(lz) || 1;
       let pen = 8 + R - az, nx = s * sz, nz = c * sz; // out of the front or back
-      if (H + 20 + R - ax < pen) { pen = H + 20 + R - ax; nx = c * sx; nz = -s * sx; } // out of the far end
+      if (H + W + R - ax < pen) { pen = H + W + R - ax; nx = c * sx; nz = -s * sx; } // out of the far end
       if (ax - (H - 0.4) < pen) { pen = ax - (H - 0.4); nx = -c * sx; nz = s * sx; } // back into the passage
       thWall(car, nx, nz, pen); return;
     }
@@ -222,6 +224,12 @@ function thLootProp(town) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b(0x5a3a22, sx * 3.3, 0, sz * 1.4, 0.25, 3.6, 0.25);
     b(0xc62828, 0, 3.6, 0, 7.6, 0.5, 3.6); b(0xf5f5f5, 0, 4.1, 0, 7.6, 0.4, 3.0);
     for (let i = 0; i < 3; i++) b(0xb98a52, -2.2 + i * 2.2, 1.2, 0, 1.5, 1.3, 1.5);
+  } else if (typeof thGeo === 'function' && TUNING.thistleLook && TUNING.thistleLook.on && settings.gfx !== 'low') {
+    // a two-wheeled farm cart heaped with hay, roped down, a pitchfork stuck in the top (Quentin 12-21: smaller and
+    // more detailed). Modelled at its real size (about 2.4 x 4.4 m) and shrunk back against the hideout size up-scale.
+    const m = new T.Mesh(thCartGeo || (thCartGeo = thGeo(thCartParts())), thVMat()); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    g.scale.setScalar(TUNING.thistle.cartSize / ((typeof TUNING.pickups !== 'undefined' && TUNING.pickups.hideScale) || 1));
+    g.userData.burst = [0xe6c36a, 0xd4b058, 0x7a5232, 0xf0d27f];
   } else { // a hay cart
     b(0x7a5232, 0, 0.9, 0, 3.2, 1.2, 5.6);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const w = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, 0.35, 12), M(0x4a3424)); w.rotation.z = Math.PI / 2; w.position.set(sx * 1.75, 0.9, sz * 1.8); g.add(w); }
@@ -229,6 +237,42 @@ function thLootProp(town) {
     b(0x6b4a2a, 0, 1.1, 3.8, 0.25, 0.25, 2.4);
   }
   return g;
+}
+let thCartGeo = null;
+function thCartParts() {
+  const G = TH_G, B = G.box, K = TH_LOOK.K, P2 = [], add = (geo, c, p, s, r, k) => P2.push([geo, c, p, s, r || null, k]);
+  const WD = 0x7a5232, WD2 = 0x5e3e24, IRON = 0x2b2622, HAY = 0xe0bd62, HAY2 = 0xcfa64e, HAY3 = 0xeed58a;
+  // the bed, plank sides with stakes, the tailboard
+  add(B, WD2, [0, 1.05, 0], [2.2, 0.14, 4.0], null, K.wood);
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) add(B, i % 2 ? WD : 0x845a38, [sx * 1.08, 1.27 + i * 0.24, 0], [0.07, 0.2, 4.0], null, K.wood);
+    for (let i = 0; i < 4; i++) add(B, WD2, [sx * 1.14, 1.45, -1.8 + i * 1.2], [0.1, 1.0, 0.1], null, K.wood);
+  }
+  for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) add(B, WD, [0, 1.27 + i * 0.3, sz * 1.97], [2.1, 0.22, 0.07], null, K.wood);
+  add(B, IRON, [0, 0.82, -0.2], [2.7, 0.14, 0.14], null, K.iron); // the axle
+  // two big spoked wheels
+  for (const sx of [-1, 1]) {
+    const x = sx * 1.32, z = -0.2, y = 0.82, R = 0.8;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(B, i % 2 ? WD2 : 0x523620, [x, y + Math.cos(a) * R, z + Math.sin(a) * R], [0.14, 0.15, 0.44], [a, 0, 0], K.wood); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(B, IRON, [x + sx * 0.02, y + Math.cos(a) * (R + 0.07), z + Math.sin(a) * (R + 0.07)], [0.15, 0.04, 0.44], [a, 0, 0], K.iron); } // iron tyre
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI; add(B, WD, [x, y, z], [0.08, R * 2 - 0.1, 0.08], [a, 0, 0], K.wood); }
+    add(G.cyl8, WD2, [x, y, z], [0.18, 0.24, 0.18], [0, 0, Math.PI / 2], K.wood);
+  }
+  // the shafts down to the ground at the front, a cross bar, and a prop stick so it stands level
+  for (const sx of [-1, 1]) add(B, WD, [sx * 0.62, 0.72, 2.85], [0.1, 0.1, 2.1], [0.33, 0, 0], K.wood);
+  add(B, WD2, [0, 0.98, 2.1], [1.34, 0.1, 0.1], null, K.wood); add(B, WD2, [0, 0.5, 2.0], [0.08, 1.0, 0.08], [-0.2, 0, 0], K.wood);
+  // the load: a heaped mound of hay that bulges over the sides, loose tufts, twine
+  add(B, HAY2, [0, 1.75, 0], [2.3, 0.9, 3.9], null, K.straw);
+  for (const [x, y, z, s, c] of [[-0.55, 2.2, -1.2, 0.95, HAY], [0.5, 2.25, -1.25, 0.9, HAY3], [0, 2.35, 0, 1.15, HAY], [-0.6, 2.25, 0.3, 0.9, HAY2],
+    [0.6, 2.2, 0.4, 0.95, HAY3], [-0.3, 2.2, 1.3, 0.9, HAY], [0.45, 2.15, 1.35, 0.85, HAY2], [0, 2.75, -0.6, 0.7, HAY3], [0.1, 2.75, 0.7, 0.65, HAY]])
+    add(G.ico0, c, [x, y, z], [s * 1.1, s * 0.7, s * 1.2], [x, z, 0], K.straw);
+  for (const [x, z, a] of [[-1.15, -0.9, 0.5], [1.2, 0.5, -0.4], [-1.1, 1.2, 0.7], [1.15, -1.4, -0.6], [0.3, 1.95, 0.2]]) add(G.cone4, HAY3, [x, 1.8, z], [0.32, 0.6, 0.12], [a, 0, x > 0 ? -1.2 : 1.2], K.straw);
+  for (const z of [-0.9, 0.9]) { add(B, 0x8a7a5a, [0, 3.02, z], [1.5, 0.05, 0.06], null, K.cloth); for (const sx of [-1, 1]) add(B, 0x8a7a5a, [sx * 1.05, 2.45, z], [0.05, 1.2, 0.06], [0, 0, -sx * 0.45], K.cloth); }
+  // a pitchfork stuck in the top
+  add(B, 0x8a6a48, [0.55, 3.35, -0.9], [0.06, 1.7, 0.06], [0.35, 0, -0.25], K.wood);
+  for (const dx of [-0.1, 0, 0.1]) add(B, IRON, [0.32 + dx, 4.1, -0.62], [0.025, 0.4, 0.025], [0.35, 0, -0.25], K.iron);
+  add(B, IRON, [0.32, 3.95, -0.68], [0.25, 0.03, 0.03], [0.35, 0, -0.25], K.iron);
+  return P2;
 }
 if (typeof HIDEOUT_PROPS !== 'undefined') HIDEOUT_PROPS.thistle = () => thLootProp(false);
 const thBaseSetupCrates = setupCrates;
