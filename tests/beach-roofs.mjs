@@ -180,6 +180,17 @@ try {
   if (berm.ai && berm.ai.vmax > berm.top * 1.1 && berm.ai.vmax < berm.top * 1.7) pass(`The berm boosts you past top speed (${berm.ai.vmax} m/s, top speed ${berm.top})`); else fail('Berm boost: ' + JSON.stringify(berm));
   if (berm.fast && berm.fast.alive && berm.fast.maxS > berm.len - 30 && berm.fast.over < 2) pass(`Let go flat out off the roof, a car stays on the berm (the bank and the billboard wall hold it; never more than ${berm.fast.over} m off the deck)`); else fail('Berm flat out: ' + JSON.stringify(berm));
   if (berm.under && berm.under.every(Boolean)) pass('Cars on the road under the start of the berm stay on the road'); else fail('Under the berm: ' + JSON.stringify(berm));
+  // (Quentin 12-21 19:20) through the U-turn the camera rises to a high look-down shot over the road and the berm, then back down
+  const hcam = await page.evaluate(async () => {
+    const s = window.__shunt, P = window.__tsuP, BM = window.__berm; window.__tsu.ko.offGrace = 99;
+    s.cars.forEach((c, i) => { const k = 712 + i * 4, p = P(k); c.alive = true; c.falling = false; c.y = 0; c.vy = 0; c.off = 0; c.spin = 0; c.pos.x = p.x; c.pos.z = p.z; c.h = Math.atan2(p.tx, p.tz); c.vel.set(Math.sin(c.h) * 20, Math.cos(c.h) * 20); c.prog += ((k - c.idx + 1350) % 900) - 450; c.idx = k; c.gyTick = null; c.mesh.group.visible = true; });
+    let up = 0, high = 0; const t0 = performance.now();
+    while (performance.now() - t0 < 6000 && up < 0.99) { await new Promise(r => setTimeout(r, 50)); up = BM.cam.w; high = Math.max(high, s.camera.position.y - P(s.cars[0].idx).y); }
+    s.cars.forEach((c, i) => { const k = 20 + i * 4, p = P(k); c.pos.x = p.x; c.pos.z = p.z; c.prog += ((k - c.idx + 1350) % 900) - 450; c.idx = k; c.gyTick = null; });
+    const t1 = performance.now(); while (performance.now() - t1 < 6000 && BM.cam.w > 0) await new Promise(r => setTimeout(r, 50));
+    return { up: +up.toFixed(2), high: Math.round(high), back: BM.cam.w };
+  });
+  if (hcam.up > 0.95 && hcam.high > 50 && hcam.back === 0) pass(`Through the U-turn the camera rises to a high shot looking down on the road and the berm (${hcam.high} m up), then back to the chase`); else fail('Berm high camera: ' + JSON.stringify(hcam));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
