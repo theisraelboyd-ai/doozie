@@ -7,7 +7,7 @@
 // Half way over he turns his head and shoulders to look at the cars coming at him, then walks on into the trees.
 // 17-creatures.js decides when he turns up and what happens when a car hits him.
 TUNING.bigfoot = {
-  model: 1,      // 1 = Quentin's Tripo model, 0 = the code-sculpted one
+  model: 0,      // 0 = the code-sculpted one (Quentin's pick, 12-21), 1 = his Tripo model
   size: 4.6,     // metres per unit (he is 2.4 units tall)
   speed: 3.6,    // m/s across the road
   lead: 4.4,     // he sets off this many seconds in front of the leader
