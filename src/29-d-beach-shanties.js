@@ -128,5 +128,4 @@ beachTick = function (dt, t) {
 const shBaseTsuReset = tsunamiReset;
 tsunamiReset = function (...a) { const r = shBaseTsuReset(...a); shanReset(); return r; };
 window.__shanties = { shan, build: () => { shanBuild(); return shan.list.length; }, huts: () => (BEACH.looseHuts || []).map((h, n) => { const k = h.k, p = h.g.position; return { k, lat: (p.x - P[k].x) * NRM[k].x + (p.z - P[k].z) * NRM[k].z, edge: ROAD_W + SH[k], down: !!(smash.huts[n] && smash.huts[n].down), x: p.x, z: p.z }; }) };
-// the first track was built before these beach hooks loaded: build it again with them (the last beach file does this)
-if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
+// (the first track was built before these beach hooks loaded: src/39-beach-sky.js, the last beach file, builds it again)

@@ -512,6 +512,11 @@ KITS.beach = function (def) {
   const wallM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), roofM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true });
   const roofG = new T.ConeGeometry(3.6, 2.4, 4); roofG.rotateY(Math.PI / 4);
   const walls = new T.InstancedMesh(boxGeo, wallM, spots.length), roofs = new T.InstancedMesh(roofG, roofM, spots.length), doors = new T.InstancedMesh(boxGeo, new T.MeshStandardMaterial({ color: 0x5d4037 }), spots.length);
+  if (typeof beachHDOn === 'function' && beachHDOn()) { // (35-look-beach.js: modelled houses, the same random draws)
+    bhBegin(); const list = [];
+    spots.forEach(s => { const tall = 3.5 + r() * 3, ry = r() * 6.28, wall = pastel[Math.floor(r() * pastel.length)], roof = r() < 0.5 ? 0xc0573a : 0x3d6f9e; list.push({ x: s.x, y: s.h, z: s.z, ry, tall, wall, roof }); });
+    bhHouses(trackGroup, list); bhFlush(); BEACH.houses = spots.length; return;
+  }
   const m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
   spots.forEach((s, i) => {
     const tall = 3.5 + r() * 3, ry = r() * 6.28; e.set(0, ry, 0); q.setFromEuler(e);

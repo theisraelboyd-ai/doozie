@@ -42,7 +42,7 @@ function startMatch() {
   // pick the track (Random chooses a different one each match)
   const real = TRACKS.filter(t => !t.test), pool = real.length ? real : TRACKS; // Random skips testing tracks while real ones exist
   const want = settings.track === 'random' ? pool[Math.floor(Math.random() * pool.length)].id : settings.track;
-  if (!curTrack || curTrack.id !== want) buildTrack(want);
+  if (!curTrack || curTrack.id !== want || (curTrack.stale && curTrack.stale())) buildTrack(want); // stale: built for other graphics settings (beach detail props)
   roundNo = 0; lastWinner = null; gun.hits = 0; gun.cd = 0;
   document.getElementById('menu').style.display = 'none';
   document.getElementById('hud').style.display = 'flex';

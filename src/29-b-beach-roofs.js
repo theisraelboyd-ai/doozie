@@ -184,18 +184,23 @@ function roofsBuild() {
       const mid = (m.a + m.b) / 2, L = m.b - m.a, W = C.half * 2 + 2, base = Math.min(roofTerr(r, m.a, 0), roofTerr(r, m.b, 0), roofTerr(r, mid, C.half), roofTerr(r, mid, -C.half)) - 2;
       const ya = roofLine(r, m.a), yb = roofLine(r, m.b), ym = (ya + yb) / 2, tilt = Math.atan2(yb - ya, L);
       const wall = M(pastel[n++ % pastel.length]), hgt = Math.min(ya, yb) - 0.3 - base;
-      box(wall, mid, 0, base + hgt / 2, W, hgt, L);
+      const nx = r.mans[i + 1];
+      if (BEACH.builtHD && typeof bhMansion === 'function') { // the beach look pass: a modelled mansion, same size
+        const hm = bhMansion(W, hgt, L, pastel[(n - 1) % pastel.length], [ym - base - 2.2, ym - base - 4.8], nx ? [] : [[1, yb - base - 2.2]]), p = at(mid, 0);
+        hm.position.set(p.x, base, p.z); hm.rotation.y = yaw; trackGroup.add(hm);
+      } else box(wall, mid, 0, base + hgt / 2, W, hgt, L);
       box(roofM, mid, 0, ym - 0.15, W + 0.6, 0.3, L / Math.cos(tilt) + 0.6, -tilt); // the roof you drive on
       // a roofed bridge on to the next mansion: the roof carries straight on
-      const nx = r.mans[i + 1];
       if (nx) {
         const ga = m.b, gb = nx.a, gm = (ga + gb) / 2, gl = gb - ga, y0 = roofLine(r, ga), y1 = roofLine(r, gb), gt = Math.atan2(y1 - y0, gl);
         box(roofM, gm, 0, (y0 + y1) / 2 - 0.15, W + 0.6, 0.3, gl / Math.cos(gt) + 0.6, -gt);
         for (const sd of [-1, 1]) box(glassM, gm, sd * (W / 2), (y0 + y1) / 2 - 1.6, 0.25, 2.6, gl + 0.6); // its glass sides
         const gbase = Math.min(roofTerr(r, ga, 0), roofTerr(r, gb, 0)) - 2; box(wall, gm, 0, gbase + (Math.min(y0, y1) - 3.2 - gbase) / 2, 3, Math.min(y0, y1) - 3.2 - gbase, gl); // and a pillar under it
       }
-      for (const side of [-1, 1]) for (let f = 0; f < 2; f++) box(glassM, mid, side * (W / 2 + 0.05), ym - 2.2 - f * 2.6, 0.2, 1.4, L * 0.8); // glass bands down each side
-      if (!nx) box(glassM, m.b + 0.05, 0, yb - 2.2, W * 0.8, 1.4, 0.2);
+      if (!(BEACH.builtHD && typeof bhMansion === 'function')) {
+        for (const side of [-1, 1]) for (let f = 0; f < 2; f++) box(glassM, mid, side * (W / 2 + 0.05), ym - 2.2 - f * 2.6, 0.2, 1.4, L * 0.8); // glass bands down each side
+        if (!nx) box(glassM, m.b + 0.05, 0, yb - 2.2, W * 0.8, 1.4, 0.2);
+      }
       box(poolM, mid - L * 0.15, C.half * 0.55, ym + 0.12, C.half * 0.6, 0.05, L * 0.35); // a rooftop pool, to one side
       if (!nx) { const lipL = 4, lipA = Math.atan(C.lip / lipL); box(lipM, m.b - lipL / 2, 0, yb + C.lip / 2 - 0.1, W - 1, 0.25, lipL / Math.cos(lipA), -lipA); } // the kick, at the very end
       if (i === 0 && r.start === 'drive') { // the ramp, in a few pieces so it follows the curve up onto the roof

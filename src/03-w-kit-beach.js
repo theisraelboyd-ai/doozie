@@ -16,7 +16,7 @@ const BEACH = {
 const BEACH_LOOK = {
   zenith: 0x2f8fe8, upper: 0x6cbcf6, horizon: 0xd3ecf6, horizonSimple: 0xbfe4f7,
   shallow: 0x5fe0d2, mid: 0x1fb6cf, deep: 0x13679e, foam: 0xffffff,
-  sandDry: 0xf7d690, sandWet: 0xcfa462, murk: 0x3f9f93, grass: 0x72c457, rock: 0xd9a46a, rockDark: 0xa8724a, deepFloor: 0x8a7a58,
+  sandDry: 0xf7d690, sandWet: 0xcfa462, murk: 0x3f9f93, grass: 0x6aae4c, rock: 0xd8c4a0, rockDark: 0xae9474, // (12-21: paler chalky sandstone, like the cliffs in the sky) deepFloor: 0x8a7a58,
 };
 // the sky: a big dome that follows the camera, with a soft sun glow, and a ring of puffy clouds
 function beachSky() {
@@ -77,6 +77,8 @@ KITS.beach = function (def) {
   curTrack.light = { sun: 0xfff1d6, hemi: 0xcfe9ff, ground: 0xd8c08a,
     fancy: { sunI: 2.5, hemiI: 0.6, exposure: 1.02 }, simple: { sunI: 1.35, hemiI: 1.55 } };
   beachSky();
+  // (35-look-beach.js: detailed props; the builders below keep drawing the same random numbers either way)
+  const HD = typeof beachHDOn === 'function' && beachHDOn(); BEACH.builtHD = HD; if (HD) bhBegin();
   BEACH.gulls = []; BEACH.boats = []; BEACH.balls = []; BEACH.looseHuts = [];
   const secAt = (name, t = 0) => {
     const s = (def.sections || []).find(x => x.name === name) || { from: 0, to: 0 };
@@ -209,9 +211,10 @@ KITS.beach = function (def) {
   terrain.receiveShadow = true; addTo(terrain);
   // everything past the edge of the land mesh is open sea floor
   const floor = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x7a6c4e, roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -14; addTo(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -14; floor.userData.dynamic = true; addTo(floor); BEACH.floor = floor; // (the photo sky hides it: its own sea shows past the edge of ours)
 
   // ---- the sea ----
+  BEACH.hgrid = { hs, nx, nz, x0, z0, G }; // (the wave follows the ground with it: 27-tsunami.js)
   waterNormal = makeWaterNormal(90);
   const water = new T.Mesh(new T.PlaneGeometry(3000, 3000), beachWaterMaterial({ hs, nx, nz, x0, z0, G }));
   water.material.userData.keep = true; water.userData.dynamic = true;
@@ -245,6 +248,8 @@ KITS.beach = function (def) {
   function hut(x, z, yaw, colour, size = 1, y = groundH(x, z)) {
     const g0 = new T.Group(); g0.position.set(x, y, z); g0.rotation.y = yaw; addTo(g0);
     const g = new T.Group(); g.scale.setScalar(size); g0.add(g); // (the outer group's own scale is the smash lane's pop-up)
+    g0.userData.col = colour; // (the smash lane colours the planks with it)
+    if (HD) { const m = new T.Mesh(bhHutGeo(colour), BH.mat); m.castShadow = m.receiveShadow = true; g.add(m); return g0; }
     const body = mat(colour), trim = mat(0xffffff);
     mesh(boxGeo, body, 0, 1.6, 0, g).scale.set(3, 3.2, 3);
     for (const sx of [-0.9, 0.9]) mesh(boxGeo, trim, sx, 1.6, 0, g).scale.set(0.35, 3.22, 3.02);
@@ -258,6 +263,11 @@ KITS.beach = function (def) {
   const trunkM = mat(0x9c7a52), leafM = mat(0x3fa34d, { flatShading: true }), leafDeadM = mat(0x8a9a3c, { flatShading: true }), nutM = mat(0x6d4c2f);
   function palm(x, z, h = 7, parent, fallen) {
     const y = groundH(x, z), n = Math.round(h / 1.2);
+    if (HD) { // (the same random draws as below: lean and direction, then one per leaf)
+      const fl = fallen != null && fallen !== 0, lean = fl ? 0 : (rnd() - 0.5) * 0.5, dir = fl ? fallen : rnd() * 6.28;
+      for (let l = 0; l < 7; l++) rnd();
+      bhPalm(x, y, z, h, parent || trackGroup, fl, dir, lean); return;
+    }
     let px = x, pz = z, py = y;
     if (fallen != null && fallen !== 0) {
       // knocked flat by the wave: the trunk lies on the sand, pointing inland
@@ -282,6 +292,11 @@ KITS.beach = function (def) {
   const umbGeo = new T.ConeGeometry(2.1, 0.9, 10), poleGeo = new T.CylinderGeometry(0.06, 0.06, 2.6, 5);
   function umbrella(x, z) {
     const y = groundH(x, z), colour = pastel[Math.floor(rnd() * pastel.length)];
+    if (HD) {
+      const tilt = (rnd() - 0.5) * 0.3, tc = pastel[Math.floor(rnd() * pastel.length)], tr = rnd() * 3;
+      const u = bhMesh(bhParasolGeo(colour), tidy, x, y, z, tr); u.rotation.z = tilt * 0.5;
+      bhMesh(bhTowelGeo(tc), tidy, x + 1, y, z + 0.6, tr).castShadow = false; return;
+    }
     mesh(poleGeo, mat(0xffffff), x, y + 1.3, z, tidy);
     mesh(umbGeo, mat(colour, { flatShading: true }), x, y + 2.7, z, tidy).rotation.z = (rnd() - 0.5) * 0.3;
     const towel = mesh(boxGeo, mat(pastel[Math.floor(rnd() * pastel.length)]), x + 1, y + 0.05, z + 0.6, tidy);
@@ -291,6 +306,7 @@ KITS.beach = function (def) {
   const turretGeo = new T.CylinderGeometry(0.35, 0.42, 1.1, 8), capGeo = new T.ConeGeometry(0.45, 0.5, 8), sandM = mat(0xe8c77c, { flatShading: true });
   function sandcastle(x, z) {
     const y = groundH(x, z);
+    if (HD) { bhMesh(bhCastleGeo(), tidy, x, y, z, x * 0.37); mesh(new T.SphereGeometry(1.3, 7, 4), sandM, x, y, z, wreckSet).scale.set(1, 0.35, 1.1); return; }
     mesh(boxGeo, sandM, x, y + 0.4, z, tidy).scale.set(1.8, 0.8, 1.8);
     for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { mesh(turretGeo, sandM, x + a, y + 0.55, z + b, tidy); mesh(capGeo, sandM, x + a, y + 1.35, z + b, tidy); }
     mesh(boxGeo, mat(0xe53935), x + 0.2, y + 1.6, z, tidy).scale.set(0.4, 0.25, 0.03);
@@ -311,6 +327,11 @@ KITS.beach = function (def) {
   function deckchair(x, z, yaw) {
     if (!clearOfRoad(x, z, 2) || groundH(x, z) < BEACH.seaY + 0.25) return;
     const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; tidy.add(g);
+    if (HD) {
+      const si = Math.floor(rnd() * stripes.length), sc = [[0xe53935, 0xffffff], [0x1e88e5, 0xffffff], [0xffb300, 0xffffff], [0x43a047, 0xfff3c4]][si];
+      bhMesh(bhChairGeo(sc[0], sc[1]), g, 0, 0, 0);
+      const w = mesh(boxGeo, frameM, x + (rnd() - 0.5) * 3, y + 0.05, z + (rnd() - 0.5) * 3, wreckSet); w.scale.set(0.9, 0.06, 1.4); w.rotation.y = rnd() * 6; return;
+    }
     for (const sx of [-0.42, 0.42]) {
       mesh(boxGeo, frameM, sx, 0.45, 0, g).scale.set(0.06, 0.06, 1.5);
       const back = mesh(boxGeo, frameM, sx, 0.65, -0.55, g); back.scale.set(0.06, 1.2, 0.06); back.rotation.x = -0.5;
@@ -323,7 +344,8 @@ KITS.beach = function (def) {
   function windbreak(x, z, yaw) {
     if (!clearOfRoad(x, z, 2) || groundH(x, z) < BEACH.seaY + 0.25) return;
     const y = groundH(x, z), g = new T.Group(); g.position.set(x, y, z); g.rotation.y = yaw; tidy.add(g);
-    const st = stripes[Math.floor(rnd() * stripes.length)];
+    const si = Math.floor(rnd() * stripes.length), st = stripes[si];
+    if (HD) { bhMesh(bhWindbreakGeo([0xe53935, 0x1e88e5, 0xffb300, 0x43a047][si]), g, 0, 0, 0); return; }
     for (let k = 0; k < 3; k++) { const pnl = mesh(boxGeo, st, -2.4 + k * 2.4 + 1.2, 0.6, (k % 2) * 0.5, g); pnl.scale.set(2.4, 1.1, 0.03); pnl.rotation.y = k % 2 ? 0.35 : -0.35; }
     for (let k = 0; k < 4; k++) mesh(boxGeo, frameM, -2.4 + k * 2.4, 0.7, k === 1 || k === 2 ? 0.25 : 0, g).scale.set(0.07, 1.4, 0.07);
   }
@@ -355,7 +377,12 @@ KITS.beach = function (def) {
   // little boats bobbing in the bay (they settle on the sand when the sea goes out)
   function boat(x, z, sail) {
     const g = new T.Group(); g.position.set(x, BEACH.seaY, z); g.rotation.y = rnd() * 6.28; g.userData.dynamic = true; addTo(g);
-    const hull = mat(sail ? 0xffffff : pastel[Math.floor(rnd() * pastel.length)]);
+    const hullC = sail ? 0xffffff : pastel[Math.floor(rnd() * pastel.length)], hull = mat(hullC);
+    if (HD) {
+      const sc = sail ? pastel[Math.floor(rnd() * pastel.length)] : 0;
+      const m = new T.Mesh(bhBoatGeo(sail ? 0xf4f4f0 : hullC, sail, sc), BH.mat); m.castShadow = m.receiveShadow = true; m.position.y = 0.2; g.add(m);
+      BEACH.boats.push({ g, ph: rnd() * 6, x, z, floor: groundH(x, z) }); return;
+    }
     mesh(boxGeo, hull, 0, 0.2, 0, g).scale.set(2.2, 0.9, 5.5);
     mesh(new T.ConeGeometry(1.1, 1.6, 4), hull, 0, 0.2, 3.3, g).rotation.set(Math.PI / 2, Math.PI / 4, 0);
     mesh(boxGeo, mat(0x1565c0), 0, 0.66, 0, g).scale.set(2.25, 0.12, 5.55);
@@ -401,6 +428,7 @@ KITS.beach = function (def) {
       }
       else palm(p.x, p.z, h);
     }
+    else if (HD) bhMesh(bhLampGeo(), trackGroup, p.x, P[kk].y, p.z, 0, 1, BH.glow);
     else { mesh(boxGeo, lampM, p.x, P[kk].y + 2.2, p.z).scale.set(0.22, 4.4, 0.22); mesh(new T.SphereGeometry(0.45, 10, 8), globeM, p.x, P[kk].y + 4.6, p.z); }
     mesh(boxGeo, mat(0xffffff), q.x, P[kk].y + 0.5, q.z).scale.set(0.18, 1, 0.18);
     const kn = (kk + Math.round(14 / SPACING)) % N, q2 = trackPoint(kn, -(edgeW(kn) + 0.4));
@@ -429,11 +457,13 @@ KITS.beach = function (def) {
   const lsec = sec('Lifeguard cliff jump'), dropK = Math.round((lsec.from + 46.5 / def.length) * N) % N; // the ledge is 45 m into the section
   for (let n = 0; n < 14; n++) {
     const side = n % 2 ? 1 : -1, kk = (dropK - 2 + Math.floor(rnd() * 4) + N) % N, p = trackPoint(kk, side * (edgeW(kk) + 1 + rnd() * 6));
+    if (HD) { const sz = 1.4 + rnd() * 1.8, yy = groundH(p.x, p.z) + rnd() * 1.2; rnd(); const ry = rnd(); rnd(); bhPlace('rock' + (n % 4), () => bhRockGeo(n % 4), trackGroup, [p.x, yy - 0.3, p.z, ry * 6, sz * 1.3, sz * 1.1, sz * 1.2], 0xa89a86); continue; }
     const r = mesh(new T.DodecahedronGeometry(1.4 + rnd() * 1.8), mat(0x9b8b78, { flatShading: true }), p.x, groundH(p.x, p.z) + 0.8 + rnd() * 2, p.z); r.rotation.set(rnd(), rnd(), rnd());
   }
   const lk = (dropK + Math.round(6 / SPACING)) % N, lp = trackPoint(lk, -(edgeW(lk) + 6)), ly = groundH(lp.x, lp.z), lyaw = yawAt(lk);
   const tower = new T.Group(); tower.position.set(lp.x, ly, lp.z); tower.rotation.y = lyaw; addTo(tower);
   const wood = mat(0xf5f5f5);
+  if (HD) bhLifeguard(tower); else {
   for (const [a, b] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) mesh(boxGeo, wood, a, 2.5, b, tower).scale.set(0.25, 5, 0.25);
   mesh(boxGeo, mat(0xe53935), 0, 6, 0, tower).scale.set(3.4, 2.2, 3.4);
   mesh(boxGeo, mat(0xffffff), 0, 6, 0, tower).scale.set(3.45, 0.5, 3.45);
@@ -442,6 +472,7 @@ KITS.beach = function (def) {
   mesh(boxGeo, mat(0xe53935), 0.5, 9.5, 1.6, tower).scale.set(1, 0.6, 0.04);
   mesh(boxGeo, mat(0xfdd835), 0.5, 9.5, 1.62, tower).scale.set(0.5, 0.3, 0.04);
   for (let s = 0; s < 6; s++) mesh(boxGeo, wood, 0, 0.5 + s * 0.85, -2 - s * 0.35, tower).scale.set(1.2, 0.12, 0.4); // ladder steps
+  }
   // a yellow LIFEGUARD sign on the kicker so you know it's a jump
   const jk = secAt('Lifeguard cliff jump', 0.05), jp = trackPoint(jk, edgeW(jk) + 1.5);
   mesh(boxGeo, mat(0x5d4037), jp.x, P[jk].y + 1.2, jp.z).scale.set(0.2, 2.4, 0.2);
@@ -451,6 +482,7 @@ KITS.beach = function (def) {
   // the ice-cream van by the start, on the land side
   const vk = (N - Math.round(30 / SPACING)) % N, vp = trackPoint(vk, edgeW(vk) + 4.5), vy = groundH(vp.x, vp.z);
   const van = new T.Group(); van.position.set(vp.x, vy, vp.z); van.rotation.y = yawAt(vk); addTo(van);
+  if (HD) bhVan(van); else {
   mesh(boxGeo, mat(0xfff8f0), 0, 1.9, 0, van).scale.set(2.6, 2.6, 5.4);
   mesh(boxGeo, mat(0xff8fb1), 0, 0.9, 0, van).scale.set(2.65, 0.7, 5.45);
   mesh(boxGeo, mat(0x90caf9, { metalness: 0.3, roughness: 0.2 }), 0, 2.3, 2.71, van).scale.set(2.2, 0.9, 0.05);
@@ -459,12 +491,14 @@ KITS.beach = function (def) {
   mesh(new T.ConeGeometry(0.5, 1.3, 10), mat(0xe0a96d), 0, 3.6, 0, van).rotation.x = Math.PI;
   mesh(new T.SphereGeometry(0.62, 12, 9), mat(0xffc1d9), 0, 4.5, 0, van);
   mesh(new T.SphereGeometry(0.16, 8, 6), mat(0xe53935), 0, 5.15, 0, van);
+  }
 
   // a wooden pier out into the bay from the start of the beach
   const pk = secAt('Seafront promenade', 0.45), pierYaw = yawAt(pk) - Math.PI / 2;
   const pdx = -NRM[pk].x, pdz = -NRM[pk].z, pStart = trackPoint(pk, -(edgeW(pk) + 2));
   for (let s = 0; s < 22; s++) {
     const x = pStart.x + pdx * s * 4, z = pStart.z + pdz * s * 4;
+    if (HD) { bhPierPart(trackGroup, x, 0.2, z, pierYaw + Math.PI / 2, s % 2 === 0); continue; }
     const deck = mesh(boxGeo, mat(0xc79a63), x, 0.2, z); deck.scale.set(5, 0.3, 4.1); deck.rotation.y = pierYaw + Math.PI / 2;
     if (s % 2 === 0) for (const side of [-2.3, 2.3]) mesh(boxGeo, mat(0x6d4c41), x + NRM[pk].x * side * -1, -3, z + NRM[pk].z * side * -1).scale.set(0.4, 6.4, 0.4);
   }
@@ -492,20 +526,29 @@ KITS.beach = function (def) {
     if (h < BEACH.seaY + 2.5 || !clearOfRoad(x, z, 3)) continue;
     const nr = near(x, z);
     if (nr.lat < 0 && !((nr.i / N) >= landFrom && (nr.i / N) < landTo)) continue; // sea side of the road: no bushes on the cliff face
+    if (HD) {
+      if (rnd() < 0.3) { const sz = 0.8 + rnd() * 1.4, ry = rnd(); rnd(); rnd(); bhPlace('rock' + (n % 4), () => bhRockGeo(n % 4), trackGroup, [x, h - 0.2, z, ry * 6, sz * 1.2, sz, sz * 1.1], 0xb3a690); }
+      else { const sx = 1.4 + rnd(), sy = 1 + rnd() * 0.6, sz = 1.4 + rnd(); bhPlace('bush' + (n % 3), () => bhBushGeo(n % 3), trackGroup, [x, h - 0.15, z, n, sx * 0.8, sy * 0.9, sz * 0.8], [0x4f9a45, 0x5fa84c, 0x3f8a3c][n % 3]); }
+      continue;
+    }
     if (rnd() < 0.3) { const r = mesh(new T.DodecahedronGeometry(0.8 + rnd() * 1.4), rockM, x, h + 0.4, z); r.rotation.set(rnd(), rnd(), rnd()); }
     else { const b = mesh(new T.IcosahedronGeometry(1, 0), bushM, x, h + 0.6, z); b.scale.set(1.4 + rnd(), 1 + rnd() * 0.6, 1.4 + rnd()); }
   }
 
   // the lighthouse on the headland at the cliff corner
   const hk = secAt('Lighthouse', 0.5), hp = trackPoint(hk, -(edgeW(hk) + 10)), hy = P[hk].y - 0.7;
+  if (HD) bhMesh(bhHeadlandGeo(hy), trackGroup, hp.x, hy, hp.z, 0.7); else {
   mesh(new T.CylinderGeometry(9, 11, hy + 12, 9), mat(0x9b8b78, { flatShading: true }), hp.x, (hy - 12) / 2, hp.z); // rock it stands on
   mesh(new T.CylinderGeometry(9.05, 9.05, 0.3, 9), mat(0x6cbf55, { flatShading: true }), hp.x, hy + 0.15, hp.z);
+  }
   // the tower is its own moving group (pivot at its foot) so spectators can bomb it over (src/29-beach-smash.js)
   const lhG = new T.Group(); lhG.position.set(hp.x, hy, hp.z); lhG.userData.dynamic = true; addTo(lhG);
+  if (HD) bhLighthouse(lhG); else {
   for (let s = 0; s < 6; s++) mesh(new T.CylinderGeometry(2.6 - s * 0.18, 2.78 - s * 0.18, 3, 16), mat(s % 2 ? 0xe53935 : 0xffffff), 0, 1.5 + s * 3, 0, lhG);
   mesh(new T.CylinderGeometry(2.2, 2.2, 0.4, 16), mat(0x37474f), 0, 18.2, 0, lhG);
   mesh(new T.CylinderGeometry(1.4, 1.4, 2.2, 12), mat(0xfff59d, { emissive: 0xffee58, emissiveIntensity: 2 }), 0, 19.5, 0, lhG);
   mesh(new T.ConeGeometry(1.9, 1.8, 12), mat(0xe53935), 0, 21.5, 0, lhG);
+  }
   BEACH.lighthouse = { g: lhG, x: hp.x, y: hy, z: hp.z, k: hk };
   const beam = new T.Mesh(new T.CylinderGeometry(0.4, 5, 60, 12, 1, true), new T.MeshBasicMaterial({ color: 0xfff8c4, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide, fog: false }));
   beam.geometry.translate(0, 30, 0); beam.geometry.rotateZ(-Math.PI / 2);
@@ -513,16 +556,18 @@ KITS.beach = function (def) {
   BEACH.beam = beamG;
 
   // the seaside town on the land to the west, and a few houses inland: colourful, kept off the road
-  const houseRoof = new T.ConeGeometry(3.6, 2.4, 4); houseRoof.rotateY(Math.PI / 4);
+  const houseRoof = new T.ConeGeometry(3.6, 2.4, 4); houseRoof.rotateY(Math.PI / 4); const houseList = [];
   for (let n = 0; n < 220; n++) {
     const x = minX - 200 + rnd() * 260, z = minZ - 20 + rnd() * (maxZ - minZ + 80), h = groundH(x, z);
     if (h < BEACH.seaY + 2 || !clearOfRoad(x, z, 8)) continue;
     const nr = near(x, z); if (nr.lat < 0 && !((nr.i / N) >= landFrom && (nr.i / N) < landTo)) continue;
     const ry = rnd() * 0.4 + (rnd() < 0.5 ? 0 : Math.PI / 2), tall = 3.5 + rnd() * 3;
+    if (HD) { const wall = pastel[Math.floor(rnd() * pastel.length)], roof = rnd() < 0.5 ? 0xc0573a : 0x3d6f9e; houseList.push({ x, y: h + 0.3, z, ry, tall, wall, roof }); continue; }
     const hb = mesh(boxGeo, mat(pastel[Math.floor(rnd() * pastel.length)]), x, h + tall / 2, z); hb.scale.set(5, tall, 5); hb.rotation.y = ry;
     const rf = mesh(houseRoof, mat(rnd() < 0.5 ? 0xc0573a : 0x3d6f9e, { flatShading: true }), x, h + tall + 1.2, z); rf.rotation.y = ry;
   }
 
+  if (HD) bhHouses(trackGroup, houseList);
   // a welcome sign by the start
   const wk = Math.round(6 / SPACING), wp = trackPoint(wk, edgeW(wk) + 2.5);
   for (const o of [-1.4, 1.4]) mesh(boxGeo, mat(0xffffff), wp.x + NRM[wk].x * o, P[wk].y + 1.3, wp.z + NRM[wk].z * o).scale.set(0.2, 2.6, 0.2);
@@ -571,6 +616,11 @@ KITS.beach = function (def) {
   {
     const ck = secAt('Seafront promenade', 0.18), cp = trackPoint(ck, -(edgeW(ck) + 9)), cy = groundH(cp.x, cp.z), yaw = yawAt(ck) + Math.PI;
     const g = new T.Group(); g.position.set(cp.x, cy, cp.z); g.rotation.y = yaw; addTo(g);
+    if (HD) {
+      bhCafe(g, stripes[0]);
+      const sign = new T.Mesh(new T.PlaneGeometry(3.6, 1.2), new T.MeshStandardMaterial({ map: signTexture(['CAFÉ'], '#ffffff', '#0d5c7a') }));
+      sign.position.set(0, 4.1, 0.9); g.add(sign);
+    } else {
     mesh(boxGeo, mat(0xfff3e0), 0, 1.6, 0, g).scale.set(6, 3.2, 3.6);
     mesh(boxGeo, mat(0x4fc3f7), 0, 1.6, 0, g).scale.set(6.05, 0.35, 3.65);
     mesh(boxGeo, mat(0x6d4c41), 0, 1.3, 1.81, g).scale.set(4.4, 0.15, 0.3); // counter
@@ -589,6 +639,7 @@ KITS.beach = function (def) {
       mesh(poleGeo, mat(0xffffff), tx, 1.3, tz, g);
       mesh(umbGeo, mat(pastel[n * 2 % pastel.length], { flatShading: true }), tx, 2.7, tz, g);
       for (const sx of [-1, 1]) mesh(boxGeo, mat(0x1e88e5), tx + sx * 1.1, 0.4, tz, g).scale.set(0.5, 0.8, 0.5);
+    }
     }
   }
 
@@ -676,15 +727,18 @@ KITS.beach = function (def) {
       const nr = near(x, z); if (nr.lat < 0 && !((nr.i / N) >= landFrom && (nr.i / N) < landTo)) continue;
       tr.push([x, h, z, 0.8 + rnd() * 0.7, rnd() * 6, Math.floor(rnd() * 3)]);
     }
+    const crownCols = [0x4caf50, 0x66bb6a, 0x8bc34a];
+    if (HD) bhTrees(trackGroup, tr, crownCols.map(c => new T.Color(c).multiplyScalar(0.85).getHex())); else {
     const tTrunks = new T.InstancedMesh(new T.CylinderGeometry(0.3, 0.45, 3, 6), mat(0x8d6e4b), tr.length);
     const tCrowns = new T.InstancedMesh(new T.IcosahedronGeometry(2.2, 0), mat(0xffffff, { flatShading: true }), tr.length);
-    const crownCols = [0x4caf50, 0x66bb6a, 0x8bc34a].map(h => new T.Color(h)), tm = new T.Matrix4(), tq = new T.Quaternion(), tv = new T.Vector3(), ts = new T.Vector3();
+    const crownColsC = crownCols.map(h => new T.Color(h)), tm = new T.Matrix4(), tq = new T.Quaternion(), tv = new T.Vector3(), ts = new T.Vector3();
     tr.forEach(([x, h, z, sc, ry, ci], n) => {
       tTrunks.setMatrixAt(n, tm.compose(tv.set(x, h + 1.5 * sc, z), tq.identity(), ts.setScalar(sc)));
       tCrowns.setMatrixAt(n, tm.compose(tv.set(x, h + 3.8 * sc, z), tq.setFromAxisAngle(ts.set(0, 1, 0), ry), ts.set(sc, sc * 1.1, sc)));
-      tCrowns.setColorAt(n, crownCols[ci]);
+      tCrowns.setColorAt(n, crownColsC[ci]);
     });
     for (const im of [tTrunks, tCrowns]) { im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; addTo(im); }
+    }
     const fl = [], fcols = [0xffffff, 0xffeb3b, 0xff8fb1, 0xc9a4ff, 0xff7043].map(h => new T.Color(h));
     for (let n = 0; n < 2600 && fl.length < 520; n++) {
       const k = Math.floor(rnd() * N), p = trackPoint(k, edgeW(k) + 1.5 + rnd() * 30), h = groundH(p.x, p.z);
@@ -700,13 +754,15 @@ KITS.beach = function (def) {
   {
     const mk = secAt('Round the bay', 0.5), ox = -NRM[mk].x, oz = -NRM[mk].z, cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
     const isl = [[-0.9, 760, 70, 26], [0.75, 820, 110, 38], [1.15, 700, 45, 18]];
+    const ig = new T.Group(); ig.userData.dynamic = true; addTo(ig); BEACH.islands = ig; // (the photo sky has its own islands: 39-beach-sky.js hides these)
     for (const [ang, d, r, h] of isl) {
       const dx = ox * Math.cos(ang) - oz * Math.sin(ang), dz = ox * Math.sin(ang) + oz * Math.cos(ang), x = cx + dx * d, z = cz + dz * d;
-      const hill = mesh(new T.ConeGeometry(r, h, 9, 2), mat(0x5aa64a, { flatShading: true }), x, BEACH.seaY + h / 2 - 2, z); hill.scale.z = 0.6; hill.rotation.y = rnd() * 6;
-      mesh(new T.CylinderGeometry(r * 1.02, r * 1.08, 3, 9), mat(0xe8cf92, { flatShading: true }), x, BEACH.seaY - 0.5, z).scale.z = 0.62;
+      const hill = mesh(new T.ConeGeometry(r, h, 9, 2), mat(0x5aa64a, { flatShading: true }), x, BEACH.seaY + h / 2 - 2, z, ig); hill.scale.z = 0.6; hill.rotation.y = rnd() * 6;
+      mesh(new T.CylinderGeometry(r * 1.02, r * 1.08, 3, 9), mat(0xe8cf92, { flatShading: true }), x, BEACH.seaY - 0.5, z, ig).scale.z = 0.62;
     }
   }
 
+  if (HD) { bhFlush(); bhMergeCells(trackGroup); bhMergeCells(tidy, 400); }
   bakeColours(trackGroup, 140); bakeColours(tidy, 400); bakeColours(wreckSet, 400);
   mergeStatic(tidy); mergeStatic(wreckSet);
   themeTick = (dt, t) => beachTick(dt, t);
@@ -791,10 +847,29 @@ float bNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   vec3 fn = normalize(cross(dFdx(vWP), dFdy(vWP)));
   float steep = smoothstep(0.55, 0.8, 1.0 - abs(fn.y));
   float band = fract(vWP.y * 0.55 + bNoise(vWP.xz * 0.05) * 0.8);
-  vec3 rock = mix(uRock, uRockDark, smoothstep(0.62, 0.7, band) * (1.0 - smoothstep(0.86, 0.94, band)));
+  vec3 rock = mix(uRock, uRockDark, (smoothstep(0.62, 0.7, band) * (1.0 - smoothstep(0.86, 0.94, band))) * 0.6 + bNoise(vWP.xz * 0.21 + vWP.y * 0.4) * 0.4);
   rock *= 0.9 + 0.2 * bNoise(vWP.xz * 0.3 + vWP.y);
   float patches = bNoise(vWP.xz * 0.045) * 0.6 + bNoise(vWP.xz * 0.17) * 0.4;
   diffuseColor.rgb *= 0.9 + 0.2 * patches;
+  // (look pass 12-21) close-up detail: the grass gets clumps, darker tufts and paler dry patches, the sand fine
+  // speckle and wind ripples, the rock cracks and ledges; it fades out with distance so nothing shimmers
+  {
+    float dist = length(vViewPosition), near = 1.0 - smoothstep(25.0, 140.0, dist), mid = 1.0 - smoothstep(80.0, 420.0, dist);
+    vec3 c = diffuseColor.rgb; float gl = c.g - max(c.r, c.b);           // how green the ground is here
+    float grass = smoothstep(0.02, 0.12, gl), sand = smoothstep(0.05, 0.2, c.r - c.b) * (1.0 - grass);
+    float tuft = bNoise(vWP.xz * 1.7) * 0.5 + bNoise(vWP.xz * 4.3) * 0.3 + bNoise(vWP.xz * 11.0) * 0.2;
+    float clump = bNoise(vWP.xz * 0.6);
+    vec3 gc = c * (0.8 + 0.35 * tuft * near + 0.12 * (clump - 0.5) * mid);
+    gc = mix(gc, gc * vec3(1.18, 1.08, 0.72), smoothstep(0.62, 0.8, bNoise(vWP.xz * 0.09 + 7.0)) * 0.55);   // dry, sunny patches
+    gc = mix(gc, gc * vec3(0.75, 0.85, 0.7), smoothstep(0.65, 0.85, clump) * 0.5);                          // lush darker clumps
+    gc *= mix(vec3(1.07, 1.0, 0.78), vec3(0.86, 0.97, 0.96), bNoise(vWP.xz * 0.011 + 3.0));                 // big soft swathes: warmer and cooler meadow (so it isn't one flat green)
+    float rip = sin(dot(vWP.xz, vec2(0.83, 0.55)) * 2.4 + bNoise(vWP.xz * 0.35) * 5.0) * 0.5 + 0.5;
+    vec3 sc = c * (0.93 + 0.1 * rip * near + 0.1 * (bNoise(vWP.xz * 9.0) - 0.5) * near);
+    diffuseColor.rgb = mix(mix(c, sc, sand), gc, grass);
+    float crack = smoothstep(0.08, 0.0, abs(bNoise(vec2(vWP.x + vWP.z, vWP.y * 2.2) * 0.35) - 0.5)) * 0.35;
+    float ledge = smoothstep(0.45, 0.5, fract(vWP.y * 0.32 + bNoise(vWP.xz * 0.08))) * 0.18;
+    rock *= 1.0 - crack * mid - ledge + 0.12 * (bNoise(vec2(vWP.x + vWP.z, vWP.y) * 1.3) - 0.5) * near;
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, rock, steep);
 }`);
   };
@@ -804,6 +879,7 @@ float bNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 // The sea's look: it knows how deep it is everywhere (from the ground heights), so it is pale turquoise
 // in the shallows, deep blue far out, and white foam laps wherever it meets the land. The foam follows
 // the water line as the sea drains and floods back in. Two sizes of ripple hide the repeating pattern.
+function beachBlankTex() { if (!BEACH.blank) { BEACH.blank = new T.DataTexture(new Uint8Array([128, 160, 170, 255]), 1, 1); BEACH.blank.needsUpdate = true; } return BEACH.blank; }
 function beachWaterMaterial(g) {
   const { hs, nx, nz, x0, z0, G } = g, W = nx + 1, H = nz + 1, data = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) data[i] = Math.round(Math.min(1, Math.max(0, (hs[i] + 16) / 24)) * 255);
@@ -813,13 +889,17 @@ function beachWaterMaterial(g) {
     normalScale: new T.Vector2(0.45, 0.45), transparent: true, opacity: 0.86 });
   m.userData.keep = true;
   const U = BEACH.waterU = { uGround: { value: tex }, uBox: { value: new T.Vector4(x0, z0, 1 / G, 0) }, uSize: { value: new T.Vector2(W, H) },
-    uTime: { value: 0 }, uSeaY: { value: BEACH.seaY }, uMurk: { value: new T.Color(L.murk) }, uShallow: { value: new T.Color(L.shallow) }, uMid: { value: new T.Color(L.mid) }, uDeep: { value: new T.Color(L.deep) } };
+    uTime: { value: 0 }, uSeaY: { value: BEACH.seaY }, uPano: { value: beachBlankTex() }, uPanoOn: { value: 0 }, uPanoK: { value: new T.Vector2(1, 0) }, uMurk: { value: new T.Color(L.murk) }, uShallow: { value: new T.Color(L.shallow) }, uMid: { value: new T.Color(L.mid) }, uDeep: { value: new T.Color(L.deep) } };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSize; uniform float uTime, uSeaY; uniform vec3 uShallow, uMid, uDeep, uMurk;`)
+varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSize; uniform float uTime, uSeaY; uniform vec3 uShallow, uMid, uDeep, uMurk;
+uniform sampler2D uPano; uniform float uPanoOn; uniform vec2 uPanoK;
+vec3 bPanoAt(vec3 d) { d = normalize(d); vec3 c = texture2D(uPano, vec2(fract(0.5 + atan(d.z, d.x) / 6.2831853), 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.1415927)).rgb;
+  if (uPanoK.y > 0.5) { vec3 y = clamp(c, 0.0, 0.985), A = y * 0.983729 - 1.0, B = y * 0.4329510 - 0.0245786, C = y * 0.238081 + 0.000090537; c = (-B - sqrt(max(B * B - 4.0 * A * C, 0.0))) / (2.0 * A) * 0.6 * uPanoK.x; }
+  return c; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 guv = ((vWP.xz - uBox.xy) * uBox.z + 0.5) / uSize;
@@ -838,7 +918,7 @@ varying vec3 vWP; uniform sampler2D uGround; uniform vec4 uBox; uniform vec2 uSi
   diffuseColor.rgb = mix(wc, vec3(1.0), foam);
   diffuseColor.a = max(max(diffuseColor.a * mix(0.6, 1.0, smoothstep(0.0, 1.8, dep)), foam * 0.95), smoothstep(1.5, 4.0, dep) * 0.92); // deep water stays water even in the see-through flood
 }`)
-      .replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(180.0, 720.0, length(vViewPosition)) * 0.9); // far sea melts into the haze\n#endif\n#include <fog_fragment>')
+      .replace('#include <fog_fragment>', '#ifdef USE_FOG\n{ vec3 farC = uPanoOn > 0.5 ? bPanoAt(vWP - cameraPosition) : fogColor; float ff = smoothstep(180.0, 720.0, length(vViewPosition));\n gl_FragColor.rgb = mix(gl_FragColor.rgb, farC, ff * (uPanoOn > 0.5 ? 1.0 : 0.9)); // far sea melts into the haze (or the photo sky\'s own sea)\n#include <fog_fragment>\n if (uPanoOn > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, farC, ff); }\n#endif')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, smoothstep(0.6, 1.6, vWP.y - uSeaY)); // the flood: less mirror-like')
       .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps).replace(/texture2D\( normalMap, vNormalMapUv \)\.xyz \* 2\.0 - 1\.0;/g, 'mix(texture2D( normalMap, vNormalMapUv ).xyz * 0.6 + texture2D( normalMap, vNormalMapUv * 0.29 + vec2(0.37, 0.61) ).xyz * 0.4, vec3(0.5, 0.5, 1.0), smoothstep(60.0, 260.0, length(vViewPosition))) * 2.0 - 1.0;'); // ripples fade out far away, so no grid on the horizon
   };
