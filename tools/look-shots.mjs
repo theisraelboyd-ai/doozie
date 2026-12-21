@@ -15,8 +15,12 @@ await page.evaluate(t => { const s = window.__shunt; s.settings.gfx = 'fancy'; s
   const g = () => { for (const o of s.cars) o.off = Math.min(o.off || 0, -60); requestAnimationFrame(g); }; g(); }, track);
 await page.waitForFunction(() => window.__shunt.state === 'race', null, { timeout: 300000, polling: 250 });
 await page.waitForFunction(() => !window.__dskyInfo || window.__dskyInfo().ready || window.__dskyInfo().failed, null, { timeout: 60000, polling: 250 }).catch(() => {});
+<<<<<<< HEAD
 await page.waitForFunction(() => !window.__lookSpTiles || window.__shunt.settings.track !== 'starport' || (window.__lookSpTiles().floor && window.__lookSpTiles().wall), null, { timeout: 30000, polling: 250 }).catch(() => console.log('starport tiles not loaded'));
 await page.waitForTimeout(500);
+=======
+await page.waitForFunction(() => !window.__vskyInfo || window.__vskyInfo().on || window.__vskyInfo().failed, null, { timeout: 60000, polling: 250 }).catch(() => {}); await page.waitForTimeout(500);
+>>>>>>> origin/claude/project-thread-5h2wwq
 for (const [name, frac, opts] of JSON.parse(list)) {
   const url = await page.evaluate(([f, o]) => window.__look.snap(f, o), [frac, opts || {}]);
   const info = await page.evaluate(() => window.__look.info());
