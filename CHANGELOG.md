@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B236 · 2026-12-21 · Spectator sky rocket is a detailed missile with exhaust, smoke trail and glow
 - B235 · 2026-12-21 · Tsunami Beach: sirens + TSUNAMI WARNING banner before the wave, music stays under them
 - B234 · 2026-12-21 · Volcano: chase camera stays low under the eruption bridge; lorry: Super air horn replaces Jackknife
 - B233 · 2026-12-21 · Tsunami berm U-turn: high look-down camera; Volcano: soft flames on bridges, smooth lava streams, round lava pools
