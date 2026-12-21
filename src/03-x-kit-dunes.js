@@ -187,6 +187,7 @@ KITS.dunes = function (def) {
   // ---------- materials ----------
   const std = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, ...o });
   const stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
+  stoneM.userData.keep = stoneD.userData.keep = true; D.stoneMats = [stoneM, stoneD]; // (35b-look-dunes-more.js carves these into weathered stone blocks, then merges them)
   D.nightMats = []; D.flames = []; D.fires = []; D.lants = []; D.anim = [];
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
   // soft wind ripples, faint: (a busy speckle read as grain on the TV, Quentin 12-18)
@@ -306,7 +307,34 @@ KITS.dunes = function (def) {
   }
   // the split and the join: the side roads fan out of (and back into) the main road
   // (one road that widens into the fork, then divides: three ribbons laid over each other there showed every kerb crossing)
-  for (const r of runs(isFan)) strip(r, () => 0, k => Math.max(D.road, dunesSideOff(dunesPyrU(k)) + D.sideW), k => P[k].y, roadTex);
+  // (12-21: the road texture stretched across the whole fan smeared into streaks: the fan is now packed sand tiled by
+  // the metre, with the kerbs drawn only down its two outer edges, carrying on the side roads' outer kerbs)
+  {
+    const fanTex = cvTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#cf9a5f'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${rnd2() < 0.5 ? '255,240,210' : '90,55,25'},${rnd2() * 0.3})`; g.fillRect(rnd2() * w, rnd2() * h, 2, 2); }
+    });
+    fanTex.wrapS = fanTex.wrapT = T.RepeatWrapping;
+    const half = k => Math.max(D.road, dunesSideOff(dunesPyrU(k)) + D.sideW);
+    for (const r of runs(isFan)) {
+      const ps = [], us = [], ix = []; let v = 0; const nx = 8;
+      r.forEach((k, n) => { const p = P[k], nr = NRM[k], h = half(k), y = P[k].y + 0.06, along = n * SPACING / 16;
+        for (let i = 0; i <= nx; i++) { const e = -h + 2 * h * i / nx; ps.push(p.x + nr.x * e, y, p.z + nr.z * e); us.push(e / 16, along); }
+        if (n) for (let i = 0; i < nx; i++) { const a = v - nx - 1 + i, b = v + i; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+        v += nx + 1; });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(us, 2)); g.setIndex(ix); g.computeVertexNormals();
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: fanTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); m.receiveShadow = true; addTo(m);
+      // the kerbs: the edge and red-and-white band of the road picture, down each outer edge
+      for (const sgn of [-1, 1]) {
+        const kp = [], ku = [], ki = []; let w = 0;
+        r.forEach((k, n) => { const p = P[k], nr = NRM[k], h = half(k), y = P[k].y + 0.075, along = n * SPACING / 16;
+          for (const [o, uu] of [[0, 0], [1.6, 0.1]]) { const e = sgn * (h - o); kp.push(p.x + nr.x * e, y, p.z + nr.z * e); ku.push(sgn > 0 ? 1 - uu : uu, along); }
+          if (n) ki.push(w - 2, w - 1, w, w - 1, w + 1, w); w += 2; });
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); g2.setIndex(ki); g2.computeVertexNormals();
+        const km = new T.Mesh(g2, new T.MeshStandardMaterial({ map: roadTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); km.receiveShadow = true; addTo(km);
+      }
+    }
+  }
 
   // ---------- markers along the banks: stones and red pennants ----------
   {
@@ -318,6 +346,7 @@ KITS.dunes = function (def) {
       for (const [lo, hi] of dunesLanes(k)) for (const e of [lo - 0.8, hi + 0.8]) {
         const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e, y = dunesGround(x, z, k);
         if (isMid(k) && Math.abs(e) < D.midW + 2) continue; // the causeway has its own walls
+        if (isMid(k) && Math.abs(e) < dunesSideOff(dunesPyrU(k)) && dunesSideOff(dunesPyrU(k)) - D.sideW - D.midW < 6) continue; // (none in the narrow gaps where the roads part and meet)
         S2.push([x, y, z]); if (k % 32 === 0) F.push([x, y, z]);
       }
     }
@@ -358,20 +387,43 @@ KITS.dunes = function (def) {
       for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(230,190,130,.10)'; g.fillRect(rnd2() * w, rnd2() * h, 2 + rnd2() * 6, 2 + rnd2() * 4); }
     });
     cutTex.wrapS = cutTex.wrapT = T.RepeatWrapping;
-    const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0.05 && u < 0.95) ks.push(k); }
-    strip(ks, cutLat, () => 5.5, k => P[k].y + 0.02, cutTex);
+    // The rug runs from road edge to road edge (Quentin 12-21: its ends stopped square in the middle of the road,
+    // with a torch on the road). Where it leaves and rejoins the road its inner side is cut along the road's edge,
+    // over the kerb, so it peels off the main route and folds back into it; the pattern is clipped, not squeezed.
+    const RUG = 5.5, edge = D.road - 1.7, rugIn = k => Math.max(cutLat(k) - RUG, edge), rugOut = k => cutLat(k) + RUG;
+    const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0 && u < 1 && rugOut(k) > edge + 0.4) ks.push(k); }
+    {
+      const ps = [], us = [], ix = []; let v = 0;
+      ks.forEach((k, n) => {
+        const p = P[k], nr = NRM[k], y = P[k].y + 0.14, along = n * SPACING / 16, c = cutLat(k);
+        for (const e of [rugIn(k), rugOut(k)]) { ps.push(p.x + nr.x * e, y, p.z + nr.z * e); us.push((e - (c - RUG)) / (RUG * 2), along); }
+        if (n) ix.push(v - 2, v - 1, v, v - 1, v + 1, v);
+        v += 2;
+      });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(us, 2)); g.setIndex(ix); g.computeVertexNormals();
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: cutTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); m.receiveShadow = true; addTo(m);
+      // a gold fringe along the cut edge where the rug meets the road (one strip at the way in, one at the way out)
+      let run = [];
+      const fringe = r => { if (r.length < 2) return; const fp = [], fi = []; r.forEach((k, n) => { const p = P[k], nr = NRM[k], y = P[k].y + 0.16; for (const e of [edge - 0.3, edge + 0.05]) fp.push(p.x + nr.x * e, y, p.z + nr.z * e); if (n) fi.push(n * 2 - 2, n * 2 - 1, n * 2, n * 2 - 1, n * 2 + 1, n * 2); });
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); g2.setIndex(fi); g2.computeVertexNormals(); addTo(new T.Mesh(g2, std(0xe8b54a, { side: T.DoubleSide }))); };
+      for (const k of ks) { if (cutLat(k) - RUG <= edge) run.push(k); else { fringe(run); run = []; } }
+      fringe(run);
+    }
     // torches both sides of the track (they come on at night with the rest)
-    ks.forEach((k, n) => { if (n % 7) return; for (const sd of [-1, 1]) { const e = cutLat(k) + sd * 7.5; torch(P[k].x + NRM[k].x * e, P[k].z + NRM[k].z * e); } });
+    // (none on the road: the inner row only starts once the rug is clear of the road's edge)
+    ks.forEach((k, n) => { if (n % 7) return; for (const sd of [-1, 1]) { const e = cutLat(k) + sd * 7.5; if (e < D.road + 2.5) continue; torch(P[k].x + NRM[k].x * e, P[k].z + NRM[k].z * e); } });
     // a big signpost at the way in, and a pennant arch over it
-    const k0 = ks[4], e0 = cutLat(k0) + 1, sx = P[k0].x + NRM[k0].x * (e0 + 9), sz = P[k0].z + NRM[k0].z * (e0 + 9), sy = gH(sx, sz);
+    // (the sign stands on the inside verge just before the turn-off, facing the cars coming up to it, clear of the rug)
+    const k0 = kAt(cc.from - 6), e0 = D.road + 4.5, sx = P[k0].x + NRM[k0].x * e0, sz = P[k0].z + NRM[k0].z * e0, sy = gH(sx, sz);
     const post = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 7, 6), darkWood); post.position.set(sx, sy + 3.5, sz); post.castShadow = true; addTo(post);
     const sign = new T.Mesh(new T.PlaneGeometry(6, 3.8), new T.MeshStandardMaterial({ map: signTexture(['CAMEL', 'SHORT CUT'], '#ffc93c', '#2b1a0a'), side: T.DoubleSide, roughness: 0.7 }));
     sign.position.set(sx, sy + 6, sz); sign.rotation.y = Math.atan2(TAN[k0].x, TAN[k0].z) + Math.PI; sign.castShadow = true; addTo(sign);
-    const k1 = ks[Math.round(ks.length * 0.12)];
+    const k1 = ks.find(k => cutU(k) > 0.2) || ks[Math.round(ks.length * 0.2)]; // (the pennant arch where the rug is well clear of the road)
     for (const sd of [-1, 1]) { const e = cutLat(k1) + sd * 6.5, x = P[k1].x + NRM[k1].x * e, z = P[k1].z + NRM[k1].z * e, m = new T.Mesh(new T.CylinderGeometry(0.25, 0.25, 8, 6), darkWood); m.position.set(x, gH(x, z) + 4, z); addTo(m); }
     { const a = cutLat(k1) - 6.5, b = cutLat(k1) + 6.5, y0 = gH(P[k1].x, P[k1].z) + 7.6; for (let i = 0; i <= 10; i++) { const t = i / 10, e = a + (b - a) * t, f = new T.Mesh(new T.ConeGeometry(0.5, 1.2, 3), std([0xc0301c, 0xffc93c, 0x2f6f8f][i % 3], { side: T.DoubleSide })); f.position.set(P[k1].x + NRM[k1].x * e, y0 - Math.sin(t * Math.PI) * 1.2 - 0.6, P[k1].z + NRM[k1].z * e); f.rotation.x = Math.PI; addTo(f); } }
   }
-  for (let k = 0; k < N; k += 10) if (isMid(k)) for (const sgn of [-1, 1]) { const e = sgn * (D.midW + 0.6), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; torch(x, z, P[k].y + dunesMidH(dunesPyrU(k))); }
+  // (12-21: none where the gap to the side roads is narrow, as at the join, where they stood in the merged driving line)
+  for (let k = 0; k < N; k += 10) if (isMid(k) && dunesSideOff(dunesPyrU(k)) - D.sideW - D.midW > 12) for (const sgn of [-1, 1]) { const e = sgn * (D.midW + 0.6), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; torch(x, z, P[k].y + dunesMidH(dunesPyrU(k))); }
   {
     const fp = [], pp = []; for (let i = 0; i < D.flames.length; i += 6) { fp.push(D.flames[i], D.flames[i + 1], D.flames[i + 2]); pp.push([D.flames[i + 3], D.flames[i + 4], D.flames[i + 5]]); }
     const mp = new T.InstancedMesh(new T.CylinderGeometry(0.18, 0.25, 3.4, 6), darkWood, pp.length), o = new T.Object3D();
@@ -490,7 +542,8 @@ KITS.dunes = function (def) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L0 = layers[layers.length - 1]; const c = new T.Mesh(new T.ConeGeometry(1.4, 4, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); c.position.set(sx * (L0.w - 1), D.pyrH + 1.6, sz > 0 ? L0.a1 - 1 : L0.a0 + 1); c.rotation.y = Math.PI / 4; g.add(c); }
     // the causeway's landing hill is sand: a dune slope off the far face
     // obelisks marking the three roads
-    for (const [u, lat] of [[0.14, 0], [0.14, 22], [0.14, -22]]) {
+    for (const [u, lat0] of [[0.14, 0], [0.14, 1], [0.14, -1]]) {
+      const lat = lat0 * (dunesSideOff(u) + D.sideW + 3.5); // (12-21: out past each side road's outer kerb; at 22 m they stood on the side roads)
       const k = ku(u), x = P[k].x + NRM[k].x * lat, z = P[k].z + NRM[k].z * lat, y = P[k].y;
       if (lat === 0) continue;
       const ob = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 12, 4), stoneM); ob.position.set(x, y + 6, z); ob.castShadow = true; addTo(ob);

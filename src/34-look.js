@@ -106,7 +106,7 @@ window.__look = {
     if (themeTick) themeTick(0.016, wt);
     if (o.day != null && typeof dunesApplyDay === 'function' && curTrack.id === 'dunes') { dunesClock.day = o.day; dunesApplyDay(o.day, o.storm || 0); if (typeof lookDunesNight === 'function') lookDunesNight(); }
     draw();
-    const url = renderer.domElement.toDataURL('image/png');
+    const url = renderer.domElement.toDataURL(o.jpg ? 'image/jpeg' : 'image/png', 0.85);
     renderer.info.autoReset = false; renderer.info.reset(); renderer.render(scene, camera);
     this.last = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; renderer.info.autoReset = true;
     camera.far = far; camera.fov = f0; camera.updateProjectionMatrix();
