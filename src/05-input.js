@@ -102,7 +102,7 @@ function humanInput(car) {
     const p = phoneForSlot(car.i);
     // phone gone quiet (dropped signal, screen locked): the computer drives until it's back
     if (!p || !p.conn || performance.now() - p.lastIn > 1500) return aiInput(car, 1 / 60);
-    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire;
+    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire || !!p.inp.shot; p.inp.shot = false;
   } else if (settings.slots[car.i] === 'touch') {
     st = touchInput.st; thr = touchInput.thr; boost = touchInput.boost; fire = touchInput.fire;
   } else {
