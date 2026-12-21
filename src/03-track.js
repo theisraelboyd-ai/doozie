@@ -33,12 +33,14 @@ function minTrackDist(x, z) {
   for (let i = 0; i < N; i += 6) { const dx = x - P[i].x, dz = z - P[i].z; const d = dx * dx + dz * dz; if (d < best) best = d; }
   return Math.sqrt(best);
 }
-function ribbon(inner, outer, y, colorFn) {
-  const pos = [], col = [], idx = [];
+// (withUV: also carry metres across and along, for a surface painted in the shader)
+function ribbon(inner, outer, y, colorFn, withUV) {
+  const pos = [], col = [], idx = [], uv = [];
   for (let i = 0; i <= N; i++) {
     const k = i % N, p = P[k], n = NRM[k];
     const a = inner(k), b = outer(k);
     pos.push(p.x + n.x * a, p.y + y, p.z + n.z * a, p.x + n.x * b, p.y + y, p.z + n.z * b);
+    if (withUV) uv.push(a, i * SPACING, b, i * SPACING);
     const c = colorFn(k, i);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
@@ -46,6 +48,7 @@ function ribbon(inner, outer, y, colorFn) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  if (withUV) g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.82, metalness: 0 }));
