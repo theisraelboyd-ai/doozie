@@ -39,10 +39,16 @@ try {
   const flee = await page.evaluate(async () => {
     const S = window.__shanties, t = window.__tsu.tsu, P = window.__tsuP, B = window.__bsign, lead = window.__shunt.tuning.shanties.panicLead;
     S.shan.screamed = false; t.go = true; t.mt = t.at - lead - 0.5;
-    const t0 = performance.now(); while (performance.now() - t0 < 90000 && !(t.rel > 2)) await new Promise(r => setTimeout(r, 100));
+    const A = window.__tsuAlarm; let banner = false, warp = 0, bannerEarly = 1e9;
+    const t0 = performance.now(); while (performance.now() - t0 < 90000 && !(t.rel > 2)) { await new Promise(r => setTimeout(r, 100)); if (A.shown()) { banner = true; bannerEarly = Math.min(bannerEarly, t.rel); } warp = Math.max(warp, A.warp()); }
+    const later = performance.now(); while (performance.now() - later < 30000 && !(t.rel > 3)) await new Promise(r => setTimeout(r, 100));
+    window.__alarm = { banner, early: +bannerEarly.toFixed(1), warp: +warp.toFixed(2), after: A.shown(), cap: window.__shunt.tuning.tsuAlarm.music };
     const inland = S.shan.list.filter(p => { const q = P(p.k); return (p.x - q.x) * q.nx + (p.z - q.z) * q.nz > B.edge(p.k) + 5; }).length;
     return { n: S.shan.list.length, inland, swept: S.shan.list.filter(p => p.swept).length, screamed: !!S.shan.screamed, rel: +t.rel.toFixed(1) };
   });
+  const al = await page.evaluate(() => window.__alarm);
+  if (al.banner && al.early < -3 && !al.after) pass(`A flashing TSUNAMI WARNING comes up ${-al.early} s before the wave hits, and goes once it has`); else fail('Tsunami warning banner: ' + JSON.stringify(al));
+  if (al.warp <= al.cap + 0.01) pass(`The music stays under the sirens (it sags at most ${al.warp}, no dip to near silence)`); else fail('Music under the sirens: ' + JSON.stringify(al));
   if (flee.screamed && flee.inland >= flee.n * 0.5 && flee.inland + flee.swept === flee.n) pass(`The wave comes: the beach-goers scream and run over the road into the hills (${flee.inland} of ${flee.n} made it; the wave caught ${flee.swept})`); else fail('Run from the wave: ' + JSON.stringify(flee));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
