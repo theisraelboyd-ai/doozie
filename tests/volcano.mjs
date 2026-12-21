@@ -4,6 +4,7 @@
 //  - a four-computer lap race: it builds up lap by lap, the bridge shudders on lap 3, the cars
 //    cross it, jump off the rim and get round, it blows on the bottom straight and the race ends after lap 3
 //  - berms keep a sliding car on the road; off a plank bridge it falls
+//  - under the eruption bridge the chase camera stays below the deck (Quentin 12-21: it hid the road)
 //  - the build-up: the bridges are more burnt each lap, the cracks open, lava rocks land on the road
 //   node tests/volcano.mjs [shotDir]   (shotDir: also save pictures along the plunge)
 import { launch, startSite, watchErrors, waitFor, pass, fail, done } from './lib.mjs';
@@ -51,7 +52,7 @@ try {
   const r = await page.evaluate(async (wantShots) => {
     const s = window.__shunt, v = window.__volcano, t = v.track(), V = t.VOLC, [b0, b1] = V.bridgeK;
     const seen = [], when = [], pics = [], crossDmg = {};
-    let cracks = 0; const fallAt = [];
+    let cracks = 0, underN = 0, underTop = -1e9; const fallAt = [];
     let flowOn = false, flowDone = false, blowAt = null, blowLap = 0, blowT = 0, maxLevel = 0, falls = 0, onBridge = false, riseAtBridge = null, lapShown = 0, air = 0, bombs = 0, spilled = 0;
     const was = new Map(), g0 = s.raceT;
     let left = false;
@@ -68,6 +69,7 @@ try {
         for (const br of V.rickBridges || []) if (c.idx >= br.k0 && c.idx <= br.k1) crossDmg[br.k0] = Math.max(crossDmg[br.k0] || 0, br.dmg);
         for (const sp of V.spills || []) if (sp.grow > 0.5 && Math.abs(c.idx - sp.k) <= sp.len) spilled++;
       }
+      { const U = V.under, ld = s.cars.filter(c => c.active).sort((a, b) => b.prog - a.prog)[0]; if (U && U[ld.idx] < Infinity) { underN++; underTop = Math.max(underTop, s.camera.position.y - U[ld.idx]); } }
       cracks = Math.max(cracks, (V.cracks || []).filter(c => c.m.visible).length);
       if (v.flow.on) flowOn = true; if (v.flow.done) flowDone = true; maxLevel = Math.max(maxLevel, v.stage === 'build' ? v.level : 0);
       if (v.phase === 'blowing' && !blowAt) { const live = s.cars.filter(c => c.active && c.alive && !c.falling), L = t.N * t.SPACING; blowAt = live.map(c => { let d = c.idx * t.SPACING; if (d > L / 2) d -= L; return Math.round(d); }); blowLap = window.__modes.lapOf(s.cars.filter(c => c.active).sort((a, b) => b.prog - a.prog)[0]); blowT = Math.round(s.raceT - g0); }
@@ -79,7 +81,7 @@ try {
       if (wantShots && (near(V.bridgeK[0] - 150) || near(V.bridgeK[0] + 60) || near(V.bridgeK[1]) || near(V.bridgeK[1] + 25) || near(((V.spills || [])[0] || {}).k - 12) || near(V.bridgeK[1] + 60) || near(Math.round(V.lapStarts[1] * t.N) - 40))) pics.push({ k: lead.idx, url: s.renderer.domElement.toDataURL('image/jpeg', 0.8) });
       await new Promise(r => requestAnimationFrame(r));
     }
-    return { fallAt, crossDmg: Object.keys(crossDmg).sort((a, b) => a - b).map(k => crossDmg[k]), cracks, rockHits: v.rockHits, when, blowAt, blowLap, blowT, maxLevel: +maxLevel.toFixed(2), flowOn, flowDone, flowFrom: V.flow ? V.flow.from : -1, flowStop: V.flow ? V.flow.stop : -1, phases: seen, bombs, spilled, falls, onBridge, riseAtBridge, air: +air.toFixed(1), lapShown, state: s.state, game: Math.round(s.raceT - g0), pics };
+    return { underN, underTop: +underTop.toFixed(1), fallAt, crossDmg: Object.keys(crossDmg).sort((a, b) => a - b).map(k => crossDmg[k]), cracks, rockHits: v.rockHits, when, blowAt, blowLap, blowT, maxLevel: +maxLevel.toFixed(2), flowOn, flowDone, flowFrom: V.flow ? V.flow.from : -1, flowStop: V.flow ? V.flow.stop : -1, phases: seen, bombs, spilled, falls, onBridge, riseAtBridge, air: +air.toFixed(1), lapShown, state: s.state, game: Math.round(s.raceT - g0), pics };
   }, !!shots);
   const brief = JSON.stringify({ ...r, pics: r.pics.length });
   if (/^calm,building,erupting,blowing(,calm)?$/.test(r.phases.join())) pass(`It builds up lap by lap and blows at the end (${r.phases.join(' → ')}, up to level ${r.maxLevel})`);
@@ -94,6 +96,7 @@ try {
   else fail('Burning bridges: ' + brief);
   if (r.cracks === 3) pass('All three sets of glowing cracks open up by lap 3'); else fail('Cracks: ' + brief);
   if (r.rockHits > 0) pass(`Lava rocks land on the road (${r.rockHits})`); else fail('No lava rocks landed: ' + brief);
+  if (r.underN > 0 && r.underTop < -1) pass(`Under the eruption bridge the camera stays below the deck (at most ${-r.underTop} m under it)`); else fail('Camera went over the eruption bridge deck while the cars were under it: ' + brief);
   if (r.bombs === 0) pass('No lava bombs during the eruption (Quentin: far too many)'); else fail(`${r.bombs} lava bombs flew`);
   if (r.spilled > 0) pass('The lava spills are out on the run round the foot and the cars drive past them'); else fail('No car went past a lava spill: ' + brief);
   if (r.falls <= 2) pass(`They get round with at most two falls (${r.falls}: the plank bridges and the trestle are the knock-off spots)`);

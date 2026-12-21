@@ -33,6 +33,9 @@ TUNING.volcano = {
   blowCamFov: 62,    // ...lens
   blowCamIn: 1.2,    // ...how fast it swings out and back (1 = a second)
   blowCamHold: 5.5,  // ...seconds it holds the shot (the blow lasts blowTime)
+  duckCam: 1,        // 1 = under the eruption bridge (it crosses over the top rings just before the second plank bridge) the chase cam drops low behind the cars, below the deck, so the bridge never hides the road (Quentin 12-21)
+  duckGap: 4,        // ...how far below the deck it stays (m)
+  duckIn: 1.5,       // ...how fast it drops and comes back up (1 = a second)
   bombs: 0,          // 1 = the weapons lane's lava bombs rain down on lap 3. Quentin (B48): far too many, so off
 };
 TUNING_RANGES.volcano = {
@@ -41,6 +44,7 @@ TUNING_RANGES.volcano = {
   spillTop: [0.1, 1, 0.05, 'Volcano: speed in a lava spill (x normal)'], spillGrow: [0.2, 8, 0.1, 'Volcano: lava spill spreads in (s)'], bermKeep: [0, 1, 0.05, 'Volcano: berm keeps sideways speed'],
   flowSpeed: [5, 60, 1, 'Volcano: lava down the face after the blow (m/s)'], flowDownhill: [1, 3, 0.05, 'Volcano: lava faster down the face (x)'], flowCool: [3, 60, 1, 'Volcano: lava cools after (s)'], bombs: [0, 1, 1, 'Volcano: lava bombs (1 = on)'],
   blowCam: [0, 1, 1, 'Volcano: eruption shot (1 = on)'], blowCamUp: [10, 250, 1, 'Volcano: eruption shot height (m)'], blowCamBack: [0, 300, 1, 'Volcano: eruption shot behind the pack (m)'], blowCamFov: [35, 85, 1, 'Volcano: eruption shot lens'], blowCamIn: [0.2, 4, 0.1, 'Volcano: eruption shot swing speed'], blowCamHold: [1, 20, 0.5, 'Volcano: eruption shot holds (s)'],
+  duckCam: [0, 1, 1, 'Volcano: camera ducks under the bridge (1 = on)'], duckGap: [1, 15, 0.5, 'Volcano: camera stays this far under the bridge (m)'], duckIn: [0.3, 5, 0.1, 'Volcano: camera duck speed'],
   skyHeat: [0, 1, 0.05, 'Volcano: red sky amount'], fountains: [0, 3, 0.1, 'Volcano: lava fountains'], rumble: [0, 2, 0.1, 'Volcano: rumble'],
 };
 const volc = { phase: 'calm', lap: 1, level: 0, stage: 'build', armed: false, cyc: 0, blowT: 0, blowK: 0, rockHits: 0, heat: 0, build: 0, rise: 0, fountainT: 0, rumbleT: 0, blows: 0,
@@ -469,7 +473,46 @@ function volcanoBlowCam(dt) {
   if (e > 0.3 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0);
 }
 const volBaseUpdateCamera = updateCamera;
-updateCamera = function (dt) { volBaseUpdateCamera(dt); volcanoBlowCam(dt); };
+updateCamera = function (dt) { volBaseUpdateCamera(dt); volcanoDuckCam(dt); volcanoBlowCam(dt); };
+
+// ---------- ducking under the eruption bridge (Quentin 12-21) ----------
+// Lap 3's eruption bridge runs out over the top rings, about 40 m above the road, just before the second
+// plank bridge. The chase cam rides higher than that, so the deck crossed the picture and hid the road
+// underneath. Where the road runs under it (VOLC.under[k] = the lowest deck height over sample k), the camera
+// drops below the deck, still behind the cars and still looking at them, and comes back up after.
+const volDuck = { w: 0, on: false, top: 1e9, look: new T.Vector3(), dir: new T.Vector3(), key: null };
+function volcanoUnderMap() { // for each road sample, the lowest bit of road passing over it (or Infinity); VOLC.over marks the bits overhead
+  const U = new Float32Array(N).fill(Infinity), R = ROAD_W + 14; VOLC.over = new Uint8Array(N);
+  for (let k = 0; k < N; k++) for (let j = 0; j < N; j += 2) {
+    let dk = Math.abs(j - k); dk = Math.min(dk, N - dk);
+    if (dk < 40 || P[j].y - P[k].y < 8) continue;
+    if (Math.abs(P[j].x - P[k].x) < R && Math.abs(P[j].z - P[k].z) < R && Math.hypot(P[j].x - P[k].x, P[j].z - P[k].z) < R) { U[k] = Math.min(U[k], P[j].y - 1.5); for (let q = j - 30; q <= j + 30; q++) VOLC.over[(q + N) % N] = 1; }
+  }
+  return U;
+}
+function volcanoDuckCam(dt) {
+  const V = TUNING.volcano, D = volDuck;
+  if (!curTrack || curTrack.id !== 'volcano' || V.duckCam <= 0) { D.w = 0; return; }
+  if (D.key !== P) { VOLC.under = volcanoUnderMap(); D.key = P; }
+  const U = VOLC.under, back = Math.round(45 / SPACING), ahead = Math.round(70 / SPACING); // (looks 45 m ahead of each car for the bridge, and 70 m behind: the camera trails the cars, so it's still under the bridge after they're out)
+  // on (or coming up to) the stretch under the bridge: the lowest deck over any car's bit of road
+  let top = Infinity;
+  for (const c of activeCars()) {
+    if (!c.alive || c.falling) continue;
+    for (let o = -ahead; o <= back; o++) { const u = U[((c.idx + o) % N + N) % N]; if (u < top) top = u; }
+  }
+  if (top < Infinity) D.top = top;
+  D.on = top < Infinity;
+  D.w = Math.max(0, Math.min(1, D.w + (D.on ? 1 : -1) * dt * V.duckIn));
+  if (D.w <= 0) return;
+  const cap = D.top - V.duckGap;
+  if (camera.position.y <= cap) return;
+  const e = D.w * D.w * (3 - 2 * D.w);
+  camera.getWorldDirection(D.dir);
+  D.look.copy(camera.position).addScaledVector(D.dir, Math.max(10, camera.position.distanceTo(camTarget)));
+  camera.position.y += (cap - camera.position.y) * e; // keep the aim on the cars while it drops
+  camera.lookAt(D.look); camera.updateMatrixWorld();
+}
 volc.cam = volCam;
 
 // ---------- the plume: what the eruption shot looks at ----------
@@ -513,3 +556,17 @@ function volcanoPlumeTick(dt) {
     m.material.opacity = (p.lava ? 1 - u * u : 1 - u * u) * Math.min(1, p.age * 4);
   }
 }
+
+// The camera keeps itself above the highest road near it (14-camera's camRoadTop), which under the bridge is the
+// bridge: that's what lifted it over the deck. While the cars are under it, the bridge doesn't count as a floor.
+const volBaseRoadTop = camRoadTop;
+camRoadTop = function (x, z, pad) {
+  if (!curTrack || curTrack.id !== 'volcano' || !volDuck.on || !VOLC.over || TUNING.volcano.duckCam <= 0) return volBaseRoadTop(x, z, pad);
+  let top = -1e9;
+  for (let i = 0; i < N; i += 2) {
+    if (VOLC.over[i]) continue;
+    const p = P[i], r = ROAD_W + (SH[i] || SHOULDER) + pad, dx = x - p.x, dz = z - p.z;
+    if (dx * dx + dz * dz < r * r && (p.y || 0) > top) top = p.y || 0;
+  }
+  return top === -1e9 ? 0 : top;
+};
