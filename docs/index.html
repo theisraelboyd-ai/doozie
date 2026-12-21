@@ -4370,7 +4370,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":211,"date":"2026-12-21","name":"Thistlebridge detail pass 2: crop fields, stone walls, hedgerows and animals past the hedges, grass and wild flowers on the verges, a castle keep, church village, watermill, ruin, stone circle and tournament camp, plus banners, ivy, guards and bunting in the town"};
+const BUILD = {"n":212,"date":"2026-12-21","name":"Sunfall Dunes clean-up: the rug short cut meets the road at both ends, the pyramid fork has tiled sand with outer kerbs only, obelisks and torches are out of the driving lines, carved stone, a giant torso, modelled camels, shepherds and sphinx heads, and lantern strings"};
 // ===== src/00-controller.js =====
 // ---------- Touch pad + phone controller page ----------
 // makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
@@ -6639,6 +6639,7 @@ KITS.dunes = function (def) {
   // ---------- materials ----------
   const std = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, ...o });
   const stoneM = std(0xcdb592), stoneD = std(0xa58d6b), woodM = std(0x8a5a2e), darkWood = std(0x4a2c14);
+  stoneM.userData.keep = stoneD.userData.keep = true; D.stoneMats = [stoneM, stoneD]; // (35b-look-dunes-more.js carves these into weathered stone blocks, then merges them)
   D.nightMats = []; D.flames = []; D.fires = []; D.lants = []; D.anim = [];
   const cvTex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
   // soft wind ripples, faint: (a busy speckle read as grain on the TV, Quentin 12-18)
@@ -6758,7 +6759,34 @@ KITS.dunes = function (def) {
   }
   // the split and the join: the side roads fan out of (and back into) the main road
   // (one road that widens into the fork, then divides: three ribbons laid over each other there showed every kerb crossing)
-  for (const r of runs(isFan)) strip(r, () => 0, k => Math.max(D.road, dunesSideOff(dunesPyrU(k)) + D.sideW), k => P[k].y, roadTex);
+  // (12-21: the road texture stretched across the whole fan smeared into streaks: the fan is now packed sand tiled by
+  // the metre, with the kerbs drawn only down its two outer edges, carrying on the side roads' outer kerbs)
+  {
+    const fanTex = cvTex(128, 128, (g, w, h) => {
+      g.fillStyle = '#cf9a5f'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${rnd2() < 0.5 ? '255,240,210' : '90,55,25'},${rnd2() * 0.3})`; g.fillRect(rnd2() * w, rnd2() * h, 2, 2); }
+    });
+    fanTex.wrapS = fanTex.wrapT = T.RepeatWrapping;
+    const half = k => Math.max(D.road, dunesSideOff(dunesPyrU(k)) + D.sideW);
+    for (const r of runs(isFan)) {
+      const ps = [], us = [], ix = []; let v = 0; const nx = 8;
+      r.forEach((k, n) => { const p = P[k], nr = NRM[k], h = half(k), y = P[k].y + 0.06, along = n * SPACING / 16;
+        for (let i = 0; i <= nx; i++) { const e = -h + 2 * h * i / nx; ps.push(p.x + nr.x * e, y, p.z + nr.z * e); us.push(e / 16, along); }
+        if (n) for (let i = 0; i < nx; i++) { const a = v - nx - 1 + i, b = v + i; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+        v += nx + 1; });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(us, 2)); g.setIndex(ix); g.computeVertexNormals();
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: fanTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); m.receiveShadow = true; addTo(m);
+      // the kerbs: the edge and red-and-white band of the road picture, down each outer edge
+      for (const sgn of [-1, 1]) {
+        const kp = [], ku = [], ki = []; let w = 0;
+        r.forEach((k, n) => { const p = P[k], nr = NRM[k], h = half(k), y = P[k].y + 0.075, along = n * SPACING / 16;
+          for (const [o, uu] of [[0, 0], [1.6, 0.1]]) { const e = sgn * (h - o); kp.push(p.x + nr.x * e, y, p.z + nr.z * e); ku.push(sgn > 0 ? 1 - uu : uu, along); }
+          if (n) ki.push(w - 2, w - 1, w, w - 1, w + 1, w); w += 2; });
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); g2.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); g2.setIndex(ki); g2.computeVertexNormals();
+        const km = new T.Mesh(g2, new T.MeshStandardMaterial({ map: roadTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); km.receiveShadow = true; addTo(km);
+      }
+    }
+  }
 
   // ---------- markers along the banks: stones and red pennants ----------
   {
@@ -6770,6 +6798,7 @@ KITS.dunes = function (def) {
       for (const [lo, hi] of dunesLanes(k)) for (const e of [lo - 0.8, hi + 0.8]) {
         const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e, y = dunesGround(x, z, k);
         if (isMid(k) && Math.abs(e) < D.midW + 2) continue; // the causeway has its own walls
+        if (isMid(k) && Math.abs(e) < dunesSideOff(dunesPyrU(k)) && dunesSideOff(dunesPyrU(k)) - D.sideW - D.midW < 6) continue; // (none in the narrow gaps where the roads part and meet)
         S2.push([x, y, z]); if (k % 32 === 0) F.push([x, y, z]);
       }
     }
@@ -6810,20 +6839,43 @@ KITS.dunes = function (def) {
       for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(230,190,130,.10)'; g.fillRect(rnd2() * w, rnd2() * h, 2 + rnd2() * 6, 2 + rnd2() * 4); }
     });
     cutTex.wrapS = cutTex.wrapT = T.RepeatWrapping;
-    const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0.05 && u < 0.95) ks.push(k); }
-    strip(ks, cutLat, () => 5.5, k => P[k].y + 0.02, cutTex);
+    // The rug runs from road edge to road edge (Quentin 12-21: its ends stopped square in the middle of the road,
+    // with a torch on the road). Where it leaves and rejoins the road its inner side is cut along the road's edge,
+    // over the kerb, so it peels off the main route and folds back into it; the pattern is clipped, not squeezed.
+    const RUG = 5.5, edge = D.road - 1.7, rugIn = k => Math.max(cutLat(k) - RUG, edge), rugOut = k => cutLat(k) + RUG;
+    const ks = []; for (let k = 0; k < N; k++) { const u = cutU(k); if (u > 0 && u < 1 && rugOut(k) > edge + 0.4) ks.push(k); }
+    {
+      const ps = [], us = [], ix = []; let v = 0;
+      ks.forEach((k, n) => {
+        const p = P[k], nr = NRM[k], y = P[k].y + 0.14, along = n * SPACING / 16, c = cutLat(k);
+        for (const e of [rugIn(k), rugOut(k)]) { ps.push(p.x + nr.x * e, y, p.z + nr.z * e); us.push((e - (c - RUG)) / (RUG * 2), along); }
+        if (n) ix.push(v - 2, v - 1, v, v - 1, v + 1, v);
+        v += 2;
+      });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(us, 2)); g.setIndex(ix); g.computeVertexNormals();
+      const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: cutTex, roughness: 0.95, metalness: 0, side: T.DoubleSide })); m.receiveShadow = true; addTo(m);
+      // a gold fringe along the cut edge where the rug meets the road (one strip at the way in, one at the way out)
+      let run = [];
+      const fringe = r => { if (r.length < 2) return; const fp = [], fi = []; r.forEach((k, n) => { const p = P[k], nr = NRM[k], y = P[k].y + 0.16; for (const e of [edge - 0.3, edge + 0.05]) fp.push(p.x + nr.x * e, y, p.z + nr.z * e); if (n) fi.push(n * 2 - 2, n * 2 - 1, n * 2, n * 2 - 1, n * 2 + 1, n * 2); });
+        const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); g2.setIndex(fi); g2.computeVertexNormals(); addTo(new T.Mesh(g2, std(0xe8b54a, { side: T.DoubleSide }))); };
+      for (const k of ks) { if (cutLat(k) - RUG <= edge) run.push(k); else { fringe(run); run = []; } }
+      fringe(run);
+    }
     // torches both sides of the track (they come on at night with the rest)
-    ks.forEach((k, n) => { if (n % 7) return; for (const sd of [-1, 1]) { const e = cutLat(k) + sd * 7.5; torch(P[k].x + NRM[k].x * e, P[k].z + NRM[k].z * e); } });
+    // (none on the road: the inner row only starts once the rug is clear of the road's edge)
+    ks.forEach((k, n) => { if (n % 7) return; for (const sd of [-1, 1]) { const e = cutLat(k) + sd * 7.5; if (e < D.road + 2.5) continue; torch(P[k].x + NRM[k].x * e, P[k].z + NRM[k].z * e); } });
     // a big signpost at the way in, and a pennant arch over it
-    const k0 = ks[4], e0 = cutLat(k0) + 1, sx = P[k0].x + NRM[k0].x * (e0 + 9), sz = P[k0].z + NRM[k0].z * (e0 + 9), sy = gH(sx, sz);
+    // (the sign stands on the inside verge just before the turn-off, facing the cars coming up to it, clear of the rug)
+    const k0 = kAt(cc.from - 6), e0 = D.road + 4.5, sx = P[k0].x + NRM[k0].x * e0, sz = P[k0].z + NRM[k0].z * e0, sy = gH(sx, sz);
     const post = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 7, 6), darkWood); post.position.set(sx, sy + 3.5, sz); post.castShadow = true; addTo(post);
     const sign = new T.Mesh(new T.PlaneGeometry(6, 3.8), new T.MeshStandardMaterial({ map: signTexture(['CAMEL', 'SHORT CUT'], '#ffc93c', '#2b1a0a'), side: T.DoubleSide, roughness: 0.7 }));
     sign.position.set(sx, sy + 6, sz); sign.rotation.y = Math.atan2(TAN[k0].x, TAN[k0].z) + Math.PI; sign.castShadow = true; addTo(sign);
-    const k1 = ks[Math.round(ks.length * 0.12)];
+    const k1 = ks.find(k => cutU(k) > 0.2) || ks[Math.round(ks.length * 0.2)]; // (the pennant arch where the rug is well clear of the road)
     for (const sd of [-1, 1]) { const e = cutLat(k1) + sd * 6.5, x = P[k1].x + NRM[k1].x * e, z = P[k1].z + NRM[k1].z * e, m = new T.Mesh(new T.CylinderGeometry(0.25, 0.25, 8, 6), darkWood); m.position.set(x, gH(x, z) + 4, z); addTo(m); }
     { const a = cutLat(k1) - 6.5, b = cutLat(k1) + 6.5, y0 = gH(P[k1].x, P[k1].z) + 7.6; for (let i = 0; i <= 10; i++) { const t = i / 10, e = a + (b - a) * t, f = new T.Mesh(new T.ConeGeometry(0.5, 1.2, 3), std([0xc0301c, 0xffc93c, 0x2f6f8f][i % 3], { side: T.DoubleSide })); f.position.set(P[k1].x + NRM[k1].x * e, y0 - Math.sin(t * Math.PI) * 1.2 - 0.6, P[k1].z + NRM[k1].z * e); f.rotation.x = Math.PI; addTo(f); } }
   }
-  for (let k = 0; k < N; k += 10) if (isMid(k)) for (const sgn of [-1, 1]) { const e = sgn * (D.midW + 0.6), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; torch(x, z, P[k].y + dunesMidH(dunesPyrU(k))); }
+  // (12-21: none where the gap to the side roads is narrow, as at the join, where they stood in the merged driving line)
+  for (let k = 0; k < N; k += 10) if (isMid(k) && dunesSideOff(dunesPyrU(k)) - D.sideW - D.midW > 12) for (const sgn of [-1, 1]) { const e = sgn * (D.midW + 0.6), x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e; torch(x, z, P[k].y + dunesMidH(dunesPyrU(k))); }
   {
     const fp = [], pp = []; for (let i = 0; i < D.flames.length; i += 6) { fp.push(D.flames[i], D.flames[i + 1], D.flames[i + 2]); pp.push([D.flames[i + 3], D.flames[i + 4], D.flames[i + 5]]); }
     const mp = new T.InstancedMesh(new T.CylinderGeometry(0.18, 0.25, 3.4, 6), darkWood, pp.length), o = new T.Object3D();
@@ -6942,7 +6994,8 @@ KITS.dunes = function (def) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L0 = layers[layers.length - 1]; const c = new T.Mesh(new T.ConeGeometry(1.4, 4, 4), std(0xffd54f, { metalness: 0.7, roughness: 0.3 })); c.position.set(sx * (L0.w - 1), D.pyrH + 1.6, sz > 0 ? L0.a1 - 1 : L0.a0 + 1); c.rotation.y = Math.PI / 4; g.add(c); }
     // the causeway's landing hill is sand: a dune slope off the far face
     // obelisks marking the three roads
-    for (const [u, lat] of [[0.14, 0], [0.14, 22], [0.14, -22]]) {
+    for (const [u, lat0] of [[0.14, 0], [0.14, 1], [0.14, -1]]) {
+      const lat = lat0 * (dunesSideOff(u) + D.sideW + 3.5); // (12-21: out past each side road's outer kerb; at 22 m they stood on the side roads)
       const k = ku(u), x = P[k].x + NRM[k].x * lat, z = P[k].z + NRM[k].z * lat, y = P[k].y;
       if (lat === 0) continue;
       const ob = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 12, 4), stoneM); ob.position.set(x, y + 6, z); ob.castShadow = true; addTo(ob);
@@ -23603,7 +23656,7 @@ window.__look = {
     if (themeTick) themeTick(0.016, wt);
     if (o.day != null && typeof dunesApplyDay === 'function' && curTrack.id === 'dunes') { dunesClock.day = o.day; dunesApplyDay(o.day, o.storm || 0); if (typeof lookDunesNight === 'function') lookDunesNight(); }
     draw();
-    const url = renderer.domElement.toDataURL('image/png');
+    const url = renderer.domElement.toDataURL(o.jpg ? 'image/jpeg' : 'image/png', 0.85);
     renderer.info.autoReset = false; renderer.info.reset(); renderer.render(scene, camera);
     this.last = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; renderer.info.autoReset = true;
     camera.far = far; camera.fov = f0; camera.updateProjectionMatrix();
@@ -24634,9 +24687,14 @@ function lookDunesDress(def) {
   const sphinxGeo = () => {
     const p = [[B, col.stoneD, [0, 0.6, 0], [3.4, 1.2, 7.4]], [B, col.stoneL, [0, 1.25, 0], [3.5, 0.12, 7.5]], [hdRock(2.7, 2.2, 5.2, 41, 2, 0), col.stone, [0, 1.25, -0.8]],
       [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [-0.75, 1.65, 2.2]], [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [0.75, 1.65, 2.2]], [SPH, col.stone, [0, 3.1, 1.0], [1.05, 1.25, 1.0]],
-      [hdRBox(1.05, 1.25, 0.95, 0.25, 2), col.stone, [0, 4.35, 1.35]], [CN4, col.gold2, [0, 4.55, 1.15], [1.25, 1.9, 1.05], [0, Math.PI / 4, 0]], [B, col.lapis, [0, 4.25, 1.85], [1.0, 0.18, 0.05]], [B, col.lapis, [0, 3.95, 1.85], [1.0, 0.12, 0.05]],
-      [B, col.stoneL, [0, 4.25, 1.88], [0.82, 1.0, 0.1]], [B, col.black, [-0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.black, [0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.stoneD, [0, 4.1, 2.0], [0.16, 0.3, 0.12]],
-      [B, col.gold2, [-0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [B, col.gold2, [0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [hdTube([[0, 1.9, -3.2], [0.3, 1.5, -3.8], [0.8, 1.3, -3.9]], 0.18, 6), col.stone, Z3]];
+      // (12-21: a modelled face and striped headdress; the box head with a painted face read as a placeholder)
+      [new T.SphereGeometry(1, 16, 12), col.stoneL, [0, 4.3, 1.5], [0.56, 0.68, 0.55]],
+      [new T.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, 1.75), col.gold2, [0, 4.42, 1.35], [0.72, 0.62, 0.72]],
+      ...[0, 1, 2].map(i => [new T.TorusGeometry(0.7, 0.045, 4, 18, Math.PI), col.lapis, [0, 4.55 + i * 0.16, 1.35], [1, 0.9 - i * 0.2, 1.02]]),
+      ...[-1, 1].flatMap(sx => [[hdRBox(0.32, 1.5, 0.62, 0.14, 2), col.gold2, [sx * 0.62, 3.75, 1.5], I3, [0.05, 0, sx * 0.06]], ...[0, 1, 2, 3].map(i => [hdRBox(0.33, 0.1, 0.63, 0.04, 1), col.lapis, [sx * 0.625, 4.25 - i * 0.32, 1.5], I3, [0.05, 0, sx * 0.06]])]),
+      [new T.SphereGeometry(0.075, 8, 6), col.black, [-0.2, 4.42, 2.0]], [new T.SphereGeometry(0.075, 8, 6), col.black, [0.2, 4.42, 2.0]],
+      [hdRBox(0.16, 0.32, 0.2, 0.06, 1), col.stone, [0, 4.2, 2.04], I3, [-0.2, 0, 0]], [hdRBox(0.28, 0.07, 0.08, 0.03, 1), col.stoneDD, [0, 3.98, 2.0]],
+      [hdTube([[0, 3.8, 1.85], [0, 3.45, 1.95], [0, 3.2, 1.9]], [0.09, 0.08, 0.06], 6), col.gold2, Z3], [hdTube([[0, 1.9, -3.2], [0.3, 1.5, -3.8], [0.8, 1.3, -3.9]], 0.18, 6), col.stone, Z3]];
     return lookGeo(p.map(q => q.length === 3 ? [q[0], q[1], q[2], I3] : q));
   };
   G.sphinx = sphinxGeo();
@@ -24822,7 +24880,7 @@ function lookDunesDress(def) {
     for (let d = from; d < to; d += 16) for (const sd of [-1, 1]) {
       const k = kAt(d), lanes = dunesLanes(k), e = sd > 0 ? lanes[lanes.length - 1][1] + 6 : lanes[0][0] - 6;
       const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e, ry = Math.atan2(-NRM[k].x * sd, -NRM[k].z * sd);
-      add('sphinx', x, z, ry, 1.6, -0.2);
+      { let lo = gH(x, z); for (const f of [-1, 1]) lo = Math.min(lo, gH(x + Math.sin(ry) * f * 6, z + Math.cos(ry) * f * 6)); add('sphinx', x, z, ry, 1.6, lo - gH(x, z) - 0.25); } // (sunk to its lowest corner: on the slope its plinth floated)
       const k2 = kAt(d + 8), e2 = sd > 0 ? dunesLanes(k2)[dunesLanes(k2).length - 1][1] + 4 : dunesLanes(k2)[0][0] - 4, x2 = P[k2].x + NRM[k2].x * e2, z2 = P[k2].z + NRM[k2].z * e2;
       add('brazier', x2, z2, 0, 1.1); fires.push(x2, gH(x2, z2) + 3.3, z2);
       claim(x, z, 6);
@@ -24945,6 +25003,8 @@ function lookDunesDress(def) {
   // ---- strings of lanterns on poles along both sides of the camp straights and the market stretches ----
   {
     const pole = lookGeo([[C8, col.woodD, [0, 3.5, 0], [0.14, 7, 0.14]], [SPH, col.gold2, [0, 7.1, 0], [0.22, 0.22, 0.22]]]), poles = [];
+    // (12-21: the lanterns and their rope are real now; by day the poles stood bare, like black sticks)
+    const ropes = [], lanterns = [[], [], []], lanternGeo = c => lookGeo([P_(hdLathe([[0.05, -0.42], [0.2, -0.3], [0.26, -0.05], [0.2, 0.18], [0.06, 0.26]], 8), c, S_.cloth, Z3, Z3, 1), P_(hdLathe([[0.12, 0.24], [0.14, 0.3], [0.03, 0.38]], 8), col.gold2, S_.metal), P_(new T.CylinderGeometry(0.01, 0.01, 0.2, 3), 0x3a2a1a, S_.cloth, [0, 0.45, 0])]);
     for (const [name, a, b] of [['Caravan camp', 15, 125], ['Caravan camp ', 10, 290], ['Camp return', 0, 100], ['Oasis bend', 0, 70]]) {
       const s = S(name); if (!s) continue;
       for (const sd of [-1, 1]) {
@@ -24952,12 +25012,14 @@ function lookDunesDress(def) {
         for (let x = a; x <= Math.min(b, s.to - s.from); x += 14) {
           const q = at(name, x, sd * (D.verge + 3.5)); 
           const y = gH(q.x, q.z); poles.push([q.x, y, q.z, 0, 1]);
-          if (prev) for (let i = 1; i < 7; i++) { const t = i / 7; lamps.push(prev[0] + (q.x - prev[0]) * t, prev[1] + (y - prev[1]) * t + 6.8 - Math.sin(t * Math.PI) * 1.3, prev[2] + (q.z - prev[2]) * t); }
+          if (prev) { const rp = []; for (let i = 0; i <= 7; i++) { const t = i / 7, lx = prev[0] + (q.x - prev[0]) * t, ly = prev[1] + (y - prev[1]) * t + 6.95 - Math.sin(t * Math.PI) * 1.3, lz = prev[2] + (q.z - prev[2]) * t; rp.push([lx, ly, lz]); if (i > 0 && i < 7) { lamps.push(lx, ly - 0.15, lz); lanterns[i % 3].push([lx, ly - 0.05, lz, i, 1]); } } ropes.push([hdTube(rp, 0.035, 3, false), 0x3a2a1a, Z3, I3, Z3, 0, S_.cloth]); }
           prev = [q.x, y, q.z];
         }
       }
     }
     lookBatch(root, pole, mat, poles, { shadow: false });
+    if (ropes.length) { const rm = new T.Mesh(lookGeo(ropes), mat); rm.frustumCulled = true; root.add(rm); }
+    [col.red, col.gold, col.turq].forEach((c, i) => lookBatch(root, lanternGeo(c), matGlow, lanterns[i], { shadow: false }));
   }
   // ---- the kit's own huts, stalls, ruins, tents and palms: swapped for the modelled ones, same spots and sizes ----
   {
@@ -27137,8 +27199,9 @@ function dmoreDevilRespawn(d) {
 function dmoreDress() {
   const D = DUNES, L = LOOK_DUNES, M = DMORE, G = L.G, gH = D.gH, rnd = lookRand('dunes-more'), lookGeoD = L.lookGeo;
   if (!G || !L.free) return;
-  M.rnd = rnd; M.o3 = new T.Object3D(); M.devils = []; M.caravans = []; M.roadMats = [];
-  const root = new T.Group(); root.name = 'dunesMore'; trackGroup.add(root);
+  M.rnd = rnd; M.o3 = new T.Object3D(); M.devils = []; M.caravans = []; M.roadMats = []; M.drifts = 0;
+  // (Low graphics hides all of it, as on the weakest machines the desert was already enough: the new materials stay)
+  const root = new T.Group(); root.name = 'dunesMore'; root.userData.detail = true; trackGroup.add(root);
   const detail = new T.Group(); detail.userData.detail = true; trackGroup.add(detail);
   const S_ = LOOK_SURF, I3 = [1, 1, 1], Z3 = [0, 0, 0];
   const P_ = (geo, c, surf, p = Z3, r = Z3, g = 0, s = I3) => [geo, c, p, s, r, g, surf];
@@ -27411,6 +27474,53 @@ function dmoreDress() {
     }
   }
 
+  // ---------- the kit's moving camels (the corner herd and the camp's string) and shepherds: modelled ones in place
+  // of the box-legged stand-ins; the kit still moves them (28-dunes.js), so they only swap their looks ----------
+  if (G.camelStand && G.fans) {
+    const groups = [...(D.herd ? D.herd.list : []), ...(D.train ? D.train.list : [])];
+    groups.forEach((a, i) => {
+      if (!a.g || a.g.userData.hdSwap) return; a.g.userData.hdSwap = true;
+      const isCamel = a.legs && a.legs.length === 4;
+      for (const ch of a.g.children) ch.visible = false;
+      const m = new T.Mesh(isCamel ? G.camelStand : G.fans[(i % 2) ? 1 : 2], mat); m.castShadow = true;
+      const sc = isCamel ? 1.25 : 1.6; m.scale.setScalar(sc / (a.g.scale.x || 1)); a.g.add(m);
+      if (!isCamel) { const st = new T.Mesh(lookGeoD([P_(hdTube([[0, 0, 0], [0.05, 2.6, 0.02], [0.25, 2.9, 0.05]], 0.04, 5), 0x4a3020, S_.wood)]), mat); st.position.set(0.65, 0, 0.25); st.scale.setScalar(sc); a.g.add(st); }
+    });
+  }
+
+  // ---------- the sparse stretches the audit found (12-21): a few more little scenes by the road ----------
+  {
+    const tent = G.tentA || G.tentHD, scenes = [];
+    const spots = [['Dune whoops', 140, 90], ['Dune climb', 0, 262], ['Statue leap', 220, 50], ['Oasis bend', 0, 78], ['Camp return', 0, 104]];
+    for (const [sec, a, len] of spots) {
+      const s = D.S[sec]; if (!s) continue;
+      for (let m = a; m < a + len; m += 34) for (const sd of [-1, 1]) {
+        const k = kAt(s.from + m + (sd > 0 ? 0 : 17)), q = beside(k, sd, 16 + rnd() * 14);
+        if (!L.free(q.x, q.z, 10, 9)) continue;
+        scenes.push([q.x, q.z, faceRoad(q.x, q.z, k), Math.floor(rnd() * 3)]); L.claim(q.x, q.z, 10);
+      }
+    }
+    const lists = {}, put = (kd, x, z, ry, sc, y) => (lists[kd] || (lists[kd] = [])).push([x, y != null ? y : gH(x, z) - 0.1, z, ry, sc]);
+    for (const [x, z, ry, kind] of scenes) {
+      const fx = Math.sin(ry), fz = Math.cos(ry), rx = Math.cos(ry), rz = -Math.sin(ry), at = (f, r) => [x + fx * f + rx * r, z + fz * f + rz * r];
+      if (kind === 0) { // a herder's camp: a tent, two camels resting, a well, pots
+        if (tent) put(G.tentA ? 'tentA' : 'tentHD', ...at(-4, 0), ry, 1);
+        if (G.camelLie) { put('camelLie', ...at(2, 5), ry + 1.2, 1); put('camelLie', ...at(-1, -6), ry - 0.8, 0.95); }
+        if (G.pots) put('pots', ...at(3, -2), rnd() * 6, 1); if (G.jars) put('jars', ...at(3.5, 2), rnd() * 6, 1);
+      } else if (kind === 1) { // an old shrine: broken columns on a base, a fallen drum, a palm
+        if (G.ruinBase) put('ruinBase', ...at(-3, 0), ry, 1);
+        if (G.ruinCol) { put('ruinCol', ...at(-3, -4), ry, 1); put('ruinCol', ...at(-3, 4), ry, 0.8); }
+        if (G.palmA) put('palmA', ...at(-8, 6), rnd() * 6, 1.1); if (G.boulder) put('boulder', ...at(1, -7), rnd() * 6, 1.3);
+      } else { // a palm stand round a well, a cart of goods
+        if (G.well) put('well', ...at(0, 0), ry, 1);
+        if (G.palmA) { put('palmA', ...at(-5, -4), rnd() * 6, 1.2); put('palmA', ...at(-6, 3), rnd() * 6, 1); put('palmA', ...at(2, 6), rnd() * 6, 0.9); }
+        if (G.cart) put('cart', ...at(3, -5), ry + 0.6, 1); if (G.crates) put('crates', ...at(4, -2), rnd() * 6, 1);
+      }
+    }
+    for (const kd in lists) if (G[kd]) lookBatch(root, G[kd], kd.startsWith('tent') ? (L.hdMats && L.hdMats[1]) || mat : mat, lists[kd]);
+    M.scenes = scenes.length;
+  }
+
   // ---------- dust devils ----------
   {
     const dot = lookDotTex();
@@ -27426,38 +27536,75 @@ function dmoreDress() {
   // ---------- the pyramid's faces: cut stone blocks, weathered, sand in the joints of the treads ----------
   if (L.pyrMats && pyr) {
     const ry = Math.atan2(pyr.tx, pyr.tz);
-    for (const m of L.pyrMats) {
-      m.map = null; m.color.set(m === L.pyrMats[0] ? 0xf0d6a0 : 0xe2c48e); m.roughness = 0.92;
-      m.onBeforeCompile = sh => {
-        sh.uniforms.uAx = { value: new T.Vector2(Math.cos(ry), Math.sin(ry)) };
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nvarying vec3 vPN;')
-          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPW = (modelMatrix * vec4(transformed, 1.0)).xyz; vPN = normalize(mat3(modelMatrix) * objectNormal);');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-          varying vec3 vPW; varying vec3 vPN; uniform vec2 uAx;
-          float ph1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float pn1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ph1(i), ph1(i + vec2(1, 0)), f.x), mix(ph1(i + vec2(0, 1)), ph1(i + vec2(1, 1)), f.x), f.y); }`)
-          .replace('#include <color_fragment>', `#include <color_fragment>
-          {
-            vec3 n = normalize(vPN); bool top = n.y > 0.5;
-            // the face's own axes: along the face and up it (sides), or the pyramid's two axes (treads)
-            vec2 t = top ? vec2(dot(vPW.xz, vec2(uAx.x, -uAx.y)), dot(vPW.xz, vec2(uAx.y, uAx.x))) : vec2(dot(vPW.xz, normalize(vec2(-n.z, n.x))), vPW.y);
-            vec2 bs = top ? vec2(2.6, 1.7) : vec2(2.4, 1.15);
-            float row = floor(t.y / bs.y); vec2 q = vec2(t.x / bs.x + ph1(vec2(row, 3.0)) , t.y / bs.y);
-            vec2 id = floor(q), f = fract(q);
-            float edge = min(min(f.x, 1.0 - f.x) * bs.x, min(f.y, 1.0 - f.y) * bs.y);
-            float joint = 1.0 - smoothstep(0.03, 0.09, edge + (pn1(vPW.xz * 3.0 + vPW.y) - 0.5) * 0.05);
-            float v = ph1(id + 11.0), wear = pn1(t * 0.35) * 0.6 + pn1(t * 1.7) * 0.4;
-            vec3 c = diffuseColor.rgb * (0.82 + 0.26 * v) * (0.9 + 0.18 * wear);
-            c = mix(c, c * vec3(0.95, 0.9, 0.82), smoothstep(0.55, 0.85, pn1(t * 0.12 + 4.0)));         // old staining
-            c *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.25, edge));                                      // worn block edges
-            c = mix(c, c * 0.45, joint);
-            if (top) c = mix(c, vec3(0.78, 0.5, 0.27), clamp(joint * 1.2 + smoothstep(0.6, 0.85, pn1(t * 0.5)) * 0.6, 0.0, 1.0)); // sand in the joints, drifts on the treads
-            diffuseColor.rgb = c;
-          }`);
-      };
-      m.customProgramCacheKey = () => 'dunesPyrBlocks' + (m === L.pyrMats[0] ? 'a' : 'b');
-      m.needsUpdate = true;
+    for (const m of L.pyrMats) { m.map = null; m.color.set(m === L.pyrMats[0] ? 0xf0d6a0 : 0xe2c48e); m.roughness = 0.92; dmoreStone(m, { ax: [Math.cos(ry), Math.sin(ry)], side: [2.4, 1.15], top: [2.6, 1.7], key: m === L.pyrMats[0] ? 'pa' : 'pb' }); }
+  }
+  // ---------- the kit's plain stone (the statue's arm, hand, head and body, the gate, obelisks, walls under the raised
+  // roads): the same weathered blocks, then merged into one mesh per stone so they cost two draw calls ----------
+  // ---------- the toppled giant at Statue leap: a sculpted, half-buried torso and other arm in place of the kit's
+  // big plain box, and rounded stone everywhere the kit used sharp boxes (fingers, parapets, gate blocks) ----------
+  if (D.stoneMats) {
+    const rbox = hdRBox(1, 1, 1, 0.22, 2);
+    trackGroup.traverse(o => {
+      if (!o.isMesh || !D.stoneMats.includes(o.material) || o.geometry !== boxGeo) return;
+      if (o.scale.x === 26 && o.scale.z === 44) { // the body
+        o.visible = false;
+        const p = [], st = 0xcdb592, stD = 0xa58d6b;
+        p.push(P_(hdRock(24, 10, 21, 301, 3, 0.2), st, S_.stone, [0, -3, 4]));                 // chest
+        p.push(P_(hdRock(20, 8, 17, 302, 3, 0.2), st, S_.stone, [0, -3.5, -13]));              // belly, sinking away
+        for (const sx of [-1, 1]) p.push(P_(new T.SphereGeometry(6.5, 18, 12), st, S_.stone, [sx * 11, 0.5, 9], Z3, 0, [1, 0.85, 1]));   // shoulders
+        p.push(P_(new T.TorusGeometry(9, 0.9, 6, 26, Math.PI), 0xc9a45a, S_.stone, [0, 1.2, 11], [-1.2, 0, 0], 0, [1, 1, 0.6]), P_(new T.TorusGeometry(7.6, 0.6, 6, 26, Math.PI), 0x6f88a0, S_.stone, [0, 1.6, 11.5], [-1.2, 0, 0], 0, [1, 1, 0.6])); // broad collar
+        p.push(P_(hdTube([[11, 0, 9], [19, -0.5, -2], [21, -1, -14]], [4, 3.3, 2.8], 12), st, S_.stone));                                          // the other arm
+        p.push(P_(hdRock(7, 3.4, 8, 303, 2, 0.4), st, S_.stone, [21.5, -2, -18]));                                                                    // its hand
+        for (let f = 0; f < 4; f++) p.push(P_(hdTube([[19 + f * 1.4, -0.6, -20.5], [19.2 + f * 1.5, -0.8, -23.5], [19.3 + f * 1.5, -1.6, -25.5]], [0.8, 0.7, 0.55], 8), st, S_.stone));
+        for (let i = 0; i < 5; i++) p.push(P_(hdRock(3 + i % 3, 2, 3, 310 + i, 1, 0.4), stD, S_.stone, [-12 + i * 6, -1, -26 + (i % 2) * 4]));              // broken pieces
+        const m = new T.Mesh(lookGeoD(p), matBig); m.position.copy(o.position); m.position.y = gH(o.position.x, o.position.z) - 1; m.rotation.copy(o.rotation); m.castShadow = m.receiveShadow = true; root.add(m);
+        const ry = o.rotation.y; lookBatch(root, duneVariants[1], matBig, [[o.position.x - Math.sin(ry) * 22, gH(o.position.x, o.position.z) - 0.8, o.position.z - Math.cos(ry) * 22, ry + Math.PI / 2, 30, 7, 34]], { cell: 1e6 }); // sand drifted over its waist
+        M.giant = [o.position.x, o.position.z];
+      } else o.geometry = rbox;
+    });
+  }
+  // ---------- the stone middle road over the pyramid: sand blown over its two ends, so it fades into the shared road
+  // instead of stopping square ----------
+  if (typeof dunesPyrU === 'function' && typeof dunesSplit === 'function') {
+    const mid = k => { const u = dunesPyrU(k); return u >= 0 && dunesSplit(u); };
+    const sandTex = lookTex(64, 64, (g, w, h) => { g.fillStyle = '#cf9a5f'; g.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,240,210' : '90,55,25'},${Math.random() * 0.3})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, true);
+    const dm = new T.MeshStandardMaterial({ map: sandTex, vertexColors: true, transparent: true, depthWrite: false, roughness: 1, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (let k = 0; k < N; k++) {
+      const kn = (k + 1) % N, kp = (k - 1 + N) % N; let dir = 0;
+      if (mid(k) && !mid(kn)) dir = -1; else if (mid(k) && !mid(kp)) dir = 1; else continue;
+      const span = 14, over = 3, ks = []; for (let i = -over; i <= span; i++) ks.push(((k + dir * i) % N + N) % N);
+      const ps = [], us = [], cs = [], ix = []; let v = 0;
+      ks.forEach((kk, n) => { const u = dunesPyrU(kk), y = P[kk].y + (u >= 0 ? dunesMidH(u) : 0) + 0.1, i = n - over, a = i <= 0 ? 1 : Math.max(0, 1 - i / span);
+        for (let j = 0; j <= 8; j++) { const e = (-1 + j / 4) * (D.midW + 0.4), w = a * 1.7 - 0.25 + 0.45 * Math.sin(j * 1.9 + n * 0.7) * Math.sin(j * 0.7 + 1.3); ps.push(P[kk].x + NRM[kk].x * e, y, P[kk].z + NRM[kk].z * e); us.push(e / 8, n * SPACING / 8); cs.push(1, 1, 1, Math.max(0, Math.min(1, w))); }
+        if (n) for (let j = 0; j < 8; j++) { const a0 = v - 9 + j, b0 = v + j; ix.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0); }
+        v += 9; });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(us, 2)); g.setAttribute('color', new T.Float32BufferAttribute(cs, 4)); g.setIndex(ix); g.computeVertexNormals();
+      const m = new T.Mesh(g, dm); m.receiveShadow = true; m.renderOrder = 2; trackGroup.add(m); M.drifts = (M.drifts || 0) + 1; (M.driftAt || (M.driftAt = [])).push([P[k].x, P[k].y + dunesMidH(Math.max(0, dunesPyrU(k))), P[k].z, dir]);
     }
+  }
+  if (D.stoneMats) {
+    D.stoneMats.forEach((m, i) => dmoreStone(m, { side: [3.6, 1.8], top: [3.2, 3.2], key: 'k' + i, soft: 1 })); // (big blocks: small pieces like the fingers read as barrels with finer joints)
+    trackGroup.updateMatrixWorld(true);
+    for (const m of D.stoneMats) {
+      const list = []; trackGroup.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material === m && o.visible) { let dyn = false; for (let a = o; a; a = a.parent) if (a.userData.dynamic) dyn = true; if (!dyn) list.push(o); } });
+      if (list.length < 2) continue;
+      const parts = list.map(o => { const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n); g.applyMatrix4(o.matrixWorld); if (!g.attributes.normal) g.computeVertexNormals(); return g; });
+      const out = hdMerge(parts); out.computeBoundingSphere();
+      const mesh = new T.Mesh(out, m); mesh.castShadow = mesh.receiveShadow = true; trackGroup.add(mesh);
+      for (const o of list) o.parent.remove(o);
+      parts.forEach(g => g.dispose());
+    }
+  }
+
+  // ---------- torches: a brass cup, a wrapped head and a little flame on top of every bare pole (by day they read
+  // as black sticks) ----------
+  if (D.flames && D.flames.length) {
+    const head = lookGeoD([P_(hdLathe([[0.2, 0], [0.32, 0.12], [0.42, 0.35], [0.44, 0.45], [0.36, 0.48]], 10), 0xb8862a, S_.metal),
+      P_(hdLathe([[0.22, 0.3], [0.3, 0.45], [0.3, 0.7], [0.2, 0.85]], 8), 0x3a2414, S_.cloth),
+      P_(new T.ConeGeometry(0.26, 0.9, 8), 0xffa23a, S_.paint, [0, 1.2, 0], Z3, 1), P_(new T.ConeGeometry(0.14, 0.55, 6), 0xffe08a, S_.paint, [0.04, 1.15, 0.02], Z3, 1)]);
+    const list = []; for (let i = 0; i < D.flames.length; i += 6) list.push([D.flames[i + 3], D.flames[i + 4] + 3.35, D.flames[i + 5], i, 1]);
+    const tm = lookMatHD({ roughness: 0.6 }); L.glowMats.push(tm); // (the flames glow at night with the rest)
+    lookBatch(detail, head, tm, list, { detail: true, shadow: false });
   }
 
   // ---------- sand drifting in over the road edges, and now and then right across ----------
@@ -27492,7 +27639,49 @@ function dmoreDress() {
   }
 
   M.built = true;
-  window.__dunesMore = { dunes: M.dunes, acacias: M.acacias, rocks: M.rocks, caravans: M.caravans.length, devils: M.devils.length, head: M.head, ship: M.ship, aqueduct: M.aqueduct, city: M.city, roadMats: M.roadMats.length };
+  window.__dunesMore = { dunes: M.dunes, acacias: M.acacias, rocks: M.rocks, caravans: M.caravans.length, devils: M.devils.length, head: M.head, ship: M.ship, aqueduct: M.aqueduct, city: M.city, scenes: M.scenes, drifts: M.drifts, driftAt: M.driftAt, giant: M.giant, roadMats: M.roadMats.length, L: N * SPACING, S: Object.fromEntries(Object.entries(D.S).map(([k, v]) => [k, [v.from, v.to]])) };
+}
+
+// weathered stone blocks worked out from where each pixel is (so blocks are the same size on every face, whatever
+// the mesh's scale or UVs): o.side / o.top = block width, height on walls / on flat tops; o.ax = a fixed axis for
+// the tops (else world x/z); o.soft = 1 for rough rubble-ish stone (fainter joints, more staining)
+function dmoreStone(m, o) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uAx = { value: new T.Vector2(...(o.ax || [1, 0])) };
+    sh.uniforms.uBs = { value: new T.Vector4(o.side[0], o.side[1], o.top[0], o.top[1]) };
+    sh.uniforms.uSoft = { value: o.soft || 0 };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nvarying vec3 vPN;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        { vec4 pw = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+          pw = instanceMatrix * pw;
+          #endif
+          vPW = (modelMatrix * pw).xyz; vPN = normalize(mat3(modelMatrix) * objectNormal); }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vPW; varying vec3 vPN; uniform vec2 uAx; uniform vec4 uBs; uniform float uSoft;
+      float ph1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float pn1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ph1(i), ph1(i + vec2(1, 0)), f.x), mix(ph1(i + vec2(0, 1)), ph1(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 n = normalize(vPN); bool top = n.y > 0.6;
+        vec2 hz = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));
+        vec2 t = top ? vec2(dot(vPW.xz, vec2(uAx.x, -uAx.y)), dot(vPW.xz, vec2(uAx.y, uAx.x))) : vec2(dot(vPW.xz, hz), vPW.y);
+        vec2 bs = top ? uBs.zw : uBs.xy;
+        float row = floor(t.y / bs.y); vec2 q = vec2(t.x / bs.x + ph1(vec2(row, 3.0)), t.y / bs.y);
+        vec2 id = floor(q), f = fract(q);
+        float edge = min(min(f.x, 1.0 - f.x) * bs.x, min(f.y, 1.0 - f.y) * bs.y);
+        float joint = (1.0 - smoothstep(0.03, 0.09, edge + (pn1(vPW.xz * 3.0 + vPW.y) - 0.5) * 0.05)) * (1.0 - 0.45 * uSoft);
+        float v = ph1(id + 11.0), wear = pn1(t * 0.35) * 0.6 + pn1(t * 1.7) * 0.4;
+        vec3 c = diffuseColor.rgb * (0.84 + 0.24 * v) * (0.88 + 0.2 * wear);
+        c = mix(c, c * vec3(0.92, 0.86, 0.78), smoothstep(0.5, 0.85, pn1(t * 0.12 + 4.0)) * (1.0 + uSoft));   // old staining
+        c *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.25, edge));                                                 // worn block edges
+        c = mix(c, c * 0.45, joint);
+        if (top) c = mix(c, vec3(0.78, 0.5, 0.27), clamp(joint * 1.2 + smoothstep(0.6, 0.85, pn1(t * 0.5)) * 0.6, 0.0, 1.0)); // sand in the joints, drifts on top
+        diffuseColor.rgb = c;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'dunesStone' + o.key;
+  m.needsUpdate = true;
 }
 
 // ===== src/35c-look-forest-detail.js =====
