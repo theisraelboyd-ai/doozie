@@ -15,6 +15,8 @@
 //   mothership    hangs over the middle of the loop; every weapon crate arrives dropped from its bay.
 // Ship timings run on this device's clock: online viewers see the same kind of thing, not the same moment.
 TUNING.starport = {
+  turboSparks: 0,    // sparks out of boosted exhausts (12-21: Quentin, "the sparks have returned behind the cars"; flames stay)
+  world: 0,          // the giant nearby Earth (12-21: Quentin had it removed; 1 = back)
   gravity: 13,       // gravity on this track (normal is TUNING.feel.gravity, 30): long floaty jumps
   haulerSpeed: 22,   // how fast the cargo hauler crosses, m/s
   haulerWait: 6,     // seconds it waits out in space before crossing back
@@ -39,6 +41,7 @@ TUNING.starport = {
   jumpCut: 0,        // (0 = off: Quentin, 12-18, nobody can be knocked out round the U-bend, it's on autopilot) halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
 TUNING_RANGES.starport = {
+  world: [0, 1, 1, 'Starport: giant Earth (needs a new race)'], turboSparks: [0, 1, 1, 'Starport: sparks from boosted exhausts'],
   gravity: [4, 30, 0.5, 'Starport: gravity (jumps)'], haulerSpeed: [6, 50, 1, 'Starport: cargo hauler speed'],
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
