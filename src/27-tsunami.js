@@ -160,7 +160,7 @@ float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN
   float streak = smoothstep(0.5, 0.9, tsN(vec2((vWP.x + vWP.z) * 0.35, vWP.y * 0.08 - uTime * 0.9))) * smoothstep(0.25, 0.85, vV) * step(0.0, vU) * uCurl; // foam running down the face
   float toe = (1.0 - smoothstep(0.0, 1.4, vDep)) * smoothstep(-2.5, 0.0, vU);                                     // churning where it meets the beach
   float back = (0.45 + 0.55 * n1) * (1.0 - smoothstep(0.0, 6.0, -vU)) * step(vU, 0.0);                           // the surge behind it
-  float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.8)));
+  float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.5 * smoothstep(0.35, 0.75, n1))));  // (behind: streaks of foam, not a white blanket over the cars)
   tsFoam = smoothstep(0.28, 0.66, f * lace * 1.35) * 0.95;
   tsLace = lace;
   vec3 deep = vec3(0.02, 0.2, 0.26), mid = vec3(0.06, 0.5, 0.56), thin = vec3(0.32, 0.9, 0.82);
@@ -170,8 +170,8 @@ float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN
   body = mix(body, vec3(0.75, 0.88, 0.9), f * 0.35);                                                            // milky where it is all bubbles
   diffuseColor.rgb = mix(body, vec3(0.95, 0.98, 1.0), tsFoam);
   float a = mix(0.6, 0.97, smoothstep(0.3, 2.8, vDep));
-  if (vU < -0.3) a = min(max(a, 0.72), 0.85); // (you can still make out your car under the surge)
-  diffuseColor.a = max(a, tsFoam);
+  if (vU < -0.3) a = min(max(a, 0.55), 0.72); // (you can still make out your car under the surge)
+  diffuseColor.a = max(a, tsFoam) * smoothstep(3.0, 12.0, length(vViewPosition)); // fades right at the lens, so a camera inside the surge still sees the cars
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.1, 0.85, tsFoam);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -207,6 +207,7 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() { float t = n(vec2(vX * 0.08, vS * 3.0 - uTime * 1.6)) * 0.6 + n(vec2(vX * 0.3, vS * 7.0 - uTime * 3.1)) * 0.4;
   float a = smoothstep(0.35, 0.8, t) * (1.0 - vS) * smoothstep(0.0, 0.15, vS) * uCurl * vA * 0.75;
+  a *= smoothstep(4.0, 22.0, distance(vWP, cameraPosition)); // thins out right at the lens
   gl_FragColor = vec4(vec3(1.0), a); }`,
   });
   const spray = new T.Mesh(sg, sm); spray.frustumCulled = false; spray.renderOrder = 3; spray.userData.dynamic = true;

@@ -154,4 +154,31 @@ tsunamiReset = function () {
   for (const c of cars) { c.twFloat = 0; c.twDepth = 0; c.twWas = 0; }
   return twBaseReset.apply(this, arguments);
 };
+// the race camera rides up over the crest as the wave passes it (it used to sit inside the wave for a few
+// seconds, a white wall of foam), and swings a little to the land side, looking down on the cars being carried
+TUNING.tsuWater.camLift = 1;
+TUNING_RANGES.tsuWater.camLift = [0, 1, 1, 'Wave water: camera lifts over the wave (1 = on)'];
+const twCamFwd = new T.Vector3(), twCamTgt = new T.Vector3();
+const twBaseUpdateCamera = updateCamera;
+updateCamera = function (dt) {
+  twBaseUpdateCamera(dt);
+  const W = TUNING.tsuWater;
+  if (!curTrack || curTrack.theme !== 'beach' || !tsu.on || !tsu.wave || tsu.cut || !W.camLift) { TW.camW = 0; return; }
+  const fc = tsuFront(tsu.rel) - tsuAlong(camera.position.x, camera.position.z);
+  const want = state === 'race' && tsu.rel > -5 && tsu.rel < W.last && fc > -150 && fc < 45 ? 1 : 0;
+  TW.camW = Math.max(0, Math.min(1, (TW.camW || 0) + (want ? 1.8 : -0.7) * dt));
+  const w = smooth01(TW.camW); if (w <= 0) return;
+  if (!netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, -1); // nobody is knocked out as off screen while the camera rides the wave
+  // where it was looking: the pack
+  camera.getWorldDirection(twCamFwd);
+  let n = 0; twCamTgt.set(0, 0, 0);
+  for (const c of activeCars()) if (c.alive && !c.falling) { twCamTgt.x += c.pos.x; twCamTgt.y += (c.gy || 0) + (c.y || 0) + 1; twCamTgt.z += c.pos.z; n++; }
+  if (n) twCamTgt.multiplyScalar(1 / n); else twCamTgt.copy(camera.position).addScaledVector(twCamFwd, 25);
+  const dist = camera.position.distanceTo(twCamTgt), look = twCamFwd.multiplyScalar(dist).add(camera.position);
+  twCamTgt.lerp(look, 1 - w); // blends in from the chase cam's own aim, no jump
+  const crest = TSU_OUT + TUNING.tsunami.height + 6; // over the top of the wave
+  camera.position.y += Math.max(0, crest - camera.position.y) * w;
+  camera.position.x += tsu.dir.x * 12 * w; camera.position.z += tsu.dir.z * 12 * w;
+  camera.up.set(0, 1, 0); camera.lookAt(twCamTgt);
+};
 window.__tsuWater = { at: (x, z) => Object.assign({}, tsuWaterAt(x, z)) };
