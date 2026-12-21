@@ -20,42 +20,27 @@ function resetAmbient() { ambientT = 10 + Math.random() * 8; }
 
 function leadCar() { const a = activeCars().filter(c => c.alive && !c.falling); return a.length ? a.reduce((x, y) => (y.prog > x.prog ? y : x)) : null; }
 function backCar() { const a = activeCars().filter(c => c.alive && !c.falling); return a.length ? a.reduce((x, y) => (y.prog < x.prog ? y : x)) : null; }
-function clearCreature() { if (creature) { scene.remove(creature.g); creature = null; } }
+function clearCreature() { if (creature) { scene.remove(creature.g); creature = null; bigfootTick(); } }
 
-// ----- Bigfoot: strides across the road ahead of the leader -----
-function makeBigfoot() {
-  const g = new T.Group();
-  const fur = new T.MeshStandardMaterial({ color: 0x5a3d26, roughness: 1, flatShading: true });
-  const dark = new T.MeshStandardMaterial({ color: 0x3a2716, roughness: 1, flatShading: true });
-  const face = new T.MeshStandardMaterial({ color: 0x8d6e58, roughness: 1, flatShading: true });
-  const part = (geo, mat, x, y, z, parent = g) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  part(new T.BoxGeometry(2.6, 3.0, 1.6), fur, 0, 4.4, 0);                  // body
-  part(new T.BoxGeometry(2.2, 0.9, 1.5), fur, 0, 6.2, -0.1);               // shoulders
-  const head = part(new T.BoxGeometry(1.3, 1.3, 1.3), fur, 0, 7.2, 0.2);
-  part(new T.BoxGeometry(0.9, 0.7, 0.2), face, 0, 7.05, 0.86);             // face
-  for (const x of [-0.25, 0.25]) part(new T.BoxGeometry(0.14, 0.14, 0.05), new T.MeshBasicMaterial({ color: 0xfff176 }), x, 7.2, 0.97);
-  const legs = [], arms = [];
-  for (const s of [-1, 1]) {
-    const leg = new T.Group(); leg.position.set(s * 0.7, 2.9, 0); g.add(leg);
-    part(new T.BoxGeometry(0.9, 2.9, 1.0), dark, 0, -1.45, 0, leg);
-    part(new T.BoxGeometry(1.0, 0.35, 1.7), dark, 0, -2.75, 0.3, leg);     // big feet
-    legs.push(leg);
-    const arm = new T.Group(); arm.position.set(s * 1.55, 6.0, 0); g.add(arm);
-    part(new T.BoxGeometry(0.7, 3.3, 0.8), fur, 0, -1.6, 0, arm);
-    arms.push(arm);
-  }
-  return { g, legs, arms, head };
-}
+// ----- Bigfoot: walks slowly across the road ahead of the leader (his body, walk and head turn: 17-b-bigfoot.js) -----
 function spawnBigfoot() {
   if (creature || state !== 'race') return false;
   const lead = leadCar(); if (!lead) return false;
-  const idx = lead.idx + Math.round(55 / SPACING);
-  const side = Math.random() < 0.5 ? -1 : 1, edge = ROAD_W + 2;
-  const b = makeBigfoot();
-  const from = trackPoint(idx, side * edge), to = trackPoint(idx, -side * edge);
-  b.g.scale.setScalar(1.5); b.g.position.copy(from); b.g.lookAt(to.x, 0, to.z);
+  const B = TUNING.bigfoot, forest = curTrack.theme === 'forest';
+  // far enough ahead that he is about in the middle when the leader gets there, on the flattest bit of road nearby
+  const ahead = Math.max(70, Math.min(190, lead.vel.length() * B.lead)), from0 = lead.idx + Math.round(ahead / SPACING), kk = i => ((i % N) + N) % N, d = Math.max(1, Math.round(4 / SPACING));
+  let idx = from0, best = 1e9;
+  for (let i = from0, e = from0 + Math.round(45 / SPACING); i <= e; i++) { const s = Math.abs(P[kk(i + d)].y - P[kk(i - d)].y) + Math.abs(P[kk(i + 2 * d)].y - P[kk(i)].y) + (i - from0) * SPACING * 0.01; if (s < best) { best = s; idx = i; } }
+  // in the forest he comes out of the trees and goes back into them; anywhere else he stays by the road
+  const side = Math.random() < 0.5 ? -1 : 1, verge = forest ? 4 : 2, off = forest ? 11 : 2;
+  const b = makeBigfoot(), from = trackPoint(idx, side * (ROAD_W + verge)), to = trackPoint(idx, -side * (ROAD_W + off));
+  b.g.position.copy(from); b.g.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
   netMark(b.g, 'bigfoot'); scene.add(b.g);
-  creature = { kind: 'bigfoot', ...b, from, to, t: 0, dur: 4.5, R: 3.2, hit: new Set() };
+  creature = { kind: 'bigfoot', ...b, from, to, idx: kk(idx), t: 0, dur: from.distanceTo(to) / B.speed, R: 0.46 * B.size, hit: new Set() };
+  b.walk.onStep = foot => { // a heavy footfall, with a puff of dust
+    const h = b.g.rotation.y, x = b.g.position.x + Math.cos(h) * foot * 0.6 + Math.sin(h) * 1.8, z = b.g.position.z - Math.sin(h) * foot * 0.6 + Math.cos(h) * 1.8;
+    noise(0.16, 0.26, 150); tone(52, 0.18, 'sine', 0.16, -18); burst(x, b.g.position.y + 0.2, z, 0x9a8468, 4, 2.2, 1.2, 0.5);
+  };
   noise(0.9, 0.35, 220); tone(90, 0.9, 'sawtooth', 0.12, -40);
   return true;
 }
@@ -89,11 +74,8 @@ function updateCreature(dt) {
   if (c.kind === 'bigfoot') {
     const f = Math.min(1, c.t / c.dur);
     c.g.position.lerpVectors(c.from, c.to, f);
-    const swing = Math.sin(c.t * 6);
-    c.legs[0].rotation.x = swing * 0.6; c.legs[1].rotation.x = -swing * 0.6;
-    c.arms[0].rotation.x = -swing * 0.5; c.arms[1].rotation.x = swing * 0.5;
-    c.g.position.y = Math.abs(Math.sin(c.t * 6)) * 0.25;
-    if (Math.floor(c.t * 2) !== c.step) { c.step = Math.floor(c.t * 2); noise(0.12, 0.2, 180); }
+    // up and down with the ground, smoothed: his feet find the exact height themselves
+    const gy = (c.walk.k = c.idx, bigfootGround(c.walk, c.g.position.x, c.g.position.z)); if (c.gy == null) c.gy = gy; c.gy += (gy - c.gy) * Math.min(1, dt * 5); c.g.position.y = c.gy;
     // cars bounce off him like a wall
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
@@ -104,7 +86,7 @@ function updateCreature(dt) {
       const vn = car.vel.x * nx + car.vel.y * nz;
       if (vn < 0) { car.vel.x -= nx * vn * 1.7; car.vel.y -= nz * vn * 1.7; }
       if (!c.hit.has(car)) {
-        c.hit.add(car); car.spin = 0.3; burst(car.pos.x, 1.5, car.pos.z, 0x8d6e58, 14, 7, 6, 0.6);
+        c.hit.add(car); car.spin = 0.3; c.walk.flinch = 1; burst(car.pos.x, c.g.position.y + 1.5, car.pos.z, 0x8d6e58, 14, 7, 6, 0.6);
         noise(0.25, 0.35, 300); rumble(car, 0.9, 0.9, 300);
         toast(`<b style="color:${car.color.css}">${car.color.name}</b> bounced off Bigfoot!`);
       }
@@ -131,4 +113,4 @@ function updateCreature(dt) {
     if (c.t > c.dur || (c.t > 3 && ahead > 70 / SPACING && ahead < N / 2)) clearCreature();
   }
 }
-window.__creature = { spawnBigfoot, spawnGhost, get current() { return creature && creature.kind; } };
+window.__creature = { spawnBigfoot, spawnGhost, get current() { return creature && creature.kind; }, get obj() { return creature; }, clear: clearCreature };

@@ -24,6 +24,12 @@
     "metres": 1.25,
     "turn": 90,
     "cutBelow": 0.06
+  },
+  "bigfoot": {
+    "source": "BF.glb",
+    "out": "forest/bigfoot-tripo.glb",
+    "tris": 26000,
+    "texture": 1536,
+    "metres": 2.4
   }
 }
-
