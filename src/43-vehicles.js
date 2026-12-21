@@ -313,6 +313,7 @@ function vehRig(info) {
     for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, m = new T.Mesh(new T.SphereGeometry(0.085, 10, 8), i % 2 ? VM.glowY : VM.glowW); m.position.set(Math.sin(a) * 1.83, 0, Math.cos(a) * 1.83); lights.add(m); }
     rig.beamGlow = new T.MeshBasicMaterial({ color: 0x8dff7a, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
     const cone = new T.Mesh(new T.CylinderGeometry(0.6, 1.3, 1.2, 24, 1, true).translate(0, -0.6, 0), rig.beamGlow); root.add(cone);
+    info.model.position.y += 0.85; // hovering from the start (car pictures too); vAnimUfo bobs it
   }
   return rig;
 }

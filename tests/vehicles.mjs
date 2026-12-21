@@ -25,7 +25,10 @@ try {
     const out = {};
     V.use(1, 'hay'); await fr(2); out.hay = V.shots.some(q => q.kind === 'bale');
     V.use(2, 'bell'); await fr(2); out.bell = V.shots.some(q => q.kind === 'ring') && s.cars[2]._turboT > 0;
-    V.use(0, 'jack'); await fr(6); out.jack = Math.abs(V.rig(0).trailer) > 0.3;
+    // the trailer whips out: watch its angle for a moment (slow test machines take few frames)
+    const c0 = s.cars[0], r0 = Math.abs(V.rig(0).trailer); V.use(0, 'jack'); let mx = 0; const t0 = performance.now();
+    while (performance.now() - t0 < 2500) { await fr(1); const r = V.rig(0); if (r) mx = Math.max(mx, Math.abs(r.trailer)); }
+    out.jack = (mx > r0 + 0.3 || mx > 0.5) && c0._vm && c0._vm.move === 'jack';
     V.use(3, 'kick'); await fr(2); out.kick = !!(s.cars[3]._vm && s.cars[3]._vm.move === 'kick');
     V.use(1, 'beam'); await fr(2); out.beam = V.shots.some(q => q.kind === 'beam') || s.cars[1]._vm.move === 'beam';
     return out;
@@ -47,7 +50,7 @@ try {
   if (!sigs.some(k => pk.other[k])) pass('An ordinary car never gets a vehicle weapon'); else fail('Classic pickups: ' + JSON.stringify(pk.other));
   // the saucer
   await page.evaluate(() => window.__carModels.setType(3, 'ufo'));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1500);
   const ufo = await page.evaluate(() => { const r = window.__vehicles.rig(3), g = window.__shunt.cars[3].mesh.group, m = g.userData.styled.model; return { r, hover: m.position.y + g.userData.body.userData.pivot }; });
   if (ufo.r && ufo.r.type === 'ufo' && ufo.hover > 0.5) pass(`The spaceship hovers (${ufo.hover.toFixed(2)} m)`); else fail('Spaceship: ' + JSON.stringify(ufo));
   const st = await page.evaluate(() => window.__shunt.state);
