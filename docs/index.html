@@ -202,38 +202,41 @@
   #touchpad, #tpPause { display: none; }
   body.touchplay #touchpad { display: flex; position: fixed; inset: auto 0 0 0; height: 46vh; pointer-events: none; z-index: 15; }
   body.touchplay #tpPause { display: block; position: fixed; top: 10px; left: 10px; z-index: 16; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(10,20,35,.7); color: #fff; font-weight: 900; font-size: 16px; }
-  .tp-left, .tp-right { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
-  .tp-left { align-items: flex-start; } .tp-right { align-items: flex-end; }
-  .tp-right .tp-row { align-items: flex-end; }
-  .tp-row { display: flex; gap: 12px; }
-  .tp-btn { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 3px solid rgba(255,255,255,.5); border-radius: 22px; background: rgba(10,20,35,.45); color: #fff; font: inherit; font-weight: 900; font-size: 22px; }
-  .tp-btn.on { background: rgba(255,255,255,.45); transform: scale(.96); }
-  .tp-steer { width: min(16vw, 110px); height: min(16vw, 100px); font-size: 30px; }
-  .tp-gas { width: min(20vw, 130px); height: min(22vw, 120px); background: rgba(46,125,50,.6); }
-  .tp-brake { width: min(12vw, 80px); height: min(12vw, 64px); background: rgba(198,40,40,.55); font-size: 13px; }
-  .tp-boost { width: min(16vw, 110px); height: 40px; background: rgba(239,108,0,.6); font-size: 13px; }
-  .tp-fire { width: min(16vw, 110px); height: 40px; background: rgba(171,71,188,.65); font-size: 13px; }
+  .tp-zone { flex: 1; min-width: 0; position: relative; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 6px; }
+  .tp-left { padding: 8px 6px calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  /* right thumb: GO in the corner, FIRE straight above it, BOOST beside it, BRAKE furthest away */
+  .tp-right { display: grid; grid-template: 42% 1fr / 32% 1fr; gap: 8px; }
+  .tp-btn, .tp-bar { border: 1px solid var(--line-hi); border-radius: 12px; background: rgba(17,19,23,.55); color: var(--text); font-family: var(--disp); text-transform: uppercase; transition: background .06s; }
+  .tp-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; overflow: hidden; text-align: center; }
+  .tp-btn b { font-size: 24px; font-weight: 700; letter-spacing: 2px; line-height: 1.1; }
+  .tp-btn small { font-size: 12px; font-weight: 600; letter-spacing: 1px; opacity: .75; }
+  .tp-gas { background: rgba(38,112,66,.7); border-color: #58b97e; } .tp-gas b { font-size: 40px; }
+  .tp-gas.on { background: rgba(70,176,112,.9); }
+  .tp-brake { background: rgba(120,34,38,.65); border-color: var(--bad); } .tp-brake.on { background: rgba(229,72,77,.9); }
+  .tp-boost { background: rgba(32,78,120,.7); border-color: #5aa2e0; } .tp-boost.on { background: rgba(80,160,230,.9); }
+  .tp-fire b { font-size: 30px; } .armed .tp-fire { background: rgba(227,168,58,.85); border-color: #ffd98a; color: var(--acc-ink); }
+  .tp-fire.on, .armed .tp-fire.on { background: #ffe3a6; color: var(--acc-ink); }
+  .tp-bar { position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 9%; font-size: 40px; }
+  .tp-bar i { font-style: normal; opacity: .6; }
+  .tp-knob { position: absolute; left: 50%; top: 14%; bottom: 14%; width: 18%; margin-left: -9%; border-radius: 10px; background: rgba(255,255,255,.16); border: 1px solid var(--line-hi); } .tp-bar.on .tp-knob { background: var(--acc); }
+  .tp-fireL { display: none; } .tilt .tp-fireL { display: flex; flex: 1; } .tilt .tp-bar { flex: 0 0 26px; font-size: 14px; }
+  .tp-mode { pointer-events: auto; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); height: 38px; padding: 0 14px; border-radius: 23px; border: 0; background: rgba(10,20,35,.7); color: #fff; font: 700 14px var(--ui); }
   .touchonly { display: none; }
   body.is-touch .touchonly { display: inline-block; }
   #btnTouch { margin-top: 10px; font-family: var(--disp); font-size: 16px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 10px 22px; border-radius: var(--r); border: 1px solid var(--acc); background: rgba(227,168,58,.1); color: var(--acc); }
-  #rotate, #pc-rotate { display: none !important; }
+  #rotate { display: none !important; }
   /* portrait: the game fills the top of the screen, a slim control strip sits underneath */
   @media (orientation: portrait) {
     body.touchplay #touchpad { height: 25vh; background: linear-gradient(180deg, #0f1d30, #08111d); border-top: 2px solid rgba(255,255,255,.12); }
-    body.touchplay .tp-left, body.touchplay .tp-right { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 7px; justify-content: center; }
-    body.touchplay .tp-row { gap: 7px; }
-    body.touchplay .tp-btn { border-width: 2px; border-radius: 14px; }
-    body.touchplay .tp-steer { width: 19vw; height: 11.5vh; font-size: 24px; }
-    body.touchplay .tp-fire, body.touchplay .tp-boost { width: 19vw; height: 5.2vh; font-size: 11px; }
-    body.touchplay .tp-gas { width: 30vw; height: 17vh; font-size: 20px; }
-    body.touchplay .tp-brake { width: 15vw; height: 8vh; font-size: 10px; }
+    body.touchplay .tp-btn b { font-size: 17px; letter-spacing: 1px; } body.touchplay .tp-gas b { font-size: 26px; } body.touchplay .tp-gas small { display: none; }
+    body.touchplay .tp-mode { top: auto; bottom: calc(25vh + 10px); left: 56px; transform: none; }
     body.touchplay #tpPause { top: auto; bottom: calc(25vh + 10px); left: 10px; width: 38px; height: 38px; }
     body.playing.touchplay #toast { top: auto; bottom: calc(25vh + 12px); font-size: 14px; white-space: normal; max-width: 80vw; text-align: center; }
     body.touchplay #big { top: 20%; }
   }
-  #rotate, #pc-rotate { display: none !important; }
+  #rotate { display: none !important; }
   /* portrait: the game fills the top of the screen, a solid control panel sits underneath */
-  #rotate, #pc-rotate { position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; background: rgba(13,27,42,.95); font-size: 26px; font-weight: 900; color: #ffca28; text-align: center; padding: 20px; }
+  #rotate { position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center; background: rgba(13,27,42,.95); font-size: 26px; font-weight: 900; color: #ffca28; text-align: center; padding: 20px; }
   @media (max-width: 1150px), (max-height: 760px) { .slot .st-who small { display: none; } .slot .st-stats { gap: 4px 10px; padding: 7px 12px 0; } .st-stat span { width: 36px; } .slot .st-carname { font-size: 20px; } .lb-hint { display: none; } .lb-logo { width: min(150px, 18vh); height: min(150px, 18vh); } .lb-sec { margin-top: 8px; } }
   /* ---- small screens ---- */
   @media (max-height: 520px), (max-width: 700px) {
@@ -252,30 +255,24 @@
   .pc-small { font: inherit; font-weight: 900; font-size: 16px; padding: 10px 16px; border-radius: 12px; border: 0; background: #ffca28; color: #222; }
   #pc-pause { background: rgba(255,255,255,.2); color: #fff; }
   #pc-pad { position: fixed; inset: 64px 0 0 0; display: flex; }
-  #pc-pad .tp-left, #pc-pad .tp-right { align-items: center; }
-  #pc-pad .tp-steer { width: min(21vw, 190px); height: min(60vh, 260px); font-size: 56px; }
-  #pc-pad .tp-gas { width: min(23vw, 190px); height: min(42vh, 200px); font-size: 30px; }
-  #pc-pad .tp-brake { width: min(14vw, 120px); height: min(42vh, 200px); }
-  #pc-pad .tp-boost { width: min(17vw, 150px); height: min(18vh, 76px); }
-  #pc-pad .tp-fire { width: min(20vw, 175px); height: min(18vh, 76px); font-size: 24px; }
-  #pc-item { font-size: 28px; min-width: 10px; }
-  #pc-pad .tp-right { justify-content: center; }
-  #pc-rotate { display: none; }
-  #pc-pad .tp-left { align-items: flex-start; } #pc-pad .tp-right { align-items: flex-end; }
-  @media (orientation: portrait) {
-    #pc-pad .tp-left, #pc-pad .tp-right { justify-content: center; padding: 10px 8px; }
-    #pc-pad .tp-steer { width: 22vw; height: 24vh; font-size: 40px; }
-    #pc-pad .tp-fire, #pc-pad .tp-boost { width: 22vw; height: 8vh; font-size: 14px; }
-    #pc-pad .tp-gas { width: 32vw; height: 30vh; font-size: 24px; }
-    #pc-pad .tp-brake { width: 17vw; height: 14vh; font-size: 12px; }
-  }
+  /* driving: a slim top bar and the whole rest of the screen for thumbs. --pt turns it all sideways when the phone is locked upright */
+  body.pc-is-player #pc-top { right: auto; width: var(--pw); height: 44px; padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); gap: 8px; transform: var(--pt); transform-origin: 0 0; }
+  body.pc-is-player #pc-pad { inset: 0 auto auto 0; width: var(--pw); height: var(--ph); padding-top: 44px; transform: var(--pt); transform-origin: 0 0; }
+  body.pc-is-player #pc-who { font-size: 20px; } body.pc-is-player #pc-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.pc-is-player .pc-small { padding: 7px 11px; font-size: 14px; border-radius: 8px; white-space: nowrap; }
+  #pc-lag { font-size: 12px; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; } body:not(.pc-is-player) #pc-lag, body:not(.pc-is-player) #pc-steer { display: none; }
+  #pc-steer { background: rgba(255,255,255,.2); color: #fff; }
+  #pc-pad .tp-btn b { font-size: 26px; } #pc-pad .tp-gas b { font-size: 54px; } #pc-pad .tp-fire b { font-size: 36px; } #pc-pad .tp-bar { font-size: 56px; } #pc-pad.tilt .tp-bar { font-size: 14px; }
+  #pc-how { display: none; position: fixed; left: 0; top: 0; width: var(--pw); height: var(--ph); transform: var(--pt); transform-origin: 0 0; z-index: 20; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left)); background: rgba(11,13,16,.96); text-align: center; }
+  .ph-q { font: 700 28px var(--disp); letter-spacing: 1px; } .ph-row { display: flex; gap: 14px; width: 100%; max-width: 680px; }
+  .ph-opt { flex: 1; min-height: 120px; padding: 14px; border-radius: 12px; border: 1px solid var(--acc); background: rgba(227,168,58,.12); color: var(--text); font-family: var(--ui); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .ph-opt b { font: 700 26px var(--disp); } .ph-opt small { font-size: 15px; color: var(--mute); } .ph-tip { font-size: 15px; max-width: 620px; }
 
   /* ---- viewer cheers on the big screen ---- */
   .cheer { position: fixed; bottom: -60px; font-size: 54px; z-index: 30; pointer-events: none; animation: cheerUp 2.5s ease-out forwards; }
   @keyframes cheerUp { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: 1; transform: translate(0, -120px) scale(1.15); } 100% { transform: translate(var(--drift), -75vh) scale(.9); opacity: 0; } }
   /* ---- phone controller extras ---- */
   #pc-top { z-index: 5; background: rgba(13,27,42,.35); }
-  #pc-pad { pointer-events: none; } #pc-pad .tp-btn { pointer-events: auto; }
   #pc-dot { width: 12px; height: 12px; border-radius: 50%; background: #888; flex: none; }
   #pc-dot.ok { background: #43a047; box-shadow: 0 0 8px #43a047; } #pc-dot.warn { background: #fbc02d; } #pc-dot.bad { background: #e53935; }
   .pc-panel { position: fixed; inset: 64px 0 0 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 10px 16px; }
@@ -4381,14 +4378,224 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":239,"date":"2026-12-21","name":"Sunfall Dunes: computer cars never aim across a dune bank, and back out if they get stuck"};
-// ===== src/00-controller.js =====
-// ---------- Touch pad + phone controller page ----------
-// makeTouchPad() draws big multi-touch buttons and reports {st, thr, boost}.
+const BUILD = {"n":240,"date":"2026-12-21","name":"Easier phone driving: GO, FIRE and BOOST under one thumb, tilt or thumb steering, double tap to fire, always landscape"};
+// ===== src/00-b-touchpad.js =====
+// ---------- Touch pad: thumbs + tilt ----------
+// makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
 // It is used two ways:
-//   1. on the big screen's own touchscreen ("Play on this phone")
-//   2. on a phone that scanned the QR code (this file's runController), which sends the
-//      buttons to the big screen over WebRTC.
+//   1. on the big screen's own touchscreen, and on a phone that joined by link (16-phones.js)
+//   2. on a phone that scanned the QR code (runController in 00-controller.js)
+//
+// Players look at the TV, not at the phone, so it works by feel:
+//   right thumb  hold GO. Slide on to FIRE or BOOST without lifting: the car keeps accelerating.
+//                A quick double tap on GO fires too. BRAKE is the far corner.
+//   left thumb   THUMB steering: press left or right of the middle, or slide. Further = sharper.
+//                TILT steering: tilt the phone like a steering wheel, and the whole left side is FIRE.
+//
+// The QR page stops before 01b-tuning.js runs, so this pad's numbers live here instead of in TUNING.
+const PAD = {
+  steerSlide: 60,    // px of thumb slide from straight to full lock
+  steerDead: 0.08,   // middle of the steering bar that counts as straight
+  tiltFull: 26,      // degrees of tilt for full lock
+  tiltDead: 2.5,     // degrees either side of level that count as straight
+  tiltCurve: 1.25,   // above 1 = gentler near the middle
+  tiltSmooth: 18,    // ms of smoothing on the tilt readings (0 = raw)
+  gasGrace: 180,     // ms GO stays on after lifting, so a double tap never lifts off the gas
+  tapMax: 230,       // ms: longest press that counts as a tap
+  tapGap: 300,       // ms: longest gap between the two taps
+  fireMin: 90,       // ms: shortest shot sent, so a quick tap is never missed (keep under TUNING.throw.tap)
+  sticky: 12,        // px a thumb must pass a button's edge before it changes button
+};
+
+function makeTouchPad(root, onChange, opts = {}) {
+  root.innerHTML = `
+    <div class="tp-zone tp-left">
+      <div class="tp-bar"><i>◀&#xFE0E;</i><b class="tp-knob"></b><i>▶&#xFE0E;</i></div>
+      <div class="tp-btn tp-fire tp-fireL" data-k="fireL"><b>FIRE</b><small></small></div>
+    </div>
+    <div class="tp-zone tp-right">
+      <div class="tp-btn tp-brake" data-k="brake"><b>BRAKE</b></div>
+      <div class="tp-btn tp-fire" data-k="fire"><b>FIRE</b><small></small></div>
+      <div class="tp-btn tp-boost" data-k="boost"><b>BOOST</b></div>
+      <div class="tp-btn tp-gas" data-k="gas"><b>GO</b><small>double tap = fire</small></div>
+    </div>
+    <button class="tp-ui tp-mode"></button>`;
+  const $ = s => root.querySelector(s);
+  const btns = [...root.querySelectorAll('.tp-btn')], bar = $('.tp-bar'), knob = $('.tp-knob'), modeBtn = opts.modeBtn || $('.tp-mode');
+  if (opts.modeBtn) $('.tp-mode').remove();
+  const out = { st: 0, thr: 0, boost: false, fire: false };
+  const fingers = new Map(); // pointerId -> { side, k, at } or { side, st, x }
+  let mode = 'thumb', tilt = 0, tiltAt = 0, tiltSeen = false, gasUntil = 0, fireUntil = 0, lastTapEnd = 0, timer = 0, ready = false;
+
+  // The phone page draws itself sideways when the phone's rotation is locked (opts.turn = 90 or -90),
+  // so positions are worked out in the pad's own upright directions.
+  const turned = () => (opts.turn ? opts.turn() : 0);
+  const local = (x, y) => { const t = turned(); return t === 90 ? [y, -x] : t === -90 ? [-y, x] : [x, y]; };
+  function rectOf(el) {
+    const r = el.getBoundingClientRect(), a = local(r.left, r.top), b = local(r.right, r.bottom);
+    return { l: Math.min(a[0], b[0]), r: Math.max(a[0], b[0]), t: Math.min(a[1], b[1]), b: Math.max(a[1], b[1]) };
+  }
+  const gapTo = (r, x, y) => Math.hypot(Math.max(r.l - x, 0, x - r.r), Math.max(r.t - y, 0, y - r.b));
+  // the button under the thumb, or the nearest one: there are no dead gaps to miss into
+  function buttonAt(x, y, was) {
+    let best = null, bd = 1e9;
+    for (const b of btns) {
+      if (!b.closest('.tp-right')) continue;
+      const d = gapTo(rectOf(b), x, y) - (b.dataset.k === was ? PAD.sticky : 0);
+      if (d < bd) { bd = d; best = b.dataset.k; }
+    }
+    return best;
+  }
+
+  function emit() {
+    const now = performance.now(), on = {};
+    let st = 0;
+    for (const f of fingers.values()) { if (f.k) on[f.k] = true; else st = f.st; }
+    // FIRE and BOOST sit under the GO thumb, so using them never takes the car off the gas
+    const go = on.gas || on.fire || on.boost;
+    if (go) gasUntil = now + PAD.gasGrace;
+    if (on.brake) gasUntil = 0;
+    out.st = mode === 'tilt' ? tilt : st;
+    out.thr = on.brake ? -1 : go || now < gasUntil ? 1 : 0;
+    out.boost = !!on.boost;
+    out.fire = !!(on.fire || on.fireL) || now < fireUntil;
+    btns.forEach(b => b.classList.toggle('on', !!on[b.dataset.k] || (b.dataset.k === 'gas' && out.thr > 0) || (b.dataset.k === (mode === 'tilt' ? 'fireL' : 'fire') && out.fire)));
+    knob.style.left = (50 + out.st * 38) + '%'; bar.classList.toggle('on', Math.abs(out.st) > 0.02);
+    if (ready) onChange(out);
+    // come back when the gas grace or the shortest shot runs out
+    clearTimeout(timer);
+    const next = Math.min(!go && gasUntil > now ? gasUntil : Infinity, fireUntil > now ? fireUntil : Infinity);
+    if (next < Infinity) timer = setTimeout(emit, next - now + 1);
+  }
+  function shoot() { fireUntil = performance.now() + PAD.fireMin; try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }
+
+  function down(e) {
+    if (e.target.closest('.tp-ui')) return;
+    e.preventDefault();
+    try { root.setPointerCapture(e.pointerId); } catch (x) {}
+    if (opts.tap) opts.tap();
+    const [x, y] = local(e.clientX, e.clientY), now = performance.now();
+    const left = rectOf($('.tp-left'));
+    if (x < left.r) {
+      if (mode === 'tilt') { fingers.set(e.pointerId, { side: 'l', k: 'fireL', at: now }); shoot(); }
+      else {
+        // where the thumb lands steers straight away (like a button), sliding from there adjusts it
+        const p = (x - (left.l + left.r) / 2) / ((left.r - left.l) / 2), a = Math.abs(p);
+        fingers.set(e.pointerId, { side: 'l', x, st: a < PAD.steerDead ? 0 : Math.sign(p) * Math.min(1, 0.45 + a) });
+      }
+    } else {
+      const k = buttonAt(x, y);
+      if (k === 'fire') shoot();
+      const tapTap = k === 'gas' && now - lastTapEnd < PAD.tapGap;
+      if (tapTap) shoot();
+      lastTapEnd = 0;
+      fingers.set(e.pointerId, { side: 'r', k, at: now, first: k, second: tapTap });
+    }
+    emit();
+  }
+  function move(e) {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    const [x, y] = local(e.clientX, e.clientY);
+    if (f.side === 'l') {
+      if (f.k) return;
+      // steering follows the slide, and turns back the moment the thumb does, wherever it has drifted to
+      f.st = Math.max(-1, Math.min(1, f.st + (x - f.x) / PAD.steerSlide)); f.x = x;
+    } else {
+      const k = buttonAt(x, y, f.k);
+      if (k === f.k) return;
+      f.k = k; f.first = null; // a slide isn't a tap
+      if (k === 'fire') shoot();
+    }
+    emit();
+  }
+  function up(e) {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    fingers.delete(e.pointerId);
+    const now = performance.now();
+    if (f.first === 'gas' && !f.second && e.type === 'pointerup' && now - f.at < PAD.tapMax) lastTapEnd = now;
+    emit();
+  }
+  function letGo() { if (fingers.size || out.thr || out.fire) { fingers.clear(); gasUntil = fireUntil = 0; emit(); } }
+  root.addEventListener('pointerdown', down);
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('lostpointercapture', up);
+  root.addEventListener('contextmenu', e => e.preventDefault());
+  // stops iPhone's edge swipe, double-tap zoom and text loupe from stealing a thumb
+  root.addEventListener('touchstart', e => { if (!e.target.closest('.tp-ui')) e.preventDefault(); }, { passive: false });
+  window.addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+
+  // ----- tilt -----
+  // Works from which way is up, not from raw angles, so it's the same whether the phone is held
+  // flat or upright, on iPhone and Android, and in either landscape direction.
+  function onTilt(e) {
+    if (e.beta == null || e.gamma == null) return;
+    const R = Math.PI / 180, b = e.beta * R, g = e.gamma * R;
+    const upX = -Math.cos(b) * Math.sin(g), upY = Math.sin(b); // "up" along the phone's own right and top edges
+    tiltSeen = true;
+    if (opts.lean) opts.lean(upX);
+    if (mode !== 'tilt') return;
+    const so = screen.orientation, ang = ((so && so.angle != null ? so.angle : window.orientation || 0) + turned()) * R;
+    const deg = -Math.asin(Math.max(-1, Math.min(1, upX * Math.cos(ang) - upY * Math.sin(ang)))) / R;
+    const a = Math.min(1, Math.max(0, Math.abs(deg) - PAD.tiltDead) / (PAD.tiltFull - PAD.tiltDead));
+    const want = Math.sign(deg) * Math.pow(a, PAD.tiltCurve), was = tilt;
+    const now = performance.now(); // by time, not per reading: phones send anything from 20 to 120 a second
+    tilt += (want - tilt) * (PAD.tiltSmooth ? 1 - Math.exp(-(now - tiltAt) / PAD.tiltSmooth) : 1); tiltAt = now;
+    if (Math.abs(tilt) < 0.01) tilt = 0;
+    if (Math.abs(tilt - was) > 0.004 || (tilt === 0 && was)) emit();
+  }
+  let listening = false;
+  function listen() { if (!listening) { listening = true; window.addEventListener('deviceorientation', onTilt); } }
+  const needsAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+  if (!needsAsk) listen(); // Android just works; iPhone only answers inside a tap
+
+  function apply(m) {
+    mode = m; tilt = 0; fingers.clear();
+    root.classList.toggle('tilt', m === 'tilt');
+    modeBtn.textContent = m === 'tilt' ? 'Steer: tilt' : 'Steer: thumb';
+    emit();
+  }
+  // call from inside a tap: iPhones show their "allow motion" question here
+  async function setMode(m, quiet) {
+    if (m === 'tilt') {
+      let ok = true;
+      if (needsAsk) { try { ok = (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch (e) { ok = false; } }
+      if (ok) {
+        listen();
+        for (let i = 0; i < 12 && !tiltSeen; i++) await new Promise(r => setTimeout(r, 100));
+        ok = tiltSeen;
+      }
+      if (!ok) {
+        apply('thumb');
+        if (opts.say) opts.say('This phone isn\'t sharing its tilt, so steer with your left thumb');
+        return false;
+      }
+    }
+    apply(m);
+    if (!quiet) try { localStorage.setItem('doozie-steer', m); } catch (e) {}
+    return true;
+  }
+  let saved = null;
+  try { saved = localStorage.getItem('doozie-steer'); } catch (e) {}
+  modeBtn.addEventListener('click', e => { e.stopPropagation(); setMode(mode === 'tilt' ? 'thumb' : 'tilt'); });
+  apply('thumb'); ready = true;
+  out.setMode = setMode;
+  out.saved = saved === 'tilt' || saved === 'thumb' ? saved : null;
+  // what FIRE will do: the weapon being held
+  out.setItem = (icon, ammo, name) => {
+    root.classList.toggle('armed', !!icon);
+    root.querySelectorAll('.tp-fire').forEach(b => {
+      b.querySelector('b').textContent = icon ? icon + (ammo > 1 ? ' ×' + ammo : '') : 'FIRE';
+      b.querySelector('small').textContent = icon ? name || '' : 'no weapon yet';
+    });
+  };
+  return out;
+}
+
+// ===== src/00-controller.js =====
+// ---------- Phone controller page ----------
+// A phone that scanned the QR code runs only this page: it sends the driving pad
+// (00-b-touchpad.js) to the big screen over WebRTC.
 const URLQ = new URLSearchParams(location.search);
 const JOIN_CODE = (URLQ.get('join') || '').toUpperCase().replace(/[^A-Z]/g, '');
 
@@ -4422,40 +4629,12 @@ function peerOptions() {
   return host ? { host, port: Number(URLQ.get('peerport') || 9000), path: '/', secure: false, debug: 0, config } : { debug: 0, config };
 }
 
-function makeTouchPad(root, onChange, opts = {}) {
-  root.innerHTML = `
-    <div class="tp-left">
-      <div class="tp-row tp-top"><button class="tp-btn tp-fire" data-k="fire">FIRE</button><button class="tp-btn tp-boost" data-k="boost">BOOST</button></div>
-      <div class="tp-row"><button class="tp-btn tp-steer" data-k="left">◀</button><button class="tp-btn tp-steer" data-k="right">▶</button></div>
-    </div>
-    <div class="tp-right">
-      <div class="tp-row"><button class="tp-btn tp-brake" data-k="brake">BRAKE</button><button class="tp-btn tp-gas" data-k="gas">GO</button></div>
-    </div>`;
-  const held = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set(), boost: new Set(), fire: new Set() };
-  const out = { st: 0, thr: 0, boost: false, fire: false };
-  const emit = () => {
-    out.st = (held.right.size ? 1 : 0) - (held.left.size ? 1 : 0);
-    out.thr = (held.gas.size ? 1 : 0) - (held.brake.size ? 1 : 0);
-    out.boost = held.boost.size > 0; out.fire = held.fire.size > 0;
-    root.querySelectorAll('.tp-btn').forEach(b => b.classList.toggle('on', held[b.dataset.k].size > 0));
-    onChange(out);
-  };
-  root.querySelectorAll('.tp-btn').forEach(b => {
-    const k = b.dataset.k;
-    const down = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} held[k].add(e.pointerId); if (opts.tap) opts.tap(); emit(); };
-    const up = e => { e.preventDefault(); held[k].delete(e.pointerId); emit(); };
-    b.addEventListener('pointerdown', down);
-    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
-    b.addEventListener('contextmenu', e => e.preventDefault());
-  });
-  return out;
-}
-
 function runController() {
   document.title = 'DOOZIE! controller';
   document.body.className = 'controller';
   document.body.innerHTML = `
-    <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-item"></span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span>
+    <div id="pc-top"><span id="pc-dot"></span><span id="pc-who">DOOZIE!</span><span id="pc-status">Connecting to room ${JOIN_CODE}…</span><span id="pc-lag"></span>
+      <button id="pc-steer" class="pc-small"></button>
       <button id="pc-flag" class="pc-small pc-devonly" title="Flag this moment">🚩</button><button id="pc-note" class="pc-small pc-devonly" title="Add a note">📝</button>
       <button id="pc-start" class="pc-small">START</button><button id="pc-pause" class="pc-small">II</button></div>
     <div id="pc-notebox" style="display:none;position:fixed;inset:0;z-index:40;background:rgba(5,10,20,.92);flex-direction:column;gap:10px;padding:70px 16px 16px;box-sizing:border-box">
@@ -4473,6 +4652,14 @@ function runController() {
       <button class="pc-link" id="pc-justwatch" data-role="viewer">👀 Just watch &amp; cheer</button>
     </div>
     <div id="pc-pad"></div>
+    <div id="pc-how">
+      <div class="ph-q">How do you want to steer?</div>
+      <div class="ph-row">
+        <button class="ph-opt" data-m="thumb"><b>Left thumb</b><small>Press or slide left and right</small></button>
+        <button class="ph-opt" data-m="tilt"><b>Tilt the phone</b><small>Turn it like a steering wheel. Tap the left side to fire</small></button>
+      </div>
+      <div class="ph-tip">Right thumb: hold <b>GO</b>, slide up to <b>FIRE</b> without letting go. Look at the TV, not the phone.</div>
+    </div>
     <div id="pc-view" class="pc-panel">
       <div class="pc-cheers">${['👏', '😂', '😱', '🔥', '👻', '🦶'].map(e => `<button class="pc-cheer" data-e="${e}">${e}</button>`).join('')}</div>
       <div class="pc-powers">
@@ -4484,14 +4671,13 @@ function runController() {
       <div class="pc-soon">More creatures coming: the Kraken, a UFO, Nessie…</div>
       <button id="pc-tochopper" class="pc-link">🚁 Ride a chopper</button>
       <button id="pc-toplayer" class="pc-link">Switch to player</button>
-    </div>
-    <div id="pc-rotate">Turn your phone sideways ↻</div>`;
+    </div>`;
   const $ = id => document.getElementById(id);
   const status = t => { $('pc-status').textContent = t; };
   let cid = '';
   try { cid = sessionStorage.getItem('doozie-cid') || ''; } catch (e) {}
   if (!cid) { cid = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('doozie-cid', cid); } catch (e) {} }
-  let peer = null, conn = null, role = null, lastHeard = 0, lastTry = 0, hello = false, firstTap = true;
+  let peer = null, conn = null, role = null, lastHeard = 0, lastTry = 0, hello = false, seated = false, firstTap = true, sayUntil = 0;
   const cool = { rocket: 0, boost: 0, bigfoot: 0, ghost: 0 };
 
   function show(which) {
@@ -4499,16 +4685,53 @@ function runController() {
     $('pc-pad').style.display = which === 'player' ? 'flex' : 'none';
     $('pc-view').style.display = which === 'viewer' ? 'flex' : 'none';
     document.body.classList.toggle('pc-is-player', which === 'player');
+    if (which !== 'player') $('pc-how').style.display = 'none';
+    layout();
   }
+  // Driving is always landscape. If the phone's rotation is locked upright, draw the pad sideways
+  // instead of nagging: turn = 90 (top of the pad on the phone's right edge) or -90.
+  let turn = 0, side = 90;
+  function layout() {
+    const w = window.innerWidth, h = window.innerHeight, was = turn;
+    turn = role === 'player' && h > w ? side : 0;
+    const b = document.body;
+    b.classList.toggle('pc-turn', turn !== 0);
+    b.style.setProperty('--pw', (turn ? h : w) + 'px'); b.style.setProperty('--ph', (turn ? w : h) + 'px');
+    b.style.setProperty('--pt', turn === 90 ? `translate(${w}px,0) rotate(90deg)` : turn === -90 ? `translate(0,${h}px) rotate(-90deg)` : 'none');
+    if (was !== turn) window.scrollTo(0, 0);
+  }
+  window.addEventListener('resize', layout);
+  // the tilt sensor says which long edge is up, so the sideways pad is never upside down
+  function onLean(upX) { if (Math.abs(upX) > 0.45 && Math.sign(upX) * 90 !== side) { side = Math.sign(upX) * 90; if (turn) layout(); } }
   show('choose');
   function grabScreen() {
     if (!firstTap) return; firstTap = false;
     try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
   }
-  const pad = makeTouchPad($('pc-pad'), () => sendInput(), { tap: grabScreen });
+  // Android turns itself to landscape; iPhones can't be told to, so layout() covers those
+  function goLandscape() {
+    grabScreen();
+    setTimeout(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }, 400);
+  }
+  const pad = makeTouchPad($('pc-pad'), () => padMoved(), { tap: grabScreen, modeBtn: $('pc-steer'), turn: () => turn, lean: onLean, say: t => { status(t); sayUntil = Date.now() + 5000; } });
+  pad.setItem('', 0, '');
+  // Buttons go to the TV the instant they change; steering at most 40 times a second, so a stream of
+  // tilt readings can't queue up and add delay
+  let sentAt = 0, sentKeys = '', sendLater = 0;
+  function padMoved() {
+    const keysNow = pad ? [pad.thr, pad.boost, pad.fire].join() : '', wait = 25 - (performance.now() - sentAt);
+    if (keysNow !== sentKeys || wait <= 0) { sentKeys = keysNow; sendInput(); }
+    else if (!sendLater) sendLater = setTimeout(sendInput, wait);
+  }
+  // first time: ask how to steer. After that, remember (iPhones need the tap that got us here to allow tilt)
+  function askSteer() {
+    if (pad.saved) { pad.setMode(pad.saved, true); return; }
+    $('pc-how').style.display = 'flex';
+  }
+  document.querySelectorAll('.ph-opt').forEach(b => b.onclick = () => { $('pc-how').style.display = 'none'; pad.saved = b.dataset.m; pad.setMode(b.dataset.m); });
   function send(m) { try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false; }
-  function sendInput() { if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
+  function sendInput() { clearTimeout(sendLater); sendLater = 0; sentAt = performance.now(); if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
   function sendJoin() { if (role) send({ t: 'join', role, cid, name: myName() }); }
   // the name everyone sees on the TV (kept on this phone for next time)
   const nameBox = $('pc-name');
@@ -4528,6 +4751,7 @@ function runController() {
     status('Type your name so everyone knows it\'s you!'); return true;
   }
   setInterval(sendInput, 100); // heartbeat so a lost packet never leaves a button stuck
+  setInterval(() => { if (role === 'player' && hello) send({ t: 'lag', at: performance.now() }); }, 1000); // there-and-back time, shown by the dot
 
   // Chopper: open the full game page as a rider (src/26-chopper.js), in this same tab
   function toChopper() {
@@ -4537,8 +4761,8 @@ function runController() {
     location.href = location.pathname + '?' + q.toString();
   }
   $('pc-tochopper').onclick = toChopper;
-  document.querySelectorAll('.pc-choice, #pc-justwatch').forEach(b => b.onclick = () => { if (b.dataset.role !== 'viewer' && needName()) return; if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); status('Joining…'); sendJoin(); });
-  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
+  document.querySelectorAll('.pc-choice, #pc-justwatch').forEach(b => b.onclick = () => { if (b.dataset.role !== 'viewer' && needName()) return; if (b.dataset.role === 'chopper') { grabScreen(); toChopper(); return; } grabScreen(); role = b.dataset.role; hello = false; show(role); if (role === 'player') { goLandscape(); askSteer(); } status('Joining…'); sendJoin(); });
+  $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); goLandscape(); askSteer(); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
   document.querySelectorAll('.pc-cheer').forEach(b => b.onclick = () => { send({ t: 'cheer', e: b.dataset.e }); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); });
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
   $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
@@ -4555,16 +4779,17 @@ function runController() {
     lastHeard = Date.now();
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
-      hello = true; role = m.role; show(m.role);
+      hello = true; role = m.role; seated = role === 'player'; show(m.role);
       $('pc-who').textContent = m.name;
       document.body.style.setProperty('--car', m.css || '#7e57c2');
       status(m.note || (m.role === 'viewer' ? 'Watching – cheer or cause chaos!' : 'You\'re in!'));
-    } else if (m.t === 'wait') { hello = true; status('Match in progress – you\'ll drive in the next one'); }
+    } else if (m.t === 'wait') { hello = true; seated = false; status('Match in progress – you\'ll drive in the next one'); }
     else if (m.t === 'full') { hello = true; role = 'viewer'; status('All four cars are taken – joining as a viewer'); sendJoin(); }
     else if (m.t === 'state') {
       if (role === 'player' && hello) {
         const labels = { menu: 'Start screen – press START when everyone\'s in', countdown: 'Get ready…', race: 'GO GO GO!', roundEnd: 'Round over', matchEnd: 'Match over – START to play again', paused: 'Paused' };
-        status(labels[m.s] || m.s);
+        if (Date.now() > sayUntil) status(labels[m.s] || m.s);
+        if (seated && (m.s === 'race' || m.s === 'countdown')) $('pc-how').style.display = 'none'; // no time to choose: thumb steering
       }
       $('pc-start').style.display = (m.s === 'menu' || m.s === 'matchEnd') ? '' : 'none';
       if ($('pc-free')) $('pc-free').textContent = `${m.free} car${m.free === 1 ? '' : 's'} free · ${m.viewers} watching`;
@@ -4572,9 +4797,10 @@ function runController() {
     else if (m.t === 'cool') {
       cool[m.k] = Date.now() + m.s * 1000;
     } else if (m.t === 'msg') status(m.text);
-    else if (m.t === 'item') $('pc-item').textContent = m.icon ? m.icon + (m.ammo > 1 ? '×' + m.ammo : '') : '';
+    else if (m.t === 'item') pad.setItem(m.icon, m.ammo, m.name);
+    else if (m.t === 'lag') { const ms = Math.round(performance.now() - m.at); if (ms >= 0) $('pc-lag').textContent = ms + ' ms'; }
     else if (m.t === 'vote' || m.t === 'voteImg' || m.t === 'voteEnd') phoneVote(m, send); // Jo's tap-vote screen (src/25-vote.js)
-    else if (m.t === 'kicked') { role = null; hello = false; show('choose'); status('You were taken out of the car – choose again'); }
+    else if (m.t === 'kicked') { role = null; hello = seated = false; show('choose'); status('You were taken out of the car – choose again'); }
   }
   // power buttons count down while cooling
   setInterval(() => {
@@ -10251,7 +10477,7 @@ function humanInput(car) {
     const p = phoneForSlot(car.i);
     // phone gone quiet (dropped signal, screen locked): the computer drives until it's back
     if (!p || !p.conn || performance.now() - p.lastIn > 1500) return aiInput(car, 1 / 60);
-    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire;
+    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire || !!p.inp.shot; p.inp.shot = false;
   } else if (settings.slots[car.i] === 'touch') {
     st = touchInput.st; thr = touchInput.thr; boost = touchInput.boost; fire = touchInput.fire;
   } else {
@@ -13329,9 +13555,12 @@ function onPhoneMessage(p, m) {
       if (p.net) { phoneSend(p, netLobbyMsg()); netSendSetup(p); toast(`<b>${p.name || 'A player'}</b> is waiting – they'll join the next match`); sfx('ui.select'); setJoinPanelCount(); }
     }
   } else if (m.t === 'in') {
-    p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost; p.inp.fire = !!m.fire;
+    p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost;
+    if (m.fire && !p.inp.fire) p.inp.shot = true; // a tap that starts and ends between two frames still fires (05-input.js)
+    p.inp.fire = !!m.fire;
     p.lastIn = performance.now();
-  } else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
+  } else if (m.t === 'lag') phoneSend(p, { t: 'lag', at: m.at }); // the phone times the round trip
+  else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }
   else if (m.t === 'pause') { if (p.role === 'player' && !fbOpenNow) togglePause(); }
   else if (m.t === 'flag' || m.t === 'note') { if (!p.net) fbFromPhone(p, m); }
   else if (m.t === 'voteA' || m.t === 'voteDone') { if (!p.net) voteFromPhone(p, m); }
@@ -13460,7 +13689,7 @@ function toggleTouchPlayer() {
   }
   buildMenu();
 }
-makeTouchPad(document.getElementById('touchpad'), o => { touchInput.st = o.st; touchInput.thr = o.thr; touchInput.boost = o.boost; touchInput.fire = o.fire; });
+makeTouchPad(document.getElementById('touchpad'), o => { touchInput.st = o.st; touchInput.thr = o.thr; touchInput.boost = o.boost; touchInput.fire = o.fire; }, { say: t => toast(t) });
 document.getElementById('btnTouch').onclick = () => { audio(); toggleTouchPlayer(); };
 document.getElementById('tpPause').onclick = () => togglePause();
 document.addEventListener('click', e => {
