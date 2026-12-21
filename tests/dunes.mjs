@@ -83,6 +83,27 @@ try {
   if (bank.alive && bank.far < 17.5) pass(`Dune banks: a car driven off the road bounces back (never more than ${bank.far} m out)`);
   else fail('Dune bank: ' + JSON.stringify(bank));
 
+  // 4b computer cars never get stuck on the border after the camel short cut (Quentin 12-21): their aim stays on
+  //    the road, and one pinned nose-first on the bank backs off and drives on round
+  const pin = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], Q = window.__dunesPlay, C = s.tuning.dunes;
+    c.human = false; let out = 0;
+    for (const [sec, x, lat, cut] of [['Camel corner', 150, 30, true], ['Camel corner', 205, 14, true], ['Camel corner', 120, -12, false], ['Dune climb', 6, 14, true], ['Dune climb', 30, -14, false]]) {
+      window.__h.place(c, sec, x, lat, 20); c.dCut = cut; c.dCutLap = c.prog - (c.prog % s.N); c.dSt = null;
+      const t = Q.aim(c); if (!t) continue;
+      let bk = c.idx, bd = 1e18; for (let o = -10; o <= 50; o++) { const k = (c.idx + o + s.N) % s.N, p = s.trackPoint(k, 0), d = (t.x - p.x) ** 2 + (t.z - p.z) ** 2; if (d < bd) { bd = d; bk = k; } }
+      const tl = Q.lat(t.x, t.z, bk), lanes = Q.lanes(bk); if (!lanes.some(([lo, hi]) => tl >= lo && tl <= hi)) out++;
+    }
+    // pinned: nose into the bank 8 m into Dune climb, held there bouncing (too fast for the old "stopped" check)
+    window.__h.place(c, 'Dune climb', 8, 14, 0);
+    const k = c.idx, p0 = s.trackPoint(k, 0), p1 = s.trackPoint(k, 1), nh = Math.atan2(p1.x - p0.x, p1.z - p0.z), px = c.pos.x, pz = c.pos.z;
+    c.h = nh; c.dSt = null;
+    await window.__h.wait(C.aiStuck + 1, () => { c.pos.x = px; c.pos.z = pz; c.h = nh; c.vel.set(Math.sin(nh) * 5, Math.cos(nh) * 5); });
+    const n = c.dSt ? c.dSt.n : 0, pr = c.prog;
+    await window.__h.wait(12);
+    return { out, n, moved: Math.round((c.prog - pr) * s.spacing), alive: c.alive }; });
+  if (pin.out === 0) pass('Short cut: computer cars aim along a road round the rug and after it, never across a dune bank'); else fail('Short cut aim: ' + JSON.stringify(pin));
+  if (pin.n > 0 && pin.alive && pin.moved > 120) pass(`Short cut: a computer car pinned on the bank after it gets itself out and drives on (${pin.moved} m in 12 s)`); else fail('Stuck on the bank: ' + JSON.stringify(pin));
+
   // 5 the camel herd scatters when a car drives at it
   const herd = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], H = window.__dunes.herd; window.__h.place(c, 'Camel corner', 40, 14, 25);
     await window.__h.wait(3); return { k: +H.kk.toFixed(2) }; });
