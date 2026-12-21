@@ -78,7 +78,8 @@ function lookMatHD(o = {}) {
             float seam = (1.0 - smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)))) * (1.0 - smoothstep(20.0, 110.0, dist));
             float tint = hh(vec3(cell, 3.7));
             c *= 0.88 + 0.16 * tint + 0.08 * (big - 0.5) - seam * 0.32;
-            hdMetal = 0.7; hdRough = 0.3 + 0.28 * tint + 0.12 * g; hdH = (1.0 - seam) * 0.8 + g * 0.15; hdK = 0.45;
+            hdMetal = min(1.0, metalness * 1.15); hdRough = roughness * 0.66 + 0.28 * tint + 0.12 * g; // (follows the material: ships shine, decks are rougher)
+            hdH = (1.0 - seam) * 0.8 + g * 0.15; hdK = 0.45;
           } else {                        // sand heaps
             c *= 0.9 + 0.2 * big; hdRough = 1.0; hdH = g; hdK = 0.6;
           }

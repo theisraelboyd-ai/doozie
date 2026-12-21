@@ -141,6 +141,7 @@ function lookSpDress(def) {
   // dark seams, shine), so they read as machines, not toys. Calmer colours: white and gunmetal hulls, a little
   // safety orange, and lights only where a real station would have them.
   const mat = lookMatHD({ roughness: 0.45, metalness: 0.6, glowOn: 1, ao: 0.25, dust: 0, envMapIntensity: 1.1 }), matlo = mat;
+  const deckMat = lookMatHD({ roughness: 0.8, metalness: 0.25, glowOn: 1, ao: 0, dust: 0, envMapIntensity: 0.6 });
   const HS = LOOK_SURF.hull, PS = LOOK_SURF.paint, MS = LOOK_SURF.metal;
   const B = new T.BoxGeometry(1, 1, 1), C8 = new T.CylinderGeometry(1, 1, 1, 8), C16 = new T.CylinderGeometry(1, 1, 1, 16), SPH = new T.SphereGeometry(1, 16, 10), CN4 = new T.ConeGeometry(1, 1, 4);
   const c = { hull: 0xd4d8df, hull2: 0x8f95a1, dark: 0x2c3039, dark2: 0x454b57, white: 0xeceef2, cyan: 0x3ee6ff, pink: 0xff4fa0, gold: 0xffc23a, orange: 0xd9692a, win: 0xcfe9ff, warm: 0xffd8a0, green: 0x7dff9a, panel: 0x16224a, teal: 0x3d7c86, red: 0xff3b3b, rust: 0x9a5a36, slate: 0x4f6178, olive: 0x6f7258 };
@@ -328,24 +329,27 @@ function lookSpDress(def) {
     // wings, sponsons with lit ports, and an engine block at the tail
     trackGroup.traverse(f => {
       const sh = f.userData.dock; if (!sh) return; unshell(f);
-      const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, top = H - 0.75, p = [];
+      const W = sh.half * 2, R0 = sh.ramp, L = sh.len, H = sh.H, top = H - 0.75, p = [], dk = [];
       // (the deck and the nose ramp plates keep their exact places, now in panelled hull metal)
       for (const o of [...f.children]) if (o.isMesh && o.geometry.type === 'BoxGeometry' && !o.material.isMeshBasicMaterial && o.material.color) {
-        p.push([B, o.material.color.getHex(), o.position.toArray(), o.scale.toArray(), [o.rotation.x, o.rotation.y, o.rotation.z], 0, HS]); f.remove(o); }
-      p.push([rb(W + 6, 9, L + 8, 2.4), c.hull2, [0, top - 4.5, R0 + L / 2 + 4], [1, 1, 1], [0, 0, 0], 0, HS]);
-      p.push([rb(W * 0.55, 4, L * 0.75, 1.6), c.dark2, [0, top - 10, R0 + L / 2 + 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+        dk.push([B, 0x5d6782, o.position.toArray(), o.scale.toArray(), [o.rotation.x, o.rotation.y, o.rotation.z], 0, HS]); f.remove(o); }
+      { const o = new T.Mesh(lookGeo(dk), deckMat); o.receiveShadow = true; f.add(o); } // (audit 12-21: in shiny hull metal the deck blazed white in the sun; driven-on plating is rougher and darker)
+      // (audit 12-21: nothing past the tail, z > R0 + L: the cars drop off there straight back onto the road)
+      p.push([rb(W + 6, 9, L, 2.4), c.hull2, [0, top - 4.5, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+      p.push([rb(W * 0.55, 4, L * 0.75, 1.6), c.dark2, [0, top - 10, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
       const a = Math.atan2(H, R0), len = Math.hypot(R0, H) * 0.92, off = 0.9 + 2.2;
       p.push([rb(W + 3, 4.4, len, 1.6), c.hull, [0, H / 2 - Math.cos(a) * off, R0 / 2 + Math.sin(a) * off], [1, 1, 1], [-a, 0, 0], 0, HS]);
       for (const s of [-1, 1]) {
-        p.push([rb(3.2, 4, L * 0.8, 1.2), c.hull, [s * (W / 2 + 4.6), top - 6.5, R0 + L / 2 + 2], [1, 1, 1], [0, 0, 0], 0, HS]);
+        p.push([rb(3.2, 4, L * 0.8, 1.2), c.hull, [s * (W / 2 + 4.6), top - 6.5, R0 + L / 2], [1, 1, 1], [0, 0, 0], 0, HS]);
         portholes(p, s * (W / 2 + 6.25), top - 6.3, R0 + 6, R0 + L - 4, Math.round(L / 3), rnd() < 0.5 ? c.win : c.warm);
         const wg = wingShape(16, L * 0.45, L * 0.16, L * 0.22, 0.9); if (s < 0) wg.scale(-1, 1, 1);
         p.push([wg, c.hull2, [s * (W / 2 + 6), top - 7.5, R0 + L * 0.85], [1, 1, 1], [0, 0, 0], 0, HS]);
         p.push([SPH, s > 0 ? 0x3bff6a : c.red, [s * (W / 2 + 22), top - 7.5, R0 + L * 0.85 - L * 0.3], [0.5, 0.5, 0.5], [0, 0, 0], 1, PS]);
-        p.push([B, c.orange, [s * (W / 2 + 3.02), top - 2.5, R0 + L / 2 + 4], [0.06, 0.8, L * 0.9], [0, 0, 0], 0, PS]);
+        p.push([B, c.orange, [s * (W / 2 + 3.02), top - 2.5, R0 + L / 2], [0.06, 0.8, L * 0.85], [0, 0, 0], 0, PS]);
       }
-      p.push([rb(W + 4, 7.5, 6, 1.4), c.dark2, [0, top - 6, R0 + L + 6], [1, 1, 1], [0, 0, 0], 0, HS]);
-      for (const x of [-W / 3, 0, W / 3]) nozzle(p, x, top - 6.4, R0 + L + 9, 2.2, 1, 0xff9a4e);
+      // lift thrusters under the stern, glowing down into space (a docked ship holding station)
+      p.push([rb(W + 2, 3, 8, 1), c.dark2, [0, top - 9.5, R0 + L - 6], [1, 1, 1], [0, 0, 0], 0, HS]);
+      for (const x of [-W / 3, 0, W / 3]) { p.push([hdLathe([[1.5, 0], [1.7, -0.6], [2.1, -2.2], [1.9, -2.3], [1.2, -0.7]], 16), c.dark2, [x, top - 11, R0 + L - 6], [1, 1, 1], [0, 0, 0], 0, MS], [C16, 0xff9a4e, [x, top - 11.3, R0 + L - 6], [1.4, 0.1, 1.4], [0, 0, 0], 1, PS]); }
       one(f, p);
     });
     // the wing crossings' parked ships: a long lathed fuselage, canopy, tail fin, three engines, lit ports
