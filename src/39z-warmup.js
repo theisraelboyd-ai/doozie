@@ -88,14 +88,21 @@ function warmCompile() {
   try { if (typeof makePopSprite === 'function') { const sp = makePopSprite(Object.keys(ITEMS)[0]); scene.add(sp); samples.push(sp); } } catch (e) { }
   // ... and one of each weapon, pickup, mine and roof attachment, put far below the track while it compiles
   // (their materials are shared with the real ones, so they're only taken out again, not thrown away)
-  const S = fn => { try { const o = fn(); if (o && o.isObject3D) { o.position.set(0, -500, 0); scene.add(o); samples.push(o); } } catch (e) { } };
+  const onCar = [], S = (fn, roof) => { try { const o = fn(); if (o && o.isObject3D) { o.position.set(0, -500, 0); scene.add(o); samples.push(o); if (roof) onCar.push(o); } } catch (e) { } };
   const ids = typeof ITEMS !== 'undefined' ? Object.keys(ITEMS) : [];
-  for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id)); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
+  for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id), true); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
   if (typeof makeHazardMesh === 'function') for (const k of ['oil', 'mine']) S(() => makeHazardMesh(k));
-  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k));
+  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k), true);
   for (const f of [typeof makeArcDot === 'function' && makeArcDot, typeof makeArcRing === 'function' && makeArcRing, typeof makeBtLock === 'function' && makeBtLock]) if (f) S(f);
   // the boost-pad turbo: flames, wind streaks and the see-through ghost copies of the car
-  if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer), new T.Mesh(G.cone, G.inner), new T.Mesh(G.streak, G.wind), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // (copies, as turboFor makes them: the originals are never in the scene, so Starport's bend never marks them)
+  if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer.clone()), new T.Mesh(G.cone, G.inner.clone()), new T.Mesh(G.streak, G.wind.clone()), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // the nuke's target markings on the road (picture discs, plain and glowing)
+  if (typeof wmFlat === 'function' && typeof WM_TEX !== 'undefined') S(() => { const g = new T.Group(), d = new T.CircleGeometry(1, 8); g.add(new T.Mesh(d, wmFlat(WM_TEX.stripes, 0xffffff, 0.9)), new T.Mesh(d, wmFlat(WM_TEX.glowRing, 0xff2a1a, 0.5, true))); return g; });
+  // a machine gun's hot barrel (its own copy of the trim paint, glowing; cars' weapons get the headlight fix)
+  if (typeof WS !== 'undefined' && WS.trim) S(() => { const m = WS.trim.clone(); m.emissive = new T.Color(0xff5a10); return new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1), m); }, true);
+  // the broken-scenery chunks (one shared batch, made the first time something breaks)
+  if (typeof wkPool === 'function') S(() => { const w = wkPool(), o = new T.InstancedMesh(w.geometry, w.material, 1); o.setMatrixAt(0, new T.Matrix4()); o.setColorAt(0, new T.Color(1, 1, 1)); o.castShadow = true; o.frustumCulled = false; return o; });
   // the shield bubble (built the first time a car picks one up)
   S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
   // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
@@ -103,12 +110,18 @@ function warmCompile() {
     if (typeof boomFx === 'function' && typeof fxList !== 'undefined') { boomFx(0, -500, 0, 4); for (const f of fxList) { f.live = false; f.m.visible = false; } }
     if (typeof burst === 'function' && typeof parts !== 'undefined') { burst(0, -500, 0, 0xff6f00, 2, 1, 1, 0.01); burst(0, -500, 0, 0x777777, 2, 1, 1, 0.01); }
   } catch (e) { }
+  // a roof weapon gets the headlight fix (39-headlight-wash.js) once it's on a car: do that now, as it will be
+  if (typeof hlWashGroup === 'function') for (const o of onCar) hlWashGroup(o);
+  WARM.samples = samples;
   let mats; const prevRT = renderer.getRenderTarget();
   try {
     if (fancy) renderer.setRenderTarget(composer.readBuffer);
     mats = renderer.compile(scene, camera);
-  } catch (e) { console.warn('warm-up:', e); mats = new Set(); }
-  finally { renderer.setRenderTarget(prevRT); for (const o of samples) scene.remove(o); } // (kept, not disposed: a program with no users left is thrown away and built again)
+    // Starport bends everything new in the scene a few frames after it appears, so a new weapon or flash is
+    // drawn once straight and then bent: both versions are made now
+    if (curTrack && curTrack.id === 'starport' && typeof spBendTick === 'function') { spBendScan = 0; spBendTick(); for (const m of renderer.compile(scene, camera)) mats.add(m); }
+  } catch (e) { console.warn('warm-up:', e); mats = mats || new Set(); }
+  finally { renderer.setRenderTarget(prevRT); } // (the samples stay, far below, for the rehearsal frame's shadow versions)
   // pictures not on the graphics card yet (hidden things, night maps...): sent a few per frame
   const tex = new Set(), add = t => { if (t && t.isTexture && !t.isRenderTargetTexture) tex.add(t); };
   for (const m of mats) {
@@ -125,6 +138,8 @@ function warmCompile() {
 function warmPending() {
   if (typeof DSKY !== 'undefined' && DSKY.loading) return true;  // the Blender skies change surfaces when they arrive
   if (typeof VSKY !== 'undefined' && VSKY.loading) return true;
+  // Thistlebridge's photo sky brings its own reflections: surfaces compiled before it arrives are built again
+  if (typeof TH_SKY !== 'undefined' && curTrack && curTrack.id === 'thistle' && settings.gfx === 'fancy' && TH_SKY.mesh && !TH_SKY.mesh.visible) return true;
   return false;
 }
 function warmStep() {
@@ -151,9 +166,13 @@ function warmRehearse() {
   scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } });
   try { warmBaseDraw(); } catch (e) { console.warn('warm-up rehearsal:', e); }
   for (const o of off) o.frustumCulled = true;
+  warmDropSamples();
   WARM.rehearseMs = Math.round(performance.now() - t0);
 }
+// (taken out, not disposed: a program with no users left is thrown away and built again)
+function warmDropSamples() { for (const o of WARM.samples || []) if (o.parent) o.parent.remove(o); WARM.samples = null; }
 function warmEnd() {
+  warmDropSamples();
   WARM.busy = false; window.__warm.last = { ms: Math.round(performance.now() - WARM.t0), compileMs: WARM.compileMs, rehearseMs: WARM.rehearseMs, items: WARM.total, programs: renderer.info.programs.length };
   if (WARM.el) WARM.el.style.display = 'none';
 }
