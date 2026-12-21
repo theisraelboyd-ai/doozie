@@ -292,6 +292,50 @@ function vlCrust(seed) { // a yellow sulphur crust round a vent, lumpy, flat
   return lookGeo(parts);
 }
 
+// ---- flames: a few camera-facing tongues, drawn in the shader (noise-licked teardrops, white-hot core), additive ----
+function vlFlameGeo() {
+  const tongues = [[0, 0, 0, 1.7, 4.2, 0], [-0.6, 0, 0.2, 1.2, 3.0, 1], [0.65, 0, -0.15, 1.1, 2.6, 2], [0.1, 0, 0.5, 0.8, 2.0, 3], [-0.2, 0, -0.5, 0.7, 1.7, 4]];
+  const cen = [], cor = [], uv = [], sd = [], idx = [];
+  tongues.forEach(([x, y, z, w, h, s], i) => {
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { cen.push(x, y, z); cor.push((u - 0.5) * w, v * h); uv.push(u, v); sd.push(s * 1.7 + 0.3); }
+    const b = i * 4; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(cen, 3)); g.setAttribute('corner', new T.Float32BufferAttribute(cor, 2));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('seed', new T.Float32BufferAttribute(sd, 1)); g.setIndex(idx);
+  g.boundingSphere = new T.Sphere(new T.Vector3(0, 1.5, 0), 4);
+  return g;
+}
+let _vlFlameM = null;
+function vlFlameMat() {
+  if (_vlFlameM) return _vlFlameM;
+  _vlFlameM = new T.ShaderMaterial({
+    uniforms: { uTime: VLOOK.time, uGain: { value: 1.05 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: `attribute vec2 corner; attribute float seed; varying vec2 vUv; varying float vSeed;
+      void main(){ vUv = uv; vSeed = seed;
+        vec4 c = modelMatrix * vec4(position, 1.0);
+        float sx = length(modelMatrix[0].xyz), sy = length(modelMatrix[1].xyz);
+        vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]) + vec3(1e-5, 0.0, 0.0));
+        vec3 wp = c.xyz + right * corner.x * sx + vec3(0.0, corner.y * sy, 0.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }`,
+    fragmentShader: `uniform float uTime, uGain; varying vec2 vUv; varying float vSeed;
+      ${VL_GLSL_NOISE}
+      void main(){
+        float t = uTime * 1.9 + vSeed * 7.0, y = vUv.y;
+        float n = vlf(vec3(vUv.x * 3.0, y * 2.6 - t, vSeed)), n2 = vln(vec3(vUv.x * 7.0, y * 6.0 - t * 2.2, vSeed + 3.0));
+        float x = vUv.x - 0.5 + (n - 0.5) * 0.45 * y + (n2 - 0.5) * 0.08;
+        float w = 0.46 * pow(max(0.0, 1.0 - y), 0.55) * (0.55 + 0.45 * smoothstep(0.0, 0.22, y));
+        float d = abs(x) / max(w, 1e-3), top = y + (n - 0.5) * 0.35 + (n2 - 0.5) * 0.15;
+        float a = (1.0 - smoothstep(0.55, 1.0, d)) * (1.0 - smoothstep(0.6, 0.98, top)) * smoothstep(0.0, 0.06, y);
+        float core = (1.0 - smoothstep(0.0, 0.55, d)) * (1.0 - smoothstep(0.15, 0.7, top));
+        vec3 col = mix(vec3(0.75, 0.1, 0.01), vec3(1.0, 0.42, 0.05), smoothstep(0.15, 0.85, a));
+        col = mix(col, vec3(1.0, 0.75, 0.32), core * 0.8);
+        a *= 0.85 + 0.15 * sin(t * 3.0 + vSeed);
+        gl_FragColor = vec4(col * a * uGain, a); }`,
+  });
+  return _vlFlameM;
+}
+
 function vlookDress(def) {
   const L = VLOOK, rnd = lookRand('volcano-look');
   L.built = false; L.falls = []; L.steam = []; L.fires = null; L.lamps = null; L.hdMats = []; L.mats = [];
@@ -557,6 +601,55 @@ function vlookDress(def) {
   if (fires.length) { L.fires = lookGlowPts(root, fires, 9, 0xff8a2a); L.fires.userData.size = 9; }
   if (lampPts.length) L.lamps = lookGlowPts(root, lampPts, 3.2, 0xffc46b);
 
+  // ---- the burning bridges' fires: soft animated flame tongues (camera-facing), a glow on the planks under them ----
+  // (the kit's flames were little solid cones; 28-volcano.js still moves, shows and flickers the same objects)
+  if (VOLC.rickBridges) {
+    const fg = vlFlameGeo(), fm = vlFlameMat(), glowM = new T.MeshBasicMaterial({ map: lookDotTex(), color: 0xff6a1f, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending });
+    const glowG = new T.PlaneGeometry(4.5, 4.5); glowG.rotateX(-Math.PI / 2); glowG.translate(0, 0.08, 0);
+    for (const br of VOLC.rickBridges) for (const ch of br.chunks) for (const f of ch.flames) {
+      if (f.material && f.material.dispose && f.material !== fm) f.material.dispose();
+      f.geometry = fg; f.material = fm; f.frustumCulled = false; f.renderOrder = 3;
+      const gl = new T.Mesh(glowG, glowM); gl.renderOrder = 2; f.add(gl);
+    }
+  }
+  // ---- the lava pools on the road: rounded, lumpy blobs with a soft glow round the edge, in the same box the
+  // pool always filled (28-volcano.js still grows it by its scale, and its hit area is worked out in code)
+  if (VOLC.spills) {
+    const blobGeo = seed => {
+      const r = lookRand('pool' + seed), n = 40, ph = [r() * 6, r() * 6, r() * 6], pos = [0, 0.5, 0], idx = [];
+      const rad = a => 0.5 * (0.9 + 0.06 * Math.sin(a * 3 + ph[0]) + 0.05 * Math.sin(a * 5 + ph[1]) + 0.03 * Math.sin(a * 9 + ph[2]));
+      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, R = rad(a), c = Math.cos(a), sn = Math.sin(a);
+        pos.push(c * R * 0.72, 0.45, sn * R * 0.72, c * R, -0.1, sn * R, c * R * 1.04, -0.5, sn * R * 1.04); }
+      for (let i = 0; i < n; i++) { const a = 1 + i * 3, b = 1 + ((i + 1) % n) * 3;
+        idx.push(0, b, a); for (let l = 0; l < 2; l++) idx.push(a + l, b + l, a + l + 1, b + l, b + l + 1, a + l + 1); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
+    const geos = [0, 1, 2].map(blobGeo);
+    const haloM = new T.MeshBasicMaterial({ map: lookDotTex(), color: 0xff5a14, transparent: true, opacity: 0.6, depthWrite: false, blending: T.AdditiveBlending });
+    const haloG = new T.PlaneGeometry(1.35, 1.35); haloG.rotateX(-Math.PI / 2); haloG.translate(0, -0.45, 0);
+    VOLC.spills.forEach((sp, i) => { const pool = sp.g.children[0]; if (!pool) return; pool.geometry = geos[i % 3]; const h = new T.Mesh(haloG, haloM); h.renderOrder = 2; pool.add(h); });
+  }
+  // ---- the lava spills down the summit cone and the rim: one smooth ribbon down the slope instead of a row of slabs ----
+  if (VOLC.spills) {
+    const sm = vlLava(new T.MeshStandardMaterial({ color: 0xff5a14, emissive: 0xff3d00, emissiveIntensity: 2, roughness: 0.5, side: T.DoubleSide }), 1);
+    for (const sp of VOLC.spills) {
+      const segs = sp.g.children.slice(1); if (segs.length < 2) continue;
+      const a = segs[0].position, b = segs[segs.length - 1].position, dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) + 4;
+      const ux = dx / (len - 4 || 1), uz = dz / (len - 4 || 1), sx = a.x - ux * 2, sz = a.z - uz * 2, n = Math.max(6, Math.round(len / 1.2));
+      const pos = [], uv = [], idx = [], r2 = lookRand('spill' + sp.k);
+      let wob = 0;
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, w = 1.3 + 1.3 * t + 0.4 * Math.sin(t * 7 + sp.k); wob += (r2() - 0.5) * 0.5; wob *= 0.9;
+        const cx = sx + ux * len * t - uz * wob, cz = sz + uz * len * t + ux * wob;
+        for (const sd of [-1, 1]) { const x = cx - uz * sd * w, z = cz + ux * sd * w; pos.push(x, gy(x, z) + 0.18, z); uv.push((sd + 1) / 2, t * len / 12); }
+        if (i < n) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      for (const o of segs) sp.g.remove(o);
+      sp.g.add(new T.Mesh(g, sm));
+    }
+  }
+
   // ---- light: a low, warm evening sun, hazy fill ----
   curTrack.light = { sun: 0xffb27a, hemi: 0x9c8fa8, ground: 0x2a1a14, fancy: { sunI: 2.4, hemiI: 0.75, exposure: 1.05 }, simple: { sunI: 1.3, hemiI: 1.3 } };
 
@@ -566,3 +659,4 @@ function vlookDress(def) {
   L.built = true;
 }
 window.__vlook = VLOOK;
+window.__vlookDev = { get VOLC() { return VOLC; }, setDamage: (b, d) => volcanoSetDamage(b, d) }; // (screenshot tools: show the bridges burnt, the spills out)
