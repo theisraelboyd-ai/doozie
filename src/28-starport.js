@@ -15,6 +15,8 @@
 //   mothership    hangs over the middle of the loop; every weapon crate arrives dropped from its bay.
 // Ship timings run on this device's clock: online viewers see the same kind of thing, not the same moment.
 TUNING.starport = {
+  turboSparks: 0,    // sparks out of boosted exhausts (12-21: Quentin, "the sparks have returned behind the cars"; flames stay)
+  world: 0,          // the giant nearby Earth (12-21: Quentin had it removed; 1 = back)
   gravity: 13,       // gravity on this track (normal is TUNING.feel.gravity, 30): long floaty jumps
   haulerSpeed: 22,   // how fast the cargo hauler crosses, m/s
   haulerWait: 6,     // seconds it waits out in space before crossing back
@@ -39,6 +41,7 @@ TUNING.starport = {
   jumpCut: 0,        // (0 = off: Quentin, 12-18, nobody can be knocked out round the U-bend, it's on autopilot) halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
 TUNING_RANGES.starport = {
+  world: [0, 1, 1, 'Starport: giant Earth (needs a new race)'], turboSparks: [0, 1, 1, 'Starport: sparks from boosted exhausts'],
   gravity: [4, 30, 0.5, 'Starport: gravity (jumps)'], haulerSpeed: [6, 50, 1, 'Starport: cargo hauler speed'],
   haulerWait: [0, 30, 0.5, 'Starport: hauler wait between crossings (s)'], haulerWarn: [0.5, 8, 0.1, 'Starport: hauler warning (s)'],
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
@@ -97,12 +100,18 @@ function spBendTick() {
   scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) spBendHook(m); if (!o.isPoints && !o.isSprite) o.frustumCulled = false; }); // (bent, things far ahead are drawn high up where their unbent bounds aren't)
 }
 
+const _spWA = new T.Vector3(), _spWB = new T.Vector3();
 function starportTick(dt, t) {
   if (STARPORT.world) { // the world sits on the open side of whichever halo you're on (the other halo hides the far side), up ahead
     const w = STARPORT.world, bs = STARPORT.ring && STARPORT.ring.bands, mid = bs && bs.length > 1 ? (bs[0] + bs[1]) / 2 : 220, want = camTarget.z < mid ? -1 : 1;
     if (w.lastZ == null || Math.abs(camTarget.z - w.lastZ) > 100) w.side = want; w.lastZ = camTarget.z; // (a new round or a jump cut: straight there)
     w.side += Math.max(-dt * 0.25, Math.min(dt * 0.25, want - w.side)); // (slides across while the U-turn shot circles the cars)
-    const sd = w.side, px = -sd * 1200, py = 1500, pz = sd * 2200; w.m.position.set(px, py, pz); w.air.position.set(px, py, pz);
+    // (12-21, Quentin: in the second U-turn the world "comes completely through the screen": sliding straight
+    // across, it passed within 1500 m of the camera, inside its own 2400 m radius. Now it swings over the top on
+    // an arc that keeps its distance, rising up one side and setting on the other.)
+    const sd = w.side, u = (sd + 1) / 2, A = _spWA.set(1200, 1500, -2200), Bv = _spWB.set(-1200, 1500, 2200), th = Math.acos(A.dot(Bv) / A.lengthSq());
+    const ka = Math.sin((1 - u) * th) / Math.sin(th), kb = Math.sin(u * th) / Math.sin(th), px = A.x * ka + Bv.x * kb, py = A.y * ka + Bv.y * kb, pz = A.z * ka + Bv.z * kb;
+    w.m.position.set(px, py, pz); w.air.position.set(px, py, pz);
     w.U.uSun.value.set(-sd * 0.9 + sd * 0.12, 0.05, -sd * 0.5 - sd * 0.22).normalize(); // (lit from the side, a little towards you: day, night and the line between all in view)
   }
   if (STARPORT.world) { const w = STARPORT.world; w.m.rotation.y += dt * 0.004; w.m.updateMatrix(); w.U.uRot.value.setFromMatrix4(w.m.matrix); w.U.uT.value += dt * 0.003; } // the world turns, slowly

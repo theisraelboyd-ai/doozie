@@ -643,7 +643,9 @@ KITS.starport = function (def) {
     // the world the halo orbits (Quentin, 12-19: "a bigger model of a planet nearby, as if we're coasting in the
     // orbit of a nearby world"): oceans, continents, ice caps and clouds, lit by the far sun with a soft line
     // between day and night, city lights on the night side and a thin blue glow of air round the edge
-    S.world = spWorld(sky);
+    // (12-21 16:22, Quentin: the giant Earth "is not working at all... remove the Earth"; the moon and the rest of
+    // the sky stay. TUNING.starport.world = 1 brings it back.)
+    S.world = TUNING.starport.world ? spWorld(sky) : null;
     S.sky = sky;
   }
   // ships out in space past the rims: freighters cruising alongside, fighters overtaking, some swooping over the top

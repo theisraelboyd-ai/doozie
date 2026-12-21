@@ -10,25 +10,40 @@ function buildHud() {
   if (!netClient && typeof seatNames === 'function') hudNames = seatNames();
   const hud = document.getElementById('hud');
   hud.innerHTML = '';
-  for (const c of activeCars()) {
+  // half the cards in the top-left corner, half in the top-right, so the middle of the screen stays clear
+  const left = document.createElement('div'), right = document.createElement('div');
+  left.className = 'hud-side l'; right.className = 'hud-side r';
+  hud.appendChild(left); hud.appendChild(right);
+  const act = activeCars(), nLeft = Math.ceil(act.length / 2);
+  act.forEach((c, k) => {
     const d = document.createElement('div');
     d.className = 'card'; d.id = 'card' + c.i;
     d.style.borderColor = c.color.css;
     if (settings.mode === 'teams') d.style.background = TEAMS[teamOf(c)].bg;
     d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>' + (hudNames[c.i] || 'PHONE').toUpperCase() + '</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : (hudNames[c.i] || 'ONLINE').toUpperCase()) + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
       <div class="pts"></div><div class="pips"></div><div class="md"></div><div class="bst"><i></i></div><div class="itm"></div><div class="out">OUT</div>`;
-    hud.appendChild(d);
-  }
+    (k < nLeft ? left : right).appendChild(d);
+  });
   if (settings.gunner) {
     const d = document.createElement('div');
     d.className = 'card gun'; d.id = 'cardGun'; d.style.borderColor = '#ab47bc';
     d.innerHTML = `<div class="nm" style="color:#ce93d8">ROCKETS <small>MOUSE</small></div><div class="pts">0</div><div class="lbl">hits</div><div class="bst"><i style="background:#ce93d8"></i></div>`;
-    hud.appendChild(d);
+    right.appendChild(d);
   }
   updateHud(true);
 }
+// the left cards sit just under the Update / Full screen buttons when those show
+function hudClearDevBar() {
+  const bar = document.getElementById('devUpdate'), hud = document.getElementById('hud');
+  let bottom = 0;
+  if (bar && bar.parentElement) for (const b of bar.parentElement.children) { const r = b.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, r.bottom); }
+  document.body.classList.toggle('devbar', bottom > 0);
+  if (bottom > 0) hud.style.setProperty('--devbar', Math.max(0, Math.round(bottom + 6 - hud.getBoundingClientRect().top)) + 'px');
+}
 let hudT = 0;
+let hudBarT = 0;
 function updateHud(force) {
+  if (force || (hudBarT += 1) >= 10) { hudBarT = 0; hudClearDevBar(); } // about once a second: the buttons can hide (Final view) or wrap
   for (const c of activeCars()) {
     const d = document.getElementById('card' + c.i); if (!d) continue;
     d.querySelector('.pts').textContent = c.points;
@@ -59,13 +74,25 @@ function cycleCar(i, dir) {
   sfx('ui.move');
   buildMenu();
 }
+// character voice per car (Quentin 12-21: "the characters we should be able to select with each car").
+// The list is the cast in voices-cast.json (loaded by 20-v-voices.js), with Random first.
+function voiceChoices() { return ['random', ...Object.keys(window.__voiceNames || {})]; }
+function voiceLabel(id) { return id === 'random' ? 'Random voice' : (window.__voiceNames || {})[id] || 'Random voice'; }
+function cycleVoice(i, dir) {
+  const list = voiceChoices(); let k = list.indexOf(settings.voiceOf[i]); if (k < 0) k = 0;
+  const id = settings.voiceOf[i] = list[(k + dir + list.length) % list.length];
+  try { localStorage.setItem('doozie-voices', JSON.stringify(settings.voiceOf)); } catch (e) {}
+  sfx('ui.move');
+  if (id !== 'random' && typeof voicePreview === 'function') voicePreview(id); // let them hear who they picked
+  buildMenu();
+}
 const TRACK_BLURB = {
   random: 'A different track every match',
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };
 function buildMenu() {
   const nc = netClient, lob = nc && nc.lobby;
-  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf;
+  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf, voiceOf = (lob ? lob.voiceOf : settings.voiceOf) || settings.voiceOf;
   const wrap = document.getElementById('slots'); wrap.innerHTML = '';
   COLORS.forEach((c, i) => {
     const s = slots[i], ct = CAR_TYPES[carOf[i]] || CAR_TYPES.classic, mine = nc && nc.slot === i;
@@ -73,25 +100,28 @@ function buildMenu() {
     const d = document.createElement('button');
     d.className = 'slot ' + s + (mine ? ' me' : ''); d.style.setProperty('--c', c.css);
     d.dataset.slot = i;
-    if (padPick.slot === i) d.classList.add('picking');
+    if (padPick.slot === i) d.classList.add('picking', padPick.row ? 'pk-voice' : 'pk-car');
     const band = `<div class="st-band"><em>0${i + 1}</em>${c.name}</div>`;
     if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
     else {
       const pic = carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
       const art = pic ? `<img alt="" src="${pic}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
-      const hint = lob ? '' : padPick.slot === i ? 'D-pad ◀ ▶ · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
+      const hint = lob ? '' : padPick.slot === i ? '◀ ▶ change · ▲ ▼ car / voice · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
       d.innerHTML = `${band}
       <div class="st-car">${art}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : '<i></i>'}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-blurb">${ct.blurb}</div>
+      <div class="st-voice">${!nc || mine ? '<span class="voice-prev">&#8249;</span>' : '<i></i>'}<b>${voiceLabel(voiceOf[i])}</b>${!nc || mine ? '<span class="voice-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-stats">${carStatBars(ct)}</div>
       <div class="st-who"><span>${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
     }
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
-      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
+      const vdir = e.target.closest('.voice-prev') ? -1 : e.target.closest('.voice-next') ? 1 : 0;
+      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); if (mine && vdir) netSend({ t: 'voice', dir: vdir }); return; }
       if (dir) { cycleCar(i, dir); return; }
+      if (vdir) { cycleVoice(i, vdir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
       // click cycles Keyboard -> Controller -> Computer -> Empty
       if (s === 'pad') settings.padOf[i] = null;

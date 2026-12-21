@@ -276,7 +276,7 @@ const FOREST_TOD = [
   { name: 'morning', sunC: 0xffe0b8, sunI: 0.95, hI: 0.95, sky: 0xffd6b0, skyK: 0.3, night: 0, exp: 1 },
   { name: 'midday', sunC: 0xffffff, sunI: 1.05, hI: 1.05, sky: 0xbfe3ff, skyK: 0, night: 0, exp: 1 },
   { name: 'dusk', sunC: 0xff7a40, sunI: 0.5, hI: 0.42, sky: 0xe0604e, skyK: 0.8, night: 0.3, exp: 0.72 },
-  { name: 'night', sunC: 0x8fa3ff, sunI: 0.16, hI: 0.16, sky: 0x0a1230, skyK: 0.95, night: 1, exp: 0.55 },
+  { name: 'night', sunC: 0x8fa3ff, sunI: 0.22, hI: 0.26, sky: 0x0a1230, skyK: 0.95, night: 1, exp: 0.68 }, // (Quentin 12-21: a touch less black, so the cars stay easy to see)
 ].map(k => ({ ...k, sunC: new T.Color(k.sunC), sky: new T.Color(k.sky) }));
 const forestDayClock = { day: 0, lead: null, round: -1 };
 const fdOut = { sunC: new T.Color(), sky: new T.Color(), sunI: 1, hI: 1, skyK: 0, night: 0, exp: 1, name: 'morning' };

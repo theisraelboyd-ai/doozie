@@ -122,12 +122,13 @@ function updateTurbo(dt) {
     });
     // sparks and a puff of flame from the exhausts
     fx.spark -= dt;
-    if (on && fx.spark <= 0 && typeof burst === 'function') {
+    const noSparks = curTrack && curTrack.id === 'starport' && TUNING.starport && !TUNING.starport.turboSparks; // (Starport: flames and blur, no sparks)
+    if (on && !noSparks && fx.spark <= 0 && typeof burst === 'function') {
       fx.spark = 0.06;
       turboV.set(0, fx.low, fx.rear - 0.4).applyMatrix4(g.matrixWorld);
       burst(turboV.x, turboV.y, turboV.z, Math.random() < 0.5 ? 0xffa030 : 0xffe080, 2, 4, 1.5, 0.3);
     }
-    if (car.turboNew && typeof burst === 'function') { burst(g.position.x, y0 + 0.5, g.position.z, 0xffc040, 16, 9, 3, 0.45); if (car.human && typeof rumble === 'function') rumble(car, 0.5, 0.8, 180); }
+    if (car.turboNew && typeof burst === 'function') { if (!noSparks) burst(g.position.x, y0 + 0.5, g.position.z, 0xffc040, 16, 9, 3, 0.45); if (car.human && typeof rumble === 'function') rumble(car, 0.5, 0.8, 180); }
     car.turboNew = false;
   }
 }

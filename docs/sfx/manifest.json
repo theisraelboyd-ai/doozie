@@ -80,46 +80,6 @@
    "voices/crumb-win-2.mp3",
    "voices/crumb-win-3.mp3"
   ],
-  "voice.doug.fire": [
-   "voices/doug-fire-1.mp3",
-   "voices/doug-fire-2.mp3",
-   "voices/doug-fire-3.mp3"
-  ],
-  "voice.doug.hurt": [
-   "voices/doug-hurt-1.mp3",
-   "voices/doug-hurt-2.mp3",
-   "voices/doug-hurt-3.mp3"
-  ],
-  "voice.doug.ko": [
-   "voices/doug-ko-1.mp3",
-   "voices/doug-ko-2.mp3",
-   "voices/doug-ko-3.mp3"
-  ],
-  "voice.doug.pickup": [
-   "voices/doug-pickup-1.mp3",
-   "voices/doug-pickup-2.mp3",
-   "voices/doug-pickup-3.mp3"
-  ],
-  "voice.doug.reply": [
-   "voices/doug-reply-1.mp3",
-   "voices/doug-reply-2.mp3",
-   "voices/doug-reply-3.mp3"
-  ],
-  "voice.doug.start": [
-   "voices/doug-start-1.mp3",
-   "voices/doug-start-2.mp3",
-   "voices/doug-start-3.mp3"
-  ],
-  "voice.doug.taunt": [
-   "voices/doug-taunt-1.mp3",
-   "voices/doug-taunt-2.mp3",
-   "voices/doug-taunt-3.mp3"
-  ],
-  "voice.doug.win": [
-   "voices/doug-win-1.mp3",
-   "voices/doug-win-2.mp3",
-   "voices/doug-win-3.mp3"
-  ],
   "voice.fizz.fire": [
    "voices/fizz-fire-1.mp3",
    "voices/fizz-fire-2.mp3",
@@ -441,9 +401,7 @@
    "voices/sarge-win-3.mp3"
   ],
   "boost": [
-   "fx/boost-1.mp3",
-   "fx/boost-2.mp3",
-   "fx/boost-3.mp3"
+   "fx/boost-1.mp3"
   ],
   "cheer": [
    "fx/cheer-1.mp3",

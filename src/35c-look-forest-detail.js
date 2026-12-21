@@ -14,9 +14,9 @@
 //   Firefly Hollow: glowing crystal clusters and strings of fairy lights between the lantern poles
 //   the background: forest on all the far hills, a fairy-tale castle on a distant hill, hot-air balloons drifting over
 // Lanterns, windows, runes and crystals glow at dusk and night (TUNING.forestDetail.glowDay by day).
-TUNING.forestDetail = { on: 1, far: 1, glowDay: 0.12, glowNight: 1 };
-TUNING_RANGES.forestDetail = { on: [0, 1, 1, 'Forest: detail pass 2 (needs a restart of the track)'], far: [0, 1, 1, 'Forest: far hills forest (restart)'], glowDay: [0, 1, 0.02, 'Forest: lantern glow by day'], glowNight: [0, 2, 0.05, 'Forest: lantern glow at night'] };
-const FOREST_DETAIL = { mat: null, spin: [], bob: [], summer: [], lights: null, n: {} };
+TUNING.forestDetail = { on: 1, far: 1, glowDay: 0.12, glowNight: 1, uplights: 1 };
+TUNING_RANGES.forestDetail = { on: [0, 1, 1, 'Forest: detail pass 2 (needs a restart of the track)'], far: [0, 1, 1, 'Forest: far hills forest (restart)'], glowDay: [0, 1, 0.02, 'Forest: lantern glow by day'], glowNight: [0, 2, 0.05, 'Forest: lantern glow at night'], uplights: [0, 2, 0.05, 'Forest: little lights under the mushrooms and trees after dark'] };
+const FOREST_DETAIL = { up: null, mat: null, spin: [], bob: [], summer: [], lights: null, n: {} };
 
 // ---------- geometry helpers ----------
 // a coloured geometry moved/scaled/turned (copy)
@@ -305,7 +305,7 @@ function forestDetailBuild() {
     const v = r();
     if (woods && v < 0.12) put('log', [x, y - 0.1, z, r() * 6.3, 0.8 + r() * 0.5]);
     else if (woods && v < 0.24) put('stump', [x, y - 0.05, z, r() * 6.3, 0.7 + r() * 0.6]);
-    else if (v < 0.5) put('shrooms', [x, y, z, r() * 6.3, 0.8 + r() * 0.9]);
+    else if (v < 0.4) put('shrooms', [x, y, z, r() * 6.3, 0.8 + r() * 0.9]);
     else if (v < 0.8) put('boulder', [x, y, z, r() * 6.3, 0.8 + r() * 1.8]);
     else if (woods && !low) put('litter', [x, y + 0.04, z, r() * 6.3, 1.2 + r()]);
   }
@@ -415,7 +415,7 @@ function forestDetailBuild() {
     const pine = [], broad = [];
     const pineG = flMerge([[new T.ConeGeometry(4.2, 7, 6, 1, true), (x, y) => [0.55 + y * 0.02, 0.6 + y * 0.02, 0.55], flM4(0, 6.5, 0)], [new T.ConeGeometry(3.2, 6, 6, 1, true), () => [0.75, 0.8, 0.75], flM4(0, 10.5, 0)], [new T.ConeGeometry(2.1, 5, 6, 1, true), () => [0.95, 1, 0.95], flM4(0, 14, 0)], [new T.CylinderGeometry(0.4, 0.6, 4, 4, 1, true), flHex(0x3a2a1c), flM4(0, 2, 0)]]);
     const broadG = flMerge([[flLumpy(new T.IcosahedronGeometry(3.6, 0), 0.5, 0.6, 2), flLeafShade(0, 8.5, 0, 4.4), flM4(0, 8.5, 0, 1, 0.85, 1)], [flLumpy(new T.IcosahedronGeometry(2.6, 0), 0.4, 0.7, 5), flLeafShade(0, 8.5, 0, 4.4), flM4(2.2, 7.2, 0.6)], [new T.CylinderGeometry(0.4, 0.7, 6, 4, 1, true), flHex(0x3a2a1c), flM4(0, 3, 0)]]);
-    for (let q = 0; q < 60000 && pine.length + broad.length < 7000; q++) {
+    for (let q = 0; q < 60000 && pine.length + broad.length < 4800; q++) {
       const a = r() * Math.PI * 2, rr = 0.75 + Math.pow(r(), 0.8) * 1.5, x = cx + Math.cos(a) * ((b.x1 - b.x0) / 2 + 200) * rr * 1.25, z = cz + Math.sin(a) * ((b.z1 - b.z0) / 2 + 200) * rr * 1.25;
       const nk = nearestOnTrack(x, z); if (nk.d < 380 || nk.d > 1250) continue; const y = gH(x, z), s = (1.3 + r() * 1.3) * (1 + (nk.d - 380) / 900);
       if (r() < 0.55) pine.push([x, y - 0.5, z, r() * 6.3, s]); else broad.push({ x, y: y - 0.5, z, s, ci: Math.floor(r() * 5) });
@@ -442,10 +442,34 @@ function forestDetailBuild() {
       for (let s2 = 0; s2 < 2; s2++) { const c = cols[s2], g = tgt[s2]; for (let j = 0; j < 3; j++) c[i * 3 + j] += (g[j] - c[i * 3 + j]) * t; } }
     F.ground.geo.attributes.color.array.set(cols[forestClock.to] || cols[0]); F.ground.geo.attributes.color.needsUpdate = true; }
 
+  // --- after dark: little lantern lights under the toadstools and along the verges by the trees, each with a soft pool of
+  // light on the ground (Quentin 12-21: the night was too dark to drive). Glows only, no real lights: two draws in all.
+  { const ups = [], cc = new T.Color(), warm = [0xffc870, 0xffb060, 0xffe0a0], magic = [0x9fe8ff, 0xff9ad8, 0xc9ff9a, 0xc58cff];
+    const capC = [0xff6a50, 0xffa860, 0xc58cff, 0x7fc8ff];
+    for (const q of (F.toadstools || [])) ups.push([q.x, gH(q.x, q.z), q.z, capC[q.ci] || 0xffc870, 4 + q.s * 2.5, 0.5 + q.s * 0.6]);
+    for (let d = 0; d < F.L; d += low ? 22 : 13) { const k = kAt(d); 
+      if (forestIn(k, 'Squirrel Woods') >= 0 && Math.abs(forestIn(k, 'Squirrel Woods') - F.hollowLog) < F.hollowLen / 2 + 3) continue;
+      for (const sd of [-1, 1]) { if (r() < 0.2) continue; const [x, y, z] = at(k, sd * (F.road + 3.5 + r() * 9), (r() - 0.5) * 6); if (lake.d(x, z) < 1.12 || F.brookD(x, z) < 7) continue;
+        ups.push([x, y, z, r() < 0.7 ? warm[Math.floor(r() * 3)] : magic[Math.floor(r() * 4)], 6 + r() * 3, 0.35]); }
+      // and a soft warm wash across the road itself every so often, so the cars show up against it
+      if (Math.floor(d / 13) % 2 === 0) { const sd = Math.floor(d / 26) % 2 ? 1 : -1, x = P[k].x + NRM[k].x * sd * (F.road - 2), z = P[k].z + NRM[k].z * sd * (F.road - 2); let top = P[k].y; for (let j = -5; j <= 5; j++) top = Math.max(top, P[(k + j + N) % N].y); ups.push([x, top + 0.1, z, 0xffd8a0, 9, -1]); } }
+    const tex = lookTex(64, 64, (g, w) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+    const pm = new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: false }); pm.userData.keep = true;
+    const pools = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), pm, Math.max(1, ups.length)), d3 = new T.Object3D(), pa = [], pc = [];
+    ups.forEach((u, i) => { // (lifted over the highest ground under it, so slopes never cut a hard edge into the glow)
+      let top = u[1]; if (u[5] > 0) for (let a = 0; a < 6; a++) { const x = u[0] + Math.cos(a) * u[4] * 0.7, z = u[2] + Math.sin(a) * u[4] * 0.7; top = Math.max(top, gH(x, z)); }
+      d3.position.set(u[0], top + 0.2, u[2]); d3.rotation.set(0, 0, 0); d3.scale.set(u[4] * 2, 1, u[4] * 2); d3.updateMatrix(); pools.setMatrixAt(i, d3.matrix); pools.setColorAt(i, cc.setHex(u[3]).multiplyScalar(u[5] < 0 ? 0.3 : 0.45));
+      if (u[5] > 0) { pa.push(u[0], u[1] + u[5], u[2]); cc.setHex(u[3]); pc.push(cc.r, cc.g, cc.b); } });
+    pools.count = ups.length; pools.frustumCulled = false; pools.visible = false; pools.renderOrder = 2; pools.userData.dynamic = true; grp.add(pools); own.add(pools);
+    const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(pa, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(pc, 3));
+    const bulbs = new T.Points(bg, new T.PointsMaterial({ map: F.glowTex, vertexColors: true, size: 3, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
+    bulbs.visible = false; bulbs.userData.dynamic = true; grp.add(bulbs);
+    D.up = { pools, bulbs }; D.n.uplights = ups.length; }
+
   // --- stamp out the batches ---
   const geoOf = { pebbles: PR.pebbles, boulder: PR.boulder, root: PR.root, litter: PR.litter, log: PR.log, stump: PR.stump(1.3, 1.0), shrooms: PR.shrooms, picket: PR.picket, rail: PR.rail, lamp: PR.lamp, wood: PR.wood, pumpkins: PR.pumpkins, reeds: PR.reeds, lily: PR.lily, lilyF: PR.lilyF, crystal: PR.crystal, hangLamp: PR.hangLamp, stepping: PR.boulder, litterPink: null };
   if (lists.litterPink) { const pink = flMerge(Array.from({ length: 20 }, (_, i) => [new T.CircleGeometry(0.16, 5).rotateX(-Math.PI / 2), flHex([0xffb8d8, 0xffd0e4, 0xff9ac8][i % 3]), flM4(Math.cos(i * 2.4) * Math.sqrt(i) * 0.4, 0.01 * i, Math.sin(i * 2.4) * Math.sqrt(i) * 0.4)])); geoOf.litterPink = fdJoin([pink]); }
-  const shadowed = { log: 1, picket: 1, rail: 1, lamp: 1, wood: 1, pumpkins: 1, stump: 1, crystal: 1 }, flat = { litter: 1, lily: 1, lilyF: 1, reeds: 1, litterPink: 1 }, summerOnly = { lily: 1, lilyF: 1, litter: 0, litterPink: 1 };
+  const shadowed = { log: 1, picket: 1, rail: 1, lamp: 1 }, flat = { litter: 1, lily: 1, lilyF: 1, reeds: 1, litterPink: 1 }, summerOnly = { lily: 1, lilyF: 1, litter: 0, litterPink: 1 };
   for (const [name, list] of Object.entries(lists)) { const g = geoOf[name]; if (!g || !list.length) continue;
     const first = lookBatch(grp, g, flat[name] ? matDS : mat, list, { cell: 320, shadow: !!shadowed[name], detail: name === 'litter' || name === 'pebbles' || name === 'shrooms' });
     for (const o of grp.children) if (o.isInstancedMesh && o.geometry === g) { own.add(o); if (summerOnly[name]) D.summer.push(o); }
@@ -469,6 +493,8 @@ function forestDetailTick(dt, t) {
   const hol = H ? 1 - fsm(60, 160, Math.hypot(camera.position.x - H.x, camera.position.z - H.z)) : 0;
   const g = C.glowDay + (C.glowNight - C.glowDay) * Math.min(1, Math.max(night, hol * TUNING.forest.dusk * 0.8));
   D.mat.userData.glow.value = g; if (D.matDS) D.matDS.userData.glow.value = g;
+  if (D.up) { const k = Math.min(1, Math.max(night * 1.1, hol * TUNING.forest.dusk * 0.9)) * C.uplights, on = k > 0.03;
+    D.up.pools.visible = D.up.bulbs.visible = on; if (on) { D.up.pools.material.opacity = Math.min(1, k * 0.85); D.up.bulbs.material.opacity = Math.min(1, k); D.up.bulbs.material.size = 3 + Math.sin(t * 2.7) * 0.2; } }
   if (D.lights) { D.lights.material.opacity = 0.35 + 0.65 * Math.min(1, Math.max(night, hol * 0.8)); D.lights.material.size = 1.3 + Math.sin(t * 2.3) * 0.12; }
   if (typeof forestSeason === 'function') { const s = forestSeason(), snow = (s.a.name === 'winter' ? 1 - s.e : 0) + (s.b.name === 'winter' ? s.e : 0); for (const o of D.summer) o.visible = snow < 0.5; }
 }

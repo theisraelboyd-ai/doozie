@@ -177,7 +177,13 @@ function engineRender(types, secs = 5, cruise = 1) {
     for (const o of [e.o1, e.o2, e.lfo, e.wh, e.nz]) o.stop(secs);
   }));
 }
-function boostSound(car) { if (actx) sfx('boost', car, car.human ? 0.6 : 0.3); }
+// computer cars boost every few seconds too: theirs are quieter and never pile on top of another boost
+let boostHeardT = -9;
+function boostSound(car) {
+  if (!actx) return;
+  const now = actx.currentTime; if (!car.human && now - boostHeardT < 1.5) return;
+  boostHeardT = now; sfx('boost', car, car.human ? 0.6 : 0.22);
+}
 
 // crowd: bands of noise swelling and falling, whistles, and clapping
 function cheer(size = 1) {

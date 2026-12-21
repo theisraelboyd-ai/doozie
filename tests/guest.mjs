@@ -76,9 +76,10 @@ try {
     pass('TV shows "Jo is voting…"');
     await waitFor(phone, () => document.getElementById('pv') && document.getElementById('pv').style.display === 'flex' && /Best car/.test(document.querySelector('.pv-q').textContent), null, 10000, 'vote screen did not open on the phone');
     pass('Vote screen opens on the phone');
-    await waitFor(phone, () => document.querySelectorAll('.pv-opt img').length === 5, null, 8000, 'car pictures never arrived');
+    const nCars = await host.evaluate(() => 5 + (window.__vehicles ? Object.keys(window.__vehicles.VEH).length : 0)); // the five cars + the funny vehicles (43-vehicles.js)
+    await waitFor(phone, n => document.querySelectorAll('.pv-opt img').length === n, nCars, 12000, 'car pictures never arrived');
     const pics = await phone.evaluate(() => [...document.querySelectorAll('.pv-opt img')].filter(i => i.src.startsWith('data:image/') && i.naturalWidth > 0).length);
-    if (pics === 5) pass('Best car shows a picture of each of the 5 cars'); else fail(`Only ${pics} car pictures showed`);
+    if (pics === nCars) pass(`Best car shows a picture of each of the ${nCars} cars`); else fail(`Only ${pics} car pictures showed`);
     await phone.click('.pv-opt[data-k="1"]'); // racer
     await waitFor(phone, () => /Best track/.test(document.querySelector('.pv-q').textContent) && document.querySelector('.pv-opt svg'), null, 3000, 'track question never came');
     pass('Best track shows a map of each track');

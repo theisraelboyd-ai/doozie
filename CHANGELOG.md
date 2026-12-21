@@ -4,6 +4,16 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B225 · 2026-12-21 · Five funny new vehicles, each with its own weapon: Lorry (Jackknife), Tractor (Hay bales), Bicycle (Bell boost), Horse (Buck kick) and Spaceship (Abducto-beam)
+- B224 · 2026-12-21 · Starport: the giant Earth is gone and boosted cars no longer spit sparks (the flames and blur stay)
+- B223 · 2026-12-21 · Magical Forest is lighter to draw (about 16% fewer draws), and after dark little lantern glows sit under the mushrooms and along the verges with a slightly brighter night, so the cars are easy to see
+- B222 · 2026-12-21 · Weapons smash the scenery on every track: blow up trees, stalls, houses, lamps and signs, and they stay gone for the match
+- B221 · 2026-12-21 · Quentin's new recorded boost sound (a motorbike growl) replaces the old whoosh
+- B220 · 2026-12-21 · Tsunami Beach: the race camera rides up over the wave as it passes instead of sitting inside it, so you can see the cars being carried
+- B219 · 2026-12-21 · Race score cards are smaller and split into the top corners, so the middle of the screen is clear
+- B218 · 2026-12-21 · Pick a character voice for each car on its lobby card; Big Doug removed; a softer boost whoosh
+- B217 · 2026-12-21 · Starport: in the U-turn the big world swings over the top instead of sliding through the screen, and the wing bridges, kickers, hauler deck and road are less mirror-like
+- B216 · 2026-12-21 · Cars get liveries (racing stripes, darker lower body, side flashes), the van gets rear windows and doors, missiles and bullets leave from the roof weapon, and the title screen car pictures show the real cars with wheels
 - B215 · 2026-12-21 · Tsunami Beach: the wave's water now pushes things; cars get dragged, floated and turned by the surge, then pulled back by the backwash; loose huts and moored boats get carried, beach balls float off, with splashes
 - B214 · 2026-12-21 · Showroom: open the game with ?showroom to see every car and every weapon in turn
 - B213 · 2026-12-21 · Tsunami Beach look pass: detailed seaside props, a new rolling tsunami wave that washes over the road, and a Blender-rendered sky and coastline

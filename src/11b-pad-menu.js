@@ -113,14 +113,16 @@ function padMenu(i, p, now, hit) {
   if (padPick.pad === i) {
     const ph = padNav.held[i] || (padNav.held[i] = {}), pr = padNav.rep[i] || (padNav.rep[i] = {});
     const pd = { l: now[14] || ax < -0.55, r: now[15] || ax > 0.55, ud: now[12] || now[13] || Math.abs(ay) > 0.55 };
+    const change = dir => padPick.row ? cycleVoice(own, dir) : cycleCar(own, dir);
     for (const d of ['l', 'r']) {
-      if (pd[d] && !ph[d]) { pr[d] = t + 380; cycleCar(own, d === 'l' ? -1 : 1); }
-      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; cycleCar(own, d === 'l' ? -1 : 1); }
+      if (pd[d] && !ph[d]) { pr[d] = t + 380; change(d === 'l' ? -1 : 1); }
+      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; change(d === 'l' ? -1 : 1); }
       ph[d] = pd[d];
     }
     if (hit(4)) cycleCar(own, -1);
     if (hit(5)) cycleCar(own, 1);
-    if (hit(0) || hit(1) || (pd.ud && !ph.ud)) { padPickEnd(true); ph.u = ph.d = true; }
+    if (pd.ud && !ph.ud) { padPick.row = padPick.row ? 0 : 1; audio(); sfx('ui.move'); buildMenu(); } // up / down: car row <-> voice row
+    if (hit(0) || hit(1)) { padPickEnd(true); ph.u = ph.d = true; }
     ph.ud = pd.ud;
     padNavShow();
     return true;
@@ -148,12 +150,12 @@ window.addEventListener('mousemove', () => { padNav.on = false; for (const el of
 
 function padPickStart(pad, slot) {
   audio(); sfx('ui.select');
-  padPick.pad = pad; padPick.slot = slot; padNav.key = 'slot:' + slot;
+  padPick.pad = pad; padPick.slot = slot; padPick.row = 0; padNav.key = 'slot:' + slot;
   buildMenu();
 }
 function padPickEnd(sound) {
   if (padPick.pad < 0) return;
-  padPick.pad = -1; padPick.slot = -1;
+  padPick.pad = -1; padPick.slot = -1; padPick.row = 0;
   if (sound) { audio(); sfx('ui.select'); }
   if (state === 'menu') buildMenu();
 }
