@@ -441,13 +441,14 @@ KITS.forest = function (def) {
       // the near ones (by the road) get the detailed model, the far ones a lighter copy
       const G = forestLookTrees(), woodM = std(0xffffff, { vertexColors: true, roughness: 0.95 }), leafM = std(0xffffff, { vertexColors: true, roughness: 0.8 });
       pineM.vertexColors = true; woodM.userData.keep = leafM.userData.keep = true; forestLookLeafy(pineM, 0.8); forestLookLeafy(leafM, 1);
-      const NEAR = low ? 80 : 115, CELL2 = 180;
+      const NEAR = low ? 70 : 85, CELL2 = 180;
       const cellsOf = list => { const m = new Map(); for (const q of list) { const kk = Math.floor(q.x / CELL2) * 4096 + Math.floor(q.z / CELL2); (m.get(kk) || m.set(kk, []).get(kk)).push(q); } return [...m.values()]; };
       const plant = (list, g, gFar, leafMat, canopy) => {
         for (const far of [false, true]) for (const part of cellsOf(list.filter(q => (q.d > NEAR) === far))) {
           const gg = far ? gFar : g;
-          inst(gg.wood, woodM, part, false);
+          const wm = inst(gg.wood, woodM, part, false);
           const lm = inst(gg.leaf, leafMat, part, canopy);
+          if (far) wm.castShadow = lm.castShadow = false; // (trees well back from the road: their shadows never reach the road, and the shadow pass was a big share of each frame)
           if (canopy) F.live.canopy.push({ inst: lm, list: part });
         }
       };
@@ -473,7 +474,7 @@ KITS.forest = function (def) {
   {
     const T1 = [], T2 = [];
     for (let q = 0; q < 3000 && T1.length < 120; q++) { const k = Math.floor(rnd2() * N), sd = rnd2() < 0.5 ? -1 : 1, e = sd * (F.verge + 3 + rnd2() * 40), x = P[k].x + NRM[k].x * e + TAN[k].x * (rnd2() - 0.5) * 10, z = P[k].z + NRM[k].z * e + TAN[k].z * (rnd2() - 0.5) * 10;
-      const nk = nearestOnTrack(x, z); if (Math.abs(forestLat(x, z, nk.i)) < F.verge + 2 || (forestOakU(nk.i) >= 0 && forestLat(x, z, nk.i) > 0)) continue; if (lake.d(x, z) < 1.1 || brookD(x, z) < 9) continue; T1.push({ x, z, y: gH(x, z), s: 0.6 + rnd2() * 1.4, ci: Math.floor(rnd2() * 4) }); }
+      const nk = nearestOnTrack(x, z); if (Math.abs(forestLat(x, z, nk.i)) < F.verge + 2 || (forestOakU(nk.i) >= 0 && forestLat(x, z, nk.i) > 0)) continue; if (lake.d(x, z) < 1.1 || brookD(x, z) < 9) continue; F.toadstools = T1; T1.push({ x, z, y: gH(x, z), s: 0.6 + rnd2() * 1.4, ci: Math.floor(rnd2() * 4) }); }
     const o = new T.Object3D();
     const im = (geo, mat, list, set) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, list.length)); m.count = list.length; list.forEach((q, i) => { set(o, q); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = true; m.receiveShadow = true; addTo(m); return m; };
     if (typeof forestLookToadstool === 'function') { // look pass: modelled toadstools (skirt, gills, raised spots)
