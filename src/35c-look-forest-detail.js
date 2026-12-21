@@ -34,15 +34,13 @@ const fdCol = (hex, nAmp = 0.08, f = 1.3) => { const c = flHex(hex); return (x, 
 const fdWood = (hex, grain = 6) => { const c = flHex(hex); return (x, y, z) => { const g = 0.86 + 0.14 * Math.sin((x + z) * grain + flNoise(x, y * 3, z) * 2.5), k = g * (0.8 + 0.2 * flSm(-0.2, 1.2, y)); return [c[0] * k, c[1] * k, c[2] * k]; }; };
 // stone: blotchy grey with moss on what faces up
 const fdStone = (hex = 0x8a857c, moss = 0.5) => { const a = flHex(hex), d = flHex(0x5a564f), m = flHex(0x5a7a2e); return (x, y, z, nx, ny) => { const v = 0.5 + 0.5 * flNoise(x * 2.2, y * 2.2, z * 2.2); let c = flMix(d, a, v); return flMix(c, m, flSm(0.55, 0.9, ny) * moss * (0.5 + 0.5 * v)); }; };
-const fdBark = (y0 = 0) => flBarkShade(0x6e4c32, 0x2e2016);
-const fdMoss = fdCol(0x4f7a2a, 0.15, 2);
 
 // a tube along points (roots, ropes, rails, chains)
 const fdTube = (pts, r, seg = 8, rad = 5) => new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), seg, r, rad, false);
 
 // ---------- the props (all vertex-coloured, glow parts marked) ----------
 function forestDetailProps() {
-  const P2 = {}, V = (x, y, z) => new T.Vector3(x, y, z);
+  const P2 = {};
   // a few mossy pebbles in a little cluster
   const rock = forestLookRock(true, 1), rock0 = forestLookRock(true, 0);
   P2.pebbles = fdJoin([fdX(rock0, 0, 0.05, 0, 0.32, 0.26, 0.28, 0, 0.3), fdX(rock0, 0.45, 0.03, 0.2, 0.2, 0.16, 0.22, 0, 1.2), fdX(rock0, -0.3, 0.02, 0.35, 0.16, 0.12, 0.15, 0, 2.2)]);
@@ -267,7 +265,7 @@ function forestDetailPinecone() {
 // ---------- placing it all ----------
 function forestDetailBuild() {
   const F = FOREST, C = TUNING.forestDetail; if (!C.on || !F.gH) return;
-  const low = settings.gfx === 'low', gH = F.gH, r = lookRand('forest-detail'), lake = F.lake, oak = F.oak, lion = F.lion, H = F.hollow;
+  const low = settings.gfx === 'low', gH = F.gH, r = lookRand('forest-detail'), lake = F.lake, oak = F.oak, lion = F.lion;
   const D = FOREST_DETAIL; D.tris = {}; D.spots = {}; D.spin = []; D.bob = []; D.summer = []; D.n = {}; D.lights = null;
   const mat = lookMat({ roughness: 0.85 }); D.mat = mat;
   const matDS = lookMat({ roughness: 0.9, side: T.DoubleSide }); D.matDS = matDS;
@@ -294,7 +292,7 @@ function forestDetailBuild() {
     const k = kAt(d); if (forestIn(k, 'Squirrel Woods') >= 0 && Math.abs(forestIn(k, 'Squirrel Woods') - F.hollowLog) < F.hollowLen / 2 + 4) continue;
     const brook = forestIn(k, 'Babbling Brook'); if (brook >= 0 && Math.abs(brook - F.ford) < 14) continue;
     for (const sd of [-1, 1]) {
-      const [lo, hi] = forestLanes(k), edge = sd < 0 ? -F.road : F.road;
+      const hi = forestLanes(k)[1], edge = sd < 0 ? -F.road : F.road;
       if (r() < 0.55) { const [x, y, z] = at(k, edge + sd * (0.35 + r() * 1.4), (r() - 0.5) * 2); if (lake.d(x, z) > 1.1 && F.brookD(x, z) > 8) put('pebbles', [x, y - 0.03, z, r() * 6.3, 0.7 + r() * 0.8]); }
       if (!inVillage(k) && r() < 0.05) { const [x, y, z] = at(k, edge + sd * (1.6 + r() * 1.5), 0); if (lake.d(x, z) > 1.1 && F.brookD(x, z) > 8) put('root', [x, y - 0.05, z, yawAlong(k) + (r() - 0.5) * 0.8 + (sd > 0 ? Math.PI : 0), 0.8 + r() * 0.5]); }
       if (!low && r() < 0.3) { const [x, y, z] = at(k, sd * (F.road + 1 + r() * (hi - F.road + 6)), 0); if (lake.d(x, z) > 1.1 && F.brookD(x, z) > 8) put('litter', [x, y + 0.04, z, r() * 6.3, 0.8 + r() * 0.8]); }
@@ -316,7 +314,7 @@ function forestDetailBuild() {
   for (let d = -170; d < 180; d += 4.2) { const k = kAt(d); if (forestIn(k, 'Toadstool Village') < 0 && forestIn(k, 'Toadstool Village ') < 0) continue;
     for (const sd of [-1, 1]) { const [x, y, z] = at(k, sd * (F.verge + 3)); if (clear(x, z, 0.5) && (Math.floor(d / 4.2) + (sd > 0 ? 3 : 0)) % 9 !== 0) put('picket', [x, y - 0.05, z, yawAlong(k), 1.05]); } }
   for (let d = -180; d < 190; d += 26) { const k = kAt(d); for (const sd of [-1, 1]) { const [x, y, z] = at(k, sd * (F.verge + 1.5)); put('lamp', [x, y - 0.05, z, yawAlong(k) + (sd > 0 ? -Math.PI / 2 : Math.PI / 2), 1.15]); } }
-  { const k = kAt(110), sd = -1; let best = null; for (const lat of [40, 48, 56, -40, -48, -56]) { const [x, y, z] = at(k, lat); if (clear(x, z, 4) && !best) best = [x, y, z]; }
+  { const k = kAt(110); let best = null; for (const lat of [40, 48, 56, -40, -48, -56]) { const [x, y, z] = at(k, lat); if (clear(x, z, 4) && !best) best = [x, y, z]; }
     if (best) { one(PR.well, best[0], best[1] - 0.1, best[2], r() * 6, 1.2); clearOut(best[0], best[2], 3.5); D.n.well = 1; spot('well', best[0], best[2], P[k].x, P[k].z); } }
   for (let q = 0; q < 40 && (lists.wood || []).length + (lists.pumpkins || []).length < 18; q++) { const d = (r() - 0.5) * 360, k = kAt(d), sd = r() < 0.5 ? -1 : 1, [x, y, z] = at(k, sd * (F.verge + 8 + r() * 26), (r() - 0.5) * 8); if (!clear(x, z, 5)) continue;
     put(r() < 0.5 ? 'wood' : 'pumpkins', [x, y - 0.05, z, r() * 6.3, 0.9 + r() * 0.4]); }
@@ -394,7 +392,7 @@ function forestDetailBuild() {
   if (F.ford0) for (const o of F.ford0) { o.visible = false; const p = o.position; put('stepping', [p.x, p.y - 0.15, p.z, r() * 6.3, 1.7, 0.75, 1.5]); }
 
   // --- Lion Rock: a ring of standing stones with glowing runes, inside the bend ---
-  { const k = kAt(sec('Lion Rock').from + 60); let c = null; for (const lat of [55, 70, -60, -75]) { const [x, y, z] = at(k, lat); if (!c && clear(x, z, 26)) c = { x, z }; }
+  { const k = kAt(sec('Lion Rock').from + 60); let c = null; for (const lat of [55, 70, -60, -75]) { const [x, , z] = at(k, lat); if (!c && clear(x, z, 26)) c = { x, z }; }
     if (c) { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, x = c.x + Math.cos(a) * 14, z = c.z + Math.sin(a) * 14; one(PR.stone, x, gH(x, z) - 0.4, z, -a + Math.PI / 2 + Math.PI, 0.9 + r() * 0.5); }
       const xc = c.x, zc = c.z; one(PR.stone, xc, gH(xc, zc) - 1.2, zc, r() * 6, 1.6); clearOut(c.x, c.z, 17); D.n.stones = 10; spot('stones', c.x, c.z, P[k].x, P[k].z); } }
   // --- Firefly Hollow: crystal clusters and fairy lights strung between the lantern poles ---
