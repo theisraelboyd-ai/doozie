@@ -40,6 +40,12 @@ The downloads are about 5 million triangles and 180 MB each. Keep them outside t
 
 Ask Tripo for low-poly models with a face limit: smaller downloads, same steps.
 
+### Bigfoot
+
+- Quentin's Tripo model: `node tools/models/tripo-import.mjs <download folder> bigfoot`, then `node tools/models/bigfoot-rig.mjs docs/models/forest/bigfoot-tripo.glb` to give him joints.
+- The code-sculpted one: `bpyenv/bin/python tools/models/bigfoot.py docs/models/forest/bigfoot.glb`.
+- `TUNING.bigfoot.model` picks which one walks (`src/17-b-bigfoot.js`).
+
 ## Budgets for the TV box (K16)
 
 - A hero piece: up to about 25k triangles and 1.5 MB.
