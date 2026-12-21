@@ -27,7 +27,8 @@ TUNING.tsunami = {
   safeHeight: 6,   // road higher than this (the cliffs) is safe
   floodY: 0.35,    // after the wave the low beach road stays under this much water for the rest of the match
   floodTop: 0.72,  // top speed in the flood (x normal)
-  hitSpin: 0.25,   // how much the wave spins a car it hits on the road (was 0.7: cars spun out)
+  hitSpin: 0.4,    // how much the wave spins a car it hits on the road (was 0.7: cars spun out; 0.25 until 12-21: "spinning around just as the wave hits")
+  hitLead: 9,      // the hit lands this far ahead of the wave's foot (m): when the curl comes down on the car
   floodGrip: 0.75, // tyre grip in the flood (x normal): a little slidey (0.4 spun cars out: Quentin 12-18 18:50)
   seabedTop: 1.1,  // top speed on the open seabed (x normal road top speed): hard wet sand, the shortcut has to pay
   devRepeat: 30,   // dev builds only (Quentin tests on his phone, no keyboard): the wave comes 20-40 s into a match and again this long after each wreck; 0 = off
@@ -40,7 +41,7 @@ TUNING_RANGES.tsunami = {
   drainTime: [1, 15, 0.5, 'Wave: seconds to drain the bay'], cutLead: [0.5, 4, 0.1, 'Wave: hard cut lead (s)'],
   cutAfter: [0, 3, 0.1, 'Wave: cut back after the hit (s)'], hardCut: [0, 1, 1, 'Wave: silent hard cut (1 = on)'], speed: [15, 90, 1, 'Wave: speed (m/s)'],
   height: [6, 30, 0.5, 'Wave: height'], seabedTop: [0.6, 1.4, 0.01, 'Seabed: top speed (x normal)'], devRepeat: [0, 120, 5, 'Wave: dev builds repeat after (s, 0 = once)'], floodY: [0.05, 1, 0.05, 'Flood: water depth on the beach road'],
-  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], hitSpin: [0, 1, 0.05, 'Wave: spin when it hits you'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
+  floodTop: [0.3, 1, 0.01, 'Flood: top speed (x normal)'], floodGrip: [0.1, 1, 0.01, 'Flood: grip (x normal)'], hitSpin: [0, 1, 0.05, 'Wave: spin when it hits you'], hitLead: [0, 20, 0.5, 'Wave: hits this far ahead of its foot (m)'], debrisMass: [0.1, 2, 0.05, 'Flood: hut debris weight'], shove: [0, 40, 1, 'Wave: shove on the road'], safeHeight: [2, 20, 0.5, 'Wave: safe road height'],
 };
 const tsu = {
   on: false, mt: 0, at: 0, rel: -1e9, round: 0, wrecked: false, cut: false, clued: false, told: false, roared: false,
@@ -436,7 +437,7 @@ function tsunamiTick(dt) {
   const front = tsuFront(rel);
   if (front > -40 && front < 200 && state === 'race') {
     for (const c of activeCars()) {
-      if (!c.alive || c.falling || tsu.hit.has(c) || tsuAlong(c.pos.x, c.pos.z) > front) continue;
+      if (!c.alive || c.falling || tsu.hit.has(c) || tsuAlong(c.pos.x, c.pos.z) > front + C.hitLead) continue; // (hitLead: as the curl comes down on the car, not after the water has passed through it)
       tsu.hit.add(c);
       if ((c.gy || 0) >= C.safeHeight) continue; // up on the cliffs: safe
       if (tsuOnSeabed(c.pos.x, c.pos.z, c.idx)) {
@@ -446,7 +447,12 @@ function tsunamiTick(dt) {
       } else {
         c.vel.x += tsu.dir.x * C.shove; c.vel.y += tsu.dir.z * C.shove;
         c.spin = Math.max(c.spin || 0, TUNING.tsunami.hitSpin); c.vy = Math.max(c.vy || 0, 5); c.y = Math.max(c.y || 0, 0.3); c.air = true;
+        c.twSpin = (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.2); // keeps turning as the surge carries it (27-w-tsunami-water.js)
         rumble(c, 1, 1, 700);
+        // the water bursts off the car as the wave lands on it
+        const gy = c.gy || 0;
+        burst(c.pos.x, gy + 1.2, c.pos.z, 0xffffff, 22, 9, 11, 1.0);
+        burst(c.pos.x + tsu.dir.x * 1.5, gy + 0.8, c.pos.z + tsu.dir.z * 1.5, 0xbff0ff, 14, 6, 7, 0.8);
       }
       if (state !== 'race') break;
     }

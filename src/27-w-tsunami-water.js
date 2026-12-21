@@ -72,12 +72,12 @@ carVerticalTick = function (car, dt) {
   // floating: lifted off the wheels, bobbing, slowly turning
   const fl = Math.min(1.6, Math.max(0, f.d - W.lift) * 0.8) * W.float * moving;
   if (fl > 0.04) {
-    if (!car.twFloat) car.twSpin = (Math.random() - 0.5) * 1.4;
+    if (!car.twFloat && !car.twSpin) car.twSpin = (Math.random() - 0.5) * 1.4; // (a car the wave hit already spins: 27-tsunami.js)
     car.twFloat = fl;
     const t = performance.now() / 1000, want = fl + Math.sin(t * 2.4 + (car.id || 0) * 1.7) * 0.12;
     car.y = (car.y || 0) + (want - (car.y || 0)) * Math.min(1, dt * 5); car.vy = 0;
     car.air = car.y > 0.15; car.load = car.air ? 0 : 0.5;
-    car.h += car.twSpin * dt * Math.min(1, fl / 0.6);
+    car.h += car.twSpin * dt * Math.min(1, fl / 0.6); car.twSpin *= Math.exp(-dt * 0.35);
   } else car.twFloat = 0;
 };
 // wading: less grip and top speed in shallow surge (deep water floats the car anyway)
@@ -151,7 +151,7 @@ const twBaseReset = tsunamiReset;
 tsunamiReset = function () {
   for (const b of BEACH.boats) if (b.twHome) { b.x = b.twHome.x; b.z = b.twHome.z; b.floor = b.twHome.floor; b.g.position.x = b.x; b.g.position.z = b.z; b.g.rotation.y = b.twHome.ry; b.twVx = b.twVz = 0; }
   for (const b of BEACH.balls) b.tw = null;
-  for (const c of cars) { c.twFloat = 0; c.twDepth = 0; c.twWas = 0; }
+  for (const c of cars) { c.twFloat = 0; c.twDepth = 0; c.twWas = 0; c.twSpin = 0; }
   return twBaseReset.apply(this, arguments);
 };
 // the race camera rides up over the crest as the wave passes it (it used to sit inside the wave for a few
