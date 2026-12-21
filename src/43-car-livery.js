@@ -98,3 +98,15 @@ STYLED.van.parts = function () {
 delete SB_GEO.van;
 for (const c of cars) styledFit(c.mesh.group); // the four cars made before this file loaded
 window.__livery = { LIVERY, mat: liveryMat };
+
+// ----- lobby car pictures: drawn again with the finished cars -----
+// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The menu first draws
+// its pictures while the game is still loading, before the stylised bodies (38) and the modelled wheels (37, a file
+// that arrives a moment later) are fitted, and keeps them. Drop those and draw again now, and once the wheels are in.
+function lvRedrawPics() {
+  for (const k in carPics) delete carPics[k];
+  if (state === 'menu' && typeof buildMenu === 'function') buildMenu();
+}
+lvRedrawPics();
+const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); lvRedrawPics(); } }, 250);
+setTimeout(() => clearInterval(lvWheelWait), 60000);
