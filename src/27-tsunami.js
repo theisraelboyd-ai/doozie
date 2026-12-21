@@ -146,21 +146,22 @@ vWP = tsP; vV = tsV; vU = tsU; vDep = d0;`)
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uTime, uCurl; varying vec3 vWP; varying float vV, vU, vDep; float tsFoam, tsLace;
-float tsH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float tsH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); } // (no sin: stable on every GPU)
 float tsN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(tsH(i), tsH(i + vec2(1, 0)), f.x), mix(tsH(i + vec2(0, 1)), tsH(i + vec2(1, 1)), f.x), f.y); }
-float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(p * 2.07 + 3.1) * 0.3 + tsN(p * 4.3 - 1.7) * 0.15; }`)
+const mat2 tsR = mat2(0.8, -0.6, 0.6, 0.8); // each octave turned, so the foam doesn't line up in squares
+float tsF(vec2 p) { return tsN(p) * 0.55 + tsN(tsR * p * 2.07 + 3.1) * 0.3 + tsN(tsR * tsR * p * 4.3 - 1.7) * 0.15; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 q = vWP.xz + vec2(0.0, vWP.y * 0.7);
-  float n1 = tsF(q * 0.06 + vec2(uTime * 0.4, -uTime * 0.25)), lace = tsF(q * 0.42 + vec2(uTime * 0.9, uTime * 1.3)) * 0.65 + tsN(q * 1.9 - uTime * 2.0) * 0.35;
+  float n1 = tsF(q * 0.06 + vec2(uTime * 0.4, -uTime * 0.25)), lace = tsF(q * 0.42 + vec2(uTime * 0.9, uTime * 1.3)) * 0.65 + tsN(tsR * q * 1.9 - uTime * 2.0) * 0.35;
   float crestF = smoothstep(0.87, 0.99, vV) * smoothstep(-0.7, -0.1, vU) * (0.3 + 0.7 * uCurl);                 // the crest, whitening as it breaks
   float lipF = smoothstep(0.3, 0.5, vU) * smoothstep(0.5, 0.72, vV) * uCurl;                                     // the curling lip
   float streak = smoothstep(0.5, 0.9, tsN(vec2((vWP.x + vWP.z) * 0.35, vWP.y * 0.08 - uTime * 0.9))) * smoothstep(0.25, 0.85, vV) * step(0.0, vU) * uCurl; // foam running down the face
   float toe = (1.0 - smoothstep(0.0, 1.4, vDep)) * smoothstep(-2.5, 0.0, vU);                                     // churning where it meets the beach
   float back = (0.45 + 0.55 * n1) * (1.0 - smoothstep(0.0, 6.0, -vU)) * step(vU, 0.0);                           // the surge behind it
   float f = max(max(crestF, lipF * 0.9), max(streak * 0.75, max(toe, back * 0.8)));
-  tsFoam = smoothstep(0.32, 0.58, f * lace * 1.35) * 0.95;
+  tsFoam = smoothstep(0.28, 0.66, f * lace * 1.35) * 0.95;
   tsLace = lace;
   vec3 deep = vec3(0.02, 0.2, 0.26), mid = vec3(0.06, 0.5, 0.56), thin = vec3(0.32, 0.9, 0.82);
   vec3 body = mix(deep, mid, smoothstep(0.08, 0.7, vV));
