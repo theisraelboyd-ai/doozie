@@ -59,13 +59,25 @@ function cycleCar(i, dir) {
   sfx('ui.move');
   buildMenu();
 }
+// character voice per car (Quentin 12-21: "the characters we should be able to select with each car").
+// The list is the cast in voices-cast.json (loaded by 20-v-voices.js), with Random first.
+function voiceChoices() { return ['random', ...Object.keys(window.__voiceNames || {})]; }
+function voiceLabel(id) { return id === 'random' ? 'Random voice' : (window.__voiceNames || {})[id] || 'Random voice'; }
+function cycleVoice(i, dir) {
+  const list = voiceChoices(); let k = list.indexOf(settings.voiceOf[i]); if (k < 0) k = 0;
+  const id = settings.voiceOf[i] = list[(k + dir + list.length) % list.length];
+  try { localStorage.setItem('doozie-voices', JSON.stringify(settings.voiceOf)); } catch (e) {}
+  sfx('ui.move');
+  if (id !== 'random' && typeof voicePreview === 'function') voicePreview(id); // let them hear who they picked
+  buildMenu();
+}
 const TRACK_BLURB = {
   random: 'A different track every match',
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };
 function buildMenu() {
   const nc = netClient, lob = nc && nc.lobby;
-  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf;
+  const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf, voiceOf = (lob ? lob.voiceOf : settings.voiceOf) || settings.voiceOf;
   const wrap = document.getElementById('slots'); wrap.innerHTML = '';
   COLORS.forEach((c, i) => {
     const s = slots[i], ct = CAR_TYPES[carOf[i]] || CAR_TYPES.classic, mine = nc && nc.slot === i;
@@ -73,25 +85,28 @@ function buildMenu() {
     const d = document.createElement('button');
     d.className = 'slot ' + s + (mine ? ' me' : ''); d.style.setProperty('--c', c.css);
     d.dataset.slot = i;
-    if (padPick.slot === i) d.classList.add('picking');
+    if (padPick.slot === i) d.classList.add('picking', padPick.row ? 'pk-voice' : 'pk-car');
     const band = `<div class="st-band"><em>0${i + 1}</em>${c.name}</div>`;
     if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
     else {
       const pic = carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
       const art = pic ? `<img alt="" src="${pic}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
-      const hint = lob ? '' : padPick.slot === i ? 'D-pad ◀ ▶ · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
+      const hint = lob ? '' : padPick.slot === i ? '◀ ▶ change · ▲ ▼ car / voice · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
       d.innerHTML = `${band}
       <div class="st-car">${art}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : '<i></i>'}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-blurb">${ct.blurb}</div>
+      <div class="st-voice">${!nc || mine ? '<span class="voice-prev">&#8249;</span>' : '<i></i>'}<b>${voiceLabel(voiceOf[i])}</b>${!nc || mine ? '<span class="voice-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-stats">${carStatBars(ct)}</div>
       <div class="st-who"><span>${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
     }
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
-      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); return; }
+      const vdir = e.target.closest('.voice-prev') ? -1 : e.target.closest('.voice-next') ? 1 : 0;
+      if (nc) { if (mine && dir) netSend({ t: 'car', dir }); if (mine && vdir) netSend({ t: 'voice', dir: vdir }); return; }
       if (dir) { cycleCar(i, dir); return; }
+      if (vdir) { cycleVoice(i, vdir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
       // click cycles Keyboard -> Controller -> Computer -> Empty
       if (s === 'pad') settings.padOf[i] = null;

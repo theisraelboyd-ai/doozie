@@ -111,6 +111,15 @@
   .slot.off .st-add { display: flex; align-items: center; justify-content: center; height: clamp(150px, 25vh, 262px); font-family: var(--disp); font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--mute); }
   .slot.me { border-color: var(--text); }
   .slot.picking { border-color: var(--acc); background: var(--panel-hi); }
+  .slot .st-voice { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; margin-top: 4px; font-family: var(--disp); font-weight: 600; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }
+  .slot .st-voice b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot .st-voice b::before { content: '\266A  '; color: var(--acc); }
+  .slot .st-voice span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); font-size: 15px; line-height: 1; color: var(--mute); }
+  .slot .st-voice span:hover { background: rgba(255,255,255,.16); color: var(--text); }
+  .slot.picking.pk-voice .st-voice { color: var(--text); }
+  .slot.picking.pk-voice .st-voice span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
+  .slot.picking.pk-voice .st-voice span.voice-prev { animation-name: nudgeL; }
+  .slot.picking.pk-voice .st-carname span { background: rgba(255,255,255,.06); border-color: var(--line); color: var(--mute); animation: none; }
   .slot.picking .st-carname span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
   .slot.picking .st-carname span.car-prev { animation-name: nudgeL; }
   @keyframes nudge { 50% { transform: translateX(3px); } } @keyframes nudgeL { 50% { transform: translateX(-3px); } }
@@ -227,7 +236,7 @@
   /* ---- small screens ---- */
   @media (max-height: 520px), (max-width: 700px) {
     h1 { font-size: 46px; } .tag { margin: 2px 0 8px; font-size: 14px; }
-    #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    #menu { padding: 8px 10px 12px; } #slots { margin-top: 6px; gap: 8px; } .slot { width: 160px; padding-bottom: 6px; --cut: 10px; } .slot .st-band { font-size: 13px; padding: 6px 10px 0; } .slot .st-band em { display: none; } .slot .st-car { height: 64px; } .slot .st-carname { font-size: 15px; padding: 0 6px; } .slot .st-carname span { width: 24px; height: 24px; } .slot .st-who { margin: 6px 10px 0; padding-top: 5px; font-size: 11px; } .slot .st-who small, .slot .st-blurb, .slot .st-stats { display: none; } .slot .st-voice { font-size: 12px; padding: 0 6px; } .slot .st-voice span { width: 20px; height: 20px; } .slot.off .st-add { height: 110px; font-size: 13px; } .lb-sec { display: none; } .lb-picks { margin-top: 8px; gap: 8px; } .pick { width: 300px; } .pk-val { font-size: 18px; } .pk-sub { display: none; } .lb-hint { display: none; } .lb-bar { position: static; margin-top: 10px; flex-wrap: wrap; justify-content: center; } .lb-btn, #btnTouch { padding: 6px 10px; font-size: 12px; margin-top: 0; }
     #go { font-size: 20px; padding: 8px 44px; margin-top: 10px; }
     .lb-top { flex-direction: column; align-items: center; gap: 8px; } .lb-logo { width: 120px; height: 120px; margin: 0; } .lb-top #phoneJoin { position: static; } #phoneJoin { padding: 5px 8px; font-size: 11px; } .pj-qr { width: 70px; height: 70px; } body.is-touch .pj-qr, .pj-long { display: none; } .pj-code { font-size: 16px; }
     #hud { gap: 4px; top: 6px; } .card { min-width: 74px; padding: 3px 7px 5px; } .card .nm { font-size: 11px; letter-spacing: 1px; } .card .nm small { display: none; } .card .pts { font-size: 20px; } .card .pips span { width: 7px; height: 3px; } .card .lbl { display: none; } .card .itm { width: 24px; min-width: 24px; height: 24px; line-height: 22px; font-size: 14px; top: 4px; right: 4px; }

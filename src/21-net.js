@@ -37,7 +37,7 @@ function netSetupMsg() {
 }
 function netSendSetup(p) { const m = netSetupMsg(); if (p) phoneSend(p, m); else for (const q of netPlayers()) phoneSend(q, m); }
 function netLobbyMsg() {
-  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames() };
+  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, voiceOf: settings.voiceOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames() };
 }
 function carSnap(c) {
   const g = c.mesh.group, ring = c.mesh.ring;

@@ -14,6 +14,7 @@ const KEYSETS = [
 const settings = {
   slots: ['keys', 'keys', 'cpu', 'cpu'], // keys | pad | cpu | off
   carOf: ['classic', 'classic', 'classic', 'classic'], // body each colour drives
+  voiceOf: ['random', 'random', 'random', 'random'], // character voice each colour has (an id from voices-cast.json, or 'random')
   padOf: [null, null, null, null], // gamepad index driving each slot
   autoGas: false, // kids assist: accelerate automatically
   target: 5,
@@ -57,5 +58,6 @@ const CAR_TYPES = {
   random: { name: 'Random', icon: '🎲', blurb: 'surprise me' },
 };
 const SOUND_ORDER = ['all', 'sfx', 'off'], SOUND_NAMES = { all: 'Music + effects', sfx: 'Effects only', off: 'Off' };
+try { const v = JSON.parse(localStorage.getItem('doozie-voices') || 'null'); if (Array.isArray(v) && v.length === 4) settings.voiceOf = v.map(x => typeof x === 'string' ? x : 'random'); } catch (e) {}
 try { const s = localStorage.getItem('doozie-sound'); if (SOUND_ORDER.includes(s)) settings.sound = s; } catch (e) {}
 let netClient = null; // set when this screen has joined someone else's game (see 21-net.js)
