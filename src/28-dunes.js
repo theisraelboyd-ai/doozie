@@ -164,7 +164,12 @@ function dunesUnstick(car) {
     const ka = (car.idx + 4) % N, want = Math.atan2(P[ka].x - car.pos.x, P[ka].z - car.pos.z);
     if (Math.abs(wrapAng(want - car.h)) > 0.8 && car.ai) { car.ai.rev = 0.8; car.ai.stuck = 0; }
   }
-  if (s.go > raceT) { const k = (car.idx + 6) % N; return { x: P[k].x, z: P[k].z }; }
+  if (s.go > raceT) { // the middle of the road it is on (a pyramid side road, not the middle one behind a wall)
+    const k = (car.idx + 6) % N, here = dunesLanes(car.idx), there = dunesLanes(k), lat = dunesCarLat(car);
+    let j = 0, bd = 1e9; here.forEach(([lo, hi], i) => { const d = lat < lo ? lo - lat : lat > hi ? lat - hi : 0; if (d < bd) { bd = d; j = i; } });
+    const [lo, hi] = there.length === here.length ? there[j] : there[0], c = lo <= 0 && hi >= 0 ? 0 : (lo + hi) / 2;
+    return { x: P[k].x + NRM[k].x * c, z: P[k].z + NRM[k].z * c };
+  }
   return null;
 }
 const dunesBaseAiTarget = modeAiTarget;
@@ -181,6 +186,10 @@ function dunesAiTarget(car, base) {
   // the pyramid: choose a road on the way in, keep it to the far side
   const py = S['The pyramid'], d = car.idx * SPACING, before = py.from - d;
   if (before > 0 && before < 120 && car.dRouteLap !== car.prog - (car.prog % N)) { car.dRouteLap = car.prog - (car.prog % N); car.dRoute = [-1, 0, 1][Math.floor(Math.random() * 3)]; }
+  // once the walls are up, the road is the one it's on (a respawn or a shove can put it on another): aiming
+  // for a different one pressed it into the wall between them for good
+  const uc = dunesPyrU(car.idx);
+  if (uc >= 0 && dunesSplit(uc)) { const lat = dunesCarLat(car); car.dRoute = Math.abs(lat) < dunesSideOff(uc) / 2 ? 0 : Math.sign(lat); }
   const ut = dunesPyrU(ti);
   if (ut >= 0 && car.dRoute != null) {
     const o = dunesSideOff(ut) * car.dRoute;

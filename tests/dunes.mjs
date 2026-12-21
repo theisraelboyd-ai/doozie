@@ -104,6 +104,14 @@ try {
   if (pin.out === 0) pass('Short cut: computer cars aim along a road round the rug and after it, never across a dune bank'); else fail('Short cut aim: ' + JSON.stringify(pin));
   if (pin.n > 0 && pin.alive && pin.moved > 120) pass(`Short cut: a computer car pinned on the bank after it gets itself out and drives on (${pin.moved} m in 12 s)`); else fail('Stuck on the bank: ' + JSON.stringify(pin));
 
+  // 4c on the pyramid, a computer car takes the road it is on, even when it had picked another one (a respawn or a
+  //    shove puts it there): it once pressed on the wall between the roads for the rest of the race
+  const wall = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], Q = window.__dunesPlay, D = window.__dunes;
+    const x = 0.35 * (D.S['The pyramid'].to - D.S['The pyramid'].from), k = window.__h.k('The pyramid', x), o = Q.sideOff(Q.pyrU(k));
+    window.__h.place(c, 'The pyramid', x, o, 15); c.dRoute = -1; c.dRouteLap = c.prog - (c.prog % s.N); c.dSt = null; const p0 = c.prog;
+    await window.__h.wait(8); return { moved: Math.round((c.prog - p0) * s.spacing), alive: c.alive, n: c.dSt ? c.dSt.n : 0 }; });
+  if (wall.alive && wall.moved > 150) pass(`Pyramid: a computer car on the wrong side road drives on along it (${wall.moved} m in 8 s)`); else fail('Pyramid wall: ' + JSON.stringify(wall));
+
   // 5 the camel herd scatters when a car drives at it
   const herd = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], H = window.__dunes.herd; window.__h.place(c, 'Camel corner', 40, 14, 25);
     await window.__h.wait(3); return { k: +H.kk.toFixed(2) }; });
@@ -130,7 +138,13 @@ try {
   await page.evaluate(() => { const s = window.__shunt; for (const c of s.cars) { c.human = false; } });
   const before = await page.evaluate(() => window.__dunesPlay.clock.day);
   const race = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, D = window.__dunes; const p0 = s.cars.map(c => c.prog);
-    await window.__h.wait(30); return { moved: s.cars.filter(c => c.active).map((c, i) => Math.round((c.prog - p0[i]) * s.spacing)), day: window.__dunesPlay.clock.day }; });
+    // (each car's spot every 2 s, shown if one falls behind: section+metres, lat, speed, alive/falling/air, unsticks)
+    const tr = s.cars.map(() => []), Q = window.__dunesPlay; let nx = s.raceT;
+    await window.__h.wait(30, () => { if (s.raceT < nx) return; nx = s.raceT + 2; s.cars.forEach((c, i) => { const d = c.idx * s.spacing; let sec = '';
+      for (const [nm, v] of Object.entries(D.S)) if (d >= v.from && d < v.to) sec = nm + '+' + Math.round(d - v.from);
+      tr[i].push([sec, +Q.lat(c.pos.x, c.pos.z, c.idx).toFixed(1), +c.vel.length().toFixed(1), (c.alive ? 'A' : '') + (c.falling ? 'F' : '') + (c.air ? 'J' : ''), c.dSt ? c.dSt.n : -1].join(' ')); }); });
+    const moved = s.cars.filter(c => c.active).map((c, i) => Math.round((c.prog - p0[i]) * s.spacing));
+    return { moved, slow: moved.map((m, i) => m > 400 ? null : { car: i, type: s.cars[i].type, at: tr[i] }).filter(Boolean), day: window.__dunesPlay.clock.day }; });
   if (race.moved.every(m => m > 400)) pass(`Computer cars race on (${race.moved.join(', ')} m in 30 s)`); else fail('AI race: ' + JSON.stringify(race));
   if (race.day > before) pass(`The day moves on as the leader drives (${before.toFixed(2)} -> ${race.day.toFixed(2)}: 0 dawn, 1 midday, 2 sunset, 3 night)`); else fail(`Day stuck at ${race.day}`);
   if (errors.length) fail('Errors: ' + errors.slice(0, 5).join(' | ')); else pass('No errors in the page');
