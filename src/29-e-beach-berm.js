@@ -20,10 +20,16 @@ TUNING.berm = {
   hold: 6,        // how hard the bank holds you to the curve (sideways slide damping per second)
   steer: 3,       // how much it turns you along the curve (per second)
   boardH: 4,      // the billboard's height above the deck (m)
+  // (Quentin 12-21 19:20: "the camera dips behind it like the old hairpin way, so you lose track of the cars...
+  // shift the camera to a sort of higher up view so you can capture all routes on that particular section, like
+  // a helicopter looking down") through the U-turn the chase cam rises to a high shot over the road and the berm
+  cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2,
 };
 TUNING_RANGES.berm = {
   on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 8, 0.1, 'Berm: bank grip'],
   steer: [0, 4, 0.1, 'Berm: steer along the curve'], bank: [0, 0.5, 0.01, 'Berm: bank'],
+  cam: [0, 1, 1, 'Berm: high camera through the U-turn'], camUp: [30, 160, 1, 'Berm: high camera height (m)'],
+  camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'],
 };
 // the deck's centre line, about 1 m apart: position, unit tangent, unit outward, deck height, bank, road sample
 const BBERM = { n: 0, r: null };
@@ -325,4 +331,42 @@ modeAiTarget = function (car) {
   return bmBaseAiTarget(car);
 };
 
-window.__berm = { BBERM, at: bermAt, up: bermUpAt };
+
+// ----- the high shot through the U-turn -----
+// Any car on the stretch from just before the last mansion to the end of the berm (on the road, the roofs or
+// the deck) brings the camera up over the corner, aimed between the corner's middle and the pack, from behind
+// the way they come in; once they're all through it swings back down to the chase.
+const bermCam = { w: 0, aim: new T.Vector3(), look: new T.Vector3(), want: new T.Vector3(), dir: new T.Vector3(), mid: null };
+function bermCamTick(dt) {
+  const C = TUNING.berm, b = BBERM, H = bermCam;
+  let on = false, sx = 0, sz = 0, n = 0;
+  if (b.n && C.cam > 0 && state === 'race') {
+    if (!H.mid) { let x = 0, z = 0; for (let i = 0; i < b.n; i++) { x += b.X[i]; z += b.Z[i]; } H.mid = { x: x / b.n, z: z / b.n, y: b.Y[b.n >> 1] }; }
+    const k0 = b.K[0] - 22, k1 = b.K[b.n - 1];
+    for (const c of activeCars()) {
+      if (!c.alive || c.falling) continue;
+      let d = c.idx - k0; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
+      if (d < -10 || d > k1 - k0 + 8) continue;
+      if (d >= 0 && d < k1 - k0 - 4) on = true;
+      sx += c.pos.x; sz += c.pos.z; n++;
+    }
+  } else H.mid = b.n ? H.mid : null;
+  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.camIn));
+  if (H.w <= 0 || !H.mid) return;
+  const tx = n ? (H.mid.x + sx / n) / 2 : H.mid.x, tz = n ? (H.mid.z + sz / n) / 2 : H.mid.z;
+  if (H.w <= dt * C.camIn + 1e-6) H.aim.set(tx, H.mid.y, tz);
+  H.aim.x += (tx - H.aim.x) * Math.min(1, dt * 1.5); H.aim.z += (tz - H.aim.z) * Math.min(1, dt * 1.5); H.aim.y = H.mid.y;
+  const e = H.w * H.w * (3 - 2 * H.w), r = b.r;
+  H.want.set(H.aim.x - r.ux * C.camBack, H.aim.y + C.camUp, H.aim.z - r.uz * C.camBack);
+  camera.getWorldDirection(H.dir);
+  H.look.copy(camera.position).addScaledVector(H.dir, Math.max(10, camera.position.distanceTo(camTarget))).lerp(H.aim, e);
+  camera.position.lerp(H.want, e); camera.lookAt(H.look);
+  const fov = camera.fov + (C.camFov - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  if (e > 0.5 && !netClient) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, 0); // everyone's in this shot
+}
+{ const bmBaseUpdateCamera = updateCamera; updateCamera = function (dt) { bmBaseUpdateCamera(dt); bermCamTick(dt); }; }
+{ const bmBaseBuild2 = buildTrack; buildTrack = function () { bermCam.w = 0; bermCam.mid = null; return bmBaseBuild2.apply(this, arguments); }; }
+
+window.__berm = { BBERM, at: bermAt, up: bermUpAt, cam: bermCam };
