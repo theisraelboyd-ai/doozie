@@ -21,12 +21,12 @@
 TUNING.warm = {
   on: 1,         // warm up before the race (0 = off, the old way)
   minShow: 4,    // seconds the track map shows at least when people are playing (computer-only races don't wait)
-  maxWait: 20,   // never hold the start longer than this
+  maxWait: 20,   // start anyway once the bar has not moved for this long (a slow driver keeps it moving; 3 min at most)
   lap: 7,        // seconds for the marker to run once round the map
 };
 TUNING_RANGES.warm = {
   on: [0, 1, 1, 'Warm up graphics before the race'], minShow: [0, 12, 0.5, 'Track map shows at least (s)'],
-  maxWait: [3, 40, 1, 'Longest wait before the start (s)'], lap: [3, 20, 0.5, 'Map fly-round time (s)'],
+  maxWait: [3, 40, 1, 'Start anyway when loading stalls this long (s)'], lap: [3, 20, 0.5, 'Map fly-round time (s)'],
 };
 // tracks whose headlights come on and off during a race (their day clocks)
 const HL_LIVE = new Set(['dunes', 'forest']);
@@ -83,8 +83,11 @@ function warmStart() {
     if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) add(v); else if (Array.isArray(v)) v.forEach(add); }
   }
   const human = activeCars().some(c => c.human);
-  WARM.busy = true; WARM.t0 = t0; WARM.skip = false; WARM.ready = false;
-  WARM.mats = renderer.extensions.get('KHR_parallel_shader_compile') ? [...mats] : []; // no way to ask? then the first frame finishes them
+  WARM.busy = true; WARM.t0 = t0; WARM.progT = null; WARM.left = -1; WARM.skip = false; WARM.ready = false;
+  // with parallel compiling the driver works in the background and we only ask whether each is done; without
+  // it, each program is finished one at a time across frames (a few per frame), so the bar keeps moving
+  WARM.par = !!renderer.extensions.get('KHR_parallel_shader_compile');
+  WARM.mats = [...new Set([...mats].map(m => renderer.properties.get(m).currentProgram).filter(Boolean))];
   WARM.total = WARM.mats.length + tex.size; WARM.tex = [...tex];
   WARM.minT = human ? TUNING.warm.minShow : 0;
   WARM.compileMs = Math.round(performance.now() - t0);
@@ -98,10 +101,13 @@ function warmPending() {
 function warmStep() {
   const T0 = performance.now();
   while (WARM.tex.length && performance.now() - T0 < 12) { const t = WARM.tex.pop(); try { if (t.image || t.isDataTexture) renderer.initTexture(t); } catch (e) { } }
-  if (WARM.mats.length) WARM.mats = WARM.mats.filter(m => { const p = renderer.properties.get(m).currentProgram; return p && p.isReady ? !p.isReady() : false; });
-  WARM.left = WARM.mats.length + WARM.tex.length;
-  const el = (performance.now() - WARM.t0) / 1000;
-  WARM.ready = (!WARM.left && !warmPending()) || el > TUNING.warm.maxWait;
+  if (WARM.mats.length && WARM.par) WARM.mats = WARM.mats.filter(p => !p.isReady());
+  else if (WARM.mats.length) { const T1 = performance.now(); do { const p = WARM.mats.pop(); try { p.getUniforms(); } catch (e) { } } while (WARM.mats.length && performance.now() - T1 < 25); }
+  const left = WARM.mats.length + WARM.tex.length, nowT = performance.now();
+  if (left !== WARM.left || WARM.progT == null) WARM.progT = nowT; // the bar moved: keep waiting, however long the graphics driver takes
+  WARM.left = left;
+  const el = (nowT - WARM.t0) / 1000, stuck = (nowT - WARM.progT) / 1000;
+  WARM.ready = (!WARM.left && !warmPending()) || stuck > TUNING.warm.maxWait || el > 180;
   if (WARM.ready && (el >= WARM.minT || WARM.skip)) warmEnd();
 }
 function warmEnd() {
@@ -207,7 +213,7 @@ function warmPaint() {
   const p = P[k]; g.fillStyle = '#ffb300'; g.strokeStyle = '#000'; g.lineWidth = S * 0.004; g.beginPath(); g.arc(X(p.x), Z(p.z), w * 0.75, 0, 6.283); g.fill(); g.stroke();
   const sec = M.secs.find(s => u >= s.from && u < s.to);
   const el = WARM.el; el.querySelector('[data-s]').textContent = sec ? sec.name.trim() : '';
-  const fr = WARM.total ? 1 - WARM.left / WARM.total : 1;
+  const fr = WARM.total ? 1 - (WARM.left < 0 ? WARM.total : WARM.left) / WARM.total : 1;
   el.querySelector('[data-b]').style.width = Math.round(Math.max(0.04, WARM.ready ? 1 : fr) * 100) + '%';
   el.querySelector('[data-g]').textContent = WARM.ready ? 'Ready! Press A to race' : 'Loading, please wait…';
 }
