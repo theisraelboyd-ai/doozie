@@ -13,7 +13,7 @@ TUNING.forestSky = {
   bright: 1,     // the panorama's brightness
   sunLow: 16,    // lowest the sun's light may come from (degrees), so shadows stay readable
   moveSun: 1,    // 1 = the light follows the sun in each picture; 0 = the old fixed sun
-  moon: 0.3,   // moonlight at night (share of the daytime sun)
+  moon: 0.4,   // moonlight at night (share of the daytime sun)
   moonFill: 0.6, // soft sky light at night (share of the daytime sky light)
 };
 const FOREST_SKY = {

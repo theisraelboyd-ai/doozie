@@ -319,8 +319,8 @@ function forestLookHouse(r, h, rnd) {
 // ---------- a flower: five petals round a golden middle on a short stem (the instance colour tints the petals) ----------
 function forestLookFlower() {
   const parts = [[new T.CylinderGeometry(0.03, 0.04, 0.7, 4, 1, true).translate(0, 0.35, 0), [0.35, 0.5, 0.25]]];
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; parts.push([new T.SphereGeometry(0.2, 6, 3), (x, y, z) => { const r = Math.hypot(x, z); return [1, 1, 1].map(v => v * (0.75 + 0.25 * Math.min(1, r / 0.35))); }, flM4(Math.cos(a) * 0.2, 0.72, Math.sin(a) * 0.2, 1, 0.3, 0.6, 0, -a, 0)]); }
-  parts.push([new T.SphereGeometry(0.11, 6, 3), [1.0, 0.75, 0.15], flM4(0, 0.76, 0, 1, 0.6, 1)]);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; parts.push([new T.SphereGeometry(0.2, 5, 2), (x, y, z) => { const r = Math.hypot(x, z); return [1, 1, 1].map(v => v * (0.75 + 0.25 * Math.min(1, r / 0.35))); }, flM4(Math.cos(a) * 0.2, 0.72, Math.sin(a) * 0.2, 1, 0.3, 0.6, 0, -a, 0)]); }
+  parts.push([new T.SphereGeometry(0.11, 5, 2), [1.0, 0.75, 0.15], flM4(0, 0.76, 0, 1, 0.6, 1)]);
   return flMerge(parts);
 }
 
