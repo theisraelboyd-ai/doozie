@@ -146,9 +146,14 @@ function lookDunesDress(def) {
   const sphinxGeo = () => {
     const p = [[B, col.stoneD, [0, 0.6, 0], [3.4, 1.2, 7.4]], [B, col.stoneL, [0, 1.25, 0], [3.5, 0.12, 7.5]], [hdRock(2.7, 2.2, 5.2, 41, 2, 0), col.stone, [0, 1.25, -0.8]],
       [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [-0.75, 1.65, 2.2]], [hdRBox(0.7, 0.55, 2.6, 0.2, 2), col.stone, [0.75, 1.65, 2.2]], [SPH, col.stone, [0, 3.1, 1.0], [1.05, 1.25, 1.0]],
-      [hdRBox(1.05, 1.25, 0.95, 0.25, 2), col.stone, [0, 4.35, 1.35]], [CN4, col.gold2, [0, 4.55, 1.15], [1.25, 1.9, 1.05], [0, Math.PI / 4, 0]], [B, col.lapis, [0, 4.25, 1.85], [1.0, 0.18, 0.05]], [B, col.lapis, [0, 3.95, 1.85], [1.0, 0.12, 0.05]],
-      [B, col.stoneL, [0, 4.25, 1.88], [0.82, 1.0, 0.1]], [B, col.black, [-0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.black, [0.2, 4.45, 1.94], [0.18, 0.08, 0.02]], [B, col.stoneD, [0, 4.1, 2.0], [0.16, 0.3, 0.12]],
-      [B, col.gold2, [-0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [B, col.gold2, [0.85, 3.6, 1.35], [0.3, 1.6, 0.7]], [hdTube([[0, 1.9, -3.2], [0.3, 1.5, -3.8], [0.8, 1.3, -3.9]], 0.18, 6), col.stone, Z3]];
+      // (12-21: a modelled face and striped headdress; the box head with a painted face read as a placeholder)
+      [new T.SphereGeometry(1, 16, 12), col.stoneL, [0, 4.3, 1.5], [0.56, 0.68, 0.55]],
+      [new T.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, 1.75), col.gold2, [0, 4.42, 1.35], [0.72, 0.62, 0.72]],
+      ...[0, 1, 2].map(i => [new T.TorusGeometry(0.7, 0.045, 4, 18, Math.PI), col.lapis, [0, 4.55 + i * 0.16, 1.35], [1, 0.9 - i * 0.2, 1.02]]),
+      ...[-1, 1].flatMap(sx => [[hdRBox(0.32, 1.5, 0.62, 0.14, 2), col.gold2, [sx * 0.62, 3.75, 1.5], I3, [0.05, 0, sx * 0.06]], ...[0, 1, 2, 3].map(i => [hdRBox(0.33, 0.1, 0.63, 0.04, 1), col.lapis, [sx * 0.625, 4.25 - i * 0.32, 1.5], I3, [0.05, 0, sx * 0.06]])]),
+      [new T.SphereGeometry(0.075, 8, 6), col.black, [-0.2, 4.42, 2.0]], [new T.SphereGeometry(0.075, 8, 6), col.black, [0.2, 4.42, 2.0]],
+      [hdRBox(0.16, 0.32, 0.2, 0.06, 1), col.stone, [0, 4.2, 2.04], I3, [-0.2, 0, 0]], [hdRBox(0.28, 0.07, 0.08, 0.03, 1), col.stoneDD, [0, 3.98, 2.0]],
+      [hdTube([[0, 3.8, 1.85], [0, 3.45, 1.95], [0, 3.2, 1.9]], [0.09, 0.08, 0.06], 6), col.gold2, Z3], [hdTube([[0, 1.9, -3.2], [0.3, 1.5, -3.8], [0.8, 1.3, -3.9]], 0.18, 6), col.stone, Z3]];
     return lookGeo(p.map(q => q.length === 3 ? [q[0], q[1], q[2], I3] : q));
   };
   G.sphinx = sphinxGeo();
@@ -334,7 +339,7 @@ function lookDunesDress(def) {
     for (let d = from; d < to; d += 16) for (const sd of [-1, 1]) {
       const k = kAt(d), lanes = dunesLanes(k), e = sd > 0 ? lanes[lanes.length - 1][1] + 6 : lanes[0][0] - 6;
       const x = P[k].x + NRM[k].x * e, z = P[k].z + NRM[k].z * e, ry = Math.atan2(-NRM[k].x * sd, -NRM[k].z * sd);
-      add('sphinx', x, z, ry, 1.6, -0.2);
+      { let lo = gH(x, z); for (const f of [-1, 1]) lo = Math.min(lo, gH(x + Math.sin(ry) * f * 6, z + Math.cos(ry) * f * 6)); add('sphinx', x, z, ry, 1.6, lo - gH(x, z) - 0.25); } // (sunk to its lowest corner: on the slope its plinth floated)
       const k2 = kAt(d + 8), e2 = sd > 0 ? dunesLanes(k2)[dunesLanes(k2).length - 1][1] + 4 : dunesLanes(k2)[0][0] - 4, x2 = P[k2].x + NRM[k2].x * e2, z2 = P[k2].z + NRM[k2].z * e2;
       add('brazier', x2, z2, 0, 1.1); fires.push(x2, gH(x2, z2) + 3.3, z2);
       claim(x, z, 6);
@@ -457,6 +462,8 @@ function lookDunesDress(def) {
   // ---- strings of lanterns on poles along both sides of the camp straights and the market stretches ----
   {
     const pole = lookGeo([[C8, col.woodD, [0, 3.5, 0], [0.14, 7, 0.14]], [SPH, col.gold2, [0, 7.1, 0], [0.22, 0.22, 0.22]]]), poles = [];
+    // (12-21: the lanterns and their rope are real now; by day the poles stood bare, like black sticks)
+    const ropes = [], lanterns = [[], [], []], lanternGeo = c => lookGeo([P_(hdLathe([[0.05, -0.42], [0.2, -0.3], [0.26, -0.05], [0.2, 0.18], [0.06, 0.26]], 8), c, S_.cloth, Z3, Z3, 1), P_(hdLathe([[0.12, 0.24], [0.14, 0.3], [0.03, 0.38]], 8), col.gold2, S_.metal), P_(new T.CylinderGeometry(0.01, 0.01, 0.2, 3), 0x3a2a1a, S_.cloth, [0, 0.45, 0])]);
     for (const [name, a, b] of [['Caravan camp', 15, 125], ['Caravan camp ', 10, 290], ['Camp return', 0, 100], ['Oasis bend', 0, 70]]) {
       const s = S(name); if (!s) continue;
       for (const sd of [-1, 1]) {
@@ -464,12 +471,14 @@ function lookDunesDress(def) {
         for (let x = a; x <= Math.min(b, s.to - s.from); x += 14) {
           const q = at(name, x, sd * (D.verge + 3.5)); 
           const y = gH(q.x, q.z); poles.push([q.x, y, q.z, 0, 1]);
-          if (prev) for (let i = 1; i < 7; i++) { const t = i / 7; lamps.push(prev[0] + (q.x - prev[0]) * t, prev[1] + (y - prev[1]) * t + 6.8 - Math.sin(t * Math.PI) * 1.3, prev[2] + (q.z - prev[2]) * t); }
+          if (prev) { const rp = []; for (let i = 0; i <= 7; i++) { const t = i / 7, lx = prev[0] + (q.x - prev[0]) * t, ly = prev[1] + (y - prev[1]) * t + 6.95 - Math.sin(t * Math.PI) * 1.3, lz = prev[2] + (q.z - prev[2]) * t; rp.push([lx, ly, lz]); if (i > 0 && i < 7) { lamps.push(lx, ly - 0.15, lz); lanterns[i % 3].push([lx, ly - 0.05, lz, i, 1]); } } ropes.push([hdTube(rp, 0.035, 3, false), 0x3a2a1a, Z3, I3, Z3, 0, S_.cloth]); }
           prev = [q.x, y, q.z];
         }
       }
     }
     lookBatch(root, pole, mat, poles, { shadow: false });
+    if (ropes.length) { const rm = new T.Mesh(lookGeo(ropes), mat); rm.frustumCulled = true; root.add(rm); }
+    [col.red, col.gold, col.turq].forEach((c, i) => lookBatch(root, lanternGeo(c), matGlow, lanterns[i], { shadow: false }));
   }
   // ---- the kit's own huts, stalls, ruins, tents and palms: swapped for the modelled ones, same spots and sizes ----
   {
