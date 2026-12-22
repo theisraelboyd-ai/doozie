@@ -50,7 +50,7 @@ try {
     return { v, on, off, offW, word };
   });
   if (hk.v > 8) pass(`Buck kick sends a car behind flying (${hk.v.toFixed(1)} m/s)`); else fail('Buck kick missed a car 9 m behind: ' + JSON.stringify(hk));
-  if (hk.word) pass('The kicked car gets a comic word over it'); else fail('No comic word on the kicked car');
+  if (!hk.word) pass('No comic word pops up over the kicked car'); else fail('A comic word showed on the kicked car');
   if (hk.off.off && !hk.on.off && hk.off.top > hk.on.top * 1.1) pass(`The horse goes faster off the road (top ${hk.off.top.toFixed(1)} vs ${hk.on.top.toFixed(1)} m/s)`); else fail('Horse speeds: ' + JSON.stringify(hk));
   if (Math.abs(hk.offW.top - hk.on.top) < 0.5) pass('Horse speed stays put with weapons off'); else fail('Horse speed snowballs with weapons off: ' + JSON.stringify(hk));
   // pickups: a vehicle sometimes gets its own weapon, other cars never do

@@ -8,8 +8,8 @@
 //   - Hay bales burst into flying straw; the ram and the flamethrower sit right on every vehicle
 //   - Road pickups lie in a soft pool of light and hideouts have a beam that fades out (they were hard white
 //     plates and solid yellow cones)
-// Words and straw reach joined laptops as weapon moments (38d-weapon-moments.js). TUNING.fx.words = 0 turns the words off.
-TUNING.fx.words = 1;
+// Words and straw reach joined laptops as weapon moments (38d-weapon-moments.js). TUNING.fx.words = 1 turns the words on.
+TUNING.fx.words = 0; // off: Quentin 12-22, "not sure it works"
 TUNING_RANGES.fx.words = [0, 1, 1, 'Comic words on big hits (0 = off)'];
 
 // ----- comic words -----
@@ -41,7 +41,7 @@ WM_DO.word = (x, y, z, a) => { // a = word + 10 x the car it belongs to: it ride
 };
 // host: shout a word over a car (at most one per car every 0.7 s)
 function hitWord(car, i) {
-  if (!car || !car.mesh || wmT - (car._hwT ?? -9) < 0.7) return; car._hwT = wmT;
+  if (!TUNING.fx.words || !car || !car.mesh || wmT - (car._hwT ?? -9) < 0.7) return; car._hwT = wmT;
   wmSend('word', car.pos.x, carY(car) + 3.4, car.pos.z, i + 10 * car.i);
 }
 // flying straw
