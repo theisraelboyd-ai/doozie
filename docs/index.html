@@ -4378,7 +4378,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":242,"date":"2026-12-21","name":"Hold the Flag works on hilly tracks; a phone that joins mid-race drives in the next match; leftover weapon props cleared between matches"};
+const BUILD = {"n":243,"date":"2026-12-22","name":"Round ends in seconds once every real player is out; Magical Forest no longer pauses at nightfall; Back button can't freeze the live game; Dunes pyramid AI fix; Beach cliffs; more graphics clean-up between matches"};
 // ===== src/00-b-touchpad.js =====
 // ---------- Touch pad: thumbs + tilt ----------
 // makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
@@ -17298,7 +17298,8 @@ function fbRecord(car, inp) {
 }
 
 // ----- the flag itself -----
-function fbCanFlag() { return !netClient && !fbOpenNow && !devMenuOpen && (state === 'race' || state === 'countdown' || state === 'roundEnd'); }
+// (only on the dev address: on the live game a child knocking Back froze the race for everyone behind the tag picker)
+function fbCanFlag() { return IS_DEV && !netClient && !fbOpenNow && !devMenuOpen && (state === 'race' || state === 'countdown' || state === 'roundEnd'); }
 function fbStamp(d) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
@@ -19616,7 +19617,12 @@ function dunesUnstick(car) {
     const ka = (car.idx + 4) % N, want = Math.atan2(P[ka].x - car.pos.x, P[ka].z - car.pos.z);
     if (Math.abs(wrapAng(want - car.h)) > 0.8 && car.ai) { car.ai.rev = 0.8; car.ai.stuck = 0; }
   }
-  if (s.go > raceT) { const k = (car.idx + 6) % N; return { x: P[k].x, z: P[k].z }; }
+  if (s.go > raceT) { // the middle of the road it is on (a pyramid side road, not the middle one behind a wall)
+    const k = (car.idx + 6) % N, here = dunesLanes(car.idx), there = dunesLanes(k), lat = dunesCarLat(car);
+    let j = 0, bd = 1e9; here.forEach(([lo, hi], i) => { const d = lat < lo ? lo - lat : lat > hi ? lat - hi : 0; if (d < bd) { bd = d; j = i; } });
+    const [lo, hi] = there.length === here.length ? there[j] : there[0], c = lo <= 0 && hi >= 0 ? 0 : (lo + hi) / 2;
+    return { x: P[k].x + NRM[k].x * c, z: P[k].z + NRM[k].z * c };
+  }
   return null;
 }
 const dunesBaseAiTarget = modeAiTarget;
@@ -19633,6 +19639,10 @@ function dunesAiTarget(car, base) {
   // the pyramid: choose a road on the way in, keep it to the far side
   const py = S['The pyramid'], d = car.idx * SPACING, before = py.from - d;
   if (before > 0 && before < 120 && car.dRouteLap !== car.prog - (car.prog % N)) { car.dRouteLap = car.prog - (car.prog % N); car.dRoute = [-1, 0, 1][Math.floor(Math.random() * 3)]; }
+  // once the walls are up, the road is the one it's on (a respawn or a shove can put it on another): aiming
+  // for a different one pressed it into the wall between them for good
+  const uc = dunesPyrU(car.idx);
+  if (uc >= 0 && dunesSplit(uc)) { const lat = dunesCarLat(car); car.dRoute = Math.abs(lat) < dunesSideOff(uc) / 2 ? 0 : Math.sign(lat); }
   const ut = dunesPyrU(ti);
   if (ut >= 0 && car.dRoute != null) {
     const o = dunesSideOff(ut) * car.dRoute;
@@ -20187,6 +20197,17 @@ if (typeof applyGfx === 'function') { const forestBaseApplyGfx = applyGfx; apply
 
 // ----- every frame -----
 const fO3 = new T.Object3D(), fDark = new T.Color(0x16203a), fBase = { sun: null, hemi: null };
+let fDarkEnv = null, fDarkFor = 0;
+function forestDarkEnv(env) {
+  if (!env || !env.image || !env.image.height) return null; // Simple and Low have no reflections anyway
+  const h = env.image.height; // the shaders depend on the size, so black must match the real one
+  if (fDarkEnv && fDarkFor === h) return fDarkEnv;
+  if (fDarkEnv) fDarkEnv.dispose();
+  const t = new T.DataTexture(new Uint8Array(h * (h / 2) * 4), h, h / 2), pm = new T.PMREMGenerator(renderer);
+  t.mapping = T.EquirectangularReflectionMapping; t.needsUpdate = true;
+  fDarkEnv = pm.fromEquirectangular(t).texture; fDarkFor = h; pm.dispose(); t.dispose();
+  return fDarkEnv;
+}
 function forestTick(dt, t) {
   if (!forestOn()) return;
   const F = FOREST, C = TUNING.forest, L = F.live;
@@ -20200,9 +20221,11 @@ function forestTick(dt, t) {
   forestDayTick(dt);
   const H = F.hollow, cd = Math.hypot(camera.position.x - H.x, camera.position.z - H.z), dim = (1 - fsm(60, 160, cd)) * C.dusk;
   const D = forestDay(), night = D.night * C.night, dark = Math.max(dim, night);
-  if (fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; fBase.sunC = sun.color.clone(); fBase.hemiC = hemi.color.clone(); fBase.env = scene.environment; fBase.exp = renderer.toneMappingExposure; }
+  if (fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; fBase.sunC = sun.color.clone(); fBase.hemiC = hemi.color.clone(); fBase.env = scene.environment; fBase.exp = renderer.toneMappingExposure; forestDarkEnv(fBase.env); }
   // (Fancy's sky reflections light everything up: they go out after dusk, and the exposure comes down)
-  scene.environment = night > 0.2 ? null : fBase.env; renderer.toneMappingExposure = fBase.exp * (1 - (1 - D.exp) * C.night) * (1 - dim * 0.25);
+  // (after dark it swaps to a pitch-black reflection rather than none: taking it away made three.js rebuild
+  // about 30 surfaces at once, a long freeze at nightfall)
+  scene.environment = night > 0.2 ? forestDarkEnv(fBase.env) : fBase.env; renderer.toneMappingExposure = fBase.exp * (1 - (1 - D.exp) * C.night) * (1 - dim * 0.25);
   const nightK = 1 - (1 - D.sunI) * C.night, hemiK = 1 - (1 - D.hI) * C.night;
   sun.intensity = fBase.sun * nightK * (1 - dim * 0.85); hemi.intensity = fBase.hemi * hemiK * (1 - dim * 0.7);
   sun.color.copy(fBase.sunC).multiply(D.sunC); hemi.color.copy(fBase.hemiC).lerp(D.sky, 0.6 * D.skyK);
@@ -35558,20 +35581,44 @@ window.__skyRocket = Object.assign(SKY_ROCKET, { make: (c = 0xab47bc, g = 0xd500
 // the scene when they're done with, so their shapes stayed on the graphics card: about 60-100 more after every
 // match, all day long. When a new match starts, every shape that has been drawn but isn't in the scene any more
 // is let go. Nothing breaks if one is needed again: three.js just sends it over again.
-const TIDY = { live: new Set(), freed: 0 };
+const TIDY = { live: new Set(), inst: new Set(), freed: 0 };
 {
   const G = T.BufferGeometry.prototype, add = G.addEventListener, off = G.dispose; // three.js listens for 'dispose' on each shape it sends to the card
   G.addEventListener = function (type) { if (type === 'dispose') TIDY.live.add(this); return add.apply(this, arguments); };
   G.dispose = function () { TIDY.live.delete(this); return off.apply(this, arguments); };
+  // the same for crowds of copies (grass, trees, stones): their list of positions is kept apart from the shape
+  const I = T.InstancedMesh.prototype, addI = I.addEventListener, offI = I.dispose;
+  I.addEventListener = function (type) { if (type === 'dispose') TIDY.inst.add(this); return addI.apply(this, arguments); };
+  I.dispose = function () { TIDY.inst.delete(this); return offI.apply(this, arguments); };
 }
 function tidyShapes() {
-  const used = new Set(); scene.traverse(o => { if (o.geometry) used.add(o.geometry); });
+  const used = new Set(); scene.traverse(o => { if (o.geometry) used.add(o.geometry); if (o.isInstancedMesh) used.add(o); });
   let n = 0; for (const g of [...TIDY.live]) if (!used.has(g)) { g.dispose(); n++; }
+  for (const m of [...TIDY.inst]) if (!used.has(m)) { m.dispose(); n++; }
   TIDY.freed += n; return n;
 }
 const tidyBaseRound = newRound;
 newRound = function () { if (roundNo === 0 && !netClient) { try { tidyShapes(); } catch (e) { console.warn('tidy:', e); } } return tidyBaseRound.apply(this, arguments); };
 window.__tidy = { TIDY, tidyShapes };
+
+// ===== src/45-round-end.js =====
+// ---------- Don't make people watch computer cars (12-21) ----------
+// Once every real player is knocked out, two evenly matched computer cars could race on for minutes (over
+// 7 minutes on Volcano Run in the overnight checks) while everyone waited for the next round. Now the round
+// is settled soon after: botsOnly seconds after the last player goes out, the computer car furthest back is
+// knocked out, and so on until there's a winner. Matches with no players at all (demo) are left alone.
+TUNING.ko.botsOnly = 6; TUNING_RANGES.ko.botsOnly = [0, 60, 1, 'Seconds of computer cars only before the round is settled (0 = off)'];
+let botsT = 0;
+const botsBaseTick = modesTick;
+modesTick = function (dt, rdt) {
+  const r = botsBaseTick.apply(this, arguments);
+  if (state !== 'race' || respawnMode() || !(TUNING.ko.botsOnly > 0)) { botsT = 0; return r; }
+  const act = activeCars(), on = act.filter(c => c.alive && !c.falling);
+  if (!act.some(c => c.human) || on.some(c => c.human) || on.length < 2) { botsT = 0; return r; }
+  botsT += dt;
+  if (botsT >= TUNING.ko.botsOnly) { botsT = TUNING.ko.botsOnly - 1.5; knockOut(on.reduce((a, b) => (b.prog < a.prog ? b : a)), 'ran out of time'); } // the rest go 1.5 s apart
+  return r;
+};
 
 })();
 </script>

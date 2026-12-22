@@ -29,7 +29,8 @@ function fbRecord(car, inp) {
 }
 
 // ----- the flag itself -----
-function fbCanFlag() { return !netClient && !fbOpenNow && !devMenuOpen && (state === 'race' || state === 'countdown' || state === 'roundEnd'); }
+// (only on the dev address: on the live game a child knocking Back froze the race for everyone behind the tag picker)
+function fbCanFlag() { return IS_DEV && !netClient && !fbOpenNow && !devMenuOpen && (state === 'race' || state === 'countdown' || state === 'roundEnd'); }
 function fbStamp(d) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
