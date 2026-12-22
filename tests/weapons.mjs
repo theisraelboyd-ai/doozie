@@ -234,15 +234,15 @@ try {
       for (let f = 0; f < 24; f++) {
         al.forEach((c, i) => {
           const back = 20 + ((f + i) % 2 ? 3 : 0); c.item = null; c.holdT = 9;
-          c.pos.x = spot.x - Math.sin(c.h) * back; c.pos.z = spot.z - Math.cos(c.h) * back; c.idx = spot.k; c.vel.set(0, 0); c.prog = 5000 + ((f >> 2) + i) % 2 * 200; // race positions swap too
+          c.pos.x = spot.x - Math.sin(c.h) * back; c.pos.z = spot.z - Math.cos(c.h) * back; c.idx = spot.k; c.vel.set(0, 0); c.alive = true; c.falling = false; c.prog = 5000 + ((f >> 2) + i) % 2 * 200; // race positions swap too
         });
         for (const o of s.cars) o.off = Math.min(o.off, -60);
         await fr(); if (ids[ids.length - 1] !== spot.item) ids.push(spot.item);
       }
       seen.push(ids.slice(1)); // the first change, if any, is it choosing
       if (!grabbed) { // and the car that drives over it gets what it saw
-        const c = al[0], shown = spot.item; for (let f = 0; f < 10 && !c.item; f++) { c.pos.x = spot.x; c.pos.z = spot.z; c.idx = spot.k; c.y = 0; c.vel.set(0, 0); await fr(); }
-        grabbed = { shown, got: c.item, gone: spot.gone, alive: c.alive, falling: c.falling, st: s.state, y: spot.y, cy: c.mesh.group.position.y, d: Math.hypot(c.pos.x - spot.x, c.pos.z - spot.z), other: al[1].item }; c.item = null;
+        const c = al[0], shown = spot.item; for (let f = 0; f < 10 && !c.item; f++) { c.pos.x = spot.x; c.pos.z = spot.z; c.idx = spot.k; c.y = 0; c.vel.set(0, 0); c.alive = true; c.falling = false; await fr(); }
+        grabbed = { shown, got: c.item }; c.item = null;
       }
     }
     return { seen, grabbed };
