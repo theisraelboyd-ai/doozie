@@ -53,6 +53,14 @@ try {
   const mid = await page.evaluate(async () => { await window.__h.ready(); const c = window.__shunt.cars[0]; return window.__h.run(c, 'The pyramid', 60, 0, 30, 18); });
   if (mid.alive && mid.top > 14 + 15 && mid.air > 0.6 && mid.at > 400) pass(`Pyramid middle road: up to ${mid.top} m, ${mid.air} s in the air over the summit, still racing ${mid.at} m in`);
   else fail('Pyramid middle: ' + JSON.stringify(mid));
+  // 1a the summit's homing missile hangs over the jump: a car flying off the middle road catches it in the air,
+  //    even holding another weapon (Quentin 12-22: the side roads are quicker, this is the middle's reward)
+  const top = await page.evaluate(async () => { await window.__h.ready(); const s = window.__shunt, c = s.cars[0], D = window.__dunes, py = D.S['The pyramid'];
+    window.__h.place(c, 'The pyramid', 60, 0, 30); c.dRoute = 0; c.dRouteLap = c.prog - (c.prog % s.N); c.item = 'mine'; c.ammo = 1;
+    let got = null; await window.__h.wait(14, () => { const x = c.idx * s.spacing - py.from; if (c.item === 'homing' && !got) got = { at: Math.round(x), air: !!c.air, y: +((c.gy || 0) + (c.y || 0)).toFixed(1) }; if (x > 0.7 * (py.to - py.from)) return false; });
+    return got || { item: c.item }; });
+  if (top.at && top.air) pass(`Pyramid summit: a homing missile caught in the air off the jump (${top.at} m in, ${top.y} m up), swapped for a mine`); else fail('Summit homing: ' + JSON.stringify(top));
+
   const side = await page.evaluate(async () => { await window.__h.ready(); const c = window.__shunt.cars[1], Q = window.__dunesPlay, s = window.__shunt; window.__h.place(c, 'The pyramid', -30, 0, 28);
     c.dRoute = -1; c.dRouteLap = c.prog - (c.prog % s.N); // the right-hand road
     let worst = 0, top = 0;
