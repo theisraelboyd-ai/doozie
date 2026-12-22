@@ -53,7 +53,9 @@ const STYLED_WEAPONS = {
   },
   gun(g) {
     wsBuild(g, [...turntable(), [sbBox(0.42, 0.42, 0.5, 0.08), 'yellow', [0.62, 0.48, -0.1]], [sbBox(0.08, 0.08, 0.5, 0.03), 'chrome', [0.42, 0.62, 0.05], [0, -0.6, 0]]],
-      [[sbBox(0.78, 0.52, 0.86, 0.12), 'graph', [0, 0, -0.05]], [cyl(0.24, 0.14, 20), 'trim', [0, 0, 0.44], X90], [sbBox(0.82, 0.08, 0.6, 0.03), 'band', [0, 0.27, -0.1]]], { kickAt: [0, 0.52, 0], muzzle: [0, 0.52, 1.45] });
+      [[sbBox(0.78, 0.52, 0.86, 0.12), 'graph', [0, 0, -0.05]], [cyl(0.24, 0.14, 20), 'trim', [0, 0, 0.44], X90], [sbBox(0.82, 0.08, 0.6, 0.03), 'band', [0, 0.27, -0.1]],
+        [sbBox(0.62, 0.36, 0.05, 0.03), 'trim', [0, 0, -0.49]], [cyl(0.13, 0.08, 18), 'chrome', [0, 0, -0.53], X90], [cyl(0.07, 0.1, 12), 'glowRed', [0, 0, -0.54], X90], ...[-0.24, 0.24].flatMap(x => [[sbBar([x, 0.14, -0.5], [x, 0.14, -0.72], 0.03, 6), 'graph'], [sbBar([x, 0.18, -0.72], [x, -0.16, -0.72], 0.05, 8), 'trim']]), // back plate and spade grips
+        ...[0, 1, 2, 3, 4].map(i => [cyl(0.035, 0.24, 8), 'yellow', [0.36 + i * 0.05, 0.06 + 0.1 * Math.sin(i * 0.8), 0.12], X90])], { kickAt: [0, 0.52, 0], muzzle: [0, 0.52, 1.45] });
     const barrels = new T.Group(); barrels.position.set(0, 0.52, 0.45); g.add(barrels); g.userData.spinZ = barrels;
     const P = [];
     for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; P.push([cyl(0.055, 1.1, 10), 'trim', [Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0.55], X90]); }
@@ -119,6 +121,9 @@ const STYLED_WEAPONS = {
     for (const [x, y] of [[-0.4, 0.2], [0, 0.2], [0.4, 0.2], [-0.4, -0.18], [0, -0.18], [0.4, -0.18]]) {
       K.push([cyl(0.13, 0.1, 16, 0.13), 'chrome', [x, y, 0.53], X90], [new T.CircleGeometry(0.12, 16), 'hole', [x, y, 0.5]], [new T.ConeGeometry(0.085, 0.2, 14), 'red', [x, y, 0.5], X90]);
     }
+    K.push([sbBox(1.14, 0.66, 0.05, 0.03), 'trim', [0, 0, -0.53]]); // the back: six glowing nozzles
+    for (const x of [-0.36, 0, 0.36]) for (const y of [-0.16, 0.16]) K.push([new T.CylinderGeometry(0.12, 0.09, 0.12, 16, 1, true), 'chrome', [x, y, -0.58], X90], [new T.CircleGeometry(0.09, 16), 'glowAmber', [x, y, -0.56], [0, Math.PI, 0]]);
+    for (const y of [-0.36, 0.36]) K.push([sbBox(1.16, 0.05, 0.04, 0.015), 'band', [0, y, -0.53]]);
     wsBuild(g, turntable(), K, { kickAt: [0, 0.68, 0], muzzle: [0, 0.68, 0.7] });
     g.userData.blink = wsLamp(g.userData.kick, WS.glowRed, 0.56, 0.36, 0.5, 0.06);
   },

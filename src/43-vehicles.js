@@ -377,6 +377,19 @@ function vehRig(info) {
   }
   return rig;
 }
+// a smooth tube through elliptical rings [y, z, half width, half depth] along a path in the car's side plane
+function vLoft(rings, n = 16, sub = 4) {
+  const cv = k => new T.CatmullRomCurve3(rings.map(r => new T.Vector3(r[k], r[k + 1], 0)), false, 'centripetal'), c = cv(0), m = (rings.length - 1) * sub, pos = [], idx = [];
+  const lerpR = (t, k) => { const f = t * (rings.length - 1), i = Math.min(rings.length - 2, Math.floor(f)), u = f - i, s = u * u * (3 - 2 * u); return rings[i][k] + (rings[i + 1][k] - rings[i][k]) * s; };
+  const p = new T.Vector3(), q = new T.Vector3();
+  for (let i = 0; i <= m; i++) {
+    const t = i / m; c.getPoint(t, p); c.getTangent(t, q); const L = Math.hypot(q.x, q.y) || 1, ty = q.x / L, tz = q.y / L, rx = lerpR(t, 2), ry = lerpR(t, 3);
+    for (let j = 0; j < n; j++) { const a = j / n * PI * 2, s = Math.sin(a) * ry; pos.push(Math.cos(a) * rx, p.x + tz * s, p.y - ty * s); }
+  }
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + (j + 1) % n; idx.push(a, b, a + n, b, b + n, a + n); }
+  for (const [e, flip] of [[0, 1], [m, 0]]) { const k = pos.length / 3, r = rings[e ? rings.length - 1 : 0]; pos.push(0, r[0], r[1]); for (let j = 0; j < n; j++) { const a = e * n + j, b = e * n + (j + 1) % n; idx.push(...(flip ? [k, b, a] : [k, a, b])); } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 // the horse: a sculpted side outline pushed out and rounded (body, then neck + head), tapered legs, mane, bridle
 function vHorseRig(info, rig, root, paint) {
   const hash = (info.color >>> 0) % 997, coat = VEH_COATS[hash % VEH_COATS.length];
@@ -385,43 +398,40 @@ function vHorseRig(info, rig, root, paint) {
   const hoof = new T.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.1 });
   const hm = { paint, coat: cm, mane: mm, hoof, dark };
   const body = new T.Group(); root.add(body); rig.body = body;
+  // smooth tubes swept through rings (vLoft): barrel, chest and rump in one piece, a crested neck that grows out of it
   vAdd(body, [
-    [new T.CapsuleGeometry(0.42, 1.05, 8, 20), 'coat', [0, 1.4, -0.05], [PI / 2, 0, 0], [0.82, 1, 1.1]], // the barrel
-    [new T.SphereGeometry(0.44, 20, 14), 'coat', [0, 1.46, 0.62], [0, 0, 0], [0.8, 1.02, 0.95]], // chest
-    [new T.SphereGeometry(0.47, 20, 14), 'coat', [0, 1.5, -0.72], [0, 0, 0], [0.86, 0.98, 1.0]], // rump
-    [new T.CylinderGeometry(0.405, 0.405, 0.95, 20, 1, true, 1.99, 2.3), 'paint', [0, 1.4, -0.08], [PI / 2, 0, 0], [0.86, 1, 1.12]], [sbBox(0.74, 0.2, 0.3, 0.02), 'white', [0, 1.55, -0.33]], // saddle cloth + number patch
-    [sideBody(s => { s.moveTo(-0.32, 0); s.quadraticCurveTo(-0.34, 0.14, -0.22, 0.14); s.quadraticCurveTo(0, 0.06, 0.2, 0.15); s.quadraticCurveTo(0.32, 0.12, 0.28, 0); s.lineTo(-0.32, 0); }, 0.55, 0.05), 'leather', [0, 1.88, -0.05]], // saddle
-    [sbBox(0.82, 0.06, 0.1, 0.02), 'leather', [0, 1.4, 0.2]], // girth
-    ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.88, 0.0], [x * 0.36, 1.32, 0.1], 0.012, 4), 'trim'], [new T.TorusGeometry(0.06, 0.012, 4, 12), 'chrome', [x * 0.36, 1.27, 0.1], [0, PI / 2, 0]]]), // stirrups
+    [vLoft([[1.6, -1.16, 0.05, 0.07], [1.58, -1.1, 0.2, 0.24], [1.54, -0.92, 0.33, 0.38], [1.51, -0.62, 0.385, 0.425], [1.44, -0.2, 0.365, 0.385], [1.43, 0.15, 0.37, 0.405], [1.48, 0.5, 0.36, 0.44], [1.53, 0.78, 0.29, 0.4], [1.57, 0.95, 0.18, 0.28], [1.58, 1.03, 0.05, 0.08]]), 'coat'],
+    [new T.CylinderGeometry(0.405, 0.405, 0.86, 24, 1, true, 1.99, 2.3), 'paint', [0, 1.43, -0.06], [PI / 2, 0, 0], [0.97, 1, 1.04]], [sbBox(0.8, 0.2, 0.28, 0.02), 'white', [0, 1.52, -0.3]], // saddle cloth + number patch
+    [sideBody(s => { s.moveTo(-0.32, 0); s.quadraticCurveTo(-0.34, 0.14, -0.22, 0.14); s.quadraticCurveTo(0, 0.06, 0.2, 0.15); s.quadraticCurveTo(0.32, 0.12, 0.28, 0); s.lineTo(-0.32, 0); }, 0.55, 0.05), 'leather', [0, 1.84, -0.05]], // saddle
+    [new T.TorusGeometry(0.4, 0.03, 6, 28), 'leather', [0, 1.43, 0.24], [0, 0, 0], [0.95, 1.05, 2]], // girth
+    ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.84, 0.0], [x * 0.4, 1.32, 0.1], 0.012, 4), 'trim'], [new T.TorusGeometry(0.06, 0.012, 4, 12), 'chrome', [x * 0.4, 1.27, 0.1], [0, PI / 2, 0]]]), // stirrups
   ], hm);
   const neck = new T.Group(); neck.position.set(0, 1.58, 0.82); body.add(neck); rig.neck = neck;
   const NP = [
-    [sideBody(s => {
-      s.moveTo(-0.22, 0); s.lineTo(0.3, -0.05); s.quadraticCurveTo(0.5, 0.3, 0.62, 0.62); s.lineTo(0.92, 0.42); s.quadraticCurveTo(1.08, 0.4, 1.08, 0.55);
-      s.lineTo(1.0, 0.7); s.lineTo(0.56, 1.0); s.quadraticCurveTo(0.4, 1.07, 0.3, 0.96); s.quadraticCurveTo(0.06, 0.55, -0.22, 0);
-    }, 0.36, 0.11, 16), 'coat'],
-    [sbBox(0.3, 0.22, 0.24, 0.1), 'dark', [0, 0.53, 1.0], [0.55, 0, 0]], // muzzle
-    [sbBox(0.05, 0.42, 0.08, 0.02), 'white', [0, 0.78, 0.82], [-0.95, 0, 0], [1, 1, 1]], // blaze down the face
-    [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.6, 0.93], [0.6, 0, 0]], [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.86, 0.6], [-0.9, 0, 0]], // bridle in the team colour
-    [sbBox(0.1, 0.18, 0.12, 0.04), 'mane', [0, 1.02, 0.5], [0.4, 0, 0]], // forelock
+    [vLoft([[-0.22, -0.26, 0.16, 0.3], [0.02, -0.08, 0.17, 0.33], [0.3, 0.13, 0.145, 0.27], [0.6, 0.32, 0.12, 0.215], [0.86, 0.46, 0.11, 0.175], [1.0, 0.54, 0.09, 0.12], [1.05, 0.57, 0.03, 0.04]]), 'coat'], // neck
+    [vLoft([[1.04, 0.4, 0.05, 0.06], [1.03, 0.46, 0.105, 0.13], [0.96, 0.58, 0.132, 0.178], [0.85, 0.74, 0.118, 0.16], [0.71, 0.91, 0.088, 0.115], [0.6, 1.04, 0.082, 0.098], [0.53, 1.12, 0.075, 0.08], [0.5, 1.155, 0.03, 0.03]]), 'coat'], // head
+    [vLoft([[0.635, 1.0, 0.087, 0.103], [0.57, 1.075, 0.086, 0.094], [0.52, 1.135, 0.07, 0.07], [0.495, 1.165, 0.02, 0.02]]), 'dark'], // muzzle
+    [vLoft([[1.035, 0.74, 0.02, 0.02], [0.95, 0.86, 0.035, 0.03], [0.82, 1.0, 0.03, 0.03], [0.74, 1.08, 0.01, 0.01]]), 'white'], // blaze down the face
+    [new T.TorusGeometry(0.105, 0.016, 6, 20), 'paint', [0, 0.69, 0.94], [0.9, 0, 0], [0.95, 1.2, 1.3]], [new T.TorusGeometry(0.14, 0.016, 6, 20), 'paint', [0, 0.97, 0.56], [0.75, 0, 0], [0.98, 1.3, 1.3]], // bridle in the team colour
+    [vLoft([[1.17, 0.46, 0.05, 0.03], [1.16, 0.6, 0.06, 0.035], [1.06, 0.74, 0.035, 0.03], [0.99, 0.8, 0.008, 0.008]]), 'mane'], // forelock
+    [vLoft([[0.18, -0.34, 0.03, 0.05], [0.42, -0.12, 0.045, 0.1], [0.7, 0.14, 0.05, 0.12], [0.95, 0.32, 0.05, 0.1], [1.14, 0.46, 0.035, 0.05]]), 'mane'], // crest of the mane
   ];
+  for (let i = 0; i < 9; i++) { const u = i / 8, y = 0.26 + u * 0.82, z = -0.24 + u * 0.66; NP.push([new T.ConeGeometry(0.075, 0.34, 8), 'mane', [0.13 + 0.03 * (i % 2), y - 0.12, z + 0.03], [0.25, 0, PI + 0.32], [0.55, 1, 1.15]]); } // locks falling to one side
   for (const x of [-1, 1]) {
-    NP.push([new T.ConeGeometry(0.06, 0.18, 10), 'coat', [x * 0.1, 1.1, 0.38], [-0.35, 0, x * 0.2]], [new T.ConeGeometry(0.03, 0.1, 6), 'dark', [x * 0.1, 1.1, 0.4], [-0.35, 0, x * 0.2]]);
-    NP.push([new T.SphereGeometry(0.055, 10, 8), 'eyeW', [x * 0.16, 0.92, 0.62]], [new T.SphereGeometry(0.04, 10, 8), 'eye', [x * 0.185, 0.92, 0.64]]);
-    NP.push([sbBox(0.03, 0.09, 0.1, 0.01), 'trim', [x * 0.19, 0.94, 0.55]]); // blinkers
-    NP.push([sbBar([x * 0.17, 0.58, 0.9], [x * 0.22, 0.78, -0.3], 0.014, 4), 'leather']); // reins, back to the jockey's hands
-    NP.push([new T.SphereGeometry(0.025, 6, 4), 'trim', [x * 0.12, 0.5, 1.08]]); // nostrils
+    NP.push([new T.ConeGeometry(0.055, 0.2, 10), 'coat', [x * 0.085, 1.2, 0.47], [-0.25, 0, x * -0.22], [1, 1, 0.7]], [new T.ConeGeometry(0.03, 0.12, 6), 'dark', [x * 0.085, 1.19, 0.495], [-0.25, 0, x * -0.22], [1, 1, 0.5]]);
+    NP.push([new T.SphereGeometry(0.046, 12, 10), 'eyeW', [x * 0.108, 0.95, 0.68]], [new T.SphereGeometry(0.036, 10, 8), 'eye', [x * 0.128, 0.95, 0.69]]);
+    NP.push([sbBar([x * 0.09, 0.66, 0.95], [x * 0.22, 0.72, -0.1], 0.012, 4), 'leather']); // reins, back to the jockey's hands
+    NP.push([new T.SphereGeometry(0.02, 6, 4), 'trim', [x * 0.05, 0.545, 1.145]]); // nostrils
   }
-  for (let i = 0; i < 7; i++) { const u = i / 6; NP.push([sbBox(0.1, 0.2, 0.16, 0.05), 'mane', [0, 0.09 + u * 0.92, -0.27 + u * 0.48], [0.5 - u * 0.4, 0, (i % 2 ? 0.15 : -0.15)]]); } // mane tufts along the crest
   vAdd(neck, NP, hm);
-  const tail = new T.Group(); tail.position.set(0, 1.74, -1.12); body.add(tail); rig.tail = tail;
-  vAdd(tail, [[new T.ConeGeometry(0.12, 0.3, 10), 'mane', [0, -0.05, -0.1], [-2.3, 0, 0]], [new T.ConeGeometry(0.17, 0.85, 12), 'mane', [0, -0.42, -0.28], [PI - 0.35, 0, 0]], [new T.ConeGeometry(0.12, 0.7, 10), 'mane', [0.06, -0.48, -0.2], [PI - 0.15, 0, 0.12]]], hm);
+  const tail = new T.Group(); tail.position.set(0, 1.7, -1.06); body.add(tail); rig.tail = tail;
+  vAdd(tail, [[vLoft([[0, 0.04, 0.05, 0.05], [0.0, -0.12, 0.07, 0.07], [-0.14, -0.28, 0.1, 0.09], [-0.45, -0.4, 0.125, 0.1], [-0.8, -0.44, 0.1, 0.08], [-1.02, -0.42, 0.05, 0.04], [-1.12, -0.4, 0.01, 0.01]]), 'mane']], hm);
   rig.legs = [];
   for (const [x, z, y, hind] of [[-0.2, 0.7, 1.22, 0], [0.2, 0.7, 1.22, 0], [-0.22, -0.78, 1.32, 1], [0.22, -0.78, 1.32, 1]]) {
     const up = new T.Group(); up.position.set(x, y, z); body.add(up);
-    vAdd(up, [[vCyl(0.09, 0.62, 12, hind ? 0.17 : 0.14), 'coat', [0, -0.27, hind ? -0.03 : 0]]], hm);
+    vAdd(up, [[vLoft(hind ? [[0.3, 0.02, 0.04, 0.08], [0.2, 0.02, 0.13, 0.24], [0.0, 0.0, 0.145, 0.25], [-0.2, -0.03, 0.115, 0.17], [-0.42, -0.05, 0.075, 0.095], [-0.56, -0.02, 0.066, 0.082], [-0.62, 0, 0.03, 0.04]] : [[0.24, 0, 0.04, 0.08], [0.12, 0, 0.115, 0.18], [-0.08, 0, 0.115, 0.165], [-0.3, 0, 0.082, 0.1], [-0.5, 0, 0.066, 0.076], [-0.6, 0, 0.03, 0.035]]), 'coat']], hm);
     const lo = new T.Group(); lo.position.set(0, -0.56, 0); up.add(lo);
-    vAdd(lo, [[vCyl(0.06, 0.5, 10, 0.08), 'coat', [0, -0.25, 0]], [new T.SphereGeometry(0.085, 10, 8), 'coat', [0, -0.5, 0.01]], [vCyl(0.1, 0.12, 12, 0.08), 'hoof', [0, -0.6, 0.02]], [vCyl(0.1, 0.08, 12, 0.09), 'white', [0, -0.5, 0.01]]], hm); // fetlock, sock, hoof
+    vAdd(lo, [[vLoft([[0.07, 0, 0.03, 0.03], [0.0, 0, 0.068, 0.078], [-0.12, -0.01, 0.05, 0.056], [-0.34, -0.01, 0.043, 0.05], [-0.4, 0, 0.05, 0.058]]), 'coat'], [vLoft([[-0.36, 0, 0.046, 0.053], [-0.46, 0, 0.06, 0.068], [-0.55, 0.03, 0.056, 0.064], [-0.6, 0.05, 0.05, 0.06]]), 'white'], [new T.CylinderGeometry(0.066, 0.095, 0.12, 14), 'hoof', [0, -0.605, 0.055], [-0.12, 0, 0], [1, 1, 1.15]]], hm); // fetlock, sock, hoof
     rig.legs.push({ up, lo, hind });
   }
   rig.hoof = hoof;

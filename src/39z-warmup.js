@@ -103,6 +103,9 @@ function warmCompile() {
   if (typeof WS !== 'undefined' && WS.trim) S(() => { const m = WS.trim.clone(); m.emissive = new T.Color(0xff5a10); return new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1), m); }, true);
   // the broken-scenery chunks (one shared batch, made the first time something breaks)
   if (typeof wkPool === 'function') S(() => { const w = wkPool(), o = new T.InstancedMesh(w.geometry, w.material, 1); o.setMatrixAt(0, new T.Matrix4()); o.setColorAt(0, new T.Color(1, 1, 1)); o.castShadow = true; o.frustumCulled = false; return o; });
+  // the vehicles' own weapons (air horn waves, hay bale, bell rings, abducto-beam and its ship) and the comic hit words
+  if (typeof vNetMesh === 'function') for (const k of ['wave', 'bale', 'ring', 'beam']) S(() => vNetMesh(k));
+  if (typeof hitWordTex === 'function') HIT_WORDS.forEach((w, i) => { const t = hitWordTex(i); if (!t.userData.sent) { t.userData.sent = true; renderer.initTexture(t); } });
   // the shield bubble (built the first time a car picks one up)
   S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
   // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
