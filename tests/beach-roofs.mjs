@@ -199,6 +199,19 @@ try {
     return { up: +up.toFixed(2), high: Math.round(high), back: BM.cam.w };
   });
   if (hcam.up > 0.95 && hcam.high > 50 && hcam.back === 0) pass(`Through the U-turn the camera rises to a high shot looking down on the road and the berm (${hcam.high} m up), then back to the chase`); else fail('Berm high camera: ' + JSON.stringify(hcam));
+  // (Quentin 12-22: cars knocked out 10-20 m from the leader) a leader far ahead on the road count (a shortcut) but
+  // really close by doesn't knock out the cars just behind
+  const near = await page.evaluate(async () => {
+    const s = window.__shunt, P = window.__tsuP; s.tuning.ko.maxGap = 75; window.__tsu.ko.offGrace = 0.4;
+    { const w0 = performance.now(); while (performance.now() - w0 < 30000 && s.state !== 'race') await new Promise(r => setTimeout(r, 100)); }
+    const a = s.cars[0], b = s.cars[1], k = 300, p = P(k), q = P(k - 8);
+    for (const c of s.cars.slice(2)) c.pos.x += 900;
+    for (const [c, pp, kk] of [[a, p, k], [b, q, k - 8]]) { c.alive = true; c.falling = false; c.y = 0; c.vy = 0; c.off = 0; c.gapT = 0; c.spin = 0; c.pos.x = pp.x; c.pos.z = pp.z; c.h = Math.atan2(pp.tx, pp.tz); c.vel.set(0, 0); c.idx = kk; c.gyTick = null; c.mesh.group.visible = true; }
+    b.prog = Math.round(b.prog); a.prog = b.prog + Math.round(120 / s.spacing); // 120 m ahead on the road count, 16 m away for real
+    const t0 = s.raceT; while (s.raceT - t0 < 3 && s.state === 'race') { a.prog = Math.max(a.prog, b.prog + Math.round(120 / s.spacing)); await new Promise(r => setTimeout(r, 50)); }
+    return { alive: b.alive, state: s.state, t: +(s.raceT - t0).toFixed(1) };
+  });
+  if (near.alive) pass('A car 16 m behind a leader who is far ahead on the road count (a shortcut) stays in the race'); else fail('Knocked out close to the leader: ' + JSON.stringify(near));
 } catch (e) { fail(e.message); }
 if (errors.length) fail('Console errors:\n  ' + errors.join('\n  ')); else pass('No console errors');
 await browser.close(); site.close();
