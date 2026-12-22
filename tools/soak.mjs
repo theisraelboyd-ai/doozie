@@ -67,6 +67,7 @@ while (Date.now() - T0 < mins * 60000 && n < maxN && !crashed) {
   for (;;) {
     await page.waitForTimeout(250);
     const r = await page.evaluate(() => ({ s: window.__shunt.state, rt: window.__shunt.raceT, load: window.__soak.loading(), ends: window.__soak.log.ends, pts: Math.max(...window.__shunt.cars.map(c => c.points)) }));
+    if (r.ends) { end = 'finished'; break; }
     if (r.load) { loadS = (Date.now() - w0) / 1000; if (loadS > 150) { end = 'loading screen never ended'; break; } continue; }
     if (r.s === 'menu' && Date.now() - w0 > 8000 && !lastS) { end = 'match never started'; break; }
     if (r.s === 'paused') await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })));
