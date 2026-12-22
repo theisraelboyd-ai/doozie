@@ -136,6 +136,7 @@ function warmCompile() {
   WARM.compileMs = Math.round(performance.now() - t0); WARM.compiled = true;
 }
 function warmPending() {
+  if (BF.loading) return true; // Bigfoot's model (17-b-bigfoot.js)
   if (typeof DSKY !== 'undefined' && DSKY.loading) return true;  // the Blender skies change surfaces when they arrive
   if (typeof VSKY !== 'undefined' && VSKY.loading) return true;
   // Thistlebridge's photo sky brings its own reflections: surfaces compiled before it arrives are built again

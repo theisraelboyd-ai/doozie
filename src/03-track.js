@@ -33,12 +33,14 @@ function minTrackDist(x, z) {
   for (let i = 0; i < N; i += 6) { const dx = x - P[i].x, dz = z - P[i].z; const d = dx * dx + dz * dz; if (d < best) best = d; }
   return Math.sqrt(best);
 }
-function ribbon(inner, outer, y, colorFn) {
-  const pos = [], col = [], idx = [];
+// (withUV: also carry metres across and along, for a surface painted in the shader)
+function ribbon(inner, outer, y, colorFn, withUV) {
+  const pos = [], col = [], idx = [], uv = [];
   for (let i = 0; i <= N; i++) {
     const k = i % N, p = P[k], n = NRM[k];
     const a = inner(k), b = outer(k);
     pos.push(p.x + n.x * a, p.y + y, p.z + n.z * a, p.x + n.x * b, p.y + y, p.z + n.z * b);
+    if (withUV) uv.push(a, i * SPACING, b, i * SPACING);
     const c = colorFn(k, i);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < N) { const j = i * 2; idx.push(j, j + 1, j + 2, j + 1, j + 3, j + 2); }
@@ -46,11 +48,19 @@ function ribbon(inner, outer, y, colorFn) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  if (withUV) g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.82, metalness: 0 }));
   m.receiveShadow = true;
   return addTo(m);
+}
+// give each step along a strip its own flat colour (stripes with hard edges, not a blur from one colour to the next)
+function crispStrip(m) {
+  if (!m.geometry.index) return m;
+  const g = m.geometry.toNonIndexed(), c = g.attributes.color; // (two triangles per step, the first one starts at the step)
+  for (let i = 0; i + 5 < c.count; i += 6) for (let j = 1; j < 6; j++) c.setXYZ(i + j, c.getX(i), c.getY(i), c.getZ(i));
+  m.geometry.dispose(); m.geometry = g; return m;
 }
 function skirts(depth, color) {
   const mat = new T.MeshStandardMaterial({ color, side: T.DoubleSide, roughness: 1 });

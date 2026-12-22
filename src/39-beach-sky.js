@@ -95,4 +95,4 @@ function beachSkyTick() {
 if (typeof buildTrack === 'function') { const beachSkyBaseBuild = buildTrack; buildTrack = function (id) { BEACH_SKY.mesh = null; return beachSkyBaseBuild.apply(this, arguments); }; }
 window.__beachSky = BEACH_SKY;
 // the first track was built before the beach's hooks and look files loaded (03-z): build it again with them
-if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
+// (41-beach-polish.js, the last beach file, builds the first beach again once everything is loaded)

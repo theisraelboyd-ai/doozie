@@ -74,11 +74,15 @@ function lookMatHD(o = {}) {
           } else if (s > 9.5) {           // hull plating (ships, station modules): panels of slightly different
             // metal on a grid picked by which way the face points, dark seams between them, fading with distance
             vec3 an = abs(vHN); vec2 q = an.y > 0.6 ? p.xz : (an.x > an.z ? p.zy : p.xy);
-            vec2 pc = q / vec2(3.2, 1.6); pc.x += 0.5 * mod(floor(pc.y), 2.0); vec2 cell = floor(pc), f = fract(pc); // (staggered rows, like real plating)
-            float seam = (1.0 - smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)))) * (1.0 - smoothstep(20.0, 110.0, dist));
+            // big plates, each split its own way (evenly staggered rows looked like brickwork)
+            vec2 bk = floor(q / vec2(6.4, 4.4)), f = fract(q / vec2(6.4, 4.4)), cell = bk; float h1 = hh(vec3(bk, 1.3)), at = 0.28 + 0.44 * hh(vec3(bk, 5.1));
+            float e = min(min(f.x, 1.0 - f.x) * 6.4, min(f.y, 1.0 - f.y) * 4.4);
+            if (h1 > 0.62) { e = min(e, abs(f.x - at) * 6.4); cell.x += step(at, f.x) * 0.5; } else if (h1 > 0.3) { e = min(e, abs(f.y - at) * 4.4); cell.y += step(at, f.y) * 0.5; }
+            float seam = (1.0 - smoothstep(0.02, 0.07, e)) * (1.0 - smoothstep(20.0, 110.0, dist));
             float tint = hh(vec3(cell, 3.7));
             c *= 0.88 + 0.16 * tint + 0.08 * (big - 0.5) - seam * 0.32;
-            hdMetal = min(1.0, metalness * 1.15); hdRough = roughness * 0.66 + 0.28 * tint + 0.12 * g; // (follows the material: ships shine, decks are rougher)
+            float flatUp = smoothstep(0.6, 0.9, vHN.y); // (decks and roofs stay matt: the sun turned them into one white glare)
+            hdMetal = metalness * mix(1.1, 0.35, flatUp); hdRough = mix(roughness * 0.8 + 0.3 * tint + 0.12 * g, 0.97, flatUp); // (follows the material: ships shine, decks are rougher)
             hdH = (1.0 - seam) * 0.8 + g * 0.15; hdK = 0.45;
           } else {                        // sand heaps
             c *= 0.9 + 0.2 * big; hdRough = 1.0; hdH = g; hdK = 0.6;
@@ -144,6 +148,18 @@ function hdRock(w, h, d, seed = 1, detail = 2, flat = 0.25) {
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + 0.28 * nz(v.x, v.y, v.z); v.multiplyScalar(k); v.y = Math.max(v.y, -1 + flat); p.setXYZ(i, v.x * w / 2, (v.y + 1 - flat) * h / (2 - flat), v.z * d / 2); }
   g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y - h * 0.04, 0); // (sits on the ground, a touch sunk in)
   return hdWeld(g);
+}
+// a chipped boulder: a lump with its bulges sliced off flat, so it shows broken faces instead of a smooth pebble
+function hdCrag(w, h, d, seed = 1, cuts = 11) {
+  const g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new T.Vector3(), r = lookRand('crag' + seed), planes = [];
+  for (let i = 0; i < cuts; i++) { const y = 1 - (i + 0.5) / cuts * 1.7, a = i * 2.4 + r() * 0.9, q = Math.sqrt(Math.max(0, 1 - y * y)); planes.push([new T.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), 0.62 + r() * 0.26]); }
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    for (let n = 0; n < 2; n++) for (const [q, lim] of planes) { const e = v.dot(q) - lim; if (e > 0) v.addScaledVector(q, -e); }
+    v.y = Math.max(v.y, -0.6); p.setXYZ(i, v.x * w / 1.6, (v.y + 0.6) * h / 1.4, v.z * d / 1.6);
+  }
+  g.computeVertexNormals(); g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y - h * 0.05, 0);
+  return g; // (not welded: each face keeps its own hard edge)
 }
 // weld a non-indexed geometry's matching corners so its normals come out smooth
 function hdWeld(g) {

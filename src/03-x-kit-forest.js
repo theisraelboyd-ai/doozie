@@ -224,8 +224,8 @@ KITS.forest = function (def) {
     const wet = h < -1.6 && (ld < 1.2 || bd2 < 18), bank = road ? 0 : fsm(0, 6, out) * fsm(14, 4, out);
     meadow[n] = (forestIn(bk, 'Deer Meadow') >= 0 || inVillage(bk)) ? 1 : 0;
     // summer
-    if (wet) c.setRGB(0.42, 0.38, 0.26); else if (meadow[n]) c.setRGB(0.52 + nn * 0.12, 0.70 + nn * 0.06, 0.30); else c.setRGB(0.30 + nn * 0.1, 0.50 + nn * 0.1, 0.20 + nn * 0.04);
-    if (bank) c.lerp(new T.Color(0.24, 0.44, 0.18), bank * 0.5);
+    if (wet) c.setRGB(0.24, 0.20, 0.12); else if (meadow[n]) c.setRGB(0.34 + nn * 0.12, 0.48 + nn * 0.06, 0.12); else c.setRGB(0.19 + nn * 0.09, 0.32 + nn * 0.09, 0.075 + nn * 0.03); // (12-21: deeper and warmer, it washed out to mint)
+    if (bank) c.lerp(new T.Color(0.15, 0.27, 0.07), bank * 0.5);
     cols[0].set([c.r, c.g, c.b], n * 3);
     if (wet) c.setRGB(0.42, 0.36, 0.24); else if (meadow[n]) c.setRGB(0.70 + nn * 0.1, 0.60, 0.30); else c.setRGB(0.56 + nn * 0.15, 0.38 + nn * 0.08, 0.16);
     cols[1].set([c.r, c.g, c.b], n * 3);
@@ -246,11 +246,13 @@ KITS.forest = function (def) {
   F.gH = gH;
   // water: the Wishing Lake and the brook (ice in winter: 28-forest.js)
   const waterM = new T.MeshStandardMaterial({ color: 0x3f9fc0, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.86 }); waterM.userData.keep = true; F.waterM = waterM;
+  if (typeof lookWater === 'function') lookWater(waterM, { deep: 0.3, flow: [0.5, 0.35] });
   { const w = new T.Mesh(new T.CircleGeometry(1, 64), waterM); w.rotation.x = -Math.PI / 2; w.rotation.z = Math.atan2(lake.ax, lake.az); w.scale.set(lake.rx * 1.06, lake.rz * 1.06, 1); w.position.set(lake.x, F.waterY, lake.z); w.userData.dynamic = true; addTo(w); }
   {
     const bc = new T.CatmullRomCurve3(brook.map(([x, z]) => new T.Vector3(x, F.waterY, z))), bp = bc.getSpacedPoints(80), ps = [], ix = [];
     bp.forEach((p, i) => { const a = bp[Math.max(0, i - 1)], b = bp[Math.min(bp.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1; ps.push(p.x + tz / l * 8, F.waterY, p.z - tx / l * 8, p.x - tz / l * 8, F.waterY, p.z + tx / l * 8); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setIndex(ix); g.computeVertexNormals();
+    g.setAttribute('uv', new T.Float32BufferAttribute(bp.flatMap(() => [0, 0.5, 1, 0.5]), 2)); // (across the brook, for lookWater)
     const m = new T.Mesh(g, waterM); m.material.side = T.DoubleSide; m.userData.dynamic = true; addTo(m);
   }
   // island with a blossom tree in the lake
