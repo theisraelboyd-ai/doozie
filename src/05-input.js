@@ -15,23 +15,15 @@ function getPad(i) { const ps = navigator.getGamepads ? navigator.getGamepads() 
 function btn(p, i) { const b = p.buttons[i]; return b ? (typeof b === 'object' ? b.value : b) : 0; }
 function pressed(p, i) { const b = p.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
 function padSlot(index) { return settings.padOf.findIndex((x, s) => x === index && settings.slots[s] === 'pad'); }
+// the master controller's first A: it gets a car itself, a card waiting for a controller first, then the first free one
 function joinPad(index) {
   if (padSlot(index) >= 0) return;
-  // controllers take the cars in order (RED, BLUE, GREEN, GOLD), skipping cars other controllers hold
-  // a car set to Controller and waiting for one comes first, then the first free car
+  padRule.joined.add(index);
   let s = settings.slots.findIndex((t, k) => t === 'pad' && settings.padOf[k] == null);
   if (s < 0) s = settings.slots.findIndex(t => !slotTaken(t));
   if (s < 0) { toast('All four cars are taken'); return; }
-  settings.slots[s] = 'pad'; settings.padOf[s] = index;
-  audio(); sfx('ui.join');
-  toast(`Controller ${index + 1} is <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
-  rumblePad(index, 0.6, 0.6, 180);
-  buildMenu();
-}
-function leavePad(index) {
-  const s = padSlot(index); if (s < 0) return;
-  settings.slots[s] = 'cpu'; settings.padOf[s] = null;
-  sfx('ui.leave'); toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b> left`); buildMenu();
+  padNav.key = 'slot:' + s;
+  seatPad(index, s);
 }
 function rumblePad(index, strong, weak, ms) {
   const p = getPad(index); const a = p && p.vibrationActuator;
@@ -48,6 +40,8 @@ function pollPads() {
   if (netClient) return; // a joined laptop's controller drives its car on the host instead
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   if (state !== 'matchEnd') padEndSeen = '';
+  if (state !== 'menu' && nameDlg.slot >= 0) nameClose(false); // a phone started the race meanwhile
+  padRuleTick();
   for (let i = 0; i < (ps ? ps.length : 0); i++) {
     const p = ps[i]; if (!p || !p.connected) continue;
     const prev = padPrev[i] || [];
@@ -60,8 +54,10 @@ function pollPads() {
     if (state === 'menu') {
       // moving round the lobby, A to press, LB/RB to change things: src/11b-pad-menu.js
       if (padMenu(i, p, now, hit)) continue;
-      if (hit(1) || hit(8)) leavePad(i);
-      if (hit(9)) startMatch();
+      if (hit(9)) lobbyStart();
+    } else if (!isMaster(i)) {
+      // everyone else: START pauses and carries on if they're driving, A gets in line if they aren't
+      if (padSlot(i) < 0) { if (hit(0)) queuePad(i); } else if (hit(9) && state !== 'matchEnd') togglePause();
     } else if (state === 'matchEnd') {
       // A is the fire button now, so a player still mashing it as the race ends mustn't skip the results:
       // A only restarts after a 2 s grace; START works straight away
@@ -77,10 +73,11 @@ function pollPads() {
       if (hit(9)) togglePause();
       if (hit(1) || hit(8)) toMenu();
     } else if (hit(9)) togglePause();
+    else if (hit(0) && padSlot(i) < 0) queuePad(i);
   }
 }
-window.addEventListener('gamepadconnected', e => { toast(`Controller ${e.gamepad.index + 1} connected${state === 'menu' ? ' – press A to join' : ''}`); });
-window.addEventListener('gamepaddisconnected', e => { const s = padSlot(e.gamepad.index); if (s >= 0) toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b>'s controller disconnected`); });
+window.addEventListener('gamepadconnected', e => { toast(`Controller ${e.gamepad.index + 1} connected${state === 'menu' ? ' – press A to join' : ''}`); if (state === 'menu') buildMenu(); });
+window.addEventListener('gamepaddisconnected', e => { const s = padSlot(e.gamepad.index); if (s >= 0) toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b>'s controller disconnected`); if (state === 'menu') buildMenu(); });
 
 function humanInput(car) {
   let thr = 0, st = 0, boost = false, fire = false;

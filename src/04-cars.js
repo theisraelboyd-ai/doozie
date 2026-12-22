@@ -86,8 +86,9 @@ function makeCarMesh(color, type = 'classic') {
 function setCarType(c, type) {
   if (type === 'random') type = CAR_ORDER[Math.floor(Math.random() * (CAR_ORDER.length - 1))];
   c.stats = CAR_TYPES[type];
-  if (c.type === type) return;
-  c.type = type;
+  if (c.type === type && c.paintHex === c.color.hex) return;
+  if (c.paintHex !== c.color.hex) { const fx = TURBO.list.get(c); if (fx) for (const m of fx.gMats) if (m) m.color.setHex(c.color.hex); } // the boost's ghost copies
+  c.type = type; c.paintHex = c.color.hex;
   const old = c.mesh, vis = old.group.visible;
   scene.remove(old.group); scene.remove(old.shadow); scene.remove(old.ring);
   old.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
@@ -104,7 +105,7 @@ const cars = COLORS.map((c, i) => {
   scene.add(m.group); scene.add(m.shadow); scene.add(m.ring);
   m.group.visible = m.shadow.visible = m.ring.visible = false;
   return {
-    i, color: c, mesh: m, pos: new T.Vector3(), vel: new T.Vector2(), h: 0, y: 0, vy: 0,
+    i, color: c, paintHex: c.hex, mesh: m, pos: new T.Vector3(), vel: new T.Vector2(), h: 0, y: 0, vy: 0,
     active: false, human: false, alive: false, falling: false, idx: 0, prog: 0,
     off: 0, warn: 0, boostCd: 0, points: 0, ai: { lane: 0, laneT: 0, stuck: 0, rev: 0 },
     spin: 0, type: 'classic', stats: CAR_TYPES.classic,

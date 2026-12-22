@@ -1,10 +1,21 @@
 // ---------- Settings ----------
-const COLORS = [
-  { name: 'RED',   hex: 0xe53935, css: '#e53935' },
-  { name: 'BLUE',  hex: 0x1e88e5, css: '#1e88e5' },
-  { name: 'GREEN', hex: 0x43a047, css: '#43a047' },
-  { name: 'GOLD',  hex: 0xfbc02d, css: '#fbc02d' },
+// the paints a player can pick, so the car can match the controller in their hand (Quentin 12-22).
+// css is the text / stripe colour on the dark menus; ring (if set) is the circle on the road
+const PAINTS = [
+  { id: 'RED',    hex: 0xe53935, css: '#e53935' },
+  { id: 'BLUE',   hex: 0x1e88e5, css: '#1e88e5' },
+  { id: 'GREEN',  hex: 0x43a047, css: '#43a047' },
+  { id: 'GOLD',   hex: 0xfbc02d, css: '#fbc02d' },
+  { id: 'ORANGE', hex: 0xf4701c, css: '#fb8c3c' },
+  { id: 'PINK',   hex: 0xf0569b, css: '#f778b0' },
+  { id: 'PURPLE', hex: 0x7b3fc4, css: '#b388f0' },
+  { id: 'TEAL',   hex: 0x14b8a6, css: '#2dd4bf' },
+  { id: 'WHITE',  hex: 0xf2f2ee, css: '#f2f2ee' },
+  { id: 'BLACK',  hex: 0x23262c, css: '#9aa3af', ring: 0x9aa3af },
 ];
+// what each of the four cars looks like and is called right now. name is the player's name when they have one,
+// else the paint's name; refreshLooks (10c-players.js) keeps these up to date, always in the same four objects
+const COLORS = [0, 1, 2, 3].map(k => ({ name: PAINTS[k].id, paint: k, hex: PAINTS[k].hex, css: PAINTS[k].css, ring: PAINTS[k].hex }));
 const KEYSETS = [
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'KeyQ', fire: 'KeyE', label: 'W A S D · boost Q · fire E' },
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'ShiftRight', fire: 'Slash', label: 'Arrows · boost R-Shift · fire /' },
@@ -16,6 +27,10 @@ const settings = {
   carOf: ['classic', 'classic', 'classic', 'classic'], // body each colour drives
   voiceOf: ['random', 'random', 'random', 'random'], // character voice each colour has (an id from voices-cast.json, or 'random')
   padOf: [null, null, null, null], // gamepad index driving each slot
+  nameOf: ['', '', '', ''], // each player's own name ('' = called by their colour)
+  paintOf: [0, 1, 2, 3], // each car's paint, an index into PAINTS (never the same one twice)
+  tags: true, // players' names over their cars
+  ownCard: false, // may controllers other than the master change their own card in the lobby?
   autoGas: false, // kids assist: accelerate automatically
   target: 5,
   skill: 0, // 0 easy, 1 normal, 2 hard
@@ -43,7 +58,7 @@ const MODE_ORDER = ['knockout', 'teams', 'laps', 'flag'];
 const MODE_NAMES = { knockout: 'Knockout', teams: 'Teams', laps: 'Lap Race', flag: 'Hold the Flag' };
 const MODE_TAGS = {
   knockout: 'Last car on screen wins',
-  teams: 'Red &amp; Gold vs Blue &amp; Green · last team on screen wins',
+  get teams() { return `${COLORS[0].name} &amp; ${COLORS[3].name} vs ${COLORS[1].name} &amp; ${COLORS[2].name} · last team on screen wins`; },
   laps: 'First to finish 3 laps · fall behind and you restart at the back',
   flag: 'Grab the flag and hold on · ram the holder to steal it',
 };
@@ -60,4 +75,12 @@ const CAR_TYPES = {
 const SOUND_ORDER = ['all', 'sfx', 'off'], SOUND_NAMES = { all: 'Music + effects', sfx: 'Effects only', off: 'Off' };
 try { const v = JSON.parse(localStorage.getItem('doozie-voices') || 'null'); if (Array.isArray(v) && v.length === 4) settings.voiceOf = v.map(x => typeof x === 'string' ? x : 'random'); } catch (e) {}
 try { const s = localStorage.getItem('doozie-sound'); if (SOUND_ORDER.includes(s)) settings.sound = s; } catch (e) {}
+try {
+  const p = JSON.parse(localStorage.getItem('doozie-players') || 'null');
+  if (p && Array.isArray(p.names) && p.names.length === 4) settings.nameOf = p.names.map(cleanName);
+  if (p && Array.isArray(p.paints) && p.paints.length === 4 && new Set(p.paints).size === 4 && p.paints.every(k => PAINTS[k])) settings.paintOf = p.paints;
+  if (p && p.tags === false) settings.tags = false;
+  if (p && p.ownCard === true) settings.ownCard = true;
+} catch (e) {}
+settings.paintOf.forEach((k, i) => { const p = PAINTS[k]; Object.assign(COLORS[i], { name: p.id, paint: k, hex: p.hex, css: p.css, ring: p.ring || p.hex }); }); // before the cars are built
 let netClient = null; // set when this screen has joined someone else's game (see 21-net.js)

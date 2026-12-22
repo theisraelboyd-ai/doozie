@@ -52,10 +52,10 @@ function fbScreenshot() {
 function fbCapture(slot, from) {
   const d = new Date(), now = performance.now();
   const car = cars[slot] && cars[slot].active ? cars[slot] : (activeCars().find(c => c.human) || activeCars()[0]);
-  const carInfo = c => ({ slot: c.i, colour: c.color.name, type: c.type, driver: settings.slots[c.i], alive: c.alive, points: c.points,
+  const carInfo = c => ({ slot: c.i, colour: PAINTS[c.color.paint].id, name: c.color.name, type: c.type, driver: settings.slots[c.i], alive: c.alive, points: c.points,
     x: +c.pos.x.toFixed(2), z: +c.pos.z.toFixed(2), heading: +c.h.toFixed(3), speed: +c.vel.length().toFixed(2), lapProgress: c.prog });
   const inputs = fbLog.filter(e => e.i === car.i).map(e => ({ t: +((e.t - now) / 1000).toFixed(3), thr: e.thr, st: e.st, boost: e.b, fire: e.f, x: e.x, z: e.z, h: e.h, speed: e.v }));
-  const id = `${fbStamp(d)}_B${BUILD.n}_${car.color.name.toLowerCase()}`;
+  const id = `${fbStamp(d)}_B${BUILD.n}_${PAINTS[car.color.paint].id.toLowerCase()}`;
   return {
     id, time: d.toISOString(), localTime: d.toString().slice(0, 24), build: BUILD.n, buildName: BUILD.name, from,
     state: fbPrevState, round: roundNo, raceTime: +raceT.toFixed(2),

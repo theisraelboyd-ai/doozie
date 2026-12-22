@@ -48,12 +48,12 @@ function carPicsStart() {
 }
 // a picture (data URL) of car type `type` in colour index `ci`; '' while loading or if WebGL isn't available
 function carPic(type, ci) {
-  const key = type + ':' + ci;
+  const key = type + ':' + COLORS[ci].hex;
   if (!carPicQ.on) { carPicQ.want.set(ci, [type, ci]); return carPics[key] || ''; }
   return key in carPics ? carPics[key] : carPicDraw(type, ci);
 }
 function carPicDraw(type, ci) {
-  const key = type + ':' + ci;
+  const key = type + ':' + COLORS[ci].hex;
   if (!carPicSetup()) return (carPics[key] = '');
   const unknown = type === 'random' || !CAR_TYPES[type];
   let m;
@@ -87,5 +87,6 @@ function carStatBars(ct) {
   const rows = [['Speed', n(ct.top, 0.86, 1.12)], ['Accel', n(ct.acc, 0.85, 1.22)], ['Grip', n(ct.grip, 0.8, 1.14)], ['Weight', n(ct.mass, 0.7, 1.8)]];
   return rows.map(([l, v]) => `<div class="st-stat"><span>${l}</span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`).join('');
 }
-// a controller choosing its car on its own card (A on your card): D-pad left / right flips through cars
-const padPick = { slot: -1, pad: -1, row: 0 }; // row 0 = car, 1 = character voice
+// a card being changed from a controller (A on the card): up / down picks a line, left / right changes it.
+// row = the line's id (cardRows, 10c-players.js); drv = the driver being pointed at, not yet chosen
+const padPick = { slot: -1, pad: -1, row: '', drv: null };

@@ -122,12 +122,28 @@
   .slot .st-voice b::before { content: '\266A  '; color: var(--acc); }
   .slot .st-voice span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); font-size: 15px; line-height: 1; color: var(--mute); }
   .slot .st-voice span:hover { background: rgba(255,255,255,.16); color: var(--text); }
-  .slot.picking.pk-voice .st-voice { color: var(--text); }
-  .slot.picking.pk-voice .st-voice span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
-  .slot.picking.pk-voice .st-voice span.voice-prev { animation-name: nudgeL; }
-  .slot.picking.pk-voice .st-carname span { background: rgba(255,255,255,.06); border-color: var(--line); color: var(--mute); animation: none; }
-  .slot.picking .st-carname span { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); animation: nudge .9s ease-in-out infinite; }
-  .slot.picking .st-carname span.car-prev { animation-name: nudgeL; }
+  .slot .st-name { font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .slot .st-name.edit:hover { color: var(--acc); }
+  .st-sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.35); vertical-align: -2px; flex: none; margin-right: 6px; } .st-band .st-sw { align-self: center; margin-right: 8px; } .st-sw.edit:hover { box-shadow: 0 0 0 2px var(--acc); }
+  .slot .st-help { font-size: 12px; font-weight: 600; color: var(--mute); text-align: center; margin-top: 4px; } .slot .st-help b { color: var(--acc); }
+  .slot .st-rows { margin: 4px 8px 0; }
+  .st-row { display: flex; align-items: center; gap: 6px; min-height: 29px; padding: 0 8px; border-radius: var(--r); font-family: var(--disp); font-weight: 700; font-size: 16px; letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }
+  .st-row > span { font-size: 12px; letter-spacing: 1.5px; } .st-row b { flex: 1; min-width: 0; text-align: right; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-row.on { background: rgba(227,168,58,.16); } .st-row.on > span { color: var(--acc); }
+  .st-row .ar { font-style: normal; font-size: 20px; line-height: 1; color: var(--acc); animation: nudge .9s ease-in-out infinite; } .st-row span + .ar { animation-name: nudgeL; }
+  .st-tip { margin: 6px 12px 0; font-size: 12px; font-weight: 600; color: var(--mute); text-align: center; }
+  .slot.ping { animation: cardPing .5s ease-out; } @keyframes cardPing { 0%, 100% { transform: none; } 30% { transform: translateY(-12px) scale(1.04); border-color: var(--c); box-shadow: 0 0 0 3px var(--c); } 60% { transform: translateY(2px); } }
+  #padQueue { display: flex; align-items: center; gap: 8px; order: 1; letter-spacing: 1px; text-transform: none; font-size: 15px; } #padQueue:empty { display: none; } #padQueue b { padding: 2px 10px; border-radius: var(--r); background: var(--acc); color: var(--acc-ink); } .lb-sec::after { order: 2; }
+  /* ---- typing a name ---- */
+  #nameDlg { position: fixed; inset: 0; z-index: 46; display: none; align-items: center; justify-content: center; background: rgba(5,6,8,.75); }
+  #nameDlg .jd-box { width: 680px; } #nameDlg .jd-sub { margin: 16px 0 0; }
+  .nd-text { display: flex; align-items: center; justify-content: center; height: 64px; margin: 6px 0 12px; font-family: var(--disp); font-size: 48px; font-weight: 700; letter-spacing: 6px; } .nd-text i { width: 3px; height: 44px; margin-left: 4px; background: var(--acc); animation: blink 1s steps(2) infinite; } @keyframes blink { 50% { opacity: 0; } }
+  .nd-keys > div { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+  .nd-keys button { width: 56px; height: 52px; border-radius: var(--r); border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--text); font-family: var(--disp); font-size: 24px; font-weight: 700; cursor: pointer; padding: 0; } .nd-keys button.wide { width: 304px; font-size: 20px; letter-spacing: 3px; }
+  .nd-keys button.sp { font-size: 15px; } .lb-sec:has(#padQueue) { min-height: 25px; } .slot { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .nd-keys button.on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+  /* ---- names over the cars (src/47-name-tags.js) ---- */
+  #nameTags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  #nameTags div { position: absolute; left: 0; top: 0; display: none; padding: 1px 10px 2px; border-radius: 4px; background: rgba(10,12,15,.72); border-bottom: 3px solid var(--c); color: #fff; font-family: var(--disp); font-weight: 700; font-size: 28px; letter-spacing: 1.5px; white-space: nowrap; will-change: transform; }
   @keyframes nudge { 50% { transform: translateX(3px); } } @keyframes nudgeL { 50% { transform: translateX(-3px); } }
   body.netclient .slot { cursor: default; } body.netclient .slot:hover { transform: none; }
   .lb-picks { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px; }
@@ -303,6 +319,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="nameTags"></div>
 <div id="hud"></div>
 <div id="liveJoin"></div>
 <div id="big"><div id="bigT"></div><div id="bigS"></div></div>
@@ -313,7 +330,7 @@
     <div id="phoneJoin"></div>
   </div>
   <div id="netBanner"></div>
-  <div class="lb-sec">Drivers</div>
+  <div class="lb-sec">Drivers<div id="padQueue"></div></div>
   <div id="slots"></div>
   <div class="lb-sec">Race</div>
   <div class="lb-picks">
@@ -321,7 +338,7 @@
     <div class="pick" id="pickMode"><button class="arr" id="modePrev" aria-label="Previous mode">&#8249;</button><div class="pk-body" id="btnMode"><div class="pk-lbl">MODE</div><div class="pk-val" id="optMode"></div><div class="pk-sub" id="modeTag"></div></div><button class="arr" id="modeNext" aria-label="Next mode">&#8250;</button></div>
   </div>
   <div class="go-wrap"><button id="go">START</button></div>
-  <div class="lb-hint" id="lbHint"><span><i class="pb">A</i> join · select</span><span><i class="pb sq">D-pad</i> move</span><span><i class="pb sq">LB</i><i class="pb sq">RB</i> change car, track or mode</span><span><i class="pb">A</i> on your own card · pick a car</span><span><i class="pb sq">START</i> race</span></div>
+  <div class="lb-hint" id="lbHint"><span>The first controller runs the menu, the others press <i class="pb">A</i> to get in line</span><span><i class="pb sq">D-pad</i> move</span><span><i class="pb">A</i> on a card · driver, name, colour, car</span><span><i class="pb">X</i> on a card · next in line gets it</span><span><i class="pb sq">START</i> race</span></div>
   <div class="lb-bar">
     <button class="lb-btn" id="btnSettings">Settings</button>
     <button class="lb-btn" id="btnJoin">Join a game</button>
@@ -339,6 +356,10 @@
   <button class="opt" id="btnSkill">Computer skill<b id="optSkill"></b></button>
   <button class="opt" id="btnAuto">Auto-accelerate<b id="optAuto"></b></button>
   <button class="opt" id="btnGun">Mouse rockets<b id="optGun"></b></button>
+  <div class="dr-group">Players</div>
+  <button class="opt" id="btnMaster">Runs the menu<b id="optMaster"></b></button>
+  <button class="opt" id="btnOwnCard">Others change their own card<b id="optOwnCard"></b></button>
+  <button class="opt" id="btnTags">Names over the cars<b id="optTags"></b></button>
   <div class="dr-group">Screen &amp; sound</div>
   <button class="opt" id="btnGfx">Graphics<b id="optGfx"></b></button>
   <button class="opt" id="btnCam">Camera<b id="optCam"></b></button>
@@ -364,6 +385,7 @@
     <div id="joinStatus"></div>
   </div>
 </div>
+<div id="nameDlg"><div class="jd-box"><div class="jd-title">Player name</div><div class="nd-text"></div><div class="nd-keys"></div><div class="jd-sub"><i class="pb">A</i> type &nbsp; <i class="pb">X</i> rub out &nbsp; <i class="pb sq">START</i> done</div></div></div>
 <div id="pause"><h1>Paused</h1><div class="tag">Esc or START to carry on · M or B for the menu</div><div class="bigbtns"><button data-act="resume">Resume</button><button data-act="menu">Menu</button></div></div>
 <div id="touchpad"></div>
 <button id="tpPause">II</button>

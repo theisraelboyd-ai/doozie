@@ -32,12 +32,12 @@ function seatNames() { return COLORS.map((_, i) => { const p = phoneForSlot(i); 
 function netSetupMsg() {
   return {
     t: 'setup', track: curTrack.id, mode: settings.mode, target: settings.target, weapons: settings.weapons,
-    slots: settings.slots, types: cars.map(c => c.type), round: roundNo, names: seatNames(),
+    slots: settings.slots, types: cars.map(c => c.type), round: roundNo, names: seatNames(), looks: netLooks(),
   };
 }
 function netSendSetup(p) { const m = netSetupMsg(); if (p) phoneSend(p, m); else for (const q of netPlayers()) phoneSend(q, m); }
 function netLobbyMsg() {
-  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, voiceOf: settings.voiceOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames() };
+  return { t: 'lobby', slots: settings.slots, carOf: settings.carOf, voiceOf: settings.voiceOf, track: settings.track, mode: settings.mode, room: roomCode, names: seatNames(), looks: netLooks() };
 }
 function carSnap(c) {
   const g = c.mesh.group, ring = c.mesh.ring;
@@ -77,6 +77,12 @@ function netHostTick() {
 // ===== client side (this laptop joined someone else's game) =====
 // netClient (declared in 01-settings so the menu can read it while loading): { conn, code, slot, live, snap, lobby, objs: Map, inT }
 const clientInput = { st: 0, thr: 0, boost: false, fire: false };
+// the host's names and paints for the four cars (refreshLooks shows them while joined)
+function netTakeLooks(m) {
+  if (!Array.isArray(m.looks) || m.looks.length !== 4) return;
+  netClient.looks = m.looks.map(l => [PAINTS[l && l[0]] ? l[0] : 0, cleanName(l && l[1])]);
+  refreshLooks();
+}
 function clean(html) { return String(html).replace(/<\s*\/?\s*(script|iframe|object|embed|img|svg|link|style)[^>]*>/gi, '').replace(/\son\w+\s*=/gi, ' data-x='); }
 
 // Joining tries for up to 75 s and says what's wrong: the room isn't open (the host's game isn't on
@@ -171,20 +177,22 @@ function onHostMessage(m) {
   if (!m || typeof m !== 'object') return;
   const nc = netClient;
   if (m.t === 'hello') {
-    nc.slot = m.role === 'player' ? COLORS.findIndex(c => c.name === m.name) : -1;
+    netTakeLooks(m);
+    nc.slot = m.role === 'player' ? (Number.isInteger(m.slot) ? m.slot : COLORS.findIndex(c => c.name === m.name)) : -1;
     document.body.classList.add('netclient'); closeJoinDialog();
     toast(nc.slot >= 0 ? `Joined room <b>${nc.code}</b> – you're <b style="color:${COLORS[nc.slot].css}">${COLORS[nc.slot].name}</b>` : `Joined room <b>${nc.code}</b>`);
     buildMenu();
   } else if (m.t === 'wait') { toast('Match in progress – watching until the next one'); }
   else if (m.t === 'full') { joinStatus('That game is full (4 cars)'); }
   else if (m.t === 'kicked') { leaveNet('The host removed you from the game'); }
-  else if (m.t === 'lobby') { nc.lobby = m; if (state === 'menu') buildMenu(); }
+  else if (m.t === 'lobby') { nc.lobby = m; netTakeLooks(m); if (state === 'menu') buildMenu(); }
   else if (m.t === 'setup') applySetup(m);
   else if (m.t === 'snap') onSnap(m);
   else if (m.t === 'heli' || m.t === 'cool' || m.t === 'hit' || m.t === 'gave' || m.t === 'zapped' || (m.t === 'msg' && nc.chopper)) { if (nc.chopper) heliMsg(m); }
   else if (m.t === 'buzz') { const pad = getPad(0); if (pad) rumblePad(0, 0.4, 0.8, m.ms || 120); }
 }
 function applySetup(m) {
+  netTakeLooks(m);
   settings.mode = MODE_ORDER.includes(m.mode) ? m.mode : 'knockout';
   settings.target = Number(m.target) || 5; settings.weapons = !!m.weapons; settings.gunner = false;
   if (!curTrack || curTrack.id !== m.track) buildTrack(m.track);

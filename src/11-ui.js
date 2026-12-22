@@ -7,6 +7,7 @@ function flashMsg(t, dur) { toast(t); toastT = dur; }
 
 let hudNames = ['', '', '', ''];
 function buildHud() {
+  refreshLooks();
   if (!netClient && typeof seatNames === 'function') hudNames = seatNames();
   const hud = document.getElementById('hud');
   hud.innerHTML = '';
@@ -20,7 +21,7 @@ function buildHud() {
     d.className = 'card'; d.id = 'card' + c.i;
     d.style.borderColor = c.color.css;
     if (settings.mode === 'teams') d.style.background = TEAMS[teamOf(c)].bg;
-    d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>' + (hudNames[c.i] || 'PHONE').toUpperCase() + '</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : (hudNames[c.i] || 'ONLINE').toUpperCase()) + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
+    d.innerHTML = `<div class="nm" style="color:${c.color.css}">${c.color.name}${settings.slots[c.i] === 'pad' ? ' <small>PAD ' + (settings.padOf[c.i] + 1) + '</small>' : settings.slots[c.i] === 'phone' ? ' <small>PHONE</small>' : settings.slots[c.i] === 'touch' ? ' <small>YOU</small>' : settings.slots[c.i] === 'net' ? ' <small>' + (netClient && netClient.slot === c.i ? 'YOU' : 'ONLINE') + '</small>' : c.human ? '' : ' <small>CPU</small>'}</div>
       <div class="pts"></div><div class="pips"></div><div class="md"></div><div class="bst"><i></i></div><div class="itm"></div><div class="out">OUT</div>`;
     (k < nLeft ? left : right).appendChild(d);
   });
@@ -91,35 +92,53 @@ const TRACK_BLURB = {
 };
 const WHO = { keys: 'KEYBOARD', pad: 'CONTROLLER', phone: 'PHONE', touch: 'THIS SCREEN', net: 'ONLINE', cpu: 'COMPUTER', off: '' };
 function buildMenu() {
+  refreshLooks();
   const nc = netClient, lob = nc && nc.lobby;
   const slots = lob ? lob.slots : settings.slots, carOf = lob ? lob.carOf : settings.carOf, voiceOf = (lob ? lob.voiceOf : settings.voiceOf) || settings.voiceOf;
   const wrap = document.getElementById('slots'); wrap.innerHTML = '';
   COLORS.forEach((c, i) => {
     const s = slots[i], ct = CAR_TYPES[carOf[i]] || CAR_TYPES.classic, mine = nc && nc.slot === i;
-    const who = lob ? (lob.names && lob.names[i]) : (s === 'net' || s === 'phone') && phoneForSlot(i) && phoneForSlot(i).name;
     const d = document.createElement('button');
     d.className = 'slot ' + s + (mine ? ' me' : ''); d.style.setProperty('--c', c.css);
     d.dataset.slot = i;
-    if (padPick.slot === i) d.classList.add('picking', padPick.row ? 'pk-voice' : 'pk-car');
-    const band = `<div class="st-band"><em>0${i + 1}</em>${c.name}</div>`;
-    if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
+    const picking = !lob && padPick.slot === i;
+    if (picking) d.classList.add('picking');
+    const named = !nc && humanSlot(s); // click the name to type one, the swatch for the next colour
+    const band = `<div class="st-band"><em>0${i + 1}</em><b class="st-name${named ? ' edit' : ''}">${c.name}</b><i class="st-sw${nc ? '' : ' edit'}" style="background:#${c.hex.toString(16).padStart(6, '0')}"></i></div>`;
+    const pic = () => carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
+    if (picking) { // being changed from a controller: one line per thing, the highlighted one has the arrows
+      const rows = cardRows(i), on = rows.find(r => r.id === padPick.row) || rows[0]; padPick.row = on.id;
+      const src = s === 'off' ? '' : pic();
+      d.innerHTML = `${band}<div class="st-car">${src ? `<img alt="" src="${src}">` : ''}</div><div class="st-rows">` +
+        rows.map(r => `<div class="st-row${r === on ? ' on' : ''}" data-row="${r.id}"><span>${r.label}</span>${r === on && r.change ? '<i class="ar">&#8249;</i>' : ''}<b>${r.value()}</b>${r === on && r.change ? '<i class="ar">&#8250;</i>' : ''}</div>`).join('') +
+        `</div><div class="st-tip">${on.hint || '◀ ▶ change'} · B done</div>`;
+    } else if (s === 'off') d.innerHTML = `${band}<div class="st-add">${nc ? 'Empty' : '+ Add a driver'}</div>`;
     else {
-      const pic = carPic(carOf[i] in CAR_TYPES ? carOf[i] : 'classic', i);
-      const art = pic ? `<img alt="" src="${pic}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
-      const hint = lob ? '' : padPick.slot === i ? '◀ ▶ change · ▲ ▼ car / voice · A done' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : 'A pick car · B leave') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'A or click to change' : '';
+      const src = pic();
+      const art = src ? `<img alt="" src="${src}">${carOf[i] === 'random' ? '<span class="st-q">?</span>' : ''}` : `<span class="st-emoji">${ct.icon}</span>`;
+      const hint = lob ? '' : s === 'keys' ? KEYSETS[i].label : s === 'pad' ? (settings.padOf[i] == null ? 'press A on a controller' : getPad(settings.padOf[i]) ? (padRule.master === settings.padOf[i] ? 'runs the menu' : '') : 'switched off?') : s === 'phone' || s === 'net' ? 'click to remove' : s === 'touch' ? 'touch buttons' : s === 'cpu' ? 'computer drives' : '';
       d.innerHTML = `${band}
       <div class="st-car">${art}</div>
       <div class="st-carname">${!nc || mine ? '<span class="car-prev">&#8249;</span>' : '<i></i>'}${ct.name}${!nc || mine ? '<span class="car-next">&#8250;</span>' : '<i></i>'}</div>
       <div class="st-blurb">${ct.blurb}</div>
       <div class="st-voice">${!nc || mine ? '<span class="voice-prev">&#8249;</span>' : '<i></i>'}<b>${voiceLabel(voiceOf[i])}</b>${!nc || mine ? '<span class="voice-next">&#8250;</span>' : '<i></i>'}</div>
+      ${!nc && named && typeof helpLabel === 'function' ? `<div class="st-help">Driving <b>${helpLabel(i)}</b></div>` : ''}
       <div class="st-stats">${carStatBars(ct)}</div>
-      <div class="st-who"><span>${mine ? 'YOU' : who ? who.toUpperCase() : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
+      <div class="st-who"><span>${mine ? 'YOU' : WHO[s]}${s === 'pad' && !lob && settings.padOf[i] != null ? ' ' + (settings.padOf[i] + 1) : ''}</span><small>${hint}</small></div>`;
     }
     d.onclick = e => {
       audio(); sfx('ui.toggle');
       const dir = e.target.closest('.car-prev') ? -1 : e.target.closest('.car-next') ? 1 : 0;
       const vdir = e.target.closest('.voice-prev') ? -1 : e.target.closest('.voice-next') ? 1 : 0;
       if (nc) { if (mine && dir) netSend({ t: 'car', dir }); if (mine && vdir) netSend({ t: 'voice', dir: vdir }); return; }
+      if (named && e.target.closest('.st-name')) { nameOpen(i, -1); return; }
+      if (e.target.closest('.st-band .st-sw')) { cyclePaint(i, 1); return; }
+      if (picking) { // the mouse can work the lines too
+        const el = e.target.closest('.st-row'), r = el && cardRows(i).find(q => q.id === el.dataset.row); if (!r) return;
+        padPick.row = r.id;
+        if (r.change) { const b = el.getBoundingClientRect(); r.change(e.clientX < b.left + b.width / 2 ? -1 : 1); if (r.id === 'driver') driverSet(i); buildMenu(); } else if (r.press) r.press();
+        return;
+      }
       if (dir) { cycleCar(i, dir); return; }
       if (vdir) { cycleVoice(i, vdir); return; }
       if (s === 'phone' || s === 'net') { const p = phoneForSlot(i); if (p) unseatPhone(p, true); return; }
@@ -129,8 +148,9 @@ function buildMenu() {
       if (settings.slots[i] === 'pad') {
         // take a connected controller nobody is using; if there isn't one, the slot waits for someone to press A
         const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [];
-        const free = ps.find(p => p && p.connected && padSlot(p.index) < 0);
+        const free = padRule.queue.length ? ps[padRule.queue[0]] : ps.find(p => p && p.connected && padSlot(p.index) < 0);
         settings.padOf[i] = free ? free.index : null;
+        padRule.queue = padRule.queue.filter(p => p !== settings.padOf[i]);
       }
       buildMenu();
     };
@@ -143,6 +163,10 @@ function buildMenu() {
   document.getElementById('modeTag').innerHTML = MODE_TAGS[mode] || '';
   document.getElementById('netBanner').innerHTML = nc ? `Connected to room <b>${nc.code}</b>${nc.slot >= 0 ? ` · you're <b style="color:${COLORS[nc.slot].css}">${COLORS[nc.slot].name}</b>` : ''} · the host picks the track and mode` : '';
   document.getElementById('go').textContent = nc ? 'Ready' : 'Start race';
+  document.getElementById('padQueue').innerHTML = !nc && padRule.queue.length ? `${padRule.queue.map(p => `<b>${padName(p)}</b>`).join('')}<span>waiting for a car. <i class="pb">X</i> on a card gives it to ${padName(padRule.queue[0])}</span>` : '';
+  document.getElementById('optMaster').textContent = padRule.master == null ? 'First to press' : padName(padRule.master);
+  document.getElementById('optOwnCard').textContent = settings.ownCard ? 'On' : 'Off';
+  document.getElementById('optTags').textContent = settings.tags ? 'On' : 'Off';
   document.getElementById('optTarget').textContent = settings.target;
   document.getElementById('optSkill').textContent = SKILL_NAMES[settings.skill];
   document.getElementById('optWater').textContent = settings.water === 'deadly' ? 'Fall = out' : 'Bouncy';
@@ -156,7 +180,7 @@ function buildMenu() {
   document.getElementById('optWeapons').textContent = settings.weapons ? 'On' : 'Off';
   document.getElementById('optCreatures').textContent = CREATURE_NAMES_UI[settings.creatures];
 }
-for (const id of ['btnTarget', 'btnWeapons', 'btnCreatures', 'btnWater', 'btnSkill', 'btnAuto', 'btnGun', 'btnCam']) document.getElementById(id).classList.add('hostonly');
+for (const id of ['btnTarget', 'btnWeapons', 'btnCreatures', 'btnWater', 'btnSkill', 'btnAuto', 'btnGun', 'btnCam', 'btnMaster', 'btnOwnCard']) document.getElementById(id).classList.add('hostonly');
 document.getElementById('btnTarget').onclick = () => { const o = [3, 5, 8, 10]; settings.target = o[(o.indexOf(settings.target) + 1) % o.length]; buildMenu(); };
 document.getElementById('btnSkill').onclick = () => { settings.skill = (settings.skill + 1) % 3; buildMenu(); };
 document.getElementById('btnWater').onclick = () => { settings.water = settings.water === 'deadly' ? 'bouncy' : 'deadly'; buildMenu(); };
@@ -193,7 +217,10 @@ document.getElementById('btnTrack').onclick = () => { audio(); cycleTrack(1); };
 function cycleCam() { settings.cam = CAM_STYLES[(CAM_STYLES.indexOf(settings.cam) + 1) % CAM_STYLES.length]; buildMenu(); }
 document.getElementById('btnCam').onclick = cycleCam;
 document.getElementById('btnAuto').onclick = () => { settings.autoGas = !settings.autoGas; buildMenu(); };
-document.getElementById('go').onclick = () => startMatch();
+document.getElementById('btnMaster').onclick = () => { const on = padsOn(); if (on.length) setMaster(on[(on.indexOf(padRule.master) + 1) % on.length], true); };
+document.getElementById('btnOwnCard').onclick = () => { settings.ownCard = !settings.ownCard; savePlayers(); buildMenu(); };
+document.getElementById('btnTags').onclick = () => { settings.tags = !settings.tags; savePlayers(); buildMenu(); };
+document.getElementById('go').onclick = () => lobbyStart();
 buildMenu();
 
 function togglePause() {

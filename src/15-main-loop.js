@@ -104,7 +104,7 @@ function frame(now) {
         const pulse = 0.5 + 0.5 * Math.sin(wt * 20);
         c.mesh.ring.material.color.setHex(pulse > 0.5 ? 0xff1744 : 0xffffff);
         c.mesh.ring.scale.setScalar(1 + 0.25 * pulse);
-      } else { c.mesh.ring.material.color.setHex(c.color.hex); c.mesh.ring.scale.setScalar(1); }
+      } else { c.mesh.ring.material.color.setHex(c.color.ring); c.mesh.ring.scale.setScalar(1); }
     }
   }
   if (state === 'matchEnd' && Math.random() < 0.3) {
