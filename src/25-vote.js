@@ -172,7 +172,7 @@ function phoneVote(m, send) {
     S.el.innerHTML = `<div class="pv-top"><span>Question ${S.at + 1} of ${S.n}</span><button class="pv-skip">skip</button></div>
       <div class="pv-q">${q.text}</div>
       <div class="pv-grid" style="--cols:${cols}">${q.opts.map((o, k) => `<button class="pv-opt" data-k="${k}">${
-        o.big ? `<span class="big">${o.big}</span>` : o.img && o.img !== 'wait' ? `<img src="${o.img}" alt="">` : o.img ? `<span class="e" data-img="${k}">${o.emoji || ''}</span>` : o.svg ? o.svg : `<span class="e">${o.emoji || ''}</span>`
+        o.big ? `<span class="big">${o.big}</span>` : o.img && o.img !== 'wait' ? `<img src="${o.img}" alt="">` : o.img ? `<span class="e" data-img="${k}">${o.emoji || ''}</span>` : o.svg ? o.svg : `<span class="e">${(/^weapon/.test(q.id) && weaponPic(String(o.a))) || o.emoji || ''}</span>`
       }${o.big ? '' : `<span>${o.label}</span>`}</button>`).join('')}</div>`;
     S.el.querySelector('.pv-skip').onclick = () => next();
     S.el.querySelectorAll('.pv-opt').forEach(b => b.onclick = () => {

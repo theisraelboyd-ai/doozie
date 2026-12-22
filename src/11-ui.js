@@ -53,7 +53,7 @@ function updateHud(force) {
     else if (d.dataset.p !== String(c.points)) d.querySelector('.pips').innerHTML = pips;
     d.dataset.p = c.points;
     d.querySelector('.bst i').style.width = `${Math.round((1 - Math.max(0, c.boostCd) / 3) * 100)}%`;
-    const it = c.item ? ITEMS[c.item].icon + (c.ammo > 1 ? '<small>×' + c.ammo + '</small>' : '') : (c.shield > 0 ? '🛡️' : '');
+    const it = c.item ? (weaponPic(c.item) || ITEMS[c.item].icon) + (c.ammo > 1 ? '<small>×' + c.ammo + '</small>' : '') : (c.shield > 0 ? weaponPic('shield') : '');
     if (d.dataset.it !== it) { d.dataset.it = it; d.querySelector('.itm').innerHTML = it; }
     const out = (state === 'race' || state === 'roundEnd') && !c.alive && c !== lastWinner;
     d.classList.toggle('isout', out && state === 'race' && !respawnMode());

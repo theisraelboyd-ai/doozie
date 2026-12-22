@@ -200,10 +200,12 @@ function makeTouchPad(root, onChange, opts = {}) {
   out.setMode = setMode;
   out.saved = saved === 'tilt' || saved === 'thumb' ? saved : null;
   // what FIRE will do: the weapon being held
-  out.setItem = (icon, ammo, name) => {
+  out.setItem = (icon, ammo, name, id) => {
     root.classList.toggle('armed', !!icon);
     root.querySelectorAll('.tp-fire').forEach(b => {
-      b.querySelector('b').textContent = icon ? icon + (ammo > 1 ? ' ×' + ammo : '') : 'FIRE';
+      const pic = icon && weaponPic(id); // a picture of the weapon itself (00-a-weapon-pics.js)
+      if (pic) b.querySelector('b').innerHTML = pic + (ammo > 1 ? `<i>×${Number(ammo)}</i>` : '');
+      else b.querySelector('b').textContent = icon ? icon + (ammo > 1 ? ' ×' + ammo : '') : 'FIRE';
       b.querySelector('small').textContent = icon ? name || '' : 'no weapon yet';
     });
   };
