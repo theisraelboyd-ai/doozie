@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B251 · 2026-12-22 · Weapon pickups choose one weapon and stick with it as you drive up
 - B250 · 2026-12-22 · Thistlebridge dragon remodelled (smooth scaled body, horned head, beating bat wings) and opening film re-cut with it; Magical Forest gets its own song; softer lighthouse beam; Settings Full screen fix
 - B249 · 2026-12-22 · Tsunami Beach turbo berm curls up like a skate ramp: cars ride up and roll back instead of getting pinned on the billboard
 - B248 · 2026-12-22 · Live game: Update and Full screen move into Settings, nothing on the main screen; the TV goes full screen by itself
