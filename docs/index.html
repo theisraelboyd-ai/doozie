@@ -4409,7 +4409,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":262,"date":"2026-12-22","name":"Mario Kart style drifting (hold LB / DRIFT on a phone, sparks blue-orange-pink, let go for a boost); driving help per player (Normal, Easy, Autopilot); one master controller runs the menu, others queue; names + 10 car colours from the pad, names over the cars; Autopilot knockout rounds end after 2 min"};
+const BUILD = {"n":263,"date":"2026-12-22","name":"START on a phone always works, even if the phone was reconnecting"};
 // ===== src/00-a-weapon-pics.js =====
 // ---------- Pictures of the weapons ----------
 // Made by tools/weapon-pics.mjs from the real models: don't edit by hand. Kept in the page, so phones and joined
@@ -4828,7 +4828,11 @@ function runController() {
   $('pc-toplayer').onclick = () => { role = 'player'; hello = false; show('player'); goLandscape(); askSteer(); status('Joining as a player…'); send({ t: 'role', role, cid, name: myName() }); };
   document.querySelectorAll('.pc-cheer').forEach(b => b.onclick = () => { send({ t: 'cheer', e: b.dataset.e }); b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 200); });
   document.querySelectorAll('.pc-power').forEach(b => b.onclick = () => { if (cool[b.dataset.k] > Date.now()) return; send({ t: 'power', k: b.dataset.k }); });
-  $('pc-start').onclick = () => { grabScreen(); send({ t: 'start' }); };
+  // START is asked again until the big screen leaves the menu: a tap while this phone was reconnecting (the TV can
+  // freeze for seconds while it builds a track) used to vanish. Repeats only answer a live 'state' message.
+  let startUntil = 0, startSent = 0, startFrom = '', tvState = '';
+  const sendStart = () => { startSent = Date.now(); send({ t: 'start' }); };
+  $('pc-start').onclick = () => { grabScreen(); startUntil = Date.now() + 30000; startFrom = tvState; sendStart(); };
   $('pc-pause').onclick = () => send({ t: 'pause' });
   // live feedback (dev builds only): flag the moment on the TV, or send a note to the inbox
   const devPage = !URLQ.has('live') && (URLQ.has('dev') || location.hostname !== 'theisraelboyd-ai.github.io');
@@ -4849,6 +4853,9 @@ function runController() {
     } else if (m.t === 'wait') { hello = true; seated = false; status('Match in progress – you\'ll drive in the next one'); }
     else if (m.t === 'full') { hello = true; role = 'viewer'; status('All four cars are taken – joining as a viewer'); sendJoin(); }
     else if (m.t === 'state') {
+      tvState = m.s;
+      if (m.s !== startFrom || Date.now() > startUntil) startUntil = 0; // it worked, or it's too late to surprise anyone
+      else if (Date.now() - startSent > 1500) sendStart();
       if (role === 'player' && hello) {
         const labels = { menu: 'Start screen – press START when everyone\'s in', countdown: 'Get ready…', race: 'GO GO GO!', roundEnd: 'Round over', matchEnd: 'Match over – START to play again', paused: 'Paused' };
         if (Date.now() > sayUntil) status(!seated && m.s !== 'menu' && m.s !== 'matchEnd' ? 'Match in progress – you\'ll drive in the next one' : labels[m.s] || m.s); // no car yet: don't say GO
@@ -34165,10 +34172,11 @@ setInterval(() => {
 let warmPreBusy = false;
 const warmBaseStart = startMatch;
 startMatch = function () {
+  if (warmPreBusy) return; // already on its way: a second START must not start the match twice
   const args = arguments, self = this;
   const def = settings.track !== 'random' && TRACKS.find(t => t.id === settings.track);
   const rebuild = def && (!curTrack || curTrack.id !== def.id || (curTrack.stale && curTrack.stale()));
-  if (!TUNING.warm.on || netClient || !rebuild || warmPreBusy || (state !== 'menu' && state !== 'matchEnd')) return warmBaseStart.apply(self, args);
+  if (!TUNING.warm.on || netClient || !rebuild || (state !== 'menu' && state !== 'matchEnd')) return warmBaseStart.apply(self, args);
   warmPreBusy = true; warmPanel(def, null);
   requestAnimationFrame(() => requestAnimationFrame(() => { warmPreBusy = false; try { warmBaseStart.apply(self, args); } finally { if (!WARM.busy && WARM.el) WARM.el.style.display = 'none'; } }));
 };
