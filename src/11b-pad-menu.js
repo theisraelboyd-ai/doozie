@@ -1,10 +1,11 @@
 // ---------- Pad menus: drive the lobby, the settings drawer and the pause screen from a controller ----------
 // Also the end-of-match screen (Play again / Menu).
-// Any connected pad: D-pad or left stick moves a yellow highlight, A presses the highlighted thing
-// (on a player card it cycles Controller -> Computer -> Empty -> Keyboard, like a click),
+// Only the master controller (10c-players.js): D-pad or left stick moves a yellow highlight, A presses the
+// highlighted thing. A on a player card opens it: driver, name, colour, car, voice; up / down picks the line,
+// left / right changes it, A or B finishes. X on a card gives it to the next controller in line.
 // LB / RB change the highlighted card's car, or step the highlighted track / mode / setting back and forth.
-// B closes the drawer; with nothing open, B in the lobby leaves your car (as before).
-// A pad that hasn't joined yet joins with its first A, then A selects like everyone else's.
+// Every other controller: A gets in line for a car, B leaves the line, and once driving any button makes
+// their card jump. Settings can also let them open their own card (never the driver line).
 const padNav = { key: null, held: {}, rep: {}, on: false }; // key = what's highlighted ('slot:2', '#go', ...)
 
 function padNavItems() {
@@ -86,6 +87,7 @@ function padNavStep(dir, ownSlot) {
 function padNavPress() {
   const cur = padNavShow(); if (!cur) return;
   const k = cur.key;
+  if (k.startsWith('slot:')) { padPickStart(padRule.master, +k.slice(5)); return; }
   if (k === '#pickTrack') { audio(); cycleTrack(1); return; }
   if (k === '#pickMode') { cycleMode(1); return; }
   if (k === '#btnSettings') { cur.el.click(); padNav.key = '#btnTarget'; padNavShow(); return; }
@@ -109,57 +111,82 @@ function padOverlays(hit) {
 function padMenu(i, p, now, hit) {
   if (netClient || (typeof devMenuOpen !== 'undefined' && devMenuOpen)) return false;
   if (document.getElementById('joinDlg').style.display === 'flex') return false; // typing a room code needs a keyboard
-  // directions: d-pad presses, or the stick pushed past halfway; hold to repeat
-  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, t = performance.now();
-  const own = padSlot(i);
-  // picking a car on your own card: left / right change it, A, B or up / down finish
-  if (padPick.pad === i && (state !== 'menu' || padPick.slot !== own || settings.slots[own] === 'off')) padPickEnd(false);
+  const own = padSlot(i), dirs = padDirs(i, p, now);
+  if (nameDlg.slot >= 0) { namePad(i, dirs, hit); return true; }
+  if (state === 'menu' && padRule.master == null && (now.some((on, k) => on && hit(k)) || dirs.length)) setMaster(i, false); // the first one to touch anything
+  // a card is open: only its controller works it. The master can still close somebody else's by opening another
+  if (padPick.pad === i && state !== 'menu') padPickEnd(false);
   if (padPick.pad === i) {
-    const ph = padNav.held[i] || (padNav.held[i] = {}), pr = padNav.rep[i] || (padNav.rep[i] = {});
-    const pd = { l: now[14] || ax < -0.55, r: now[15] || ax > 0.55, ud: now[12] || now[13] || Math.abs(ay) > 0.55 };
-    const change = dir => padPick.row ? cycleVoice(own, dir) : cycleCar(own, dir);
-    for (const d of ['l', 'r']) {
-      if (pd[d] && !ph[d]) { pr[d] = t + 380; change(d === 'l' ? -1 : 1); }
-      else if (pd[d] && t > pr[d]) { pr[d] = t + 220; change(d === 'l' ? -1 : 1); }
-      ph[d] = pd[d];
+    const s = padPick.slot, rows = cardRows(s), k = Math.max(0, rows.findIndex(r => r.id === padPick.row)), row = rows[k];
+    for (const d of dirs) {
+      if (d === 'l' || d === 'r') { if (row.change) { row.change(d === 'l' ? -1 : 1); if (row.id === 'driver') sfx('ui.move'); } }
+      else {
+        if (row.id === 'driver') driverSet(s); // moving off the line keeps the driver it shows
+        const now2 = cardRows(s); padPick.row = now2[(Math.min(k, now2.length - 1) + (d === 'u' ? -1 : 1) + now2.length) % now2.length].id;
+        audio(); sfx('ui.move');
+      }
     }
-    if (hit(4)) cycleCar(own, -1);
-    if (hit(5)) cycleCar(own, 1);
-    if (pd.ud && !ph.ud) { padPick.row = padPick.row ? 0 : 1; audio(); sfx('ui.move'); buildMenu(); } // up / down: car row <-> voice row
-    if (hit(0) || hit(1)) { padPickEnd(true); ph.u = ph.d = true; }
-    ph.ud = pd.ud;
+    if (hit(4)) cycleCar(s, -1);
+    if (hit(5)) cycleCar(s, 1);
+    if (hit(1)) { padPick.drv = null; padPickEnd(true); }
+    else if (hit(9)) { if (row.id === 'driver') driverSet(s); padPickEnd(true); if (isMaster(i)) lobbyStart(); }
+    else if (hit(0)) { if (row.press) row.press(); else { if (row.id === 'driver') driverSet(s); padPickEnd(true); } }
+    else if (dirs.length) buildMenu();
     padNavShow();
     return true;
   }
-  const dirs = { u: now[12] || ay < -0.55, d: now[13] || ay > 0.55, l: now[14] || ax < -0.55, r: now[15] || ax > 0.55 };
-  const held = padNav.held[i] || (padNav.held[i] = {}), rep = padNav.rep[i] || (padNav.rep[i] = {});
-  for (const [d, on] of Object.entries(dirs)) {
-    if (on && !held[d]) { rep[d] = t + 380; go(d); }
-    else if (on && t > rep[d]) { rep[d] = t + 140; go(d); }
-    held[d] = on;
-  }
-  function go(d) { padNavMove(d === 'l' ? -1 : d === 'r' ? 1 : 0, d === 'u' ? -1 : d === 'd' ? 1 : 0); }
-  if (now.some(Boolean)) padNav.on = true;
+  if (!isMaster(i)) { padGuest(i, own, now, hit); return true; }
+  for (const d of dirs) padNavMove(d === 'l' ? -1 : d === 'r' ? 1 : 0, d === 'u' ? -1 : d === 'd' ? 1 : 0);
+  if (now.some(Boolean) || dirs.length) padNav.on = true;
   if (state === 'menu') {
     if (hit(4)) padNavStep(-1, own);
     if (hit(5)) padNavStep(1, own);
-    if (hit(0)) { if (own < 0) joinPad(i); else if (padNav.key === 'slot:' + own) padPickStart(i, own); else padNavPress(); }
+    if (hit(2) && (padNav.key || '').startsWith('slot:') && !drawerOpen()) seatNext(+padNav.key.slice(5));
+    if (hit(0)) { if (own < 0 && !padRule.joined.has(i)) joinPad(i); else padNavPress(); }
   } else if (hit(0)) padNavPress();
-  if (hit(1) && document.getElementById('drawer').classList.contains('open')) { document.getElementById('drClose').click(); padNav.key = '#btnSettings'; padNavShow(); return true; }
+  if (hit(1) && drawerOpen()) { document.getElementById('drClose').click(); padNav.key = '#btnSettings'; padNavShow(); return true; }
   if (padNav.on) padNavShow(); // the lobby rebuilds its cards, so put the highlight back
   return false;
+}
+function drawerOpen() { return document.getElementById('drawer').classList.contains('open'); }
+// D-pad presses, or the stick pushed past halfway; hold to repeat. Returns the directions that count this frame
+function padDirs(i, p, now) {
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, t = performance.now(), out = [];
+  const on = { u: now[12] || ay < -0.55, d: now[13] || ay > 0.55, l: now[14] || ax < -0.55, r: now[15] || ax > 0.55 };
+  const held = padNav.held[i] || (padNav.held[i] = {}), rep = padNav.rep[i] || (padNav.rep[i] = {});
+  // a frame that took long (drawing a new car picture) isn't the player holding the button down
+  const gap = t - (rep.at || t); rep.at = t; if (gap > 120) for (const d in on) rep[d] += gap;
+  for (const d in on) {
+    if (on[d] && !held[d]) { rep[d] = t + 380; out.push(d); }
+    else if (on[d] && t > rep[d]) { rep[d] = t + (padPick.pad === i ? 220 : 140); out.push(d); }
+    held[d] = on[d];
+  }
+  return out;
+}
+// any controller but the master, in the lobby: it can't change anything (Quentin 12-22: it was chaos)
+function padGuest(i, own, now, hit) {
+  if (state !== 'menu' || !now.some((on, k) => on && hit(k))) return;
+  if (own < 0) {
+    if (hit(1) && padRule.queue.includes(i)) { padRule.queue = padRule.queue.filter(q => q !== i); sfx('ui.leave'); buildMenu(); }
+    else if (hit(0)) { if (padRule.queue.includes(i)) flashMsg(`<b>${padName(i)}</b> is in line`, 1.6); else queuePad(i); }
+    return;
+  }
+  if (settings.ownCard && hit(0) && padPick.pad < 0) { padPickStart(i, own); return; }
+  pingCard(own); rumblePad(i, 0.2, 0.4, 90);
 }
 // mouse users don't need the pad highlight; it comes back with the next pad move
 window.addEventListener('mousemove', () => { padNav.on = false; for (const el of document.querySelectorAll('.padfocus')) el.classList.remove('padfocus'); });
 
 function padPickStart(pad, slot) {
   audio(); sfx('ui.select');
-  padPick.pad = pad; padPick.slot = slot; padPick.row = 0; padNav.key = 'slot:' + slot;
+  padPick.pad = pad == null ? -1 : pad; padPick.slot = slot; padPick.drv = null;
+  padPick.row = !humanSlot(settings.slots[slot]) ? 'driver' : 'name';
+  if (isMaster(pad)) padNav.key = 'slot:' + slot;
   buildMenu();
 }
 function padPickEnd(sound) {
-  if (padPick.pad < 0) return;
-  padPick.pad = -1; padPick.slot = -1; padPick.row = 0;
+  if (padPick.slot < 0) return;
+  padPick.pad = -1; padPick.slot = -1; padPick.row = ''; padPick.drv = null;
   if (sound) { audio(); sfx('ui.select'); }
   if (state === 'menu') buildMenu();
 }

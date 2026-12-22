@@ -25,12 +25,13 @@ function seatPhone(p) {
   settings.slots[s] = p.net ? 'net' : 'phone'; settings.padOf[s] = null; p.slot = s; p.role = 'player';
   sayHello(p);
   audio(); sfx('ui.join'); setJoinPanelCount();
-  toast(`${p.net ? (p.name ? '<b>' + p.name + '</b>' : 'A player') + ' joined –' : p.name ? '<b>' + p.name + '</b> is' : 'A phone is'} driving <b style="color:${COLORS[s].css}">${COLORS[s].name}</b>`);
+  toast(`${p.net ? (p.name ? '<b>' + p.name + '</b>' : 'A player') + ' joined –' : p.name ? '<b>' + p.name + '</b> is' : 'A phone is'} driving the <b style="color:${COLORS[s].css}">${PAINTS[COLORS[s].paint].id}</b> car`);
   buildMenu();
 }
 function sayHello(p) {
+  refreshLooks();
   if (p.role === 'viewer') phoneSend(p, { t: 'hello', role: 'viewer', name: viewerName(p).toUpperCase(), css: '#7e57c2' });
-  else phoneSend(p, { t: 'hello', role: 'player', name: COLORS[p.slot].name, css: COLORS[p.slot].css });
+  else phoneSend(p, { t: 'hello', role: 'player', slot: p.slot, name: COLORS[p.slot].name, css: COLORS[p.slot].css, looks: netLooks() });
   phoneSend(p, { t: 'state', s: state, free: freeCars(), viewers: viewers().length });
   if (p.net) { phoneSend(p, netLobbyMsg()); if (state !== 'menu') netSendSetup(p); }
 }

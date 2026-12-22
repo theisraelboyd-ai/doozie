@@ -102,7 +102,7 @@ function voteFromPhone(p, m) {
   if (m.t === 'voteDone') { who.done = true; voteShowTv(); if ([...voteRun.phones.values()].every(x => x.done)) voteEnd(true); return; }
   const q = voteRun.qs.find(x => x.id === m.q); if (!q) return;
   const opt = q.opts.find(o => o.a === m.a); if (!opt) return;
-  devSaveVote(q.id, opt.a, { track: voteRun.track, who: p.slot >= 0 ? COLORS[p.slot].name : 'viewer ' + (p.viewerNo || '') });
+  devSaveVote(q.id, opt.a, { track: voteRun.track, who: p.slot >= 0 ? PAINTS[COLORS[p.slot].paint].id : 'viewer ' + (p.viewerNo || '') });
   who.n++; voteRun.taps++;
   tone(700 + who.n * 90, 0.06, 'triangle', 0.06);
   voteShowTv();

@@ -31,10 +31,9 @@ try {
   const lobby = await page.evaluate(() => {
     const S = window.__shunt.settings; S.slots = ['pad', 'keys', 'cpu', 'cpu']; S.padOf = [0, null, null, null]; window.__easy.cycleHelp(0, 1);
     const rows = [...document.querySelectorAll('#slots > .slot')].map(e => (e.querySelector('.st-help') || {}).textContent || '');
-    const one = S.helpOf[0]; const nx = document.querySelector('.help-next'); if (nx) nx.click();
-    const two = S.helpOf[0], slot = S.slots[0]; document.getElementById('btnPace').click();
+    const one = S.helpOf[0]; document.getElementById('btnPace').click();
     const pace = document.getElementById('optPace').textContent; document.getElementById('btnPace').click();
-    S.slots[0] = 'cpu'; window.__easy.cycleHelp(1, 1); return { rows, one, two, slot, pace, freed: S.helpOf[0], other: S.helpOf[1] };
+    S.slots[0] = 'cpu'; window.__easy.cycleHelp(1, 1); return { rows, one, pace, freed: S.helpOf[0], other: S.helpOf[1] };
   });
   check(/Easy/.test(lobby.rows[0]) && /Normal/.test(lobby.rows[1]) && !lobby.rows[2] && lobby.one === 'easy' && lobby.other === 'easy', 'Each player card has its own driving help, computer cards have none', lobby);
   check(lobby.pace === 'Relaxed', 'Race pace switches to Relaxed in Settings', lobby);

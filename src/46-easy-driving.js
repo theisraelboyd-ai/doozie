@@ -45,7 +45,8 @@ if (!settings.pace) settings.pace = 'normal'; // normal | relaxed
 const calmPace = () => settings.pace === 'relaxed' && !netClient;
 function helpFor(car) { return car && car.human && !netClient ? settings.helpOf[car.i] || 'normal' : 'normal'; }
 function helped(car) { return helpFor(car) !== 'normal'; }
-function helpLabel(i) { return HELP_NAMES[settings.helpOf[i]] || HELP_NAMES.normal; }
+// (the first lobby is drawn while the page loads, before the lines above have run, so this leans on none of them)
+function helpLabel(i) { return { easy: 'Easy', auto: 'Autopilot' }[(settings.helpOf || [])[i]] || 'Normal'; }
 function cycleHelp(i, dir = 1) {
   const k = Math.max(0, HELP_ORDER.indexOf(settings.helpOf[i])), id = settings.helpOf[i] = HELP_ORDER[(k + dir + HELP_ORDER.length) % HELP_ORDER.length];
   audio(); sfx('ui.move');
@@ -86,8 +87,8 @@ humanInput = function (car) {
   if (help === 'auto') {
     const lane = Math.abs(me.st) > 0.25 ? clampLane(rightOf(car.idx) * me.st * lim) : autoPickupLane(car);
     const it = helpDrive(car, lane);
-    // any button fires: each fresh press counts, even with another one held down (small hands hold the trigger)
-    const f = !!me.fire, g = Math.abs(me.thr) > 0.4, was = car.helpBtn || [false, false];
+    // any button fires: each fresh press counts, even with another one held down (small hands hold the trigger; the drift button is just another fire button here)
+    const f = !!(me.fire || me.drift), g = Math.abs(me.thr) > 0.4, was = car.helpBtn || [false, false];
     car.helpEdge = (f && !was[0]) || (g && !was[1]); car.helpBtn = [f, g];
     const behind = (leaderProg() - car.prog) * SPACING > 30;
     return { thr: it.thr, st: it.st, boost: !!me.boost || car.warn > 0.3 || behind, fire: f || g };
@@ -252,11 +253,18 @@ buildMenu = function () {
     const at = el.querySelector('.st-voice'); if (at) at.after(row); else el.appendChild(row);
   });
 };
-// Y on the pause screen changes your own help mid-match (in the lobby it is on the card: 11-ui.js / 11b-pad-menu.js)
-const helpBasePadMenu = padMenu;
-padMenu = function (i, p, now, hit) {
-  if (state === 'paused' && hit(3) && !now[4] && !now[5] && !netClient) { const own = padSlot(i); if (own >= 0) { cycleHelp(own, 1); return true; } }
-  return helpBasePadMenu.apply(this, arguments);
+// Y on the pause screen changes your own help mid-match, whoever holds the master controller (10c-players.js).
+// In the lobby it is the Driving line on the card.
+const helpBasePollPads = pollPads;
+pollPads = function () {
+  if (state === 'paused' && !netClient && !fbOpenNow && !fun.open && document.getElementById('pause').style.display === 'flex') {
+    const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < (ps ? ps.length : 0); i++) {
+      const p = ps[i]; if (!p || !p.connected || !pressed(p, 3) || (padPrev[i] || [])[3] || pressed(p, 4) || pressed(p, 5)) continue;
+      const own = padSlot(i); if (own >= 0) cycleHelp(own, 1);
+    }
+  }
+  return helpBasePollPads.apply(this, arguments);
 };
 {
   const css = document.createElement('style');

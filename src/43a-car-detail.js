@@ -38,7 +38,7 @@ const CD_RECT = { num: [0, 0, 256, 256], plate: [256, 0, 512, 112], drive: [256,
 const CD_NUM = [7, 22, 46, 88, 3, 64, 99, 5];
 const cdTex = new Map();
 function cdDraw(cv, color) {
-  const x = cv.getContext('2d'), ci = COLORS.findIndex(c => c.hex === color);
+  const x = cv.getContext('2d'), ci = PAINTS.findIndex(c => c.hex === color);
   const F = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
   x.clearRect(0, 0, 1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle';
   // race number in a white roundel

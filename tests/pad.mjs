@@ -43,7 +43,8 @@ try {
   await tap(15); // d-pad right
   let f = await focus();
   f === 'slot:1' ? pass('D-pad right moves the highlight to BLUE') : fail('D-pad right highlight is on ' + f);
-  let before = await S(); await tap(0); let after = await S();
+  // A opens the card on its Driver line; right points at the next driver, A takes it
+  let before = await S(); await tap(0); await tap(15); await tap(0); let after = await S();
   after.slots[1] !== before.slots[1] ? pass(`A on BLUE changes who drives it (${before.slots[1]} -> ${after.slots[1]})`) : fail('A on BLUE did nothing');
   before = after; await tap(5); after = await S();
   after.carOf[1] !== before.carOf[1] || after.slots[1] === 'off' ? pass('RB changes BLUE\'s car') : fail('RB did not change BLUE\'s car');
@@ -87,12 +88,13 @@ try {
   !after.drawer ? pass('B closes Settings') : fail('B did not close Settings');
   const stillIn = await page.evaluate(() => window.__shunt.settings.padOf.includes(0));
   stillIn ? pass('Closing Settings with B does not drop your car') : fail('B closing Settings also left the car');
-  // A on your own card opens the car picker: D-pad left / right flips cars, A closes it, and you keep your seat
+  // A on your own card opens it (name, colour, car...): on the Car line left / right flips cars, A closes it, and you keep your seat
   for (let k = 0; k < 5 && !/^slot:/.test((await focus()) || ''); k++) await tap(12);
   for (let k = 0; k < 4 && (await focus()) !== 'slot:0'; k++) await tap(14);
   before = await S(); await tap(0);
   const picking = await page.evaluate(() => !!document.querySelector('#slots > .slot.picking'));
   picking && (await S()).slots[0] === 'pad' ? pass('A on your own card opens the car picker') : fail('A on your own card did not open the car picker (focus ' + await focus() + ')');
+  for (let k = 0; k < 6 && (await page.evaluate(() => document.querySelector('.st-row.on').dataset.row)) !== 'car'; k++) await tap(13);
   await tap(15); after = await S();
   after.carOf[0] !== before.carOf[0] ? pass(`D-pad right in the car picker changes your car (${before.carOf[0]} -> ${after.carOf[0]})`) : fail('D-pad right in the car picker did nothing');
   await tap(0);
