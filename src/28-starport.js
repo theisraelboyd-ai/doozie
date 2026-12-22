@@ -38,6 +38,7 @@ TUNING.starport = {
   airRail: 1,        // 1 = in the air the road edge is a soft rail (no falling off mid-air), 0 = off
   aiBleed: 14,       // a computer car over top speed slows back to it at this many m/s per second (12-19: Hard cars ran away)
   maxFlight: 90,     // no take-off flies further than this, metres (keeps landings on the road at any Track fun Speed/Jumps; 0 = off)
+  slingLane: 5,      // round the halo jumps the tractor line holds each car in its lane, at most this far off the middle (m)
   jumpCut: 0,        // (0 = off: Quentin, 12-18, nobody can be knocked out round the U-bend, it's on autopilot) halo jump: a car that reaches the launch more than this many seconds after the leader did is lost in space (12-18: a distance cut was unfair: the leader on the tractor line pulls away at 80 m/s)
 };
 TUNING_RANGES.starport = {
@@ -47,7 +48,7 @@ TUNING_RANGES.starport = {
   swarmEvery: [3, 30, 0.5, 'Starport: seconds between shuttle swarms'], swarmSpeed: [15, 90, 1, 'Starport: shuttle speed'],
   swarmShove: [0, 30, 0.5, 'Starport: shuttle shove'], swarmWarn: [0.5, 5, 0.1, 'Starport: shuttle warning (s)'],
   dropTime: [0.3, 4, 0.1, 'Starport: crate drop time (s)'], speed: [0.8, 2, 0.05, 'Starport: speed (x normal)'], berm: [0, 10, 0.25, 'Starport: warp-turn berm height (m)'], padBoost: [1, 2, 0.05, 'Starport: boost pad speed (x top speed)'], padPlain: [1, 2, 0.05, 'Starport: plain boost strip speed (x top speed)'], bermPush: [0, 80, 1, 'Starport: berm push back in'], launchMin: [0, 40, 1, 'Starport: launch pad minimum speed'],
-  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], jumpCut: [0, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], aiBleed: [0, 60, 1, 'Starport: computer cars slow back to top speed'], airRail: [0, 1, 1, 'Starport: no falling off the edge mid-air'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
+  slingSpeed: [40, 140, 1, 'Starport: halo jump speed'], slingLand: [30, 90, 1, 'Starport: halo jump landing speed'], slingLane: [0, 7, 0.25, 'Starport: halo jump lanes (m off the middle)'], jumpCut: [0, 10, 0.1, 'Starport: halo jump cut-off behind leader (s)'], maxFlight: [0, 200, 5, 'Starport: longest jump (m)'], aiBleed: [0, 60, 1, 'Starport: computer cars slow back to top speed'], airRail: [0, 1, 1, 'Starport: no falling off the edge mid-air'], bend: [0, 1, 0.05, 'Starport: bend the world round the halo'],
 };
 const sp = { t: 0, haulerDir: 1, haulerWait: 0, hummed: false, swarmT: 4, swarmSide: 1, flown: false, drops: new Map(), prevGone: new Map(), prevState: '', lost: [], cut: [], kos: [] }; // lost: who dropped into which gap, for tests
 const spOn = () => !!(curTrack && curTrack.id === 'starport');
@@ -279,7 +280,10 @@ function starportTick(dt, t) {
   // over a docked ship, or flying a jump (Quentin, 12-17: a Ram boost over the halo jump, or flying over a
   // ship, popped the car: the camera can't keep a car that fast or that high in frame). They're judged
   // again the moment they land.
-  for (const c of cars) if (c.active && c.alive && !c.falling && (c.air || spJumpU(c.idx) >= 0 || spShipAt(c.pos.x, c.pos.z, c.idx) || spChasing(c))) c.off = Math.min(c.off || 0, -0.001);
+  for (const c of cars) if (c.active && c.alive && !c.falling && (c.air || spJumpU(c.idx) >= 0 || spShipAt(c.pos.x, c.pos.z, c.idx) || spChasing(c))) c.off = Math.min(c.off || 0, -0.1);
+  // (-0.1, not -0.001: the main loop adds this frame's time off screen before it judges, so a hair under 0 went
+  // over 0 and the too-far-back rule judged cars on the tractor line itself. 12-22: two of three cars that came
+  // into the Home jump together were knocked out on the line, off screen in the wide shot)
   // lost cars fall slowly in the low gravity, still spinning (the main loop pulls them down at normal gravity)
   for (const c of cars) if (c.active && c.falling) { c.vy += (30 - 9) * dt; c.mesh.group.rotation.z += dt * 2.5; }
 }
@@ -419,6 +423,7 @@ driveCar = function (car, inp, dt) {
     if (u >= 0 && car.alive && !car.falling) {
       if (!car.spSling) {
         car.spSling = true;
+        { const k = car.idx; car.spLane = (car.pos.x - P[k].x) * NRM[k].x + (car.pos.z - P[k].z) * NRM[k].z; } // the line keeps each car in the lane it came in on
         // the first car in (or the race leader) starts the clock; anyone launching more than jumpCut seconds later is lost
         const J = spJumpAt(car.idx).j;
         let lead = null; for (const o of activeCars()) if (o.alive && !o.falling && (!lead || o.prog > lead.prog)) lead = o;
@@ -431,8 +436,12 @@ driveCar = function (car, inp, dt) {
         let f = car.vel.x * tx + car.vel.y * tz, l = car.vel.x * nx + car.vel.y * nz;
         const want = u < 0.7 ? C.slingSpeed : C.slingSpeed + (C.slingLand - C.slingSpeed) * (u - 0.7) / 0.3;
         f += Math.max(-40 * dt, Math.min(60 * dt, want - f));
-        l = Math.max(-8, Math.min(8, l)) * Math.exp(-2 * dt);
         const lat = (car.pos.x - P[k].x) * nx + (car.pos.z - P[k].z) * nz, lim = ROAD_W - 1;
+        // held in its lane, well inside the edge (12-22: round the bend every car slid to the outside and rode the
+        // edge, all of them in one spot, bumping, and left the line there, flying on past the edge of the landing:
+        // three cars came round level and two died). Lanes ease in towards the middle for the landing.
+        const band = TUNING.starport.slingLane * (u < 0.75 ? 1 : 1 - 0.5 * (u - 0.75) / 0.25), lane = Math.max(-band, Math.min(band, car.spLane || 0));
+        l = Math.max(-8, Math.min(8, (lane - lat) * 4));
         if (Math.abs(lat) > lim) { const d = Math.sign(lat) * lim - lat; car.pos.x += nx * d; car.pos.z += nz * d; if (l * lat > 0) l = 0; }
         car.vel.x = tx * f + nx * l; car.vel.y = tz * f + nz * l;
         let dh = Math.atan2(tx, tz) - car.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); car.h += dh * Math.min(1, 6 * dt);
@@ -664,7 +673,7 @@ function spSweepCam(dt) {
     sh.g.position.set(sx, Fy + 50 + Math.sin(sp.t * 0.5) * 3, sz); sh.g.rotation.set(0, Math.atan2(-tz, tx), 0);
   }
   // everyone is in this shot: nobody is knocked out as off screen while it's up
-  if (e > 0.3 && !(typeof netClient !== 'undefined' && netClient)) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, -0.001);
+  if (e > 0.3 && !(typeof netClient !== 'undefined' && netClient)) for (const c of cars) if (c.alive) c.off = Math.min(c.off || 0, -0.1);
 }
 // The corkscrew with the plain chase camera (Quentin, 12-18: chase cam all race; the tunnel cam glitched): while
 // cars are in it the chase camera is drawn in towards the tube's axis, so it looks down the tube at them and never

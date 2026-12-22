@@ -38,7 +38,11 @@ function turboGeo() {
 // a see-through copy of the car, sharing its shapes (no lights, one plain see-through paint)
 // (each copy keeps its own paint for good, so a track's shader hooks, like Starport's world bend, take hold once)
 function turboGhost(car, fx, i) {
-  const g = car.mesh.group.clone(true);
+  // clone the car's shape without its userData: three's clone deep-copies userData through JSON, and the car
+  // group keeps its parts there (body, wheels, styled kit), which serialised to ~20 MB, textures and all, per copy.
+  // 4 cars x 3 copies on Starport's launch strips froze the game for seconds (Quentin, 12-22)
+  const keep = []; car.mesh.group.traverse(o => { if (o.userData && Object.keys(o.userData).length) { keep.push([o, o.userData]); o.userData = {}; } });
+  let g; try { g = car.mesh.group.clone(true); } finally { for (const [o, u] of keep) o.userData = u; }
   const m = fx.gMats[i] || (fx.gMats[i] = new T.MeshBasicMaterial({ color: car.color && car.color.hex != null ? car.color.hex : 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
   const drop = [];
   g.traverse(o => { if (o.isLight) drop.push(o); else if (o.isMesh) { o.material = m; o.castShadow = o.receiveShadow = false; o.frustumCulled = false; } else if (o.material) drop.push(o); });
