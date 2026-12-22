@@ -294,7 +294,7 @@ function devBar() {
 function liveSettingsButtons() {
   const near = document.getElementById('btnLiveQr'); if (!near || document.getElementById('btnUpdate')) return;
   const mk = (id, label, fn) => { const b = document.createElement('button'); b.className = 'opt'; b.id = id; b.innerHTML = label + '<b></b>'; b.onclick = fn; near.after(b); return b; };
-  mk('btnFull', 'Full screen', () => { if (document.fullscreenElement) { fsWanted = false; document.exitFullscreen().catch(() => {}); } else { fsWanted = true; fsGrab(); } setTimeout(liveSettingsLabels, 300); });
+  mk('btnFull', 'Full screen', () => { if (document.fullscreenElement) { fsWanted = false; document.exitFullscreen().catch(() => {}); } else { fsWanted = true; fsGrab(true); } setTimeout(liveSettingsLabels, 300); });
   mk('btnUpdate', 'Update the game', () => { if (devNewer) devLoadNewest(); else { toast('Checking for a newer build…'); devCheckNewer().then(() => { if (!devNewer) toast(`B${BUILD.n} is the newest build`); else devLoadNewest(); liveSettingsLabels(); }); } });
   liveSettingsLabels();
 }
@@ -305,14 +305,14 @@ function liveSettingsLabels() {
   f.querySelector('b').textContent = document.fullscreenElement ? 'On' : 'Off';
 }
 let fsWanted = true;
-function fsGrab() {
+function fsGrab(say) {
   if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(liveSettingsLabels).catch(() => {});
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(liveSettingsLabels).catch(() => { if (say) toast('Press any key or click the mouse to go full screen'); }); // (browsers don't allow it from a gamepad)
 }
 if (!IS_DEV && !JOIN_CODE) {
   liveSettingsButtons();
   fsGrab(); // allowed straight away in some installed-app setups; otherwise the first press does it
-  for (const ev of ['keydown', 'pointerdown', 'click']) addEventListener(ev, () => { if (fsWanted) fsGrab(); }, true);
+  for (const ev of ['keydown', 'pointerdown', 'click']) addEventListener(ev, e => { if (fsWanted && !(e.target && e.target.closest && e.target.closest('#btnFull'))) fsGrab(); }, true); // (the Settings button does its own switching)
   document.addEventListener('fullscreenchange', liveSettingsLabels);
   setInterval(devCheckNewer, 60000); setTimeout(devCheckNewer, 4000);
   setInterval(liveSettingsLabels, 5000);
