@@ -15,6 +15,12 @@ TUNING.berm = {
   half: 7,        // half the deck's width (m), the same as the roofs it carries on from
   off: 23,        // how far outside the road's centre line it runs round the corner (m)
   bank: 0.26,     // the bank across the deck (rise per metre, outer side up)
+  // (Quentin 12-22: "the cars get stuck into the corner on the very far edge of the curve. So it needs to be really
+  // bermed so that the cars can actually ride up the side and then back down") the outside curls up like a skate
+  // ramp: cars ride up it and the slope rolls them back down onto the deck, without losing speed
+  lip: 2.4,       // how high the curled-up outside edge rises over the bank (m)
+  lipW: 3.6,      // ... over this much of the deck's width (m)
+  pull: 1,        // how strongly the slope rolls you back down (x gravity)
   boost: 1.3,     // on the deck, heading along it: pushed up to this much of top speed
   boostTime: 1,   // seconds the boost lasts after you leave the deck
   hold: 6,        // how hard the bank holds you to the curve (sideways slide damping per second)
@@ -28,6 +34,7 @@ TUNING.berm = {
 TUNING_RANGES.berm = {
   on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 8, 0.1, 'Berm: bank grip'],
   steer: [0, 4, 0.1, 'Berm: steer along the curve'], bank: [0, 0.5, 0.01, 'Berm: bank'],
+  lip: [0, 5, 0.1, 'Berm: curled-up outside edge (m)'], pull: [0, 3, 0.05, 'Berm: slope rolls you back down'],
   cam: [0, 1, 1, 'Berm: high camera through the U-turn'], camUp: [30, 160, 1, 'Berm: high camera height (m)'],
   camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'], camOut: [0.2, 4, 0.1, 'Berm: high camera swing back speed'], camLeave: [0, 120, 5, 'Berm: swings back once the leader is this far past the corner (m)'],
 };
@@ -97,8 +104,13 @@ function bermAt(x, z) {
   const uc = Math.max(0, Math.min(1, u)), cx = X[i] + (X[i + 1] - X[i]) * uc, cz = Z[i] + (Z[i + 1] - Z[i]) * uc;
   const ox = b.OX[i] + (b.OX[i + 1] - b.OX[i]) * uc, oz = b.OZ[i] + (b.OZ[i + 1] - b.OZ[i]) * uc, lo = (x - cx) * ox + (z - cz) * oz;
   if (Math.abs(lo) > TUNING.berm.half + 8) return null;
-  const bank = b.B[i] + (b.B[i + 1] - b.B[i]) * uc;
-  return { i, u: uc, lo, s: b.S[i] + seg * uc, y: b.Y[i] + (b.Y[i + 1] - b.Y[i]) * uc + bank * lo, ox, oz };
+  const bank = b.B[i] + (b.B[i + 1] - b.B[i]) * uc, ek = TUNING.berm.bank > 0 ? bank / TUNING.berm.bank : 0, L = bermLip(lo, ek);
+  return { i, u: uc, lo, s: b.S[i] + seg * uc, y: b.Y[i] + (b.Y[i + 1] - b.Y[i]) * uc + bank * lo + L[0], ox, oz, slope: bank + L[1] };
+}
+// the curled-up outside edge at lo across (k: 0..1, it eases in and out with the bank): [height, slope]
+function bermLip(lo, k) {
+  const C = TUNING.berm, a = C.half - C.lipW; if (lo <= a || !(k > 0) || !(C.lip > 0)) return [0, 0];
+  const u = Math.min(1, (lo - a) / C.lipW); return [C.lip * k * u * u, 2 * C.lip * k * u / C.lipW];
 }
 // is the deck the ground for whatever asks about (x, z)? A car: if it's up on the deck. Anything else
 // (shots, pickups, the chopper): where the deck isn't over the road.
@@ -147,7 +159,7 @@ function bermBuild() {
   const postM = new T.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.9 });
   const boardM = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, map: bermBoardTex(), emissive: 0xffffff, emissiveMap: bermBoardTex(), emissiveIntensity: 0.18 });
   const trimM = new T.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.5 });
-  const pt = (i, lo, dy = 0) => [b.X[i] + b.OX[i] * lo, b.Y[i] + b.B[i] * lo + dy, b.Z[i] + b.OZ[i] * lo];
+  const pt = (i, lo, dy = 0) => [b.X[i] + b.OX[i] * lo, b.Y[i] + b.B[i] * lo + bermLip(Math.min(lo, hw), C.bank > 0 ? b.B[i] / C.bank : 0)[0] + dy, b.Z[i] + b.OZ[i] * lo];
   // a strip along the deck through cross-section points [lo, dy] (u across them, v along in metres / vScale)
   const strip = (cols, mat, vScale, uOf, cast = true) => {
     const pos = [], uv = [], idx = [], m = cols.length;
@@ -160,7 +172,7 @@ function bermBuild() {
     const o = new T.Mesh(g, mat); o.castShadow = cast; o.receiveShadow = true; trackGroup.add(o); return o;
   };
   // the deck (planks along it), its edges and fascia boards
-  strip([[-hw, 0.02], [-hw / 2, 0.02], [0, 0.02], [hw / 2, 0.02], [hw, 0.02]], deckM, 8);
+  { const a = hw - C.lipW; strip([[-hw, 0.02], [-hw / 2, 0.02], [0, 0.02], [a, 0.02], [a + C.lipW * 0.25, 0.02], [a + C.lipW * 0.5, 0.02], [a + C.lipW * 0.75, 0.02], [hw, 0.02]], deckM, 8); }
   strip([[-hw, 0.02], [-hw, -1.1], [-hw + 0.3, -1.1]], darkM, 8);
   // the inside rail: posts and a top rail, where the deck stands up off the ground
   const railH = i => (b.Y[i] - b.RY[i] > 1.5 ? 1 : 0) * Math.min(1, (b.Y[i] - b.RY[i] - 1.5) / 1.5 + 0.3);
@@ -262,16 +274,20 @@ edgeCheck = function (car, dt) {
         const vn = -(car.vel.x * at.ox + car.vel.y * at.oz);
         if (vn > 0) { car.vel.x += at.ox * vn * 1.3; car.vel.y += at.oz * vn * 1.3; if (vn > 6) { noise(0.1, 0.12, 400); rumble(car, 0.35, 0.3, 90); } }
       }
-      if (car.bmUp && at.lo > C.half - 0.8) {
-        const push = at.lo - (C.half - 0.8); car.pos.x -= at.ox * push; car.pos.z -= at.oz * push;
-        const vn = car.vel.x * at.ox + car.vel.y * at.oz;
-        if (vn > 0) { car.vel.x -= at.ox * vn * 1.3; car.vel.y -= at.oz * vn * 1.3; if (vn > 6) { noise(0.1, 0.12, 400); rumble(car, 0.35, 0.3, 90); } }
-      }
+      if (car.bmUp && at.lo > C.half - 0.8) bermWall(car, at, dt);
       return;
     }
   }
   bmBaseEdgeCheck(car, dt);
 };
+// up the curl against the billboard: slide along it and roll back in, never stuck there
+function bermWall(car, at, dt) {
+  const push = at.lo - (TUNING.berm.half - 0.8); car.pos.x -= at.ox * push; car.pos.z -= at.oz * push;
+  const vn = car.vel.x * at.ox + car.vel.y * at.oz;
+  if (vn > -3) { car.vel.x -= at.ox * (vn + 3); car.vel.y -= at.oz * (vn + 3); if (vn > 8) { noise(0.1, 0.1, 400); rumble(car, 0.25, 0.25, 90); } }
+  const tx = BBERM.TX[at.i], tz = BBERM.TZ[at.i];
+  if (Math.sin(car.h) * tx + Math.cos(car.h) * tz > -0.3) { let d = Math.atan2(tx, tz) - car.h; d = Math.atan2(Math.sin(d), Math.cos(d)); car.h += d * Math.min(1, dt * 6); }
+}
 // the turbo, and the bank holding you to the curve
 const bmBaseDriveCar = driveCar;
 driveCar = function (car, inp, dt) {
@@ -288,11 +304,17 @@ driveCar = function (car, inp, dt) {
       car.bmBoost = C.boostTime;
     }
   }
-  let res;
+  let res; const px = car.pos.x, pz = car.pos.z, atW = at || (BBERM.n && car.alive && car.bmUp ? bermAt(px, pz) : null);
   if (car.bmBoost > 0) {
     car.bmBoost -= dt; const t0 = F.topSpeed; F.topSpeed *= 1 + (C.boost - 1) * Math.min(1, car.bmBoost / 0.5);
     try { res = bmBaseDriveCar(car, inp, dt); } finally { F.topSpeed = t0; }
   } else res = bmBaseDriveCar(car, inp, dt);
+  // (a slow frame moves a car several metres: it never gets through the billboard between two checks)
+  if (atW && Math.abs(atW.lo) <= C.half && car.alive) { const a2 = bermAt(car.pos.x, car.pos.z); if ((!a2 && atW.s < BBERM.len - 3) || (a2 && a2.lo > C.half - 0.8)) { if (!a2 || a2.lo > C.half + 0.5) { car.pos.x = px; car.pos.z = pz; } const a3 = bermAt(car.pos.x, car.pos.z) || atW; if (a3.lo > C.half - 0.8) bermWall(car, a3, dt); } }
+  if (at && car.alive && fw > -0.3) { // the slope rolls you back down off the curl
+    const g = F.gravity * C.pull * Math.max(0, at.slope) * dt; car.vel.x -= at.ox * g; car.vel.y -= at.oz * g;
+  }
+  if (at && car.alive && fw > -0.3 && fw <= 0.3) { let d = Math.atan2(BBERM.TX[at.i], BBERM.TZ[at.i]) - car.h; d = Math.atan2(Math.sin(d), Math.cos(d)); car.h += d * Math.min(1, dt * C.steer); } // (pointing at the wall: turned back along it)
   if (at && fw > 0.3 && car.alive) {
     const tx = BBERM.TX[at.i], tz = BBERM.TZ[at.i], vl = car.vel.x * at.ox + car.vel.y * at.oz, keep = Math.exp(-dt * C.hold), cap = F.topSpeed * C.boost * 1.15;
     let vf = car.vel.x * tx + car.vel.y * tz; if (vf > cap) vf = cap + (vf - cap) * Math.exp(-dt * 3); // (a boost on top of the turbo: eased back, the curve isn't for rockets)
