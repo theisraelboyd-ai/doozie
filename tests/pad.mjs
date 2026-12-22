@@ -22,6 +22,11 @@ try {
   await page.evaluate(() => { window.__shunt.settings.slots = ['cpu', 'cpu', 'cpu', 'cpu']; window.__shunt.settings.padOf = [null, null, null, null]; window.__shunt.settings.gfx = 'low'; });
   const tap = async i => { await page.evaluate(i => window.__padSet(i, 1), i); await page.waitForTimeout(250); await page.evaluate(i => window.__padSet(i, 0), i); await page.waitForTimeout(250); };
 
+  // the menu stalls for seconds at a time while it gets the track and weapons ready (software graphics): a quarter-second
+  // tap can fall inside a stall and never be seen, so wait for 6 s without one
+  await page.evaluate(() => { let l = performance.now(); window.__calm = l; const f = () => { const t = performance.now(); if (t - l > 400) window.__calm = t; l = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await waitFor(page, () => performance.now() - window.__calm > 6000, null, 90000, 'the menu never settled');
+
   await tap(0);
   const joined = await page.evaluate(() => window.__shunt.settings.slots[0] === 'pad' && window.__shunt.settings.padOf[0] === 0);
   joined ? pass('A on the lobby joins the controller as RED') : fail('A on the lobby did not join a car');
