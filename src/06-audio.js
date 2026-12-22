@@ -203,6 +203,10 @@ const SFX = {
     const th = aEnv(aG(o), t, 0.003, 0.8 * k, 0.45); aO('sine', 110, t, 0.5, th).frequency.exponentialRampToValueAtTime(36, t + 0.4);
     const tw = aEnv(aG(o), t, 0.002, 0.18 * k, 0.5); const s = aO('triangle', 180, t, 0.55, aF('lowpass', 2000, 4, tw)); s.frequency.exponentialRampToValueAtTime(70, t + 0.45); aLfo(28, t, 0.55, s.frequency, 25);
     const w = aEnv(aG(o), t, 0.04, 0.45 * k, 1.1); const bp = aF('bandpass', 300, 1.1, w); aSlide(bp.frequency, 250, 3200, t, 0.5); aN(t, 1.3, bp);
+    // the long rising hum: for each person's car and for the first car into the jump only (12-22: four cars' hums,
+    // each with a swept, wobbling filter, on top of the big swell, made the sound stutter round the U-turns on the K16)
+    if (at && !at.human && actx.currentTime - haloHumT < 3) return;
+    if (!(at && at.human)) haloHumT = actx.currentTime;
     const hum = aG(o, 0.0001); hum.gain.setValueAtTime(0.0001, t + 0.1); hum.gain.exponentialRampToValueAtTime(0.06 * k, t + Math.min(1.5, T * 0.3)); hum.gain.exponentialRampToValueAtTime(0.14 * k, t + T); hum.gain.exponentialRampToValueAtTime(0.0001, t + T + 0.6);
     const lp = aF('lowpass', 900, 2, hum); for (const [f, d] of [[110, 1], [165, 1.004], [220, 0.997]]) { const h = aO('sawtooth', f * d, t + 0.1, T + 0.7, aG(lp, 0.35)); h.frequency.setValueAtTime(f * d, t + 0.1); h.frequency.exponentialRampToValueAtTime(f * d * 2, t + T); }
     lp.frequency.setValueAtTime(500, t + 0.1); lp.frequency.exponentialRampToValueAtTime(2600, t + T); aLfo(5, t + 0.1, T + 0.7, lp.frequency, 250);
@@ -296,7 +300,7 @@ const SFX = {
 };
 // Starport halo jump: the whole room swells for the flight. A low drone and a choir of saws climb from a dark
 // cluster into one huge open chord, timpani roll underneath, and it lands on a sub drop, a cymbal and a final bell.
-let haloSwellT = -99;
+let haloSwellT = -99, haloHumT = -99;
 // seconds from launch to touchdown for a car starting the halo jump: the tractor line holds slingSpeed for the
 // first 70% of the jump, then eases to slingLand (src/28-starport.js), so the peak lands with the car (Quentin 12-17: "slight delay")
 function haloFlight(car) {
@@ -322,10 +326,10 @@ function haloSwell(t, o0, D = 7.6) {
   const target = [33, 45, 52, 57, 61, 64, 69, 73, 76, 81, 85, 88];
   target.forEach((n, i) => {
     const end = midi(n), start = midi(50 + (i * 7) % 12 - 6);
-    for (const d of [0.995, 1.005]) {
-      const v = aO('sawtooth', start * d, t, D + 4.6, aG(lp, n < 50 ? 0.22 : 0.12)), f = v.frequency;
+    // one voice per note, alternately a hair sharp and flat, no vibrato (12-22: 24 voices + 24 vibratos stuttered on the K16)
+    { const d = i % 2 ? 1.005 : 0.995;
+      const v = aO('sawtooth', start * d, t, D + 4.6, aG(lp, n < 50 ? 0.3 : 0.17)), f = v.frequency;
       f.setValueAtTime(start * d, t); f.setValueAtTime(start * d, t + Math.min(1.2, D * 0.15)); f.exponentialRampToValueAtTime(end * d, t + D - 0.4);
-      aLfo(4 + Math.random() * 2, t, D + 4.6, f, end * 0.004);
     }
   });
   // timpani roll swelling under it
