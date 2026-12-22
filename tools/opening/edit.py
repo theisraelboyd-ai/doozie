@@ -48,6 +48,9 @@ B = lambda n_, beats=0: at[n_] + beats * BEAT
 snd = [
     (f'{FX}/ship.flyby-1.mp3', 0.5, 0.35, ''), (f'{SN}/engines-hard.wav', 0.6, 0.07, 'lowpass=f=900,atrim=0:11,afade=in:d=1.5,afade=out:st=9.6:d=1.4,'), (f'{SN}/engines-idle.wav', B('b-grid', -0.8), 0.30, 'atrim=0:2.7,afade=in:d=0.5,afade=out:st=2.45:d=0.25,'),
     (f'{FX}/volcano.erupt-2.mp3', B('a5-volcano'), 0.16, 'lowpass=f=1200,'),
+    # the dragon's roar and the beat of its wings
+    (f'{FX}/volcano.erupt-1.mp3', B('a3-thistle', 1.2), 0.2, 'atrim=0:2,asetrate=36000,aresample=48000,lowpass=f=1500,afade=in:d=0.15,afade=out:st=1.0:d=0.6,'),
+    *[(f'{FX}/tsunami.hit-1.mp3', at['a3-thistle'] + w, 0.16, 'atrim=0:0.6,lowpass=f=500,afade=in:d=0.2,afade=out:st=0.3:d=0.3,') for w in (0.35, 1.7)],
     # the hush: two revs, then three-two-one on the beat
     (f'{SN}/engines-hard.wav', B('b-grid', 0.35), 0.42, 'atrim=0:0.55,asetrate=39000,aresample=48000,afade=in:d=0.12,afade=out:st=0.25:d=0.38,'),
     (f'{SN}/engines-hard.wav', B('b-grid', 1.9), 0.55, 'atrim=1:1.8,asetpts=PTS-STARTPTS,asetrate=47000,aresample=48000,afade=in:d=0.15,afade=out:st=0.4:d=0.35,'),
