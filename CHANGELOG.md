@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B262 · 2026-12-22 · Mario Kart style drifting (hold LB / DRIFT on a phone, sparks blue-orange-pink, let go for a boost); driving help per player (Normal, Easy, Autopilot); one master controller runs the menu, others queue; names + 10 car colours from the pad, names over the cars; Autopilot knockout rounds end after 2 min
 - B261 · 2026-12-22 · Levels behind the menu get ready in the background, so the menu no longer freezes and races load faster
 - B260 · 2026-12-22 · Sunfall Dunes: the pyramid's homing missile hangs over the summit jump and swaps for whatever you hold
 - B259 · 2026-12-22 · No knock-out cascade: once every player is out the round goes to the leader in one go; cars close to the leader are never knocked out, on every track
