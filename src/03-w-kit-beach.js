@@ -553,9 +553,16 @@ KITS.beach = function (def) {
   mesh(new T.ConeGeometry(1.9, 1.8, 12), mat(0xe53935), 0, 21.5, 0, lhG);
   }
   BEACH.lighthouse = { g: lhG, x: hp.x, y: hy, z: hp.z, k: hk };
-  const beam = new T.Mesh(new T.CylinderGeometry(0.4, 5, 60, 12, 1, true), new T.MeshBasicMaterial({ color: 0xfff8c4, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide, fog: false }));
-  beam.geometry.translate(0, 30, 0); beam.geometry.rotateZ(-Math.PI / 2);
-  const beamG = new T.Group(); beamG.position.set(hp.x, hy + 19.5, hp.z); beamG.add(beam); beamG.userData.dynamic = true; beamG.userData.detail = true; addTo(beamG);
+  // (Quentin 12-22: "the lighthouse beam... looks like a giant cone") a soft shaft of light: bright at the lamp,
+  // fading out along its length, its edges melting away (no hard cone outline), with a glow round the lamp
+  const beamG = new T.Group(); beamG.position.set(hp.x, hy + 19.5, hp.z); beamG.userData.dynamic = true; beamG.userData.detail = true; addTo(beamG);
+  for (const [r0, r1, len, k] of [[0.7, 6.5, 95, 0.5], [0.35, 2.2, 70, 0.9]]) { // the wide haze and a brighter core
+    const geo = new T.CylinderGeometry(r1, r0, len, 32, 1, true); geo.translate(0, len / 2, 0); geo.rotateZ(-Math.PI / 2);
+    const beam = new T.Mesh(geo, beachBeamMat(k)); beam.renderOrder = 4; beam.frustumCulled = false; beamG.add(beam);
+  }
+  { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.25, 'rgba(255,240,170,0.55)'); g.addColorStop(1, 'rgba(255,230,150,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    const glow = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(cv), blending: T.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); glow.scale.set(9, 9, 1); glow.renderOrder = 4; beamG.add(glow); }
   BEACH.beam = beamG;
 
   // the seaside town on the land to the west, and a few houses inland: colourful, kept off the road
@@ -813,6 +820,15 @@ function beachTick(dt, t) {
     const lp = k.line.geometry.attributes.position; lp.setXYZ(0, k.ax, k.ay, k.az); lp.setXYZ(1, x, y - 1.5, z); lp.needsUpdate = true;
   }
   if (B.clouds) B.clouds.rotation.y = t * 0.004;
+}
+// the lighthouse beam's soft light: brightest at the lamp, fading along it (uv.y, 0 at the lamp), and fading where
+// you see the cone side-on at its edges, so there's never a hard outline; a faint drift of dust along it
+function beachBeamMat(k) {
+  return new T.ShaderMaterial({
+    uniforms: { uK: { value: k }, uT: { value: 0 } }, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false,
+    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uK; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float along = vUv.y; float face = abs(dot(normalize(vN), normalize(vV))); float soft = pow(face, 1.5); float fade = pow(1.0 - along, 1.3) * smoothstep(0.0, 0.03, along); float dust = 0.85 + 0.15 * sin(along * 60.0 + vUv.x * 25.0); gl_FragColor = vec4(vec3(1.0, 0.96, 0.78) * soft * fade * dust * 0.85 * uK, 1.0); }',
+  });
 }
 window.__beach = BEACH; // for tests and the track preview tool
 window.__beachDef = null;
