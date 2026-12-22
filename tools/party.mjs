@@ -44,7 +44,8 @@ try {
   for (const track of tracks) for (const mode of modes) {
     n++; await tv.evaluate(({ track, mode }) => Object.assign(window.__shunt.settings, { track, mode, target: 1, skill: 0 }), { track, mode });
     await ann.evaluate(() => document.getElementById('pc-start').click()); // a phone starts the match
-    await waitFor(tv, () => window.__shunt.state === 'race', null, 150000, `${track}/${mode}: the phone's START never got a race going`);
+    await waitFor(tv, () => window.__shunt.state === 'race', null, 150000, `${track}/${mode}: the phone's START never got a race going`).catch(async e => { // say where it stuck
+      throw new Error(e.message + ' ' + JSON.stringify(await tv.evaluate(() => { const S = window.__shunt, W = window.__warm; return { errs: window.__soak.errs, music: (document.getElementById('musicLoading') || {}).textContent, s: S.state, tr: S.trackId, slots: S.settings.slots, stateT: S.stateT, warm: W && { ready: W.WARM.ready, compiled: W.WARM.compiled, left: W.WARM.left, menuBusy: W.MENUW.busy }, last: W && W.last, phones: [...window.__phones.values()].map(p => [p.name, p.slot, !!p.conn]) }; }))); });
     await waitFor(lap, () => window.__net.client && window.__net.client.live && window.__net.client.snap && window.__net.client.snap.s === 'race', null, 60000, `${track}/${mode}: the laptop never saw the race`);
     pass(`Match ${n} (${track}, ${mode}) starts from a phone, laptop sees it`);
     await viv.evaluate(() => document.querySelectorAll('.pc-power,.pc-cheer').forEach(b => b.click()));

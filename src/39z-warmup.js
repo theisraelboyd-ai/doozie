@@ -321,10 +321,11 @@ setInterval(() => {
 let warmPreBusy = false;
 const warmBaseStart = startMatch;
 startMatch = function () {
+  if (warmPreBusy) return; // already on its way: a second START must not start the match twice
   const args = arguments, self = this;
   const def = settings.track !== 'random' && TRACKS.find(t => t.id === settings.track);
   const rebuild = def && (!curTrack || curTrack.id !== def.id || (curTrack.stale && curTrack.stale()));
-  if (!TUNING.warm.on || netClient || !rebuild || warmPreBusy || (state !== 'menu' && state !== 'matchEnd')) return warmBaseStart.apply(self, args);
+  if (!TUNING.warm.on || netClient || !rebuild || (state !== 'menu' && state !== 'matchEnd')) return warmBaseStart.apply(self, args);
   warmPreBusy = true; warmPanel(def, null);
   requestAnimationFrame(() => requestAnimationFrame(() => { warmPreBusy = false; try { warmBaseStart.apply(self, args); } finally { if (!WARM.busy && WARM.el) WARM.el.style.display = 'none'; } }));
 };
