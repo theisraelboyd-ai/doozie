@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B245 · 2026-12-22 · Vehicles and weapons polish (drivers, windows, numbers, monster flames, smooth horse, comic hit words, hex shield, no white glare on Fancy); game page loads faster
 - B244 · 2026-12-22 · Race camera keeps the cars in view on every track (under gates, through the hollow log, round the lighthouse); warm-up prepares more surfaces; opening film when the game opens (any button skips)
 - B243 · 2026-12-22 · Round ends in seconds once every real player is out; Magical Forest no longer pauses at nightfall; Back button can't freeze the live game; Dunes pyramid AI fix; Beach cliffs; more graphics clean-up between matches
 - B242 · 2026-12-21 · Hold the Flag works on hilly tracks; a phone that joins mid-race drives in the next match; leftover weapon props cleared between matches

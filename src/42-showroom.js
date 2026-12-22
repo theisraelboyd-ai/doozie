@@ -23,10 +23,10 @@ const SR_WEAPONS = [
   { id: 'mortar', tg: [[22, 0], [27, -4], [32, 4]], fire: [1.2, 2.2, 3.2], len: 7.5, cam: [9, 8, 8, 15], look: 'Three shells lob high, a red target fills up where each will land' },
   { id: 'drum', tg: [[-14, 0], [-18, -3.5], [-18, 3.5]], thr: [0, 0.25], fire: [1], len: 7, cam: [-8, 9, 6, -8], look: 'A drum rolls out the back with its fuse fizzing and beeping, then a big bang' },
   { id: 'oil', tg: [[-11, 0], [-15, -3], [-15, 3]], thr: [0.35, 0.45], fire: [0.7], len: 6, cam: [1, -11, 6, -8], look: 'A glossy slick splashes out behind; cars that hit it spin and smear black' },
-  { id: 'mine', tg: [[-12, 0], [-16, -3.5], [-16, 3.5]], thr: [0.38, 0.42], fire: [0.6, 1.3], len: 6.5, cam: [1, 11, 6, -8], look: 'Spikes pop out as it arms, a red radar ping that blinks faster as cars get near' },
+  { id: 'mine', blind: true, tg: [[-20, 0], [-25, 0.5], [-24, 3.5]], thr: [0.38, 0.42], fire: [0.6, 1.3], len: 6.5, cam: [0, 14, 7, -13], look: 'Spikes pop out as it arms, a red radar ping that blinks faster as cars get near' },
   { id: 'shock', tg: [[7, 0], [0, -7], [0, 7], [-7, 0]], fire: [1.4], len: 4.5, cam: [11, 6, 9, 0], look: 'A blue ring bursts out and throws every car near RED away' },
   { id: 'shield', tg: [[-22, 0], [-29, -2], [-36, 2]], thr: [0, 1], fire: [0.5], len: 7, cam: [-10, 8, 5.5, -9], look: 'A glassy bubble with a rim of light; cars that drive into RED bounce off' },
-  { id: 'ram', tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
+  { id: 'ram', blind: true, tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
   { id: 'punch', tg: [[0, 3.8], [0.5, -3.8], [30, 0]], thr: [0.35, 0.35], fire: [1.2, 2.4], len: 4.5, cam: [9, 0.01, 6.5, 2], look: 'A boxing glove on a spring shoves the car alongside, both sides' },
   { id: 'swarm', tg: [[26, -6], [32, 6], [38, 0]], thr: [0, 0.3], fire: [1.4], len: 7, cam: [10, 5, 6.5, 16], look: 'Four little missiles fan out, each one locks on to a car' },
   // each funny vehicle's own weapon, shown on that vehicle (veh)
@@ -104,7 +104,7 @@ function srInput(c, dt, base) {
   }
   const w = srWeapon(), thr = w.thr || [0, 0];
   out.thr = c === cars[0] ? thr[0] : (c.i <= w.tg.length ? thr[1] : 0);
-  if (!out.thr) out.st = 0;
+  if (!out.thr || (w.blind && S.t < 2.5)) out.st = 0; // blind: straight on at first (they'd steer round a mine, and RED round the cars it should ram)
   return out;
 }
 // the tour itself: timers, firing, moving on

@@ -1106,8 +1106,8 @@ function useItem(car, opts) {
     }
     case 'drum': addShot('drum', car, { speed: -6, life: 7, vx: -f.x, vz: -f.z }); tone(200, 0.2, 'square', 0.05); break;
     case 'shock':
-      burst(car.pos.x, 1, car.pos.z, 0x80d8ff, 40, 16, 3, 0.6); noise(0.4, 0.35, 900); tone(160, 0.5, 'sine', 0.12, -100);
-      for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 16 && d > 0.1) shove(o, dx / d, dz / d, 26 * (1 - d / 20), 3, 0.2); }
+      burst(car.pos.x, carY(car) + 1, car.pos.z, 0x80d8ff, 40, 16, 3, 0.6); noise(0.4, 0.35, 900); tone(160, 0.5, 'sine', 0.12, -100);
+      for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 16 && d > 0.1 && sameLevel(o, carY(car))) shove(o, dx / d, dz / d, 26 * (1 - d / 20), 3, 0.2); }
       break;
     case 'shield':
       car.shield = 8;

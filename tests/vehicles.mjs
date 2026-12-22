@@ -41,15 +41,16 @@ try {
   const hk = await page.evaluate(async () => {
     const V = window.__vehicles, s = window.__shunt, h = s.cars[3], o = s.cars[0], fr = n => new Promise(r => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
     const fx = Math.sin(h.h), fz = Math.cos(h.h);
-    o.pos.x = h.pos.x - fx * 9; o.pos.z = h.pos.z - fz * 9; o.vel.x = o.vel.y = 0; o.y = h.y; o.alive = true;
-    V.use(3, 'kick'); const v = Math.hypot(o.vel.x, o.vel.y);
+    o.pos.x = h.pos.x - fx * 9; o.pos.z = h.pos.z - fz * 9; o.vel.x = o.vel.y = 0; o.y = h.y; o.alive = true; o._hwT = undefined;
+    V.use(3, 'kick'); const v = Math.hypot(o.vel.x, o.vel.y), word = o._hwT !== undefined;
     await fr(20); V.sideways(3, 0); await fr(2); const on = V.horse(3);
     V.sideways(3, 14); await fr(2); const off = V.horse(3);
     // with weapons switched off nothing resets the speed multiplier each frame: it must not snowball
     s.settings.weapons = false; V.sideways(3, 0); await fr(30); const offW = V.horse(3); s.settings.weapons = true;
-    return { v, on, off, offW };
+    return { v, on, off, offW, word };
   });
   if (hk.v > 8) pass(`Buck kick sends a car behind flying (${hk.v.toFixed(1)} m/s)`); else fail('Buck kick missed a car 9 m behind: ' + JSON.stringify(hk));
+  if (hk.word) pass('The kicked car gets a comic word over it'); else fail('No comic word on the kicked car');
   if (hk.off.off && !hk.on.off && hk.off.top > hk.on.top * 1.1) pass(`The horse goes faster off the road (top ${hk.off.top.toFixed(1)} vs ${hk.on.top.toFixed(1)} m/s)`); else fail('Horse speeds: ' + JSON.stringify(hk));
   if (Math.abs(hk.offW.top - hk.on.top) < 0.5) pass('Horse speed stays put with weapons off'); else fail('Horse speed snowballs with weapons off: ' + JSON.stringify(hk));
   // pickups: a vehicle sometimes gets its own weapon, other cars never do
