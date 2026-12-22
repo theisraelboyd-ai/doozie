@@ -355,7 +355,7 @@ function forestDetailBuild() {
   // --- Great Oak Bend: lanterns hanging from the three root arches ---
   { const s = sec('Great Oak Bend'), len = s.to - s.from, R = F.verge + 1;
     for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k];
-      for (const a of [0.55, 0.95, 1.35, 1.79, 2.19, 2.59]) { const lat = Math.cos(a) * R, y = p.y - 1 + Math.sin(a) * R - 1.6; if (y - 2.4 - p.y < 8.5) continue; put('hangLamp', [p.x + NRM[k].x * lat, y, p.z + NRM[k].z * lat, r() * 6, 1]); } } }
+      for (const a of [0.55, 0.95, 1.35, 1.79, 2.19, 2.59]) { const lat = Math.cos(a) * R, y = p.y - 1 + Math.sin(a) * R * F.rootTall - 1.6 - (F.rootTall - 1) * 2; if (y - 2.4 - p.y < 8.5) continue; put('hangLamp', [p.x + NRM[k].x * lat, y, p.z + NRM[k].z * lat, r() * 6, 1]); } } }
 
   // --- Babbling Brook + the Wishing Lake: water mill, reeds, lily pads, jetty and boat, island blossom tree, stepping stones ---
   { const B = F.brook, a = B[0], b = B[1], mx = a[0] * 0.55 + b[0] * 0.45, mz = a[1] * 0.55 + b[1] * 0.45, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), sx = -dz / l, sz = dx / l;
