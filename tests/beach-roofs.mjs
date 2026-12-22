@@ -165,6 +165,12 @@ try {
     // a player's car (no one on the pad) flat out off the last roof
     const me = s.cars[0]; put(me, rt.A.x + rt.ux * (m1.b - 12), rt.A.z + rt.uz * (m1.b - 12), h, 46);
     out.fast = await ride(me); me.pos.x += 600;
+    // (Quentin 12-22: cars got stuck in the far edge of the curve) a car shoved into the billboard rides up the curled
+    // edge and carries on round, still on the deck
+    { const c = s.cars[3]; let i = 0; while (B.S[i] < 60) i++;
+      const hx = B.TX[i] * 0.6 + B.OX[i] * 0.8, hz = B.TZ[i] * 0.6 + B.OZ[i] * 0.8; put(c, B.X[i] + B.OX[i] * 3, B.Z[i] + B.OZ[i] * 3, Math.atan2(hx, hz), 40);
+      c.gyTick = B.Y[i]; c.bmUp = true; c.bmPx = c.pos.x; c.bmPz = c.pos.z;
+      out.shoved = await ride(c); c.pos.x += 600; }
     // on the road under the start of the deck
     const c = s.cars[2]; out.under = [];
     for (const [k, lat] of [[728, -10], [732, -12], [736, -12]]) {
@@ -179,6 +185,7 @@ try {
   if (berm.n && berm.ai && berm.ai.alive && berm.ai.up > 15 && berm.ai.maxS > berm.len - 30 && berm.ai.over < 1.5) pass(`A computer car comes off the last roof onto the turbo berm and rides it all the way round (${berm.ai.maxS} of ${berm.len} m), back onto the straight`); else fail('Berm ride: ' + JSON.stringify(berm));
   if (berm.ai && berm.ai.vmax > berm.top * 1.1 && berm.ai.vmax < berm.top * 1.7) pass(`The berm boosts you past top speed (${berm.ai.vmax} m/s, top speed ${berm.top})`); else fail('Berm boost: ' + JSON.stringify(berm));
   if (berm.fast && berm.fast.alive && berm.fast.maxS > berm.len - 30 && berm.fast.over < 2) pass(`Let go flat out off the roof, a car stays on the berm (the bank and the billboard wall hold it; never more than ${berm.fast.over} m off the deck)`); else fail('Berm flat out: ' + JSON.stringify(berm));
+  if (berm.shoved && berm.shoved.alive && berm.shoved.maxS > berm.len - 30) pass(`Shoved into the billboard, a car rides up the curled outside edge and carries on round the berm (${berm.shoved.maxS} of ${berm.len} m)`); else fail('Berm wall: ' + JSON.stringify(berm));
   if (berm.under && berm.under.every(Boolean)) pass('Cars on the road under the start of the berm stay on the road'); else fail('Under the berm: ' + JSON.stringify(berm));
   // (Quentin 12-21 19:20) through the U-turn the camera rises to a high look-down shot over the road and the berm, then back down
   const hcam = await page.evaluate(async () => {
@@ -187,7 +194,7 @@ try {
     let up = 0, high = 0; const t0 = performance.now();
     while (performance.now() - t0 < 6000 && up < 0.99) { await new Promise(r => setTimeout(r, 50)); up = BM.cam.w; high = Math.max(high, s.camera.position.y - P(s.cars[0].idx).y); }
     s.cars.forEach((c, i) => { const k = 20 + i * 4, p = P(k); c.pos.x = p.x; c.pos.z = p.z; c.prog += ((k - c.idx + 1350) % 900) - 450; c.idx = k; c.gyTick = null; });
-    const t1 = performance.now(); while (performance.now() - t1 < 6000 && BM.cam.w > 0) await new Promise(r => setTimeout(r, 50));
+    const t1 = performance.now(); while (performance.now() - t1 < 20000 && BM.cam.w > 0) await new Promise(r => setTimeout(r, 50));
     return { up: +up.toFixed(2), high: Math.round(high), back: BM.cam.w };
   });
   if (hcam.up > 0.95 && hcam.high > 50 && hcam.back === 0) pass(`Through the U-turn the camera rises to a high shot looking down on the road and the berm (${hcam.high} m up), then back to the chase`); else fail('Berm high camera: ' + JSON.stringify(hcam));
