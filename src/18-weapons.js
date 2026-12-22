@@ -571,14 +571,24 @@ function giveItem(car, id) {
 }
 // what you got pops up over your car, big enough to read on the TV, then floats off
 const popTexCache = {};
+const popImg = {};
+for (const id in WEAPON_PICS) { popImg[id] = new Image(); popImg[id].src = WEAPON_PICS[id]; } // ready before the first pick-up
+// the sign: the weapon's picture on a dark card with its name, in the same look as the score cards
+function popDraw(cv, id) {
+  const c = cv.getContext('2d'), it = ITEMS[id] || { name: '?' }, im = popImg[id];
+  c.clearRect(0, 0, 256, 256);
+  c.fillStyle = 'rgba(24,27,32,.9)'; c.beginPath(); c.roundRect(8, 8, 240, 240, 26); c.fill();
+  c.lineWidth = 8; c.strokeStyle = it.super ? '#ff5a3c' : '#e3a83a'; c.stroke();
+  if (im && im.complete && im.naturalWidth) c.drawImage(im, 44, 18, 168, 168);
+  c.fillStyle = '#f6f5f0'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 46px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; c.fillText(it.name.toUpperCase(), 128, 214, 216);
+}
 function popTex(id) {
   if (popTexCache[id]) return popTexCache[id];
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
-  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(64, 64, 58, 0, Math.PI * 2); c.fill();
-  c.lineWidth = 8; c.strokeStyle = '#263238'; c.stroke();
-  c.font = '72px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(ITEMS[id] ? ITEMS[id].icon : '?', 64, 70);
-  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return (popTexCache[id] = t);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; popDraw(cv, id);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace;
+  const im = popImg[id]; if (im && !im.complete) im.onload = () => { popDraw(cv, id); t.needsUpdate = true; };
+  return (popTexCache[id] = t);
 }
 function makePopSprite(id) {
   const sp = new T.Sprite(new T.SpriteMaterial({ map: popTex(id), transparent: true, depthTest: false, depthWrite: false }));
@@ -1053,7 +1063,7 @@ function useItem(car, opts) {
         sh.ring.scale.setScalar(17); sh.fill.scale.setScalar(0.01);
       }
       if (tgt && !tgt.bt) rumble(tgt, 0.4, 0.8, 600);
-      toast('☢️ NUKE INCOMING!');
+      toast(weaponPic('nuke') + ' NUKE INCOMING!');
       wsfx('fire.nuke', car, 1, () => tone(1200, 2.4, 'sine', 0.08, -1000)); break;
     }
     case 'swarm': { // four little homing missiles, one at each rival ahead (or several at the leader)
@@ -1350,7 +1360,7 @@ function aiWantsFire(car) {
 // tell a phone driver what they're holding
 function phoneItem(car) {
   if (settings.slots[car.i] !== 'phone') return;
-  const p = phoneForSlot(car.i); if (p) phoneSend(p, { t: 'item', icon: car.item ? ITEMS[car.item].icon : '', ammo: car.ammo, name: car.item ? ITEMS[car.item].name : '' });
+  const p = phoneForSlot(car.i); if (p) phoneSend(p, { t: 'item', id: car.item || '', icon: car.item ? ITEMS[car.item].icon : '', ammo: car.ammo, name: car.item ? ITEMS[car.item].name : '' });
 }
 window.__weapons = { giveItem, useItem, ITEMS, get crates() { return crates.map(c => [Math.round(c.x), Math.round(c.z), c.m.visible, +c.gone.toFixed(1), c.gold ? 1 : 0]); }, crateObjs: () => crates,
   get pops() { return pops.map(p => ({ car: p.car.i, s: +p.sp.scale.x.toFixed(2) })); }, rollItem, get shots() { return shots.length; }, get hazards() { return hazards.length; },

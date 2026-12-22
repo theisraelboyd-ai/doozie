@@ -360,7 +360,7 @@ function giftsTick(dt) {
     burst(c.pos.x, cy, c.pos.z, 0xffd54f, 14, 6, 5, 0.5);
     g.p.gifts = (g.p.gifts || 0) + 1;
     phoneSend(g.p, { t: 'gave', car: c.i, id: g.id, icon: ITEMS[g.id].icon, name: ITEMS[g.id].name, gifts: g.p.gifts });
-    toast(`🎁 <b style="color:${heliCss(g.k)}">${riderName(g.p)}</b> threw <b style="color:${c.color.css}">${c.color.name}</b> a ${ITEMS[g.id].icon} ${ITEMS[g.id].name}!`);
+    toast(`🎁 <b style="color:${heliCss(g.k)}">${riderName(g.p)}</b> threw <b style="color:${c.color.css}">${c.color.name}</b> a ${weaponPic(g.id)} ${ITEMS[g.id].name}!`);
   }
 }
 // ⚡ a rider boosted a car: a shove forward and sparks
@@ -549,7 +549,7 @@ function heliMsg(m) {
   } else if (m.t === 'cool' && (m.k === 'drop' || m.k === 'gift' || m.k === 'boost')) heliView.cd[m.k === 'drop' ? 'bomb' : m.k] = performance.now() + m.s * 1000;
   else if (m.t === 'gave') {
     heliView.gifts = m.gifts || heliView.gifts + 1;
-    heliSay(`${String(m.icon || '🎁')} ${heliCarTag(m.car)} caught a <b>${clean(m.name || 'weapon')}</b>! Thanks, ${heliView.me}!`, 3000);
+    heliSay(`${weaponPic(String(m.id)) || '🎁'} ${heliCarTag(m.car)} caught a <b>${clean(m.name || 'weapon')}</b>! Thanks, ${heliView.me}!`, 3000);
     heliTally();
   } else if (m.t === 'zapped') {
     heliView.boosts = m.boosts || heliView.boosts + 1;

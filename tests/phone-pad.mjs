@@ -116,9 +116,10 @@ try {
   const slot = await host.evaluate(() => [...window.__phones.values()].find(p => p.name === 'Ann').slot);
   await waitFor(host, s => window.__shunt.cars[s].vel.length() > 5, slot, 30000, "the phone's car never moved");
   pass('GO on the phone drives the car');
-  await host.evaluate(s => window.__weapons.giveItem(window.__shunt.cars[s], 'rocket' in window.__weapons.ITEMS ? 'rocket' : Object.keys(window.__weapons.ITEMS)[0]), slot);
+  await host.evaluate(s => window.__weapons.giveItem(window.__shunt.cars[s], 'gun'), slot);
   await waitFor(a.page, () => document.querySelector('#pc-pad').classList.contains('armed'), null, 10000, 'FIRE never lit up with the weapon');
   pass('FIRE lights up with the weapon being held: ' + await a.page.evaluate(() => document.querySelector('.tp-right .tp-fire').innerText.replace(/\n/g, ' ')));
+  if (await a.page.evaluate(() => { const i = document.querySelector('.tp-right .tp-fire img.wpic'); return !!i && i.naturalWidth > 0; })) pass('FIRE shows a picture of the real weapon'); else fail('No weapon picture on FIRE');
   await a.shot('5-armed');
   // the slow test graphics draw a few frames a second, so this short tap falls between two of them
   await a.move(1, fire); await a.move(1, gas);
