@@ -4385,7 +4385,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":260,"date":"2026-12-22","name":"Sunfall Dunes: the pyramid's homing missile hangs over the summit jump and swaps for whatever you hold"};
+const BUILD = {"n":261,"date":"2026-12-22","name":"Levels behind the menu get ready in the background, so the menu no longer freezes and races load faster"};
 // ===== src/00-a-weapon-pics.js =====
 // ---------- Pictures of the weapons ----------
 // Made by tools/weapon-pics.mjs from the real models: don't edit by hand. Kept in the page, so phones and joined
@@ -33532,11 +33532,12 @@ TUNING.warm = {
   on: 1,         // warm up before the race (0 = off, the old way)
   minShow: 4,    // seconds the track map shows at least when people are playing (computer-only races don't wait)
   maxWait: 20,   // start anyway once the bar has not moved for this long (a slow driver keeps it moving; 3 min at most)
+  menu: 1,       // get a level ready in the background before it shows behind the menu (0 = off, the menu freezes meanwhile)
   lap: 7,        // seconds for the marker to run once round the map
 };
 TUNING_RANGES.warm = {
   on: [0, 1, 1, 'Warm up graphics before the race'], minShow: [0, 12, 0.5, 'Track map shows at least (s)'],
-  maxWait: [3, 40, 1, 'Start anyway when loading stalls this long (s)'], lap: [3, 20, 0.5, 'Map fly-round time (s)'],
+  maxWait: [3, 40, 1, 'Start anyway when loading stalls this long (s)'], menu: [0, 1, 1, 'Prepare menu levels in the background'], lap: [3, 20, 0.5, 'Map fly-round time (s)'],
 };
 // tracks whose headlights come on and off during a race (their day clocks)
 const HL_LIVE = new Set(['dunes', 'forest']);
@@ -33562,7 +33563,8 @@ function hlrTick() {
   HLR.on = !!(curTrack && (curTrack.night || HL_LIVE.has(curTrack.id)));
   cars.forEach((c, i) => {
     const l = HLR.lights[i], hl = c.mesh && c.mesh.group.userData.headlight;
-    l.visible = HLR.on && !!c.active; // fixed for the whole match: changes only when a match starts
+    // fixed for the whole match: changes only when a match starts (in the menu: the lights the next match will have)
+    l.visible = HLR.on && (state === 'menu' && !netClient ? settings.slots[i] !== 'off' : !!c.active);
     if (!l.visible) return;
     const on = hl && hl.userData.hlAnchor && hl.userData.hlAnchor() && hlrShown(hl);
     l.intensity = on ? hl.intensity : 0;
@@ -33580,6 +33582,7 @@ newRound = function () { const r = warmBaseNewRound.apply(this, arguments); if (
 function warmStart() {
   if (!TUNING.warm.on || netClient) return;
   const human = activeCars().some(c => c.human);
+  menuWarmStop(); // (whatever the menu had got ready is kept by the graphics card, so this goes quickly)
   WARM.busy = true; WARM.t0 = performance.now(); WARM.progT = null; WARM.left = -1; WARM.skip = false; WARM.ready = false;
   WARM.compiled = false; WARM.rehearsed = false; WARM.mats = []; WARM.tex = []; WARM.total = 0; WARM.compileMs = 0;
   WARM.minT = human ? TUNING.warm.minShow : 0;
@@ -33633,6 +33636,7 @@ function warmCompile() {
     // Starport bends everything new in the scene a few frames after it appears, so a new weapon or flash is
     // drawn once straight and then bent: both versions are made now
     if (curTrack && curTrack.id === 'starport' && typeof spBendTick === 'function') { spBendScan = 0; spBendTick(); for (const m of renderer.compile(scene, camera)) mats.add(m); }
+    for (const m of warmShadowCompile()) mats.add(m);
   } catch (e) { console.warn('warm-up:', e); mats = mats || new Set(); }
   finally { renderer.setRenderTarget(prevRT); } // (the samples stay, far below, for the rehearsal frame's shadow versions)
   // pictures not on the graphics card yet (hidden things, night maps...): sent a few per frame
@@ -33647,6 +33651,29 @@ function warmCompile() {
   WARM.mats = [...new Set([...mats].map(m => renderer.properties.get(m).currentProgram).filter(Boolean))];
   WARM.total = WARM.mats.length + tex.size; WARM.tex = [...tex]; WARM.progT = null;
   WARM.compileMs = Math.round(performance.now() - t0); WARM.compiled = true;
+}
+// Shadows are drawn with three.js's own plain depth surface, one version for every kind of thing that casts one
+// (single or many copies, tinted copies, which side) and number of lights. Made while drawing, each one stops the
+// page, so a stand-in of every kind is prepared with everything else (without fog, as three.js draws shadows).
+const WARM_DEPTH = {}; // (kept: a surface that is thrown away takes its program with it)
+const WARM_SHADOW_SIDE = { [T.FrontSide]: T.BackSide, [T.BackSide]: T.FrontSide, [T.DoubleSide]: T.DoubleSide };
+function warmShadowCompile() {
+  if (!renderer.shadowMap.enabled || !sun.castShadow) return [];
+  const seen = new Set(), g = new T.Group();
+  scene.traverse(o => {
+    if (!o.isMesh || !o.castShadow || o.customDepthMaterial) return;
+    for (const m of [].concat(o.material || [])) {
+      if (!m || m.alphaTest > 0 || m.alphaMap || m.displacementMap) continue; // (these get a surface of their own)
+      const side = m.shadowSide != null ? m.shadowSide : WARM_SHADOW_SIDE[m.side], k = [side, !!o.isInstancedMesh, !!o.instanceColor].join();
+      if (seen.has(k)) continue; seen.add(k);
+      const d = WARM_DEPTH[side] || (WARM_DEPTH[side] = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side }));
+      const s = o.isInstancedMesh ? new T.InstancedMesh(o.geometry, d, 1) : new T.Mesh(o.geometry, d);
+      if (o.instanceColor) s.setColorAt(0, new T.Color(1, 1, 1));
+      g.add(s);
+    }
+  });
+  const fog = scene.fog; scene.fog = null;
+  try { return renderer.compile(g, camera, scene); } finally { scene.fog = fog; }
 }
 function warmPending() {
   if (BF.loading) return true; // Bigfoot's model (17-b-bigfoot.js)
@@ -33672,6 +33699,8 @@ function warmStep() {
   WARM.ready = !WARM.left || stuck > TUNING.warm.maxWait || el > 180;
   // one rehearsal frame, drawn behind the loading screen with nothing culled: builds the shadow and depth
   // versions of every surface (those are only made while drawing), then the race starts on a warm cache
+  if (MENUW.busy && (MENUW.queue || WARM.ready) && !menuCaughtUp()) return;
+  if (WARM.ready && !WARM.rehearsed && MENUW.busy && settings.gfx === 'fancy') { if (!menuRehearse()) return; WARM.rehearsed = true; }
   if (WARM.ready && !WARM.rehearsed) { WARM.rehearsed = true; warmRehearse(); return; }
   if (WARM.ready && (el >= WARM.minT || WARM.skip)) warmEnd();
 }
@@ -33687,12 +33716,99 @@ function warmRehearse() {
 function warmDropSamples() { for (const o of WARM.samples || []) if (o.parent) o.parent.remove(o); WARM.samples = null; }
 function warmEnd() {
   warmDropSamples();
+  if (MENUW.busy) { MENUW.runs++; MENUW.ms = Math.round(performance.now() - WARM.t0); menuWarmStop(); return; }
+  MENUW.key = menuWarmKey(); // back in the menu after this race, nothing needs doing
   WARM.busy = false; window.__warm.last = { ms: Math.round(performance.now() - WARM.t0), compileMs: WARM.compileMs, rehearseMs: WARM.rehearseMs, items: WARM.total, programs: renderer.info.programs.length };
   if (WARM.el) WARM.el.style.display = 'none';
+}
+// ----- the same for the level behind the menu (Quentin 12-22: still slow "when it's displaying the levels in the background") -----
+// A new level behind the menu used to be drawn straight away: about 30 surfaces were then built one after the
+// other in the middle of a frame, and the whole menu froze for it (4-5 s in the test browser). Now the last
+// picture stays up, with a small "Getting ... ready" note, while the level is prepared exactly as for a race.
+// The menu keeps working meanwhile, and the race's own loading screen then finds nearly everything done.
+const MENUW = { key: '', busy: false, runs: 0, ms: 0, el: null, queue: null, rt: null, sent: false, fence: null, fenceT: 0 };
+function menuWarmKey() { // anything that makes three.js build the surfaces again
+  const e = scene.environment;
+  return [trackGroup && trackGroup.uuid, settings.gfx, e && e.image ? e.image.height : 0, HLR.lights.filter(l => l.visible).length].join('|');
+}
+function menuWarmStop() { warmDropSamples(); menuRehearseDrop(); if (MENUW.fence) { renderer.getContext().deleteSync(MENUW.fence); MENUW.fence = null; } MENUW.busy = false; if (MENUW.el) MENUW.el.style.opacity = 0; }
+// the rehearsal for the menu, a few surfaces per frame into a small off-screen picture: done in one go it froze
+// the menu for as long as all the building it replaces. True once everything has been drawn once.
+// Has the graphics card finished what it was given? Asked without waiting: drawing on top of a backlog makes the
+// whole page stand still until the card is through it.
+function menuCaughtUp() {
+  const gl = renderer.getContext();
+  if (!MENUW.fence) { if (!MENUW.sent) return true; MENUW.sent = false; MENUW.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); MENUW.fenceT = performance.now(); return false; }
+  if (gl.getSyncParameter(MENUW.fence, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - MENUW.fenceT < TUNING.warm.maxWait * 1000) return false;
+  gl.deleteSync(MENUW.fence); MENUW.fence = null; return true;
+}
+const MENU_BATCH = { programs: 3, points: 400000 }; // per frame
+function menuRehearse() {
+  MENUW.sent = true; // (work for the graphics card follows)
+  if (!MENUW.queue) {
+    const by = new Map();
+    scene.traverseVisible(o => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material, k = (m && renderer.properties.get(m).currentProgram) || m;
+      if (!by.has(k)) by.set(k, []); by.get(k).push(o);
+    });
+    const q = MENUW.queue = []; let cur = null, progs = 0, pts = 0;
+    for (const list of by.values()) {
+      progs++;
+      for (const o of list) {
+        const at = o.geometry && o.geometry.attributes.position, n = (at ? at.count : 0) * (o.isInstancedMesh ? o.count : 1);
+        if (!cur || progs > MENU_BATCH.programs || pts + n > MENU_BATCH.points) { q.push(cur = []); progs = 1; pts = 0; }
+        cur.push(o); pts += n;
+      }
+    }
+    MENUW.batches = q.length; MENUW.rt = composer.readBuffer.clone(); MENUW.rt.setSize(160, 90);
+    // three.js asks each program for its settings the first time it's used, and the answer waits for everything drawn
+    // so far: ask now, while the card is idle, so nothing has to wait in the middle of the drawing
+    for (const p of renderer.info.programs) { try { p.getUniforms(); p.getAttributes(); } catch (e) { } }
+    return false;
+  }
+  const batch = MENUW.queue.shift();
+  if (batch) {
+    const now = new Set(batch), undo = [], prevRT = renderer.getRenderTarget();
+    scene.traverseVisible(o => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      undo.push(o, o.layers.mask, o.frustumCulled);
+      if (now.has(o)) o.frustumCulled = false; else o.layers.mask = 0; // (not drawn this time, its children still are)
+    });
+    try { renderer.setRenderTarget(MENUW.rt); renderer.render(scene, camera); }
+    finally { renderer.setRenderTarget(prevRT); for (let i = 0; i < undo.length; i += 3) { undo[i].layers.mask = undo[i + 1]; undo[i].frustumCulled = undo[i + 2]; } }
+  }
+  if (MENUW.queue.length) return false;
+  menuRehearseDrop(); return true;
+}
+function menuRehearseDrop() { MENUW.queue = null; if (MENUW.rt) { MENUW.rt.dispose(); MENUW.rt = null; } }
+function menuWarmNote() {
+  if (performance.now() - WARM.t0 < 500 || !curTrack) return; // (not for a blink)
+  if (!MENUW.el) {
+    const el = MENUW.el = document.createElement('div'); el.id = 'menuLoad';
+    el.style.cssText = 'position:fixed;left:50%;bottom:2vh;transform:translateX(-50%);z-index:57;padding:.8vh 1.6vh;border-radius:.6vh;background:#0c0e12d0;color:#eef0f2;font:600 2vh \'Barlow Condensed\',system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;opacity:0;transition:opacity .25s';
+    document.body.appendChild(el);
+  }
+  const t = `Getting ${curTrack.name} ready…`; if (MENUW.el.textContent !== t) MENUW.el.textContent = t;
+  MENUW.el.style.opacity = 1;
+}
+function menuWarmTick() { // true while the level isn't ready to be drawn
+  if (!TUNING.warm.on || !TUNING.warm.menu || state !== 'menu' || netClient) { if (MENUW.busy) menuWarmStop(); return false; }
+  if (warmPreBusy) return true; // START was pressed: the race's loading screen is about to take over
+  const key = menuWarmKey();
+  if (key !== MENUW.key) {
+    menuWarmStop(); MENUW.key = key; MENUW.busy = true; MENUW.sent = true;
+    Object.assign(WARM, { t0: performance.now(), progT: null, left: -1, skip: false, ready: false, compiled: false, rehearsed: false, mats: [], tex: [], total: 0, minT: 0 });
+  }
+  if (!MENUW.busy) return false;
+  try { warmStep(); } catch (e) { console.warn('menu warm-up:', e); menuWarmStop(); }
+  if (MENUW.busy) menuWarmNote();
+  return MENUW.busy;
 }
 const warmBaseDraw = draw;
 draw = function () {
   hlrTick();
+  if (menuWarmTick()) return;
   if (WARM.busy) {
     if (state === 'countdown') stateT = 3.2; // hold the countdown behind the loading screen
     warmStep(); warmPaint();
@@ -33841,7 +33957,7 @@ buildTrack = function (id) {
   } catch (e) { console.warn('track clean-up:', e); }
   return r;
 };
-window.__warm = { WARM, HLR, CLEAN, last: null, tick: hlrTick };
+window.__warm = { WARM, HLR, MENUW, WARM_DEPTH, CLEAN, last: null, tick: hlrTick };
 
 // ===== src/40-wreck.js =====
 // ---------- Wreck: weapons blow up the scenery, on every track ----------
@@ -36755,7 +36871,7 @@ function openingTick() {
 // ----- hooks -----
 const opBaseDraw = draw;
 draw = function () { // the lobby isn't drawn under the film, except to get ready and for the fade
-  if (OPENING.on) { openingTick(); if (OPENING.on && (OPENING.stage === 'play' || OPENING.stage === 'gate' || OPENING.stage === 'starting') && !(OPENING.v.currentTime > OPENING.end - 0.6)) return; OPENING.draws++; }
+  if (OPENING.on) { openingTick(); if (OPENING.on && (OPENING.stage === 'play' || OPENING.stage === 'gate' || OPENING.stage === 'starting') && !(OPENING.v.currentTime > OPENING.end - 0.6)) return; if (!MENUW.busy) OPENING.draws++; } // (MENUW: the lobby's level is still being prepared, 39z-warmup.js)
   return opBaseDraw.apply(this, arguments);
 };
 const opBasePads = pollPads;
