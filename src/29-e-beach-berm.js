@@ -407,23 +407,4 @@ function bermCamTick(dt) {
 { const bmBaseUpdateCamera = updateCamera; updateCamera = function (dt) { bmBaseUpdateCamera(dt); bermCamTick(dt); }; }
 { const bmBaseBuild2 = buildTrack; buildTrack = function () { bermCam.w = 0; bermCam.mid = null; return bmBaseBuild2.apply(this, arguments); }; }
 
-// (Quentin 12-22 11:45: "the players are dying much quicker, within maybe 10-20 meters from the leader") the
-// 'dropped too far back' rule counts road behind the leader, and the roof routes and the berm cut across bends,
-// so a leader on a shortcut counts as far ahead of cars really only a short way behind. On the beach: a car
-// really close to the leader (TUNING.ko.near m) can't be knocked out at all, and the road count never runs more
-// than the real distance plus a bit (the knock-out check runs straight after the camera each frame)
-TUNING.ko.near = TUNING.ko.near == null ? 35 : TUNING.ko.near; TUNING_RANGES.ko.near = [0, 80, 1, 'Tsunami Beach: never out this close to the leader (m)'];
-function bermKoFair() {
-  if (state !== 'race' || !curTrack || curTrack.theme !== 'beach') return;
-  const racing = activeCars().filter(c => c.alive && !c.falling); if (racing.length < 2) return;
-  const lead = racing.reduce((a, b) => (b.prog > a.prog ? b : a)), KO = TUNING.ko;
-  for (const c of racing) {
-    if (c === lead) continue;
-    const dist = Math.hypot(lead.pos.x - c.pos.x, lead.pos.z - c.pos.z), road = (lead.prog - c.prog) * SPACING;
-    if (dist < KO.near) c.off = Math.min(c.off || 0, -0.05); // right behind the leader: always in the race
-    else if (road > dist + 15 && dist < KO.maxGap) c.gapT = 0; // the road count is unfair (a shortcut): go by the real distance
-  }
-}
-{ const bmBaseUpdateCamera2 = updateCamera; updateCamera = function (dt) { bmBaseUpdateCamera2(dt); if (!netClient) bermKoFair(); }; }
-
 window.__berm = { BBERM, at: bermAt, up: bermUpAt, cam: bermCam };
