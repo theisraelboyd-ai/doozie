@@ -17,12 +17,12 @@ const start = o => page.evaluate(async o => {
   const s = window.__shunt, S = s.settings; S.gfx = 'low'; S.sound = 'off'; S.track = o.track; S.mode = o.mode || 'laps'; S.weapons = !!o.weapons; S.skill = 0; S.target = 5; S.pace = o.pace || 'normal'; S.gunner = false;
   S.slots = o.slots || ['pad', 'cpu', 'cpu', 'off']; S.padOf = [0, null, null, null]; S.helpOf = [o.help, 'normal', 'normal', 'normal']; s.startMatch();
 }, o).then(() => waitFor(page, () => window.__shunt.state === 'race', null, 60000, 'race never started'));
-// drive for some seconds of game time and report car 0
-const drive = secs => page.evaluate(async secs => {
-  const s = window.__shunt, c = s.cars[0], t0 = s.raceT, p0 = c.prog; let outs = 0, was = true, top = 0; const v = [];
+// race for some seconds of game time and report one car
+const drive = (secs, who = 0) => page.evaluate(async ([secs, who]) => {
+  const s = window.__shunt, c = s.cars[who], t0 = s.raceT, p0 = c.prog; let outs = 0, was = true, top = 0; const v = [];
   while (s.raceT - t0 < secs && s.state === 'race') { await new Promise(r => requestAnimationFrame(r)); if (!c.alive && was) outs++; was = c.alive; const sp = c.vel.length(); v.push(sp); top = Math.max(top, sp); }
   v.sort((a, b) => a - b); return { m: Math.round((c.prog - p0) * s.spacing), outs, secs: +(s.raceT - t0).toFixed(1), median: +(v[v.length >> 1] || 0).toFixed(1), top: +top.toFixed(1), state: s.state };
-}, secs);
+}, [secs, who]);
 try {
   await page.goto(site.url + '?live');
   await waitFor(page, () => window.__shunt && window.__easy && document.querySelectorAll('#slots > *').length >= 4, null, 60000, 'game never loaded');
@@ -77,7 +77,7 @@ try {
   check(soft.outAfter === 3 && !soft.alive && hard.outAfter === 1, 'Helped cars are rescued twice before a knock-out counts; normal cars go out first time', { soft, hard });
 
   // relaxed pace: computer cars run slower
-  const speed = async pace => { await start({ track: tracks[0], help: 'auto', weapons: false, pace }); return drive(15); };
+  const speed = async pace => { await start({ track: tracks[0], help: 'normal', weapons: false, pace }); return drive(12, 1); };
   const n = await speed('normal'), q = await speed('relaxed');
   check(q.median < n.median * 0.93, `Relaxed pace is slower (${q.median} against ${n.median} m/s)`, { n, q });
 

@@ -247,7 +247,7 @@ buildMenu = function () {
   if (netClient) return;
   document.querySelectorAll('#slots > .slot').forEach((el, i) => {
     if (!helpDriven(i) || el.querySelector('.st-help')) return;
-    const row = document.createElement('div'); row.className = 'st-help' + (settings.helpOf[i] !== 'normal' ? ' on' : '');
+    const row = document.createElement('div'); row.className = 'st-help fb' + (settings.helpOf[i] !== 'normal' ? ' on' : '');
     row.innerHTML = `<span class="help-prev">&#8249;</span><b><em>Driving</em> ${helpLabel(i)}</b><span class="help-next">&#8250;</span>`;
     row.addEventListener('click', e => { e.stopPropagation(); cycleHelp(i, e.target.closest('.help-prev') ? -1 : 1); });
     const at = el.querySelector('.st-voice'); if (at) at.after(row); else el.appendChild(row);
@@ -268,12 +268,12 @@ pollPads = function () {
 };
 {
   const css = document.createElement('style');
-  css.textContent = `.slot .st-help { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; margin-top: 4px; font-family: var(--disp); font-weight: 600; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }
-  .slot .st-help b { font-weight: 600; white-space: nowrap; } .slot .st-help em { font-style: normal; opacity: .7; } .slot .st-help.on b { color: var(--acc); }
-  .slot .st-help span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); line-height: 1; }
-  .slot .st-help span:hover { background: rgba(255,255,255,.16); color: var(--text); }
+  css.textContent = `.slot .st-help.fb { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 10px; margin-top: 4px; font-family: var(--disp); font-weight: 600; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }
+  .slot .st-help.fb b { font-weight: 600; white-space: nowrap; } .slot .st-help.fb em { font-style: normal; opacity: .7; } .slot .st-help.fb.on b { color: var(--acc); }
+  .slot .st-help.fb span { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--r); background: rgba(255,255,255,.06); border: 1px solid var(--line); font-family: var(--ui); line-height: 1; }
+  .slot .st-help.fb span:hover { background: rgba(255,255,255,.16); color: var(--text); }
   #pauseHelp { margin-top: 14px; font-size: 15px; opacity: .8; }
-  @media (max-height: 560px) { .slot .st-help { font-size: 12px; padding: 0 6px; } .slot .st-help em { display: none; } .slot .st-help span { width: 20px; height: 20px; } }`;
+  @media (max-height: 560px) { .slot .st-help.fb { font-size: 12px; padding: 0 6px; } .slot .st-help.fb em { display: none; } .slot .st-help.fb span { width: 20px; height: 20px; } }`;
   document.head.appendChild(css);
   const after = document.getElementById('btnSkill');
   if (after && !document.getElementById('btnPace')) {
