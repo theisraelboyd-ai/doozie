@@ -228,5 +228,4 @@ for (const c of cars) { // the cars made before this file loaded: build them aga
 }
 const _cdPose = carBodyPose;
 carBodyPose = function (c) { if (c === cars[0]) SB_SKY.value = scene.environment ? 0.3 : 1; _cdPose(c); };
-lvRedrawPics();
 window.__carDetail = { CAR_DECALS, sky: SB_SKY };

@@ -28,10 +28,32 @@ function carPicSetup() {
   carPicCam = new T.PerspectiveCamera(26, 480 / 270, 0.1, 100);
   return true;
 }
-// a picture (data URL) of car type `type` in colour index `ci`; '' if WebGL isn't available
+// While the page loads the menu shows icons and only notes which pictures it wants. They used to be drawn on the
+// spot, three times over (bare bodies, finished bodies, wheels in), which held the page up for seconds, on a
+// helicopter rider's phone too. carPicsStart (43-car-livery.js calls it once the wheels are in) draws them one per
+// tick with the game already running, then shows them.
+const carPicQ = { on: false, want: new Map(), run: 0 };
+let carPicOld = []; // the last car's own paints: let go only after the next car is drawn, so its shaders are reused
+function carPicsStart() {
+  if (URLQ.has('chopper')) return; // riders never see the lobby cards
+  for (const k in carPics) delete carPics[k];
+  const list = [...carPicQ.want.values()], run = ++carPicQ.run; // a newer start replaces one still going
+  const next = () => {
+    if (run !== carPicQ.run) return;
+    const q = list.shift();
+    if (q) { if (state === 'menu') carPicDraw(...q); setTimeout(next, 0); return; }
+    carPicQ.on = true; if (state === 'menu') buildMenu();
+  };
+  setTimeout(next, 0);
+}
+// a picture (data URL) of car type `type` in colour index `ci`; '' while loading or if WebGL isn't available
 function carPic(type, ci) {
   const key = type + ':' + ci;
-  if (key in carPics) return carPics[key];
+  if (!carPicQ.on) { carPicQ.want.set(ci, [type, ci]); return carPics[key] || ''; }
+  return key in carPics ? carPics[key] : carPicDraw(type, ci);
+}
+function carPicDraw(type, ci) {
+  const key = type + ':' + ci;
   if (!carPicSetup()) return (carPics[key] = '');
   const unknown = type === 'random' || !CAR_TYPES[type];
   let m;
@@ -49,8 +71,13 @@ function carPic(type, ci) {
   let url = '';
   try { url = carPicR.domElement.toDataURL('image/png'); } catch (e) {}
   carPicScene.remove(g, m.shadow);
-  g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-  m.shadow.geometry.dispose(); m.shadow.material.dispose(); m.ring.geometry.dispose(); m.ring.material.dispose();
+  // materials every car shares (chrome, glass, tyres...) stay: throwing them away made each picture, and the race
+  // itself, build the same shaders again
+  const shared = new Set(cars.flatMap(c => { const l = []; c.mesh.group.traverse(o => { if (o.material) l.push(o.material); }); return l; }).concat(Object.values(SB_MAT)));
+  const own = new Set([m.shadow.material, m.ring.material]);
+  g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && !shared.has(o.material)) own.add(o.material); });
+  m.shadow.geometry.dispose(); m.ring.geometry.dispose();
+  for (const q of carPicOld) q.dispose(); carPicOld = [...own];
   return (carPics[key] = url);
 }
 // the car's handling as four short bars (0..1), from CAR_TYPES

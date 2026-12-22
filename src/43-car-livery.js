@@ -100,13 +100,9 @@ for (const c of cars) styledFit(c.mesh.group); // the four cars made before this
 window.__livery = { LIVERY, mat: liveryMat };
 
 // ----- lobby car pictures: drawn again with the finished cars -----
-// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The menu first draws
-// its pictures while the game is still loading, before the stylised bodies (38) and the modelled wheels (37, a file
-// that arrives a moment later) are fitted, and keeps them. Drop those and draw again now, and once the wheels are in.
-function lvRedrawPics() {
-  for (const k in carPics) delete carPics[k];
-  if (state === 'menu' && typeof buildMenu === 'function') buildMenu();
-}
-// (43a-car-detail.js draws them once every body is finished)
-const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); lvRedrawPics(); } }, 250);
+// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The modelled wheels
+// (37) arrive a moment after the page: draw the pictures once they're in. If they're slow, draw without them after
+// 6 s and again when they come. Timers only run once every file has loaded, so the bodies are always finished.
+const lvPicsWait = setTimeout(carPicsStart, 6000);
+const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); clearTimeout(lvPicsWait); carPicsStart(); } }, 250);
 setTimeout(() => clearInterval(lvWheelWait), 60000);
