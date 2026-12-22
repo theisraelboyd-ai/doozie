@@ -304,6 +304,17 @@ if (typeof applyGfx === 'function') { const forestBaseApplyGfx = applyGfx; apply
 
 // ----- every frame -----
 const fO3 = new T.Object3D(), fDark = new T.Color(0x16203a), fBase = { sun: null, hemi: null };
+let fDarkEnv = null, fDarkFor = 0;
+function forestDarkEnv(env) {
+  if (!env || !env.image || !env.image.height) return null; // Simple and Low have no reflections anyway
+  const h = env.image.height; // the shaders depend on the size, so black must match the real one
+  if (fDarkEnv && fDarkFor === h) return fDarkEnv;
+  if (fDarkEnv) fDarkEnv.dispose();
+  const t = new T.DataTexture(new Uint8Array(h * (h / 2) * 4), h, h / 2), pm = new T.PMREMGenerator(renderer);
+  t.mapping = T.EquirectangularReflectionMapping; t.needsUpdate = true;
+  fDarkEnv = pm.fromEquirectangular(t).texture; fDarkFor = h; pm.dispose(); t.dispose();
+  return fDarkEnv;
+}
 function forestTick(dt, t) {
   if (!forestOn()) return;
   const F = FOREST, C = TUNING.forest, L = F.live;
@@ -317,9 +328,11 @@ function forestTick(dt, t) {
   forestDayTick(dt);
   const H = F.hollow, cd = Math.hypot(camera.position.x - H.x, camera.position.z - H.z), dim = (1 - fsm(60, 160, cd)) * C.dusk;
   const D = forestDay(), night = D.night * C.night, dark = Math.max(dim, night);
-  if (fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; fBase.sunC = sun.color.clone(); fBase.hemiC = hemi.color.clone(); fBase.env = scene.environment; fBase.exp = renderer.toneMappingExposure; }
+  if (fBase.sun == null) { fBase.sun = sun.intensity; fBase.hemi = hemi.intensity; fBase.sunC = sun.color.clone(); fBase.hemiC = hemi.color.clone(); fBase.env = scene.environment; fBase.exp = renderer.toneMappingExposure; forestDarkEnv(fBase.env); }
   // (Fancy's sky reflections light everything up: they go out after dusk, and the exposure comes down)
-  scene.environment = night > 0.2 ? null : fBase.env; renderer.toneMappingExposure = fBase.exp * (1 - (1 - D.exp) * C.night) * (1 - dim * 0.25);
+  // (after dark it swaps to a pitch-black reflection rather than none: taking it away made three.js rebuild
+  // about 30 surfaces at once, a long freeze at nightfall)
+  scene.environment = night > 0.2 ? forestDarkEnv(fBase.env) : fBase.env; renderer.toneMappingExposure = fBase.exp * (1 - (1 - D.exp) * C.night) * (1 - dim * 0.25);
   const nightK = 1 - (1 - D.sunI) * C.night, hemiK = 1 - (1 - D.hI) * C.night;
   sun.intensity = fBase.sun * nightK * (1 - dim * 0.85); hemi.intensity = fBase.hemi * hemiK * (1 - dim * 0.7);
   sun.color.copy(fBase.sunC).multiply(D.sunC); hemi.color.copy(fBase.hemiC).lerp(D.sky, 0.6 * D.skyK);
