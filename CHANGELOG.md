@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B249 · 2026-12-22 · Tsunami Beach turbo berm curls up like a skate ramp: cars ride up and roll back instead of getting pinned on the billboard
 - B248 · 2026-12-22 · Live game: Update and Full screen move into Settings, nothing on the main screen; the TV goes full screen by itself
 - B247 · 2026-12-22 · Weapon signs show the real weapon instead of emoji, on the TV and on phones
 - B246 · 2026-12-22 · Comic hit words (BOING, POW) switched off
