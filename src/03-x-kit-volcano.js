@@ -359,7 +359,7 @@ KITS.volcano = function (def) {
   for (let i = br0; i <= br1u; i += 2) {
     const k = i % N, p = P[k], w = (ROAD_W + SH[k]) * 2;
     const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.4, 1); d.position.set(p.x, p.y - 0.8, p.z); volAlong(d, k, SPACING * 2 + 0.2); d.castShadow = true; bridge.add(d);
-    if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
+    if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4 && !P.some((q, j) => p.y - q.y > 12 && Math.hypot(q.x - p.x, q.z - p.z) < ROAD_W + SH[j] + 14)) { /* (none right beside the rings below: it stood between the race camera and the cars) */ const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
   }
   VOLC.bridge = bridge;
   // glowing chevron boards round the outside of the summit turn, so the turn onto the bridge reads from the camera
@@ -532,10 +532,10 @@ KITS.volcano = function (def) {
   // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral
   {
     const k = K(def.lapStarts[1]), yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] + 1;
-    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 }); VOLC.archM = archM; VOLC.archK = k;
-    for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, 7, 1.2); m.position.copy(trackPoint(k, sg * w, 3.5)); addTo(m); }
+    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 }); VOLC.archM = archM; VOLC.archK = k; VOLC.archH = 20; // (tall, so the chase camera goes under it: at 7 m the bar crossed the cars)
+    for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, VOLC.archH, 1.2); m.position.copy(trackPoint(k, sg * w, VOLC.archH / 2)); addTo(m); }
     const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
-    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); VOLC.archTop = top; // across the road (it lay along it before: a floating bar)
+    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, VOLC.archH + 0.4)); top.rotation.y = yaw; addTo(top); VOLC.archTop = top; // across the road (it lay along it before: a floating bar)
   }
 
   // ---- cracks in the road (28-volcano.js): glowing cracks open up as the volcano wakes, three sets, each

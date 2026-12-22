@@ -494,12 +494,12 @@ function vlookDress(def) {
   }
   // ---- the lap arch: carved stone posts with a glowing lintel ----
   if (VOLC.archK != null) {
-    const k = VOLC.archK, w = W(k) + 1;
+    const k = VOLC.archK, w = W(k) + 1, H = VOLC.archH;
     const post = lookGeo([
       [hdRBox(2.4, 1.2, 2.4, 0.2), 0x1d1918, [0, 0.6, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      [hdRBox(1.7, 6.4, 1.7, 0.2), 0x29231f, [0, 4.0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      [hdRBox(2.2, 0.8, 2.2, 0.2), 0x1d1918, [0, 7.4, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      ...[1.8, 3.4, 5.0].map(y => [new T.BoxGeometry(0.5, 0.7, 1.75), 0xff6a1f, [0, y, 0], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
+      [hdRBox(1.7, H - 0.6, 1.7, 0.2), 0x29231f, [0, H / 2 + 0.5, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
+      [hdRBox(2.2, 0.8, 2.2, 0.2), 0x1d1918, [0, H + 0.4, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
+      ...[0.14, 0.32, 0.5, 0.68, 0.86].map(f => f * H).map(y => [new T.BoxGeometry(0.5, 0.7, 1.75), 0xff6a1f, [0, y, 0], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
     ]);
     const list = [-1, 1].map(sg => { const p = trackPoint(k, sg * w, 0); return [p.x, p.y - 0.4, p.z, yaw(k), 1]; });
     const archHD = hd({ glowOn: 1 });
@@ -511,7 +511,7 @@ function vlookDress(def) {
         [hdRBox(span + 0.6, 0.35, 2.2, 0.1), 0x1d1918, [0, 0.9, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
         ...[-1, 1].map(sd => [new T.BoxGeometry(span - 2.4, 0.22, 0.06), 0xff6a1f, [0, -0.1, sd * 0.97], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
       ]);
-      const m = new T.Mesh(lintel, archHD), p = trackPoint(k, 0, 7.6); m.position.copy(p); m.rotation.y = yaw(k); m.castShadow = true; root.add(m);
+      const m = new T.Mesh(lintel, archHD), p = trackPoint(k, 0, H + 0.6); m.position.copy(p); m.rotation.y = yaw(k); m.castShadow = true; root.add(m);
       VOLC.archTop.visible = false;
     }
   }

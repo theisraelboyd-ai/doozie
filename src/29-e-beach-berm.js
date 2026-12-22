@@ -23,13 +23,13 @@ TUNING.berm = {
   // (Quentin 12-21 19:20: "the camera dips behind it like the old hairpin way, so you lose track of the cars...
   // shift the camera to a sort of higher up view so you can capture all routes on that particular section, like
   // a helicopter looking down") through the U-turn the chase cam rises to a high shot over the road and the berm
-  cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2,
+  cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2, camOut: 0.7, camLeave: 25,
 };
 TUNING_RANGES.berm = {
   on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 8, 0.1, 'Berm: bank grip'],
   steer: [0, 4, 0.1, 'Berm: steer along the curve'], bank: [0, 0.5, 0.01, 'Berm: bank'],
   cam: [0, 1, 1, 'Berm: high camera through the U-turn'], camUp: [30, 160, 1, 'Berm: high camera height (m)'],
-  camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'],
+  camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'], camOut: [0.2, 4, 0.1, 'Berm: high camera swing back speed'], camLeave: [0, 120, 5, 'Berm: swings back once the leader is this far past the corner (m)'],
 };
 // the deck's centre line, about 1 m apart: position, unit tangent, unit outward, deck height, bank, road sample
 const BBERM = { n: 0, r: null };
@@ -339,21 +339,26 @@ modeAiTarget = function (car) {
 const bermCam = { w: 0, aim: new T.Vector3(), look: new T.Vector3(), want: new T.Vector3(), dir: new T.Vector3(), mid: null };
 function bermCamTick(dt) {
   const C = TUNING.berm, b = BBERM, H = bermCam;
-  let on = false, sx = 0, sz = 0, n = 0;
+  let on = false, sx = 0, sz = 0, n = 0, lead = null, leadD = -1e9;
   if (b.n && C.cam > 0 && state === 'race') {
     if (!H.mid) { let x = 0, z = 0; for (let i = 0; i < b.n; i++) { x += b.X[i]; z += b.Z[i]; } H.mid = { x: x / b.n, z: z / b.n, y: b.Y[b.n >> 1] }; }
     const k0 = b.K[0] - 22, k1 = b.K[b.n - 1];
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
       let d = c.idx - k0; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
+      if (!lead || c.prog > lead.prog) { lead = c; leadD = d - (k1 - k0); }
       if (d < -10 || d > k1 - k0 + 8) continue;
       if (d >= 0 && d < k1 - k0 - 4) on = true;
       sx += c.pos.x; sz += c.pos.z; n++;
     }
+    // the leader is away down the next road: go with it (it used to drive out of the picture while the shot waited for the last car)
+    if (lead && leadD > C.camLeave / SPACING && leadD < N / 4) on = false;
   } else H.mid = b.n ? H.mid : null;
-  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.camIn));
+  H.w = Math.max(0, Math.min(1, H.w + (on ? C.camIn : -C.camOut) * dt));
   if (H.w <= 0 || !H.mid) return;
-  const tx = n ? (H.mid.x + sx / n) / 2 : H.mid.x, tz = n ? (H.mid.z + sz / n) / 2 : H.mid.z;
+  let tx = n ? (H.mid.x + sx / n) / 2 : H.mid.x, tz = n ? (H.mid.z + sz / n) / 2 : H.mid.z;
+  // from 40 m before the end of the corner the aim slides from the pack to the leader
+  const fl = lead ? smooth01(Math.max(0, Math.min(1, (leadD * SPACING + 40) / 40))) * 0.75 : 0; tx += lead ? (lead.pos.x - tx) * fl : 0; tz += lead ? (lead.pos.z - tz) * fl : 0;
   if (H.w <= dt * C.camIn + 1e-6) H.aim.set(tx, H.mid.y, tz);
   H.aim.x += (tx - H.aim.x) * Math.min(1, dt * 1.5); H.aim.z += (tz - H.aim.z) * Math.min(1, dt * 1.5); H.aim.y = H.mid.y;
   const e = H.w * H.w * (3 - 2 * H.w), r = b.r;

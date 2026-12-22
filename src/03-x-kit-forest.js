@@ -17,6 +17,7 @@
 // Narnia was only a mood reference: nothing here is named after or styled on it.
 const FOREST = {
   road: 8,            // half width of the mossy road (the game's ROAD_W)
+  rootTall: 1.45,     // Great Oak Bend's root arches are this much taller than wide, so the chase camera passes under them
   verge: 18,          // the soft banks sit this far either side of the centre line
   logs: [40, 95], logH: 2.2, logLen: 9,         // Squirrel Woods: log hops (metres into the section, lip height, ramp length)
   hollowLog: 320, hollowLen: 40, hollowR: 12, hollowW: 9,   // ... and the giant hollow log the road runs through
@@ -84,6 +85,20 @@ let FOREST_LIM = [];
 function forestLanes(k) { return FOREST_LIM[k] || [-FOREST.verge, FOREST.verge]; }
 function forestLat(x, z, k) { return (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z; }
 
+// the chase camera's sight lines round the whole lap: returns blocked(x, z, top, r) = something r wide and as tall as
+// top stands between the camera and the cars somewhere on the lap
+TUNING.forestSight = { back: 90, high: 28, low: 14, lag: 45 }; // the camera: this far behind at most, this high, this high near the arches and the log, its turn this far behind the road's (m)
+function forestSightLines() {
+  const C = TUNING.forestSight, F = FOREST, L = [], at = m => Math.round(m / SPACING), covers = (F.rootArchK || []).concat(F.hollowLogK != null ? [F.hollowLogK] : []);
+  for (let k = 0; k < N; k += Math.max(1, at(6))) {
+    const under = covers.some(c => { const d = Math.abs(((k - c + N * 1.5) % N) - N / 2); return d * SPACING < 110; }), h = under ? C.low : C.high;
+    for (const lag of [0, C.lag / 2, C.lag]) { const t = TAN[(k - at(lag) + N) % N]; L.push([P[k].x, P[k].z, -t.x, -t.z, (P[k].y || 0), h]); }
+  }
+  return (x, z, top, r) => L.some(l => {
+    const dx = x - l[0], dz = z - l[1], a = dx * l[2] + dz * l[3]; if (a < 0 || a > C.back + r) return false; // a = this far behind the car
+    return Math.abs(dx * l[3] - dz * l[2]) < r && l[4] + l[5] * Math.min(1, a / C.back) < top;
+  });
+}
 // merge simple parts into one vertex-coloured geometry (critters, trees): [[geometry, colour, Matrix4], ...]
 function forestMerge(parts) {
   const pos = [], nor = [], col = [], c = new T.Color();
@@ -303,7 +318,7 @@ KITS.forest = function (def) {
     const fl = [0xff7ab8, 0xffe04a, 0xffffff, 0xc58cff, 0xff5a4a];
     for (let q = 0; q < 44; q++) { const a = q / 43 * Math.PI, f = new T.Mesh(new T.SphereGeometry(0.7, 8, 6), basic(fl[q % 5])); f.position.set(Math.cos(a) * w, 13 + Math.sin(a) * w, (rnd2() - 0.5) * 1.6); g.add(f); }
     const bt = cvTex(512, 96, (gx, ww, hh) => { gx.fillStyle = '#2f7a3a'; gx.fillRect(0, 0, ww, hh); gx.fillStyle = '#ffe58a'; gx.font = 'bold 54px Georgia, serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle'; gx.fillText('MAGICAL FOREST', ww / 2, hh / 2 + 3); });
-    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.position.set(0, 11, e ? -0.05 : 0.05); ban.rotation.y = e * Math.PI; g.add(ban); }
+    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.scale.set(0.84, 0.84, 1); ban.position.set(0, 18.6, e ? -0.05 : 0.05); /* (up inside the arch, 12-21: at 11 m it hung right between the chase camera and the cars) */ ban.rotation.y = e * Math.PI; g.add(ban); }
     g.position.set(p.x, p.y, p.z); g.rotation.y = ang; addTo(g);
     // bunting across the village road
     const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([-0.7, 0, 0, 0.7, 0, 0, 0, -1.4, 0], 3)); tri.computeVertexNormals();
@@ -377,8 +392,8 @@ KITS.forest = function (def) {
     g.position.set(oak.x, oy - 0.5, oak.z); g.rotation.y = Math.atan2(oak.tx, oak.tz) - Math.PI / 2; // local x along the road's tangent at the apex = along the secret route
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); addTo(g);
     // root arches over the main road, roots across it
-    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI);
-    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
+    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI); F.rootArchK = [];
+    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.scale.y = F.rootTall; F.rootArchK.push(k); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
     for (const u of [0.32, 0.68]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, F.road * 2 + 6, 8), barkM); m.rotation.set(0, Math.atan2(TAN[k].x, TAN[k].z), Math.PI / 2, 'YXZ'); m.position.set(p.x, p.y - 0.4, p.z); addTo(m); }
   }
 
@@ -433,6 +448,12 @@ KITS.forest = function (def) {
       const mead = forestIn(nk.i, 'Deer Meadow') >= 0 || inVillage(nk.i); if (mead && nk.d < 110 && rnd2() < 0.9) continue;
       const nearH = Math.hypot(x - hollow.x, z - hollow.z) < 130, y = gH(x, z), s = 0.8 + rnd2() * 0.7 + (nearH ? 0.6 : 0), r = rnd2();
       if (nearH || r < 0.38) PL.push({ x, y, z, s: s * (nearH ? 1.3 : 1), d: nk.d }); else if (r < 0.85) BL.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d }); else BI.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d });
+    }
+    // no tree in the chase camera's way: on a bend it swings wide of the road, and a tree there used to hide every car.
+    // (taken out after planting, so everything else in the forest stays where it was)
+    const sight = forestSightLines(); F.treesCut = 0;
+    for (const [list, wide] of [[PL, 4.6], [BL, 5], [BI, 3]]) {
+      const keep = list.filter(q => !sight(q.x, q.z, q.y + 17 * q.s * 1.4, wide * q.s * 1.4 + 2)); F.treesCut += list.length - keep.length; list.splice(0, list.length, ...keep);
     }
     const inst = (geo, mat, list, colorsOn) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new T.Object3D(); m.count = list.length;
       list.forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s * 1.4); o.rotation.set(0, q.s * 11, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (colorsOn) m.setColorAt(i, c.setHex(0x4f9a3a)); });
