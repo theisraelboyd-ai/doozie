@@ -4,6 +4,7 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B254 · 2026-12-22 · Starport: lighter halo-jump sound so it doesn't stutter round the U-turns
 - B253 · 2026-12-22 · Starport: no freeze on the boost strips before the U-turns, and cars that go into the U-turn together all come out
 - B252 · 2026-12-22 · Camera no longer sticks after switching tracks (gate-clearing camera kept the first track's gates)
 - B251 · 2026-12-22 · Weapon pickups choose one weapon and stick with it as you drive up
