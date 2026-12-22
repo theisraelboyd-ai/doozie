@@ -4,6 +4,8 @@ One line per dev build, newest at the top. Each build carries one change worth j
 `node build.mjs` reads the top line: its number shows in the corner of dev builds (never on the live game).
 Format: `- B<number> · <date> · <the one change, in plain English>`
 
+- B258 · 2026-12-22 · Tsunami Beach: no unfair knock-outs when the leader takes a roof route or the berm (cars close behind are safe)
+- B257 · 2026-12-22 · Main menu: on short screens track and mode sit side by side so START RACE stays in view
 - B256 · 2026-12-22 · Main menu: track picker sits above the mode picker in one column, car cards a little smaller
 - B255 · 2026-12-22 · Tsunami Beach berm keeps every car central and moving, so nobody sticks on the billboard
 - B254 · 2026-12-22 · Starport: lighter halo-jump sound so it doesn't stutter round the U-turns
