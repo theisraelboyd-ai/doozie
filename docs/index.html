@@ -4385,7 +4385,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":258,"date":"2026-12-22","name":"Tsunami Beach: no unfair knock-outs when the leader takes a roof route or the berm (cars close behind are safe)"};
+const BUILD = {"n":259,"date":"2026-12-22","name":"No knock-out cascade: once every player is out the round goes to the leader in one go; cars close to the leader are never knocked out, on every track"};
 // ===== src/00-a-weapon-pics.js =====
 // ---------- Pictures of the weapons ----------
 // Made by tools/weapon-pics.mjs from the real models: don't edit by hand. Kept in the page, so phones and joined
@@ -24325,25 +24325,6 @@ function bermCamTick(dt) {
 { const bmBaseUpdateCamera = updateCamera; updateCamera = function (dt) { bmBaseUpdateCamera(dt); bermCamTick(dt); }; }
 { const bmBaseBuild2 = buildTrack; buildTrack = function () { bermCam.w = 0; bermCam.mid = null; return bmBaseBuild2.apply(this, arguments); }; }
 
-// (Quentin 12-22 11:45: "the players are dying much quicker, within maybe 10-20 meters from the leader") the
-// 'dropped too far back' rule counts road behind the leader, and the roof routes and the berm cut across bends,
-// so a leader on a shortcut counts as far ahead of cars really only a short way behind. On the beach: a car
-// really close to the leader (TUNING.ko.near m) can't be knocked out at all, and the road count never runs more
-// than the real distance plus a bit (the knock-out check runs straight after the camera each frame)
-TUNING.ko.near = TUNING.ko.near == null ? 35 : TUNING.ko.near; TUNING_RANGES.ko.near = [0, 80, 1, 'Tsunami Beach: never out this close to the leader (m)'];
-function bermKoFair() {
-  if (state !== 'race' || !curTrack || curTrack.theme !== 'beach') return;
-  const racing = activeCars().filter(c => c.alive && !c.falling); if (racing.length < 2) return;
-  const lead = racing.reduce((a, b) => (b.prog > a.prog ? b : a)), KO = TUNING.ko;
-  for (const c of racing) {
-    if (c === lead) continue;
-    const dist = Math.hypot(lead.pos.x - c.pos.x, lead.pos.z - c.pos.z), road = (lead.prog - c.prog) * SPACING;
-    if (dist < KO.near) c.off = Math.min(c.off || 0, -0.05); // right behind the leader: always in the race
-    else if (road > dist + 15 && dist < KO.maxGap) c.gapT = 0; // the road count is unfair (a shortcut): go by the real distance
-  }
-}
-{ const bmBaseUpdateCamera2 = updateCamera; updateCamera = function (dt) { bmBaseUpdateCamera2(dt); if (!netClient) bermKoFair(); }; }
-
 window.__berm = { BBERM, at: bermAt, up: bermUpAt, cam: bermCam };
 
 // ===== src/30-feel-test.js =====
@@ -36828,7 +36809,7 @@ window.__tidy = { TIDY, tidyShapes };
 // 7 minutes on Volcano Run in the overnight checks) while everyone waited for the next round. Now the round
 // is settled soon after: botsOnly seconds after the last player goes out, the computer car furthest back is
 // knocked out, and so on until there's a winner. Matches with no players at all (demo) are left alone.
-TUNING.ko.botsOnly = 6; TUNING_RANGES.ko.botsOnly = [0, 60, 1, 'Seconds of computer cars only before the round is settled (0 = off)'];
+TUNING.ko.botsOnly = 10; TUNING_RANGES.ko.botsOnly = [0, 60, 1, 'Seconds of computer cars only before the round is settled (0 = off)'];
 let botsT = 0;
 const botsBaseTick = modesTick;
 modesTick = function (dt, rdt) {
@@ -36837,9 +36818,40 @@ modesTick = function (dt, rdt) {
   const act = activeCars(), on = act.filter(c => c.alive && !c.falling);
   if (!act.some(c => c.human) || on.some(c => c.human) || on.length < 2) { botsT = 0; return r; }
   botsT += dt;
-  if (botsT >= TUNING.ko.botsOnly) { botsT = TUNING.ko.botsOnly - 1.5; knockOut(on.reduce((a, b) => (b.prog < a.prog ? b : a)), 'ran out of time'); } // the rest go 1.5 s apart
+  // (Quentin 12-22 12:04: picking them off one by one, 1.5 s apart, looked like a bug: "one player gets knocked out
+  // from behind, and then the third... quicker, and then the second... even quicker still... within 10 meters of
+  // first place") now the round is called in one go, with a message: the leader wins it
+  if (botsT >= TUNING.ko.botsOnly) {
+    botsT = 0; const lead = on.reduce((a, b) => (b.prog > a.prog ? b : a));
+    if (typeof toast === 'function') toast('⏱ Computer cars only: round to the leader');
+    for (const c of on) { if (c !== lead && state === 'race') knockOut(c, 'ran out of time'); }
+  }
   return r;
 };
+
+// ===== src/45b-ko-fair.js =====
+// ---------- Knock-outs: never right behind the leader (12-22) ----------
+// (Quentin 12-22: "the players are dying much quicker, within maybe 10-20 meters from the leader"; then "it's a
+// global problem") The 'dropped too far back' rule counts road behind the leader (c.prog). Shortcuts and split
+// roads (the beach roof routes and berm, the Dunes pyramid lanes and camel cut, the Forest oak) cut across bends,
+// so a leader on one counts as far ahead of cars really only a short way behind. On every track now:
+//   - a car within TUNING.ko.near metres of the leader can't be knocked out at all;
+//   - where the road count runs well past the real distance, the 'too far back' rule goes by the real distance.
+// The knock-out check in the main loop runs straight after updateCamera each frame, so this sits on its end.
+TUNING.ko.near = 30; TUNING_RANGES.ko.near = [0, 80, 1, 'Never out this close to the leader (m)'];
+function koFair() {
+  if (state !== 'race' || netClient || respawnMode()) return;
+  const racing = activeCars().filter(c => c.alive && !c.falling); if (racing.length < 2) return;
+  const lead = racing.reduce((a, b) => (b.prog > a.prog ? b : a)), KO = TUNING.ko;
+  for (const c of racing) {
+    if (c === lead) continue;
+    const dist = Math.hypot(lead.pos.x - c.pos.x, lead.pos.z - c.pos.z), road = (lead.prog - c.prog) * SPACING;
+    if (dist < KO.near) c.off = Math.min(c.off || 0, -0.05); // right behind the leader: always in the race
+    else if (road > dist + 15 && dist < KO.maxGap) c.gapT = 0; // the road count is unfair (a shortcut): go by the real distance
+  }
+}
+{ const kfBaseUpdateCamera = updateCamera; updateCamera = function (dt) { kfBaseUpdateCamera(dt); koFair(); }; }
+window.__koFair = { koFair };
 
 })();
 </script>
