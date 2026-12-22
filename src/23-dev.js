@@ -275,6 +275,7 @@ const SHOW_UPDATE = IS_DEV || !JOIN_CODE;
 let devBarEl = null;
 function devBar() {
   if (!SHOW_UPDATE) return;
+  if (!IS_DEV) { liveSettingsLabels(); return; } // the live game keeps them in Settings
   if (!devBarEl) {
     devBarEl = document.createElement('div');
     devBarEl.style.cssText = 'position:fixed;left:8px;top:' + (IS_DEV ? 30 : 8) + 'px;z-index:40;display:flex;gap:6px' + (IS_DEV ? '' : ';opacity:.45');
@@ -288,7 +289,34 @@ function devBar() {
   const t = devNewer ? `⟳ Load ${devNewer.n ? 'B' + devNewer.n : 'the new build'}` : '⟳ Update';
   if (u.textContent !== t) { u.textContent = t; u.style.background = devNewer ? '#2e7d32' : 'rgba(10,20,40,.75)'; }
 }
-if (SHOW_UPDATE) { devBar(); setInterval(devCheckNewer, IS_DEV ? 20000 : 60000); setTimeout(devCheckNewer, 4000); }
+// The live game (Quentin 12-22): no buttons on the main screen; Update and Full screen live in Settings,
+// and the TV goes full screen by itself (installed app: at once if Chrome allows it, else on the first key / click / tap).
+function liveSettingsButtons() {
+  const near = document.getElementById('btnLiveQr'); if (!near || document.getElementById('btnUpdate')) return;
+  const mk = (id, label, fn) => { const b = document.createElement('button'); b.className = 'opt'; b.id = id; b.innerHTML = label + '<b></b>'; b.onclick = fn; near.after(b); return b; };
+  mk('btnFull', 'Full screen', () => { if (document.fullscreenElement) { fsWanted = false; document.exitFullscreen().catch(() => {}); } else { fsWanted = true; fsGrab(); } setTimeout(liveSettingsLabels, 300); });
+  mk('btnUpdate', 'Update the game', () => { if (devNewer) devLoadNewest(); else { toast('Checking for a newer build…'); devCheckNewer().then(() => { if (!devNewer) toast(`B${BUILD.n} is the newest build`); else devLoadNewest(); liveSettingsLabels(); }); } });
+  liveSettingsLabels();
+}
+function liveSettingsLabels() {
+  const u = document.getElementById('btnUpdate'), f = document.getElementById('btnFull'); if (!u) return;
+  u.querySelector('b').textContent = devNewer ? `Load ${devNewer.n ? 'B' + devNewer.n : 'new build'}` : `B${BUILD.n}`;
+  u.querySelector('b').style.color = devNewer ? '#7bd88f' : '';
+  f.querySelector('b').textContent = document.fullscreenElement ? 'On' : 'Off';
+}
+let fsWanted = true;
+function fsGrab() {
+  if (document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(liveSettingsLabels).catch(() => {});
+}
+if (!IS_DEV && !JOIN_CODE) {
+  liveSettingsButtons();
+  fsGrab(); // allowed straight away in some installed-app setups; otherwise the first press does it
+  for (const ev of ['keydown', 'pointerdown', 'click']) addEventListener(ev, () => { if (fsWanted) fsGrab(); }, true);
+  document.addEventListener('fullscreenchange', liveSettingsLabels);
+  setInterval(devCheckNewer, 60000); setTimeout(devCheckNewer, 4000);
+  setInterval(liveSettingsLabels, 5000);
+} else if (SHOW_UPDATE) { devBar(); setInterval(devCheckNewer, IS_DEV ? 20000 : 60000); setTimeout(devCheckNewer, 4000); }
 try { const was = sessionStorage.getItem('doozie-dev-updated'); if (was) { sessionStorage.removeItem('doozie-dev-updated'); setTimeout(() => toast(`New build: B${BUILD.n} loaded (was B${was})`), 600); } } catch (e) {}
 
 window.__dev = { IS_DEV, BUILD, open: devOpen, close: devClose, get open_() { return devMenuOpen; }, questionsToday: devQuestionsToday, setQuestions: devSetQuestions, saveVote: devSaveVote, votesText: devVotesText, snapshot: devSnapshot, saveForReload: devSaveForReload };
