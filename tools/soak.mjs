@@ -1,13 +1,13 @@
 // Long-session check: hours of back-to-back matches in one browser tab, run faster than real time, looking for
 // crashes, races that never end, stuck loading screens, cars that sit still, cars with broken numbers, and
 // memory that keeps growing (computer memory, graphics card pictures and shapes, page elements, scene objects).
-//   node build.mjs && node tools/soak.mjs [--mins 10] [--kids off|race|all] [--gfx fancy] [--tracks a,b] [--modes knockout,laps] [--matches 6] [--skill 0] [--seed 1] [--out file.json]
+//   node build.mjs && node tools/soak.mjs [--mins 10] [--kids off|race|all] [--gfx fancy] [--help mix|easy|auto|normal] [--tracks a,b] [--modes knockout,laps] [--matches 6] [--skill 0] [--seed 1] [--out file.json]
 // --kids race: four pretend children on pads; all: they also press everything, menus included.
 // Prints one line per match. Not part of npm test.
 import { launch, startSite, startPeerServer } from '../tests/lib.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 const argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const mins = +opt('mins', 10), kids = opt('kids', 'off'), maxN = +opt('matches', 1e9), skillOf = opt('skill', ''), gfx = opt('gfx', 'fancy'), out = opt('out', '');
+const mins = +opt('mins', 10), kids = opt('kids', 'off'), maxN = +opt('matches', 1e9), skillOf = opt('skill', ''), gfx = opt('gfx', 'fancy'), help = opt('help', ''), out = opt('out', '');
 const tracks = opt('tracks', 'beach,starport,dunes,thistle,forest,volcano').split(','), modes = opt('modes', 'knockout,laps,flag,teams').split(',');
 const cap = +opt('cap', 300), target = +opt('target', 2);
 let seed = +opt('seed', 1); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
@@ -60,7 +60,7 @@ while (Date.now() - T0 < mins * 60000 && n < maxN && !crashed) {
     rows.push({ ...r, ...(rows.length % 3 === 0 ? await mem() : {}) }); console.log(JSON.stringify(rows[rows.length - 1])); game = r.vt; continue;
   }
   if (!order.length) order = [...tracks].sort(() => rnd() - 0.5);
-  const cfg = { track: order.pop(), mode: modes[n % modes.length], skill: skillOf !== '' ? +skillOf : Math.floor(n / modes.length) % 3, carOf: [0, 1, 2, 3].map(() => pick(cars)), gfx, target, slots: kids === 'race' ? ['pad', 'pad', rnd() < 0.5 ? 'pad' : 'cpu', 'cpu'] : ['cpu', 'cpu', 'cpu', rnd() < 0.2 ? 'off' : 'cpu'] };
+  const cfg = { track: order.pop(), mode: modes[n % modes.length], skill: skillOf !== '' ? +skillOf : Math.floor(n / modes.length) % 3, carOf: [0, 1, 2, 3].map(() => pick(cars)), gfx, target, ...(help ? { helpOf: [0, 1, 2, 3].map(() => help === 'mix' ? pick(['normal', 'easy', 'auto']) : help), pace: rnd() < 0.5 ? 'relaxed' : 'normal' } : {}), slots: kids === 'race' ? ['pad', 'pad', rnd() < 0.5 ? 'pad' : 'cpu', 'cpu'] : ['cpu', 'cpu', 'cpu', rnd() < 0.2 ? 'off' : 'cpu'] };
   n++; const w0 = Date.now(), t0 = await page.evaluate(() => { window.__soak.log.ends = 0; return performance.now(); });
   await page.evaluate(c => { const S = window.__shunt; if (S.state !== 'menu') { if (S.state !== 'matchEnd') dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' })); } Object.assign(S.settings, c, { padOf: c.slots.map((s, i) => (s === 'pad' ? i : null)) }); S.startMatch(); }, cfg);
   let end = '', rounds = 0, loadS = 0, lastS = '', rt = 0;

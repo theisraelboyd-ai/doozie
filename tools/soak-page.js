@@ -66,7 +66,7 @@
       if (c && c.active && s.k === 'go' && S.N) { const a = S.trackPoint(c.idx + 14, 0), want = Math.atan2(a.x - c.pos.x, a.z - c.pos.z); let d = want - c.h; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; if (i !== 3) steer = Math.max(-1, Math.min(1, -d * 2)) + s.s * 0.35; }
       p.axes[0] = Math.max(-1, Math.min(1, s.k === 'spin' ? 1 : steer)); p.axes[1] = mode === 'all' ? Math.random() * 2 - 1 : 0;
       K.set(p, 7, s.k === 'go' || s.k === 'both' || s.k === 'spin' ? 1 : 0); K.set(p, 6, s.k === 'back' || s.k === 'both' ? 1 : 0);
-      K.set(p, 0, Math.random() < 0.25 ? 1 : 0); K.set(p, 2, Math.random() < 0.15 ? 1 : 0);
+      K.set(p, 0, Math.random() < 0.25 ? 1 : 0); K.set(p, 2, Math.random() < 0.15 ? 1 : 0); K.set(p, 4, s.k === 'go' && (s.d = Math.random() < 0.03 ? !s.d : s.d) ? 1 : 0); // LB: drifts held for a second or so
       if (mode === 'all') { for (const b of [1, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15]) K.set(p, b, Math.random() < 0.02 ? 1 : 0); if (Math.random() < 0.0004) { p.connected = false; realSet(() => { p.connected = true; }, 300); } }
     });
   };
