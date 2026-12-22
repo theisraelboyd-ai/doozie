@@ -1165,10 +1165,12 @@ function updateWeapons(dt, now) {
     if (state !== 'race') continue;
     for (const car of cars) {
       if (!car.active || !car.alive || car.falling) continue;
-      const reach = c.hide ? c.hide.r : 2.3, near = c.grab === car || Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < reach;
-      if (near && sameLevel(car, c.hide ? c.hide.g.position.y + 0.5 : c.y == null ? carY(car) : c.y, c.hide ? 4 : undefined)) {
+      // (a track can make one easier to catch, c.reach / c.tall, and one that swaps for what you hold, c.swap)
+      const reach = c.hide ? c.hide.r : c.reach || 2.3, near = c.grab === car || Math.hypot(car.pos.x - c.x, car.pos.z - c.z) < reach;
+      if (near && sameLevel(car, c.hide ? c.hide.g.position.y + 0.5 : c.y == null ? carY(car) : c.y, c.hide ? 4 : c.tall)) {
         // a weapon pickup waits for someone with empty hands; a mystery crate (hut bonus) breaks for anyone
-        if (c.item && car.item) continue;
+        if (c.item && car.item && !(c.swap && car.item !== c.item)) continue;
+        if (c.swap && car.item) car.item = null;
         const cy = c.m.position.y;
         c.gone = TUNING.pickups.back * (c.gold ? 2.25 : 1); c.m.visible = false; c.grab = null;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }

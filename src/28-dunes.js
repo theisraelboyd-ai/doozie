@@ -32,6 +32,10 @@ TUNING.dunes = {
   aiEdge: 3,         // computer cars never aim closer than this to a dune bank (m): no aiming across the sand into the border
   aiStuck: 2.5,      // a computer car that hasn't got 4 m further round in this long gets itself out (s)
   aiStuckGo: 2,      // ... backing off the bank if it faces it, then driving for the middle of the road this long (s)
+  topAt: 8,          // the summit's homing missile hangs this far past the jump's lip (m), in the air over the drop ...
+  topUp: 1.5,        // ... this high over the lip (m): a car flying off the jump runs into it (Quentin 12-22)
+  topReach: 5,       // ... grabbed within this many metres sideways ...
+  topTall: 6,        // ... and this far up or down, so a slow or a boosted jump both catch it (m)
 };
 TUNING_RANGES.dunes = {
   sandTop: [10, 40, 1, 'Dunes: top speed on sand'], cutTop: [10, 40, 1, 'Dunes: top speed on the camel short cut'],
@@ -46,6 +50,8 @@ TUNING_RANGES.dunes = {
   pyrCamIn: [0.2, 4, 0.1, 'Dunes: pyramid shot swing speed'], stuckGap: [40, 400, 5, 'Dunes: stuck car protection ends (m behind)'],
   aiEdge: [0, 8, 0.5, 'Dunes: computer cars keep off the banks (m)'], aiStuck: [0.5, 8, 0.1, 'Dunes: stuck computer car gets out after (s)'],
   aiStuckGo: [0.5, 5, 0.1, 'Dunes: ... and heads for the middle for (s)'],
+  topAt: [-30, 30, 1, 'Dunes: summit homing missile past the lip (m)'], topUp: [-3, 10, 0.25, 'Dunes: summit homing missile height over the lip (m)'],
+  topReach: [2, 10, 0.5, 'Dunes: summit homing missile catch width (m)'], topTall: [2, 15, 0.5, 'Dunes: summit homing missile catch height (m)'],
 };
 const dunesOn = () => !!(curTrack && curTrack.id === 'dunes' && DUNES.L);
 // where a car is: metres into a section (or -1)
@@ -252,8 +258,11 @@ setupCrates = function () {
   const pt = (d, lat) => { const k = kd(d); return { k, x: P[k].x + NRM[k].x * lat, z: P[k].z + NRM[k].z * lat }; };
   // side roads: missiles on the right, mines on the left (Quentin's mock-up: rockets right, bombs left)
   for (const [sgn, item] of [[-1, 'missile'], [1, 'mine']]) for (const o of [-3.6, 0, 3.6]) { const q = pt(py.from + 0.5 * len, sgn * dunesSideOff(0.5) + o); dunesPickup(q.x, q.z, q.k, item, false); }
-  // the summit: one good weapon on top
-  { const q = pt(py.from + 0.48 * len, 0); dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + 1.7); }
+  // the summit: a homing missile hanging in the air past the jump's lip, where a car flying off the middle road
+  // goes through it (the side roads are quicker: this is the middle's reward). Always a homing missile, and it
+  // swaps for whatever the car was holding, so nobody flies through it empty-handed (Quentin 12-22)
+  { const C = TUNING.dunes, q = pt(py.from + D.slotTo * len + C.topAt, 0), c = dunesPickup(q.x, q.z, q.k, 'homing', true, P[q.k].y + D.pyrH + D.lipH + C.topUp);
+    c.reach = C.topReach; c.tall = C.topTall; c.swap = true; c.dTop = true; }
   // the oasis: a good weapon floating over the pool, right on a boosted car's flight line
   { const o = S['Oasis jump'], q = pt(o.from + D.kickTo + 26, 0); dunesPickup(q.x, q.z, q.k, 'mortar', true, D.kickH + 3.6); }
   // (until the weapons lane's hideouts are in the build: plain gold pickups on those spots)
