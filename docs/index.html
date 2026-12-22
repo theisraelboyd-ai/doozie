@@ -4382,7 +4382,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":254,"date":"2026-12-22","name":"Starport: lighter halo-jump sound so it doesn't stutter round the U-turns"};
+const BUILD = {"n":255,"date":"2026-12-22","name":"Tsunami Beach berm keeps every car central and moving, so nobody sticks on the billboard"};
 // ===== src/00-a-weapon-pics.js =====
 // ---------- Pictures of the weapons ----------
 // Made by tools/weapon-pics.mjs from the real models: don't edit by hand. Kept in the page, so phones and joined
@@ -23939,7 +23939,10 @@ TUNING.berm = {
   boost: 1.3,     // on the deck, heading along it: pushed up to this much of top speed
   boostTime: 1,   // seconds the boost lasts after you leave the deck
   hold: 6,        // how hard the bank holds you to the curve (sideways slide damping per second)
-  steer: 3,       // how much it turns you along the curve (per second)
+  centre: 2.5,    // ... and draws you to the middle of the deck (sideways m/s per metre off the middle)
+  centreMax: 9,   // fastest it moves you sideways (m/s)
+  keepGoing: 20,  // the slowest you go round it (m/s): nobody stalls on the deck
+  steer: 5,       // how much it turns you along the curve (per second)
   boardH: 4,      // the billboard's height above the deck (m)
   // (Quentin 12-21 19:20: "the camera dips behind it like the old hairpin way, so you lose track of the cars...
   // shift the camera to a sort of higher up view so you can capture all routes on that particular section, like
@@ -23947,7 +23950,7 @@ TUNING.berm = {
   cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2, camOut: 0.7, camLeave: 25,
 };
 TUNING_RANGES.berm = {
-  on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 8, 0.1, 'Berm: bank grip'],
+  on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 12, 0.1, 'Berm: bank grip'], centre: [0, 6, 0.1, 'Berm: pull to the middle'],
   steer: [0, 4, 0.1, 'Berm: steer along the curve'], bank: [0, 0.5, 0.01, 'Berm: bank'],
   lip: [0, 5, 0.1, 'Berm: curled-up outside edge (m)'], pull: [0, 3, 0.05, 'Berm: slope rolls you back down'],
   cam: [0, 1, 1, 'Berm: high camera through the U-turn'], camUp: [30, 160, 1, 'Berm: high camera height (m)'],
@@ -24226,15 +24229,23 @@ driveCar = function (car, inp, dt) {
   } else res = bmBaseDriveCar(car, inp, dt);
   // (a slow frame moves a car several metres: it never gets through the billboard between two checks)
   if (atW && Math.abs(atW.lo) <= C.half && car.alive) { const a2 = bermAt(car.pos.x, car.pos.z); if ((!a2 && atW.s < BBERM.len - 3) || (a2 && a2.lo > C.half - 0.8)) { if (!a2 || a2.lo > C.half + 0.5) { car.pos.x = px; car.pos.z = pz; } const a3 = bermAt(car.pos.x, car.pos.z) || atW; if (a3.lo > C.half - 0.8) bermWall(car, a3, dt); } }
-  if (at && car.alive && fw > -0.3) { // the slope rolls you back down off the curl
-    const g = F.gravity * C.pull * Math.max(0, at.slope) * dt; car.vel.x -= at.ox * g; car.vel.y -= at.oz * g;
-  }
-  if (at && car.alive && fw > -0.3 && fw <= 0.3) { let d = Math.atan2(BBERM.TX[at.i], BBERM.TZ[at.i]) - car.h; d = Math.atan2(Math.sin(d), Math.cos(d)); car.h += d * Math.min(1, dt * C.steer); } // (pointing at the wall: turned back along it)
-  if (at && fw > 0.3 && car.alive) {
-    const tx = BBERM.TX[at.i], tz = BBERM.TZ[at.i], vl = car.vel.x * at.ox + car.vel.y * at.oz, keep = Math.exp(-dt * C.hold), cap = F.topSpeed * C.boost * 1.15;
-    let vf = car.vel.x * tx + car.vel.y * tz; if (vf > cap) vf = cap + (vf - cap) * Math.exp(-dt * 3); // (a boost on top of the turbo: eased back, the curve isn't for rockets)
-    car.vel.x = tx * vf + at.ox * vl * keep; car.vel.y = tz * vf + at.oz * vl * keep;
-    let d = Math.atan2(tx, tz) - car.h; d = Math.atan2(Math.sin(d), Math.cos(d)); car.h += d * Math.min(1, dt * C.steer);
+  // (Quentin 12-22 10:55: "players getting stuck into the wall constantly... we might need to force the players
+  // central") on the deck every car is drawn to the middle and lined up with the curve, and kept moving round it
+  const atC = at || (atW && Math.abs(atW.lo) <= C.half + 0.5 ? bermAt(car.pos.x, car.pos.z) : null); // (in the air off the curl too)
+  if (atC && Math.abs(atC.lo) <= C.half + 0.5 && car.alive) {
+    const at = atC, tx = BBERM.TX[at.i], tz = BBERM.TZ[at.i], keep = Math.exp(-dt * C.hold), cap = F.topSpeed * C.boost * 1.15;
+    let vf = car.vel.x * tx + car.vel.y * tz, vl = car.vel.x * at.ox + car.vel.y * at.oz;
+    const want = Math.max(-C.centreMax, Math.min(C.centreMax, -at.lo * C.centre)); // sideways speed that brings you to the middle
+    vl = want + (vl - want) * keep;
+    if (fw > -0.6) {
+      if (vf > cap) vf = cap + (vf - cap) * Math.exp(-dt * 3); // (a boost on top of the turbo: eased back, the curve isn't for rockets)
+      if (vf < C.keepGoing) vf = Math.min(C.keepGoing, vf + 40 * dt); // never stalled on the deck
+      // turned towards a point on the middle line a little way ahead (the tyres would scrub off a sideways push alone)
+      let j = at.i; while (j < BBERM.n - 1 && BBERM.S[j] < at.s + 14) j++;
+      let d = Math.atan2(BBERM.X[j] - car.pos.x, BBERM.Z[j] - car.pos.z) - car.h; d = Math.atan2(Math.sin(d), Math.cos(d)); car.h += d * Math.min(1, dt * C.steer);
+    }
+    car.vel.x = tx * vf + at.ox * vl; car.vel.y = tz * vf + at.oz * vl;
+    const slide = at.lo * Math.min(1, dt * C.centre * 0.4); car.pos.x -= at.ox * slide; car.pos.z -= at.oz * slide; // and slid in a little
   }
   return res;
 };
