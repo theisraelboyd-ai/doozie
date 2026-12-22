@@ -43,7 +43,7 @@ TUNING_RANGES.forest = {
 const forestOn = () => !!(curTrack && curTrack.id === 'forest' && FOREST.L);
 function forestCarLat(c) { return forestLat(c.pos.x, c.pos.z, c.idx); }
 // no forest song yet: the recorded lobby tune stands in (point THEME_SONG.forest at 'forest' once docs/music has one)
-if (typeof SONGS !== 'undefined') { SONGS.forest = SONGS.forest || SONGS.bright || SONGS.lobby; if (typeof THEME_SONG !== 'undefined') THEME_SONG.forest = 'lobby'; }
+if (typeof SONGS !== 'undefined') { SONGS.forest = SONGS.forest || SONGS.bright || SONGS.lobby; if (typeof THEME_SONG !== 'undefined' && !THEME_SONG.forest) THEME_SONG.forest = 'lobby'; }
 
 // ----- the banks, the log, the oak -----
 const forestBaseEdgeCheck = edgeCheck;

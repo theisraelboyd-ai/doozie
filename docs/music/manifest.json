@@ -47,6 +47,14 @@
       "gain": 0.5,
       "loopStart": 13.63,
       "loopEnd": 208.144
+    },
+    "forest": {
+      "stems": {
+        "mix": "forest/mix.m4a"
+      },
+      "gain": 0.63,
+      "loopStart": 25.426,
+      "loopEnd": 165.28
     }
   }
 }
