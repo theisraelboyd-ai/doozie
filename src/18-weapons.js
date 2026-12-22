@@ -67,6 +67,7 @@ TUNING.pickups = {
   superEvery: 14,   // seconds between super weapons for the whole race (so they stay special)
   mound: 2.2,       // height of the raised detour the good weapons sit on, metres (0 = flat)
   moundR: 8,        // radius of that mound, metres
+  hold: 1,          // seconds after the last car has gone by before a road pickup may choose a new weapon
   back: 4,          // seconds before a picked-up weapon box comes back (gold ones take 2.25 times as long)
   hideScale: 1.7,   // how big the hideout props are (Quentin 12-19: "much bigger")
   hideR: 4.5,       // metres: drive this close to a hideout and it bursts open (and you get the weapon)
@@ -520,6 +521,9 @@ function morphPickup(ci, id) {
   if (c.m.visible) burst(c.x, c.y, c.z, sup ? 0xff1744 : 0xffffff, 10, 5, 5, 0.4);
 }
 const superHalo = new T.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.75, depthWrite: false, blending: T.AdditiveBlending });
+// It chooses once, for the first empty-handed car to come within range, and keeps that until it's taken or every
+// car has gone by. It used to choose again every frame for whichever car was nearest, so with cars side by side it
+// flipped every time they swapped places (Quentin, 12-22: "pick one weapon and then stick with it").
 function smartPickups() {
   const P2 = TUNING.pickups;
   crates.forEach((c, ci) => {
@@ -531,6 +535,10 @@ function smartPickups() {
       const dx = c.x - car.pos.x, dz = c.z - car.pos.z, d = Math.hypot(dx, dz);
       if (d < bd && (dx * Math.sin(car.h) + dz * Math.cos(car.h)) > -2) { bd = d; best = car; }
     }
+    if (!best) { if (c.chosen && raceT - c.seenT > P2.hold) c.chosen = false; return; }
+    c.seenT = raceT;
+    if (c.chosen) return;
+    c.chosen = true;
     const want = pickupFor(c, best);
     if (want !== c.item) morphPickup(ci, want);
   });
@@ -539,7 +547,7 @@ function resetWeapons() {
   if (crateTrack !== curTrack.id) setupCrates();
   for (let i = crates.length - 1; i >= 0; i--) if (crates[i].extra) { scene.remove(crates[i].m); if (crates[i].hide) scene.remove(crates[i].hide.g); crates.splice(i, 1); } // addHideout ones belong to the track: it adds them again
   for (const c of crates) { mendHideout(c); if (c.hide) c.hide.g.visible = settings.weapons; }
-  for (const c of crates) { c.gone = 0; c.m.visible = settings.weapons; if (c.base && c.item !== c.base) morphPickup(crates.indexOf(c), c.base); }
+  for (const c of crates) { c.gone = 0; c.chosen = false; c.m.visible = settings.weapons; if (c.base && c.item !== c.base) morphPickup(crates.indexOf(c), c.base); }
   superT = 0;
   for (const s of shots) { scene.remove(s.m); for (const m of [s.lock, s.ring, s.fill]) if (m) scene.remove(m); }
   for (const h of hazards) scene.remove(h.m);
@@ -1165,8 +1173,10 @@ function updateWeapons(dt, now) {
         c.gone = TUNING.pickups.back * (c.gold ? 2.25 : 1); c.m.visible = false; c.grab = null;
         if (c.item) { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffffff, 16, 7, 6, 0.5); burst(c.x, cy, c.z, 0xfff59d, 6, 3, 8, 0.7); }
         else { burst(c.x, cy, c.z, c.gold ? 0xffd740 : 0xffb300, 14, 7, 7, 0.6); burst(c.x, cy, c.z, c.gold ? 0xfffde7 : 0x8d6e63, 8, 5, 8, 0.9); } // the crate bursts into planks
-        // a catch-up spot is re-checked for the car that actually got there first
-        const got = c.item ? (c.smart || roadPickup(c) ? pickupFor(c, car) : c.item) : rollItem(car, c.gold);
+        // you get the weapon you can see, except one that belongs to somebody else's vehicle (a horse's kick...)
+        const other = c.item && ITEMS[c.item].veh && !(typeof VEH !== 'undefined' && VEH[car.type] && VEH[car.type].sig === c.item);
+        const got = !c.item ? rollItem(car, c.gold) : other ? (roadPickup(c) ? mixFor(c, car) : c.base) : c.item;
+        c.chosen = false; // it chooses afresh when it comes back
         if (roadPickup(c)) { c.visits = (c.visits || 0) + 1; car.lastRoad = got; }
         if (!car.item) { giveItem(car, got); if (ITEMS[got].super) { superT = TUNING.pickups.superEvery; toast(`${car.color ? `<b style="color:${car.color.css}">${car.color.name}</b>` : 'Someone'} grabbed a ${ITEMS[got].name.toUpperCase()}!`); } }
         else wsfx('pickup', car, 0.3);
