@@ -148,14 +148,14 @@ try {
       let bi = 0, bd = 1e18; for (let j = 0; j < 900; j++) { const q = P(j), d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; bi = j; } } c.prog += ((bi - c.idx + 1350) % 900) - 450; c.idx = bi;
     };
     const ride = async c => {
-      let up = 0, maxS = -1, vmax = 0, over = 0; const t1 = performance.now();
+      let up = 0, maxS = -1, vmax = 0, over = 0, late = 0; const t1 = performance.now();
       while (performance.now() - t1 < 20000 && c.alive && !c.falling) {
         await new Promise(r => setTimeout(r, 30));
         const at = BM.at(c.pos.x, c.pos.z);
-        if (c.bmUp && at) { up++; maxS = Math.max(maxS, at.s); vmax = Math.max(vmax, Math.hypot(c.vel.x, c.vel.y)); over = Math.max(over, (c.gy || 0) + (c.y || 0) - at.y); }
+        if (c.bmUp && at) { up++; maxS = Math.max(maxS, at.s); if (performance.now() - t1 > 2500) late = Math.max(late, Math.abs(at.lo)); vmax = Math.max(vmax, Math.hypot(c.vel.x, c.vel.y)); over = Math.max(over, (c.gy || 0) + (c.y || 0) - at.y); }
         if (maxS > 0 && !at) break;
       }
-      return { up, maxS: Math.round(maxS), vmax: +vmax.toFixed(1), over: +over.toFixed(1), alive: c.alive && !c.falling };
+      return { up, maxS: Math.round(maxS), vmax: +vmax.toFixed(1), over: +over.toFixed(1), late: +late.toFixed(1), alive: c.alive && !c.falling };
     };
     for (const o of s.cars) o.pos.x += 600;
     const ai = s.cars[1], h = Math.atan2(rt.ux, rt.uz);
@@ -185,11 +185,12 @@ try {
   if (berm.n && berm.ai && berm.ai.alive && berm.ai.up > 15 && berm.ai.maxS > berm.len - 30 && berm.ai.over < 1.5) pass(`A computer car comes off the last roof onto the turbo berm and rides it all the way round (${berm.ai.maxS} of ${berm.len} m), back onto the straight`); else fail('Berm ride: ' + JSON.stringify(berm));
   if (berm.ai && berm.ai.vmax > berm.top * 1.1 && berm.ai.vmax < berm.top * 1.7) pass(`The berm boosts you past top speed (${berm.ai.vmax} m/s, top speed ${berm.top})`); else fail('Berm boost: ' + JSON.stringify(berm));
   if (berm.fast && berm.fast.alive && berm.fast.maxS > berm.len - 30 && berm.fast.over < 2) pass(`Let go flat out off the roof, a car stays on the berm (the bank and the billboard wall hold it; never more than ${berm.fast.over} m off the deck)`); else fail('Berm flat out: ' + JSON.stringify(berm));
-  if (berm.shoved && berm.shoved.alive && berm.shoved.maxS > berm.len - 30) pass(`Shoved into the billboard, a car rides up the curled outside edge and carries on round the berm (${berm.shoved.maxS} of ${berm.len} m)`); else fail('Berm wall: ' + JSON.stringify(berm));
+  if (berm.shoved && berm.shoved.alive && berm.shoved.maxS > berm.len - 30 && berm.shoved.late < 4) pass(`Shoved into the billboard, a car is drawn back to the middle of the deck and carries on round the berm (${berm.shoved.maxS} of ${berm.len} m, within ${berm.shoved.late} m of the middle after that)`); else fail('Berm wall: ' + JSON.stringify(berm));
   if (berm.under && berm.under.every(Boolean)) pass('Cars on the road under the start of the berm stay on the road'); else fail('Under the berm: ' + JSON.stringify(berm));
   // (Quentin 12-21 19:20) through the U-turn the camera rises to a high look-down shot over the road and the berm, then back down
   const hcam = await page.evaluate(async () => {
     const s = window.__shunt, P = window.__tsuP, BM = window.__berm; window.__tsu.ko.offGrace = 99;
+    { const w0 = performance.now(); while (performance.now() - w0 < 30000 && s.state !== 'race') await new Promise(r => setTimeout(r, 100)); } // (between rounds: wait for the next)
     s.cars.forEach((c, i) => { const k = 712 + i * 4, p = P(k); c.alive = true; c.falling = false; c.y = 0; c.vy = 0; c.off = 0; c.spin = 0; c.pos.x = p.x; c.pos.z = p.z; c.h = Math.atan2(p.tx, p.tz); c.vel.set(Math.sin(c.h) * 20, Math.cos(c.h) * 20); c.prog += ((k - c.idx + 1350) % 900) - 450; c.idx = k; c.gyTick = null; c.mesh.group.visible = true; });
     let up = 0, high = 0; const t0 = performance.now();
     while (performance.now() - t0 < 6000 && up < 0.99) { await new Promise(r => setTimeout(r, 50)); up = BM.cam.w; high = Math.max(high, s.camera.position.y - P(s.cars[0].idx).y); }
