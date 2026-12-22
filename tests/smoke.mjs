@@ -71,7 +71,7 @@ try {
   await live.goto(`${site.url}?live&peerhost=127.0.0.1&peerport=${peers.port}`);
   await waitFor(live, () => !!window.__dev, null, 30000, 'live page did not load');
   if (await live.evaluate(() => !document.getElementById('devTag'))) pass('No dev tag on the live game'); else fail('Dev tag showed on the live game');
-  if (await live.evaluate(() => !!document.getElementById("devUpdate"))) pass("Live game has the Update button"); else fail("No Update button on the live game");
+  if (await live.evaluate(() => !!document.querySelector("#drawer #btnUpdate") && !!document.querySelector("#drawer #btnFull") && !document.getElementById("devUpdate"))) pass("Live game has Update and Full screen in Settings, nothing on the main screen"); else fail("Live game Update / Full screen buttons are not in Settings");
 
   if (errors.length) fail('Console errors:\n      ' + errors.join('\n      ')); else pass('No console errors');
 } catch (e) { console.log('      stopped: ' + e.message); }
