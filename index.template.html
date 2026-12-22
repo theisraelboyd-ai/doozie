@@ -227,8 +227,9 @@
   body.touchplay #tpPause { display: block; position: fixed; top: 10px; left: 10px; z-index: 16; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(10,20,35,.7); color: #fff; font-weight: 900; font-size: 16px; }
   .tp-zone { flex: 1; min-width: 0; position: relative; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 6px; }
   .tp-left { padding: 8px 6px calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
-  /* right thumb: GO in the corner, FIRE straight above it, BOOST beside it, BRAKE furthest away */
-  .tp-right { display: grid; grid-template: 42% 1fr / 32% 1fr; gap: 8px; }
+  /* right thumb: GO in the corner, FIRE straight above it, DRIFT and BOOST beside it, BRAKE furthest away */
+  .tp-right { display: grid; grid-template: 24% 12% 24% 1fr / 32% 1fr; gap: 8px; }
+  .tp-right .tp-brake { grid-area: 1 / 1; } .tp-right .tp-boost { grid-area: 2 / 1 / 4 / 2; } .tp-right .tp-drift { grid-area: 4 / 1; } .tp-right .tp-fire { grid-area: 1 / 2 / 3 / 3; } .tp-right .tp-gas { grid-area: 3 / 2 / 5 / 3; }
   .tp-btn, .tp-bar { border: 1px solid var(--line-hi); border-radius: 12px; background: rgba(17,19,23,.55); color: var(--text); font-family: var(--disp); text-transform: uppercase; transition: background .06s; }
   .tp-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; overflow: hidden; text-align: center; }
   .tp-btn b { font-size: 24px; font-weight: 700; letter-spacing: 2px; line-height: 1.1; }
@@ -237,6 +238,7 @@
   .tp-gas.on { background: rgba(70,176,112,.9); }
   .tp-brake { background: rgba(120,34,38,.65); border-color: var(--bad); } .tp-brake.on { background: rgba(229,72,77,.9); }
   .tp-boost { background: rgba(32,78,120,.7); border-color: #5aa2e0; } .tp-boost.on { background: rgba(80,160,230,.9); }
+  .tp-drift { background: rgba(112,40,104,.7); border-color: #e07ad0; } .tp-drift.on { background: rgba(224,90,200,.9); }
   .tp-fire b { font-size: 30px; } .armed .tp-fire { background: rgba(227,168,58,.85); border-color: #ffd98a; color: var(--acc-ink); }
   .tp-fire.on, .armed .tp-fire.on { background: #ffe3a6; color: var(--acc-ink); }
   .tp-bar { position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 9%; font-size: 40px; }
@@ -368,8 +370,8 @@
   <details class="dr-help"><summary>How to play</summary>
     <p>Stay on screen! Fall behind the camera or get shunted off the edge and you're out. Last car left wins the round (+2), second gets +1, first out loses 1.</p>
     <p>Drive through <b>?</b> crates to grab a weapon and press FIRE to use it. Everyone has a boost.</p>
-    <p><b>Keyboard:</b> Red W A S D, boost Q, fire E · Blue arrows, boost Right Shift, fire / · Green I J K L, boost U, fire O · Gold T F G H, boost R, fire Y.</p>
-    <p><b>Controllers:</b> stick or D-pad steers, right trigger (RT) accelerates, left trigger (LT) brakes and reverses, A fires your weapon, X boosts, START pauses. (B also brakes, RB also fires, LB also boosts.)</p>
+    <p><b>Keyboard:</b> Red W A S D, boost Q, fire E, drift Space · Blue arrows, boost Right Shift, fire /, drift . · Green I J K L, boost U, fire O, drift , · Gold T F G H, boost R, fire Y, drift C.</p>
+    <p><b>Controllers:</b> stick or D-pad steers, right trigger (RT) accelerates, left trigger (LT) brakes and reverses, A fires your weapon, X boosts, hold LB in a bend to drift (let go once it sparks for a boost), START pauses. (B also brakes, RB also fires.)</p>
     <p><b>Mouse rockets:</b> anyone can click the track to fire a rocket; click near a car and it locks on.</p>
     <p><b>Phones:</b> scan the code to drive or to watch and mess with the players. <b>Laptops:</b> press Join a game and type the room code.</p>
     <p><b>Keys:</b> Esc pause · V graphics · C camera · N frame rate · B / Z call Bigfoot / the Ghost car.</p>

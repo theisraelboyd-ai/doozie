@@ -2,7 +2,7 @@
 const phones = new Map();   // client id -> { cid, conn, role, slot, inp, lastIn, goneAt, viewerNo, cd }
 const phoneWaiting = [];     // players who joined mid-match
 let roomCode = '', peerHost = null, phoneStateT = 0, viewerCount = 0;
-const touchInput = { st: 0, thr: 0, boost: false, fire: false };
+const touchInput = { st: 0, thr: 0, boost: false, fire: false, drift: false };
 const CHEERS = ['👏', '😂', '😱', '🔥', '👻', '🦶'];
 const POWER_CD = { rocket: 12, boost: 10, bigfoot: 20, ghost: 20 };
 // "Rocket the leader" from a watching phone isn't a sure hit (Quentin 12-19: unfair on the kid in front):
@@ -66,7 +66,7 @@ function onPhoneMessage(p, m) {
   } else if (m.t === 'in') {
     p.inp.st = Math.max(-1, Math.min(1, Number(m.st) || 0)); p.inp.thr = Math.max(-1, Math.min(1, Number(m.thr) || 0)); p.inp.boost = !!m.boost;
     if (m.fire && !p.inp.fire) p.inp.shot = true; // a tap that starts and ends between two frames still fires (05-input.js)
-    p.inp.fire = !!m.fire;
+    p.inp.fire = !!m.fire; p.inp.drift = !!m.drift;
     p.lastIn = performance.now();
   } else if (m.t === 'lag') phoneSend(p, { t: 'lag', at: m.at }); // the phone times the round trip
   else if (m.t === 'start') { if (state === 'menu' || state === 'matchEnd') startMatch(); }

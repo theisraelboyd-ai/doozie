@@ -23,7 +23,7 @@ let fbInboxBase = null;         // where the inbox server answered last time
 // ----- recording: called by humanInput() for every human car, every frame of a race -----
 function fbRecord(car, inp) {
   const now = performance.now();
-  fbLog.push({ t: now, i: car.i, thr: +inp.thr.toFixed(2), st: +inp.st.toFixed(2), b: inp.boost ? 1 : 0, f: inp.fire ? 1 : 0,
+  fbLog.push({ t: now, i: car.i, thr: +inp.thr.toFixed(2), st: +inp.st.toFixed(2), b: inp.boost ? 1 : 0, f: inp.fire ? 1 : 0, d: inp.drift ? 1 : 0,
     x: +car.pos.x.toFixed(2), z: +car.pos.z.toFixed(2), h: +car.h.toFixed(3), v: +car.vel.length().toFixed(2) });
   while (fbLog.length && now - fbLog[0].t > 10000) fbLog.shift();
 }
@@ -54,7 +54,7 @@ function fbCapture(slot, from) {
   const car = cars[slot] && cars[slot].active ? cars[slot] : (activeCars().find(c => c.human) || activeCars()[0]);
   const carInfo = c => ({ slot: c.i, colour: PAINTS[c.color.paint].id, name: c.color.name, type: c.type, driver: settings.slots[c.i], alive: c.alive, points: c.points,
     x: +c.pos.x.toFixed(2), z: +c.pos.z.toFixed(2), heading: +c.h.toFixed(3), speed: +c.vel.length().toFixed(2), lapProgress: c.prog });
-  const inputs = fbLog.filter(e => e.i === car.i).map(e => ({ t: +((e.t - now) / 1000).toFixed(3), thr: e.thr, st: e.st, boost: e.b, fire: e.f, x: e.x, z: e.z, h: e.h, speed: e.v }));
+  const inputs = fbLog.filter(e => e.i === car.i).map(e => ({ t: +((e.t - now) / 1000).toFixed(3), thr: e.thr, st: e.st, boost: e.b, fire: e.f, drift: e.d, x: e.x, z: e.z, h: e.h, speed: e.v }));
   const id = `${fbStamp(d)}_B${BUILD.n}_${PAINTS[car.color.paint].id.toLowerCase()}`;
   return {
     id, time: d.toISOString(), localTime: d.toString().slice(0, 24), build: BUILD.n, buildName: BUILD.name, from,

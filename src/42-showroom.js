@@ -89,7 +89,7 @@ function srDrive(on) {
   S.drive = on;
   const ps = navigator.getGamepads ? [...navigator.getGamepads()] : [], p = ps.find(q => q && q.connected);
   settings.slots[0] = on ? (p ? 'pad' : 'keys') : 'cpu'; settings.padOf[0] = on && p ? p.index : null; red.human = on;
-  if (on) toast(p ? 'You drive RED · RT gas · A fire · X boost · Y next · D-pad down = back to the tour' : 'You drive RED · W A S D · E fire · Q boost · G = back to the tour');
+  if (on) toast(p ? 'You drive RED · RT gas · A fire · X boost · LB drift · Y next · D-pad down = back to the tour' : 'You drive RED · W A S D · E fire · Q boost · G = back to the tour');
   srStage();
 }
 
@@ -189,7 +189,7 @@ function srPanel() {
 <div class="sr-dots">${Array.from({ length: n }, (_, j) => `<i class="${j === S.i ? 'on' : j < S.i ? 'done' : ''}"></i>`).join('')}</div>
 <div class="sr-bar"><b></b></div>
 <div class="sr-btns"><button data-a="prev">◀ Back</button><button data-a="again">↻ Again</button><button data-a="next">Next ▶</button><button data-a="page">${cars5 ? 'Weapons' : 'Cars'}</button><button data-a="auto">${S.auto ? 'Pause tour' : 'Play tour'}</button><button data-a="drive">${S.drive ? 'Back to tour' : 'Drive it'}</button></div>
-<div class="sr-keys">${S.drive ? 'Driving: RT gas · LT brake · A fire · X boost · Y next · D-pad ▼ back to the tour' : 'Pad: ◀ ▶ choose · A again · ▲ cars / weapons · Y pause · ▼ drive it'}</div>`;
+<div class="sr-keys">${S.drive ? 'Driving: RT gas · LT brake · A fire · X boost · LB drift · Y next · D-pad ▼ back to the tour' : 'Pad: ◀ ▶ choose · A again · ▲ cars / weapons · Y pause · ▼ drive it'}</div>`;
   S.bar = S.el.querySelector('.sr-bar b');
 }
 function srProgress() {

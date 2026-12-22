@@ -44,7 +44,7 @@ function carSnap(c) {
   return [c.active ? 1 : 0, g.visible ? 1 : 0, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(g.rotation.y), r2(g.rotation.x),
     ring.visible ? 1 : 0, ring.material.color.getHex(), r2(ring.scale.x), c.alive ? 1 : 0, c.falling ? 1 : 0, c.points, c.item || '', c.ammo || 0,
     c.shield > 0 ? 1 : 0, r2(Math.max(0, c.boostCd)), r2(c.warn || 0), r2(c.respawnT || 0), r2(c.flagT || 0), Math.round(c.prog - (c.startProg || 0)),
-    r2(c.vel.x), r2(c.vel.y), c.mesh.shadow.visible ? 1 : 0, r2(g.rotation.z)];
+    r2(c.vel.x), r2(c.vel.y), c.mesh.shadow.visible ? 1 : 0, r2(g.rotation.z), c.drShow || 0];
 }
 function netHostTick() {
   if (netClient) return;
@@ -76,7 +76,7 @@ function netHostTick() {
 
 // ===== client side (this laptop joined someone else's game) =====
 // netClient (declared in 01-settings so the menu can read it while loading): { conn, code, slot, live, snap, lobby, objs: Map, inT }
-const clientInput = { st: 0, thr: 0, boost: false, fire: false };
+const clientInput = { st: 0, thr: 0, boost: false, fire: false, drift: false };
 // the host's names and paints for the four cars (refreshLooks shows them while joined)
 function netTakeLooks(m) {
   if (!Array.isArray(m.looks) || m.looks.length !== 4) return;
@@ -268,6 +268,7 @@ function onSnap(m) {
     c.active = !!s[0]; c.alive = !!s[10]; c.falling = !!s[11]; c.points = s[12]; c.item = s[13] || null; c.ammo = s[14];
     c.shield = s[15] ? 1 : 0; c.boostCd = s[16]; c.warn = s[17]; c.respawnT = s[18]; c.flagT = s[19]; c.prog = s[20]; c.startProg = 0;
     c.vel.set(s[21], s[22]);
+    c.drShow = Number(s[25]) || 0; // drift sparks (48-drift.js)
     c.net = s;
   });
   // crates
@@ -289,20 +290,21 @@ function readClientInput() {
   const k = KEYSETS;
   let thr = ((keys[k[0].up] || keys[k[1].up]) ? 1 : 0) - ((keys[k[0].down] || keys[k[1].down]) ? 1 : 0);
   let st = ((keys[k[0].right] || keys[k[1].right]) ? 1 : 0) - ((keys[k[0].left] || keys[k[1].left]) ? 1 : 0);
-  let boost = !!(keys[k[0].boost] || keys[k[1].boost] || keys.Space), fire = !!(keys[k[0].fire] || keys[k[1].fire] || keys.KeyF);
+  let boost = !!(keys[k[0].boost] || keys[k[1].boost]), fire = !!(keys[k[0].fire] || keys[k[1].fire] || keys.KeyF);
+  let drift = !!(keys[k[0].drift] || keys[k[1].drift]);
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of ps || []) {
     if (!p || !p.connected) continue;
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
     if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
-    const gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0); // same layout as 05-input: RT gas, LT/B brake, A fire, X boost
+    const gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0); // same layout as 05-input: RT gas, LT/B brake, A fire, X boost, LB drift
     if (gas || brk) thr = gas - brk;
-    fire = fire || pressed(p, 0) || pressed(p, 5); boost = boost || pressed(p, 2) || pressed(p, 4);
+    fire = fire || pressed(p, 0) || pressed(p, 5); boost = boost || pressed(p, 2); drift = drift || pressed(p, 4);
     break;
   }
-  if (IS_TOUCH) { if (touchInput.st) st = touchInput.st; if (touchInput.thr) thr = touchInput.thr; boost = boost || touchInput.boost; fire = fire || touchInput.fire; }
-  clientInput.st = st; clientInput.thr = thr; clientInput.boost = boost; clientInput.fire = fire;
+  if (IS_TOUCH) { if (touchInput.st) st = touchInput.st; if (touchInput.thr) thr = touchInput.thr; boost = boost || touchInput.boost; fire = fire || touchInput.fire; drift = drift || touchInput.drift; }
+  clientInput.st = st; clientInput.thr = thr; clientInput.boost = boost; clientInput.fire = fire; clientInput.drift = drift;
 }
 let padStartPrev = false;
 function netClientFrame(rdt) {

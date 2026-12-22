@@ -34,7 +34,7 @@ async function openPhone(name, w, h) {
 async function heard(ph, fn, settle = 350) {
   await host.evaluate(n => {
     const p = [...window.__phones.values()].find(x => x.name === n); window.__padLog = []; window.__padWho = n;
-    if (!p.logged) { p.logged = true; p.conn.on('data', m => { if (m.t === 'in' && window.__padWho === n) window.__padLog.push({ st: m.st, thr: m.thr, boost: m.boost, fire: m.fire }); }); }
+    if (!p.logged) { p.logged = true; p.conn.on('data', m => { if (m.t === 'in' && window.__padWho === n) window.__padLog.push({ st: m.st, thr: m.thr, boost: m.boost, fire: m.fire, drift: m.drift }); }); }
   }, ph.name);
   await fn(); await ph.page.waitForTimeout(settle);
   return host.evaluate(() => window.__padLog);
@@ -55,12 +55,16 @@ try {
   await a.shot('1-choose-steering');
   await a.page.click('.ph-opt[data-m="thumb"]');
   check(!(await a.page.isVisible('#pc-how')) && await a.page.evaluate(() => localStorage.getItem('doozie-steer')) === 'thumb', 'The steering choice is remembered');
-  const gas = await a.mid('.tp-gas'), fire = await a.mid('.tp-right .tp-fire'), boost = await a.mid('.tp-boost'), brake = await a.mid('.tp-brake'), bar = await a.mid('.tp-bar');
+  const gas = await a.mid('.tp-gas'), fire = await a.mid('.tp-right .tp-fire'), boost = await a.mid('.tp-boost'), brake = await a.mid('.tp-brake'), drift = await a.mid('.tp-drift'), bar = await a.mid('.tp-bar');
 
   let log = await heard(a, async () => { await a.down(1, gas); await a.page.waitForTimeout(250); await a.move(1, fire); await a.page.waitForTimeout(150); await a.shot('2-thumb-firing'); await a.move(1, gas); await a.page.waitForTimeout(150); await a.move(1, boost); await a.page.waitForTimeout(150); });
   const from = log.findIndex(m => m.thr === 1);
   check(from >= 0 && log.slice(from).every(m => m.thr === 1), 'Sliding GO → FIRE → GO → BOOST never lifts off the gas', 'the gas dropped during the slide: ' + JSON.stringify(log));
   check(shotsIn(log) === 1 && log.some(m => m.boost), 'That slide fires once and boosts', `slide gave ${shotsIn(log)} shots`);
+  await a.up(1); await a.page.waitForTimeout(400);
+
+  log = await heard(a, async () => { await a.down(1, gas); await a.page.waitForTimeout(150); await a.move(1, drift); await a.page.waitForTimeout(250); await a.shot('2b-drifting'); await a.move(1, gas); await a.page.waitForTimeout(200); });
+  { const d0 = log.findIndex(m => m.drift); check(d0 >= 0 && !log[log.length - 1].drift && log.slice(d0).every(m => m.thr === 1 && !m.boost && !m.fire), 'Sliding GO → DRIFT → GO drifts with the gas on, and nothing else', JSON.stringify(log)); }
   await a.up(1); await a.page.waitForTimeout(400);
 
   log = await heard(a, async () => { await a.down(1, gas); await a.page.waitForTimeout(60); await a.up(1); await a.page.waitForTimeout(70); await a.down(1, gas); await a.page.waitForTimeout(500); });

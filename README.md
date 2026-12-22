@@ -151,7 +151,7 @@ Play across several laptops or phones, on the same Wi-Fi or anywhere on the inte
 1. The host screen shows its **room code** (top of the lobby). It stays the same each time you open the game on that device.
 2. Press **Share link to play** and send the link: tapping it joins straight away. Or, on the other device, press **Join a game**, enter your name and the code.
 3. Each player takes the next free car and the host sees "*Jo* joined – driving BLUE". Anyone joining mid-race is told to wait and the host sees "*Jo* is waiting". They drop in next match.
-4. Laptops drive with their keyboard (WASD or arrows, boost Q/Shift/Space, fire E or / or F) or a controller; phones get on-screen buttons under the picture, in portrait.
+4. Laptops drive with their keyboard (WASD or arrows, boost Q/Shift, fire E or / or F, drift Space or .) or a controller; phones get on-screen buttons under the picture, in portrait.
 5. Anyone can press START. The host picks the track and mode.
 
 The host runs the game; others draw what the host sends about 30 times a second. Switching apps on a phone pauses the page; coming back reconnects. Company networks sometimes block the direct link: if a join hangs, try a phone hotspot.

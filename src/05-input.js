@@ -80,7 +80,7 @@ window.addEventListener('gamepadconnected', e => { toast(`Controller ${e.gamepad
 window.addEventListener('gamepaddisconnected', e => { const s = padSlot(e.gamepad.index); if (s >= 0) toast(`<b style="color:${COLORS[s].css}">${COLORS[s].name}</b>'s controller disconnected`); if (state === 'menu') buildMenu(); });
 
 function humanInput(car) {
-  let thr = 0, st = 0, boost = false, fire = false;
+  let thr = 0, st = 0, boost = false, fire = false, drift = false;
   if (settings.slots[car.i] === 'pad') {
     const p = getPad(settings.padOf[car.i]);
     if (p) {
@@ -88,28 +88,29 @@ function humanInput(car) {
       if (Math.abs(ax) > 0.18) st = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
       if (pressed(p, 14)) st = -1; if (pressed(p, 15)) st = 1;
       // Quentin's layout (12-16): RT gas and LT brake/reverse (both analogue), A fires, X boosts.
-      // B still brakes and RB/LB still fire/boost as spares.
+      // B still brakes and RB still fires as spares. LB drifts (12-22, src/48-drift.js); LB + RB is the start of the dev combos.
       let gas = btn(p, 7), brk = Math.max(btn(p, 6), pressed(p, 1) ? 1 : 0);
       if (p.mapping !== 'standard') { const ay = p.axes[1] || 0; if (ay < -0.5) gas = Math.max(gas, 1); if (ay > 0.5) brk = Math.max(brk, 1); }
       thr = gas - brk;
       fire = pressed(p, 0) || pressed(p, 5);   // A or RB
-      boost = pressed(p, 2) || pressed(p, 4);  // X or LB
+      boost = pressed(p, 2);                   // X
+      drift = pressed(p, 4) && !pressed(p, 5); // LB
     }
   } else if (settings.slots[car.i] === 'phone' || settings.slots[car.i] === 'net') {
     const p = phoneForSlot(car.i);
     // phone gone quiet (dropped signal, screen locked): the computer drives until it's back
     if (!p || !p.conn || performance.now() - p.lastIn > 1500) return aiInput(car, 1 / 60);
-    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire || !!p.inp.shot; p.inp.shot = false;
+    st = p.inp.st; thr = p.inp.thr; boost = p.inp.boost; fire = p.inp.fire || !!p.inp.shot; drift = !!p.inp.drift; p.inp.shot = false;
   } else if (settings.slots[car.i] === 'touch') {
-    st = touchInput.st; thr = touchInput.thr; boost = touchInput.boost; fire = touchInput.fire;
+    st = touchInput.st; thr = touchInput.thr; boost = touchInput.boost; fire = touchInput.fire; drift = !!touchInput.drift;
   } else {
     const ks = KEYSETS[car.i];
     thr = (keys[ks.up] ? 1 : 0) - (keys[ks.down] ? 1 : 0);
     st = (keys[ks.right] ? 1 : 0) - (keys[ks.left] ? 1 : 0);
-    boost = !!keys[ks.boost]; fire = !!keys[ks.fire];
+    boost = !!keys[ks.boost]; fire = !!keys[ks.fire]; drift = !!keys[ks.drift];
   }
   if (settings.autoGas && thr >= 0) thr = 1;
-  const out = { thr, st, boost, fire };
+  const out = { thr, st, boost, fire, drift };
   fbRecord(car, out); // the last 10 s of inputs, for a flag's replay
   return out;
 }

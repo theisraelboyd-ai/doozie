@@ -120,6 +120,8 @@ try {
   r && r.f === 1 && r.thr === 0 && r.b === 0 ? pass('A fires the weapon (and no longer accelerates)') : fail('A wrong: ' + JSON.stringify(r));
   r = await hold([[2, 1]]);
   r && r.b === 1 && r.f === 0 ? pass('X boosts') : fail('X wrong: ' + JSON.stringify(r));
+  r = await hold([[4, 1]]);
+  r && r.d === 1 && r.b === 0 && r.f === 0 ? pass('LB drifts (and no longer boosts)') : fail('LB wrong: ' + JSON.stringify(r));
   r = await hold([[3, 1]]);
   r && r.b === 0 && r.f === 0 ? pass('Y does nothing in a race') : fail('Y wrong: ' + JSON.stringify(r));
   await page.evaluate(() => window.__padClear());

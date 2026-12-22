@@ -1,11 +1,11 @@
 // ---------- Touch pad: thumbs + tilt ----------
-// makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
+// makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire, drift}.
 // It is used two ways:
 //   1. on the big screen's own touchscreen, and on a phone that joined by link (16-phones.js)
 //   2. on a phone that scanned the QR code (runController in 00-controller.js)
 //
 // Players look at the TV, not at the phone, so it works by feel:
-//   right thumb  hold GO. Slide on to FIRE or BOOST without lifting: the car keeps accelerating.
+//   right thumb  hold GO. Slide on to FIRE, BOOST or DRIFT without lifting: the car keeps accelerating.
 //                A quick double tap on GO fires too. BRAKE is the far corner.
 //   left thumb   THUMB steering: press left or right of the middle, or slide. Further = sharper.
 //                TILT steering: tilt the phone like a steering wheel, and the whole left side is FIRE.
@@ -35,13 +35,14 @@ function makeTouchPad(root, onChange, opts = {}) {
       <div class="tp-btn tp-brake" data-k="brake"><b>BRAKE</b></div>
       <div class="tp-btn tp-fire" data-k="fire"><b>FIRE</b><small></small></div>
       <div class="tp-btn tp-boost" data-k="boost"><b>BOOST</b></div>
+      <div class="tp-btn tp-drift" data-k="drift"><b>DRIFT</b></div>
       <div class="tp-btn tp-gas" data-k="gas"><b>GO</b><small>double tap = fire</small></div>
     </div>
     <button class="tp-ui tp-mode"></button>`;
   const $ = s => root.querySelector(s);
   const btns = [...root.querySelectorAll('.tp-btn')], bar = $('.tp-bar'), knob = $('.tp-knob'), modeBtn = opts.modeBtn || $('.tp-mode');
   if (opts.modeBtn) $('.tp-mode').remove();
-  const out = { st: 0, thr: 0, boost: false, fire: false };
+  const out = { st: 0, thr: 0, boost: false, fire: false, drift: false };
   const fingers = new Map(); // pointerId -> { side, k, at } or { side, st, x }
   let mode = 'thumb', tilt = 0, tiltAt = 0, tiltSeen = false, gasUntil = 0, fireUntil = 0, lastTapEnd = 0, timer = 0, ready = false;
 
@@ -69,13 +70,13 @@ function makeTouchPad(root, onChange, opts = {}) {
     const now = performance.now(), on = {};
     let st = 0;
     for (const f of fingers.values()) { if (f.k) on[f.k] = true; else st = f.st; }
-    // FIRE and BOOST sit under the GO thumb, so using them never takes the car off the gas
-    const go = on.gas || on.fire || on.boost;
+    // FIRE, BOOST and DRIFT sit under the GO thumb, so using them never takes the car off the gas
+    const go = on.gas || on.fire || on.boost || on.drift;
     if (go) gasUntil = now + PAD.gasGrace;
     if (on.brake) gasUntil = 0;
     out.st = mode === 'tilt' ? tilt : st;
     out.thr = on.brake ? -1 : go || now < gasUntil ? 1 : 0;
-    out.boost = !!on.boost;
+    out.boost = !!on.boost; out.drift = !!on.drift;
     out.fire = !!(on.fire || on.fireL) || now < fireUntil;
     btns.forEach(b => b.classList.toggle('on', !!on[b.dataset.k] || (b.dataset.k === 'gas' && out.thr > 0) || (b.dataset.k === (mode === 'tilt' ? 'fireL' : 'fire') && out.fire)));
     knob.style.left = (50 + out.st * 38) + '%'; bar.classList.toggle('on', Math.abs(out.st) > 0.02);

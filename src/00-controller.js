@@ -63,7 +63,7 @@ function runController() {
         <button class="ph-opt" data-m="thumb"><b>Left thumb</b><small>Press or slide left and right</small></button>
         <button class="ph-opt" data-m="tilt"><b>Tilt the phone</b><small>Turn it like a steering wheel. Tap the left side to fire</small></button>
       </div>
-      <div class="ph-tip">Right thumb: hold <b>GO</b>, slide up to <b>FIRE</b> without letting go. Look at the TV, not the phone.</div>
+      <div class="ph-tip">Right thumb: hold <b>GO</b>, slide up to <b>FIRE</b> without letting go. In a bend, slide to <b>DRIFT</b>, then back to GO for a boost. Look at the TV, not the phone.</div>
     </div>
     <div id="pc-view" class="pc-panel">
       <div class="pc-cheers">${['👏', '😂', '😱', '🔥', '👻', '🦶'].map(e => `<button class="pc-cheer" data-e="${e}">${e}</button>`).join('')}</div>
@@ -125,7 +125,7 @@ function runController() {
   // tilt readings can't queue up and add delay
   let sentAt = 0, sentKeys = '', sendLater = 0;
   function padMoved() {
-    const keysNow = pad ? [pad.thr, pad.boost, pad.fire].join() : '', wait = 25 - (performance.now() - sentAt);
+    const keysNow = pad ? [pad.thr, pad.boost, pad.fire, pad.drift].join() : '', wait = 25 - (performance.now() - sentAt);
     if (keysNow !== sentKeys || wait <= 0) { sentKeys = keysNow; sendInput(); }
     else if (!sendLater) sendLater = setTimeout(sendInput, wait);
   }
@@ -136,7 +136,7 @@ function runController() {
   }
   document.querySelectorAll('.ph-opt').forEach(b => b.onclick = () => { $('pc-how').style.display = 'none'; pad.saved = b.dataset.m; pad.setMode(b.dataset.m); });
   function send(m) { try { if (conn && conn.open) { conn.send(m); return true; } } catch (e) {} return false; }
-  function sendInput() { clearTimeout(sendLater); sendLater = 0; sentAt = performance.now(); if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire }); }
+  function sendInput() { clearTimeout(sendLater); sendLater = 0; sentAt = performance.now(); if (role === 'player') send({ t: 'in', st: pad.st, thr: pad.thr, boost: pad.boost, fire: pad.fire, drift: pad.drift }); }
   function sendJoin() { if (role) send({ t: 'join', role, cid, name: myName() }); }
   // the name everyone sees on the TV (kept on this phone for next time)
   const nameBox = $('pc-name');

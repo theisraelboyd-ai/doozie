@@ -3,7 +3,7 @@
 // saved presets and a ghost of your last lap. Open it from the lobby: ?lab, Ctrl+Shift+L,
 // or hold LB + RB and press X on a pad. Start/Esc pauses; B or M on the pause screen leaves.
 //
-// Pad: stick steers, RT gas, LT or B brake, X or LB boost, d-pad ▲▼ picks a value, ◀▶ changes it,
+// Pad: stick steers, RT gas, LT or B brake, X boost, LB drift, d-pad ▲▼ picks a value, ◀▶ changes it,
 //      RB next preset, Y old/new driving model, click a stick to restart the lap.
 // Keys: W A S D drive, Q boost, arrows pick and change, 1 2 3 4 presets, X model, R restart,
 //       G ghost on/off, 0 back to the build's own values, K copy your changes.
@@ -91,7 +91,7 @@ function feelPanel(full) {
       html += `<div class="fl-row${i === feelLab.sel ? ' sel' : ''}${v !== d ? ' ch' : ''}" data-i="${i}"><span class="fl-l">${label}</span><span class="fl-v">${feelFmt(v, st)}</span>
         <input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" data-i="${i}"></div>`;
     });
-    html += `</div><div class="fl-help">RT gas · LT brake · X boost · stick click restart · LB+RB+B Track fun · START pause (B there to leave)<br>Keys: WASD drive · Q boost · R restart · G ghost · F8 Track fun</div>`;
+    html += `</div><div class="fl-help">RT gas · LT brake · X boost · LB drift · stick click restart · LB+RB+B Track fun · START pause (B there to leave)<br>Keys: WASD drive · Q boost · R restart · G ghost · F8 Track fun</div>`;
     el.innerHTML = html;
     el.querySelectorAll('input[type=range]').forEach(inp => {
       inp.oninput = () => { const row = rows[+inp.dataset.i]; TUNING[row.s][row.k] = +inp.value; feelLab.sel = +inp.dataset.i; feelSaveTweaks(); feelPanel(true); };
@@ -195,7 +195,7 @@ function feelLabClose() {
 
 // the lab car's controls: any pad, plus the keyboard
 function feelLabInput(dt) {
-  let thr = 0, st = 0, boost = false;
+  let thr = 0, st = 0, boost = false, drift = false;
   const ps = navigator.getGamepads ? navigator.getGamepads() : [];
   for (let i = 0; i < (ps ? ps.length : 0); i++) {
     const p = ps[i]; if (!p || !p.connected) continue;
@@ -204,7 +204,7 @@ function feelLabInput(dt) {
     const ax = p.axes[0] || 0;
     if (Math.abs(ax) > 0.18) st += Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
     thr += btn(p, 7) - Math.max(btn(p, 6), now[1] ? 1 : 0);
-    if (now[2] || now[4]) boost = true;
+    if (now[2]) boost = true; if (now[4] && !now[5]) drift = true;
     if (devMenuOpen) continue;
     if (hit(12)) { feelLab.sel--; feelPanel(true); }
     if (hit(13)) { feelLab.sel++; feelPanel(true); }
@@ -217,8 +217,8 @@ function feelLabInput(dt) {
   }
   thr += (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   st += (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  if (keys.KeyQ) boost = true;
-  return { thr: Math.max(-1, Math.min(1, thr)), st: Math.max(-1, Math.min(1, st)), boost };
+  if (keys.KeyQ) boost = true; if (keys.Space) drift = true;
+  return { thr: Math.max(-1, Math.min(1, thr)), st: Math.max(-1, Math.min(1, st)), boost, drift };
 }
 window.addEventListener('keydown', e => {
   if (!feelSolo.on || feelSolo.frame !== feelLabFrame || state !== 'lab' || devMenuOpen) return;

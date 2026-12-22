@@ -17,10 +17,10 @@ const PAINTS = [
 // else the paint's name; refreshLooks (10c-players.js) keeps these up to date, always in the same four objects
 const COLORS = [0, 1, 2, 3].map(k => ({ name: PAINTS[k].id, paint: k, hex: PAINTS[k].hex, css: PAINTS[k].css, ring: PAINTS[k].hex }));
 const KEYSETS = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'KeyQ', fire: 'KeyE', label: 'W A S D · boost Q · fire E' },
-  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'ShiftRight', fire: 'Slash', label: 'Arrows · boost R-Shift · fire /' },
-  { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', boost: 'KeyU', fire: 'KeyO', label: 'I J K L · boost U · fire O' },
-  { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH', boost: 'KeyR', fire: 'KeyY', label: 'T F G H · boost R · fire Y' },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'KeyQ', fire: 'KeyE', drift: 'Space', label: 'W A S D · boost Q · fire E · drift Space' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'ShiftRight', fire: 'Slash', drift: 'Period', label: 'Arrows · boost R-Shift · fire / · drift .' },
+  { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL', boost: 'KeyU', fire: 'KeyO', drift: 'Comma', label: 'I J K L · boost U · fire O · drift ,' },
+  { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH', boost: 'KeyR', fire: 'KeyY', drift: 'KeyC', label: 'T F G H · boost R · fire Y · drift C' },
 ];
 const settings = {
   slots: ['keys', 'keys', 'cpu', 'cpu'], // keys | pad | cpu | off
