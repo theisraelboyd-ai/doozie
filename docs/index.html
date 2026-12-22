@@ -4378,7 +4378,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":244,"date":"2026-12-22","name":"Race camera keeps the cars in view on every track (under gates, through the hollow log, round the lighthouse); warm-up prepares more surfaces; opening film when the game opens (any button skips)"};
+const BUILD = {"n":245,"date":"2026-12-22","name":"Vehicles and weapons polish (drivers, windows, numbers, monster flames, smooth horse, comic hit words, hex shield, no white glare on Fancy); game page loads faster"};
 // ===== src/00-b-touchpad.js =====
 // ---------- Touch pad: thumbs + tilt ----------
 // makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
@@ -11648,10 +11648,32 @@ function carPicSetup() {
   carPicCam = new T.PerspectiveCamera(26, 480 / 270, 0.1, 100);
   return true;
 }
-// a picture (data URL) of car type `type` in colour index `ci`; '' if WebGL isn't available
+// While the page loads the menu shows icons and only notes which pictures it wants. They used to be drawn on the
+// spot, three times over (bare bodies, finished bodies, wheels in), which held the page up for seconds, on a
+// helicopter rider's phone too. carPicsStart (43-car-livery.js calls it once the wheels are in) draws them one per
+// tick with the game already running, then shows them.
+const carPicQ = { on: false, want: new Map(), run: 0 };
+let carPicOld = []; // the last car's own paints: let go only after the next car is drawn, so its shaders are reused
+function carPicsStart() {
+  if (URLQ.has('chopper')) return; // riders never see the lobby cards
+  for (const k in carPics) delete carPics[k];
+  const list = [...carPicQ.want.values()], run = ++carPicQ.run; // a newer start replaces one still going
+  const next = () => {
+    if (run !== carPicQ.run) return;
+    const q = list.shift();
+    if (q) { if (state === 'menu') carPicDraw(...q); setTimeout(next, 0); return; }
+    carPicQ.on = true; if (state === 'menu') buildMenu();
+  };
+  setTimeout(next, 0);
+}
+// a picture (data URL) of car type `type` in colour index `ci`; '' while loading or if WebGL isn't available
 function carPic(type, ci) {
   const key = type + ':' + ci;
-  if (key in carPics) return carPics[key];
+  if (!carPicQ.on) { carPicQ.want.set(ci, [type, ci]); return carPics[key] || ''; }
+  return key in carPics ? carPics[key] : carPicDraw(type, ci);
+}
+function carPicDraw(type, ci) {
+  const key = type + ':' + ci;
   if (!carPicSetup()) return (carPics[key] = '');
   const unknown = type === 'random' || !CAR_TYPES[type];
   let m;
@@ -11669,8 +11691,13 @@ function carPic(type, ci) {
   let url = '';
   try { url = carPicR.domElement.toDataURL('image/png'); } catch (e) {}
   carPicScene.remove(g, m.shadow);
-  g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-  m.shadow.geometry.dispose(); m.shadow.material.dispose(); m.ring.geometry.dispose(); m.ring.material.dispose();
+  // materials every car shares (chrome, glass, tyres...) stay: throwing them away made each picture, and the race
+  // itself, build the same shaders again
+  const shared = new Set(cars.flatMap(c => { const l = []; c.mesh.group.traverse(o => { if (o.material) l.push(o.material); }); return l; }).concat(Object.values(SB_MAT)));
+  const own = new Set([m.shadow.material, m.ring.material]);
+  g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && !shared.has(o.material)) own.add(o.material); });
+  m.shadow.geometry.dispose(); m.ring.geometry.dispose();
+  for (const q of carPicOld) q.dispose(); carPicOld = [...own];
   return (carPics[key] = url);
 }
 // the car's handling as four short bars (0..1), from CAR_TYPES
@@ -15295,8 +15322,8 @@ function useItem(car, opts) {
     }
     case 'drum': addShot('drum', car, { speed: -6, life: 7, vx: -f.x, vz: -f.z }); tone(200, 0.2, 'square', 0.05); break;
     case 'shock':
-      burst(car.pos.x, 1, car.pos.z, 0x80d8ff, 40, 16, 3, 0.6); noise(0.4, 0.35, 900); tone(160, 0.5, 'sine', 0.12, -100);
-      for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 16 && d > 0.1) shove(o, dx / d, dz / d, 26 * (1 - d / 20), 3, 0.2); }
+      burst(car.pos.x, carY(car) + 1, car.pos.z, 0x80d8ff, 40, 16, 3, 0.6); noise(0.4, 0.35, 900); tone(160, 0.5, 'sine', 0.12, -100);
+      for (const o of aliveOthers(car)) { const dx = o.pos.x - car.pos.x, dz = o.pos.z - car.pos.z, d = Math.hypot(dx, dz); if (d < 16 && d > 0.1 && sameLevel(o, carY(car))) shove(o, dx / d, dz / d, 26 * (1 - d / 20), 3, 0.2); }
       break;
     case 'shield':
       car.shield = 8;
@@ -31405,7 +31432,16 @@ const SB_MAT = {
 };
 // low metalness: on tracks with no sky reflections (Beach, Dunes, night) metallic paint went near-black; a faint glow of the
 // car's own colour keeps it readable at night
-const sbPaint = color => new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
+// The sun's glint on the paint stays a glint: any brighter and Fancy's bloom turns it into a white blob.
+function sbPaint(color) {
+  const m = new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, emissive: color, emissiveIntensity: 0.08 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{ float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= min(1.0, 1.3 / max(pk, 1e-3)); }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'sbpaint';
+  return m;
+}
 const PI = Math.PI;
 
 // ----- the five bodies. Each returns parts in the car's own frame (floor at 0, nose along +z) -----
@@ -31595,6 +31631,11 @@ function styledLauncher(g) {
     parts.push([new T.CircleGeometry(0.16, 20), 'hole', [x, 0.6 + y, 0.66]]);
     parts.push([new T.ConeGeometry(0.11, 0.22, 16), 'white', [x, 0.6 + y, 0.62], [PI / 2, 0, 0]]);
   }
+  // the back, which is what the driver looks at: hot exhaust nozzles in a dark plate, hazard bars, carry handles
+  parts.push([sbBox(0.98, 0.46, 0.05, 0.03), 'trim', [0, 0.6, -0.68]]);
+  for (const [x, y] of [[-0.27, 0.12], [0.27, 0.12], [-0.27, -0.12], [0.27, -0.12]]) parts.push([new T.CylinderGeometry(0.11, 0.085, 0.12, 16, 1, true), 'chrome', [x, 0.6 + y, -0.73], [PI / 2, 0, 0]], [new T.CircleGeometry(0.085, 16), 'lamp', [x, 0.6 + y, -0.71], [0, PI, 0]]);
+  for (const y of [0.35, 0.85]) parts.push([sbBox(1.0, 0.05, 0.04, 0.015), 'band', [0, y, -0.68]]);
+  for (const x of [-0.6, 0.6]) parts.push([sbBar([x, 0.75, -0.3], [x, 0.75, 0.3], 0.03, 6), 'chrome']);
   const geos = sbMerge(parts), mats = Object.assign({}, SB_MAT, WM_STY);
   const holder = new T.Group(); holder.scale.setScalar(k); g.add(holder);
   for (const key in geos) { const m = new T.Mesh(geos[key], mats[key]); m.castShadow = true; holder.add(m); }
@@ -31931,7 +31972,9 @@ const STYLED_WEAPONS = {
   },
   gun(g) {
     wsBuild(g, [...turntable(), [sbBox(0.42, 0.42, 0.5, 0.08), 'yellow', [0.62, 0.48, -0.1]], [sbBox(0.08, 0.08, 0.5, 0.03), 'chrome', [0.42, 0.62, 0.05], [0, -0.6, 0]]],
-      [[sbBox(0.78, 0.52, 0.86, 0.12), 'graph', [0, 0, -0.05]], [cyl(0.24, 0.14, 20), 'trim', [0, 0, 0.44], X90], [sbBox(0.82, 0.08, 0.6, 0.03), 'band', [0, 0.27, -0.1]]], { kickAt: [0, 0.52, 0], muzzle: [0, 0.52, 1.45] });
+      [[sbBox(0.78, 0.52, 0.86, 0.12), 'graph', [0, 0, -0.05]], [cyl(0.24, 0.14, 20), 'trim', [0, 0, 0.44], X90], [sbBox(0.82, 0.08, 0.6, 0.03), 'band', [0, 0.27, -0.1]],
+        [sbBox(0.62, 0.36, 0.05, 0.03), 'trim', [0, 0, -0.49]], [cyl(0.13, 0.08, 18), 'chrome', [0, 0, -0.53], X90], [cyl(0.07, 0.1, 12), 'glowRed', [0, 0, -0.54], X90], ...[-0.24, 0.24].flatMap(x => [[sbBar([x, 0.14, -0.5], [x, 0.14, -0.72], 0.03, 6), 'graph'], [sbBar([x, 0.18, -0.72], [x, -0.16, -0.72], 0.05, 8), 'trim']]), // back plate and spade grips
+        ...[0, 1, 2, 3, 4].map(i => [cyl(0.035, 0.24, 8), 'yellow', [0.36 + i * 0.05, 0.06 + 0.1 * Math.sin(i * 0.8), 0.12], X90])], { kickAt: [0, 0.52, 0], muzzle: [0, 0.52, 1.45] });
     const barrels = new T.Group(); barrels.position.set(0, 0.52, 0.45); g.add(barrels); g.userData.spinZ = barrels;
     const P = [];
     for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; P.push([cyl(0.055, 1.1, 10), 'trim', [Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0.55], X90]); }
@@ -31997,6 +32040,9 @@ const STYLED_WEAPONS = {
     for (const [x, y] of [[-0.4, 0.2], [0, 0.2], [0.4, 0.2], [-0.4, -0.18], [0, -0.18], [0.4, -0.18]]) {
       K.push([cyl(0.13, 0.1, 16, 0.13), 'chrome', [x, y, 0.53], X90], [new T.CircleGeometry(0.12, 16), 'hole', [x, y, 0.5]], [new T.ConeGeometry(0.085, 0.2, 14), 'red', [x, y, 0.5], X90]);
     }
+    K.push([sbBox(1.14, 0.66, 0.05, 0.03), 'trim', [0, 0, -0.53]]); // the back: six glowing nozzles
+    for (const x of [-0.36, 0, 0.36]) for (const y of [-0.16, 0.16]) K.push([new T.CylinderGeometry(0.12, 0.09, 0.12, 16, 1, true), 'chrome', [x, y, -0.58], X90], [new T.CircleGeometry(0.09, 16), 'glowAmber', [x, y, -0.56], [0, Math.PI, 0]]);
+    for (const y of [-0.36, 0.36]) K.push([sbBox(1.16, 0.05, 0.04, 0.015), 'band', [0, y, -0.53]]);
     wsBuild(g, turntable(), K, { kickAt: [0, 0.68, 0], muzzle: [0, 0.68, 0.7] });
     g.userData.blink = wsLamp(g.userData.kick, WS.glowRed, 0.56, 0.36, 0.5, 0.06);
   },
@@ -33194,6 +33240,9 @@ function warmCompile() {
   if (typeof WS !== 'undefined' && WS.trim) S(() => { const m = WS.trim.clone(); m.emissive = new T.Color(0xff5a10); return new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1), m); }, true);
   // the broken-scenery chunks (one shared batch, made the first time something breaks)
   if (typeof wkPool === 'function') S(() => { const w = wkPool(), o = new T.InstancedMesh(w.geometry, w.material, 1); o.setMatrixAt(0, new T.Matrix4()); o.setColorAt(0, new T.Color(1, 1, 1)); o.castShadow = true; o.frustumCulled = false; return o; });
+  // the vehicles' own weapons (air horn waves, hay bale, bell rings, abducto-beam and its ship) and the comic hit words
+  if (typeof vNetMesh === 'function') for (const k of ['wave', 'bale', 'ring', 'beam']) S(() => vNetMesh(k));
+  if (typeof hitWordTex === 'function') HIT_WORDS.forEach((w, i) => { const t = hitWordTex(i); if (!t.userData.sent) { t.userData.sent = true; renderer.initTexture(t); } });
   // the shield bubble (built the first time a car picks one up)
   S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
   // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
@@ -34448,10 +34497,10 @@ const SR_WEAPONS = [
   { id: 'mortar', tg: [[22, 0], [27, -4], [32, 4]], fire: [1.2, 2.2, 3.2], len: 7.5, cam: [9, 8, 8, 15], look: 'Three shells lob high, a red target fills up where each will land' },
   { id: 'drum', tg: [[-14, 0], [-18, -3.5], [-18, 3.5]], thr: [0, 0.25], fire: [1], len: 7, cam: [-8, 9, 6, -8], look: 'A drum rolls out the back with its fuse fizzing and beeping, then a big bang' },
   { id: 'oil', tg: [[-11, 0], [-15, -3], [-15, 3]], thr: [0.35, 0.45], fire: [0.7], len: 6, cam: [1, -11, 6, -8], look: 'A glossy slick splashes out behind; cars that hit it spin and smear black' },
-  { id: 'mine', tg: [[-12, 0], [-16, -3.5], [-16, 3.5]], thr: [0.38, 0.42], fire: [0.6, 1.3], len: 6.5, cam: [1, 11, 6, -8], look: 'Spikes pop out as it arms, a red radar ping that blinks faster as cars get near' },
+  { id: 'mine', blind: true, tg: [[-20, 0], [-25, 0.5], [-24, 3.5]], thr: [0.38, 0.42], fire: [0.6, 1.3], len: 6.5, cam: [0, 14, 7, -13], look: 'Spikes pop out as it arms, a red radar ping that blinks faster as cars get near' },
   { id: 'shock', tg: [[7, 0], [0, -7], [0, 7], [-7, 0]], fire: [1.4], len: 4.5, cam: [11, 6, 9, 0], look: 'A blue ring bursts out and throws every car near RED away' },
   { id: 'shield', tg: [[-22, 0], [-29, -2], [-36, 2]], thr: [0, 1], fire: [0.5], len: 7, cam: [-10, 8, 5.5, -9], look: 'A glassy bubble with a rim of light; cars that drive into RED bounce off' },
-  { id: 'ram', tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
+  { id: 'ram', blind: true, tg: [[24, 0], [29, -3], [29, 3]], thr: [1, 0], fire: [0.6], len: 5, cam: [10, 5, 4.5, 14], look: 'A glowing plough on the nose and a shove forward; RED bulldozes through' },
   { id: 'punch', tg: [[0, 3.8], [0.5, -3.8], [30, 0]], thr: [0.35, 0.35], fire: [1.2, 2.4], len: 4.5, cam: [9, 0.01, 6.5, 2], look: 'A boxing glove on a spring shoves the car alongside, both sides' },
   { id: 'swarm', tg: [[26, -6], [32, 6], [38, 0]], thr: [0, 0.3], fire: [1.4], len: 7, cam: [10, 5, 6.5, 16], look: 'Four little missiles fan out, each one locks on to a car' },
   // each funny vehicle's own weapon, shown on that vehicle (veh)
@@ -34529,7 +34578,7 @@ function srInput(c, dt, base) {
   }
   const w = srWeapon(), thr = w.thr || [0, 0];
   out.thr = c === cars[0] ? thr[0] : (c.i <= w.tg.length ? thr[1] : 0);
-  if (!out.thr) out.st = 0;
+  if (!out.thr || (w.blind && S.t < 2.5)) out.st = 0; // blind: straight on at first (they'd steer round a mine, and RED round the cars it should ram)
   return out;
 }
 // the tour itself: timers, firing, moving on
@@ -34782,15 +34831,11 @@ for (const c of cars) styledFit(c.mesh.group); // the four cars made before this
 window.__livery = { LIVERY, mat: liveryMat };
 
 // ----- lobby car pictures: drawn again with the finished cars -----
-// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The menu first draws
-// its pictures while the game is still loading, before the stylised bodies (38) and the modelled wheels (37, a file
-// that arrives a moment later) are fitted, and keeps them. Drop those and draw again now, and once the wheels are in.
-function lvRedrawPics() {
-  for (const k in carPics) delete carPics[k];
-  if (state === 'menu' && typeof buildMenu === 'function') buildMenu();
-}
-lvRedrawPics();
-const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); lvRedrawPics(); } }, 250);
+// (Quentin 12-21: on the title screen the cars "are not rendered properly", wheels missing.) The modelled wheels
+// (37) arrive a moment after the page: draw the pictures once they're in. If they're slow, draw without them after
+// 6 s and again when they come. Timers only run once every file has loaded, so the bodies are always finished.
+const lvPicsWait = setTimeout(carPicsStart, 6000);
+const lvWheelWait = setInterval(() => { if (CARMOD.wheel && CARMOD.offroad) { clearInterval(lvWheelWait); clearTimeout(lvPicsWait); carPicsStart(); } }, 250);
 setTimeout(() => clearInterval(lvWheelWait), 60000);
 
 // ===== src/43-vehicles.js =====
@@ -35173,6 +35218,19 @@ function vehRig(info) {
   }
   return rig;
 }
+// a smooth tube through elliptical rings [y, z, half width, half depth] along a path in the car's side plane
+function vLoft(rings, n = 16, sub = 4) {
+  const cv = k => new T.CatmullRomCurve3(rings.map(r => new T.Vector3(r[k], r[k + 1], 0)), false, 'centripetal'), c = cv(0), m = (rings.length - 1) * sub, pos = [], idx = [];
+  const lerpR = (t, k) => { const f = t * (rings.length - 1), i = Math.min(rings.length - 2, Math.floor(f)), u = f - i, s = u * u * (3 - 2 * u); return rings[i][k] + (rings[i + 1][k] - rings[i][k]) * s; };
+  const p = new T.Vector3(), q = new T.Vector3();
+  for (let i = 0; i <= m; i++) {
+    const t = i / m; c.getPoint(t, p); c.getTangent(t, q); const L = Math.hypot(q.x, q.y) || 1, ty = q.x / L, tz = q.y / L, rx = lerpR(t, 2), ry = lerpR(t, 3);
+    for (let j = 0; j < n; j++) { const a = j / n * PI * 2, s = Math.sin(a) * ry; pos.push(Math.cos(a) * rx, p.x + tz * s, p.y - ty * s); }
+  }
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + (j + 1) % n; idx.push(a, b, a + n, b, b + n, a + n); }
+  for (const [e, flip] of [[0, 1], [m, 0]]) { const k = pos.length / 3, r = rings[e ? rings.length - 1 : 0]; pos.push(0, r[0], r[1]); for (let j = 0; j < n; j++) { const a = e * n + j, b = e * n + (j + 1) % n; idx.push(...(flip ? [k, b, a] : [k, a, b])); } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 // the horse: a sculpted side outline pushed out and rounded (body, then neck + head), tapered legs, mane, bridle
 function vHorseRig(info, rig, root, paint) {
   const hash = (info.color >>> 0) % 997, coat = VEH_COATS[hash % VEH_COATS.length];
@@ -35181,43 +35239,40 @@ function vHorseRig(info, rig, root, paint) {
   const hoof = new T.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.1 });
   const hm = { paint, coat: cm, mane: mm, hoof, dark };
   const body = new T.Group(); root.add(body); rig.body = body;
+  // smooth tubes swept through rings (vLoft): barrel, chest and rump in one piece, a crested neck that grows out of it
   vAdd(body, [
-    [new T.CapsuleGeometry(0.42, 1.05, 8, 20), 'coat', [0, 1.4, -0.05], [PI / 2, 0, 0], [0.82, 1, 1.1]], // the barrel
-    [new T.SphereGeometry(0.44, 20, 14), 'coat', [0, 1.46, 0.62], [0, 0, 0], [0.8, 1.02, 0.95]], // chest
-    [new T.SphereGeometry(0.47, 20, 14), 'coat', [0, 1.5, -0.72], [0, 0, 0], [0.86, 0.98, 1.0]], // rump
-    [new T.CylinderGeometry(0.405, 0.405, 0.95, 20, 1, true, 1.99, 2.3), 'paint', [0, 1.4, -0.08], [PI / 2, 0, 0], [0.86, 1, 1.12]], [sbBox(0.74, 0.2, 0.3, 0.02), 'white', [0, 1.55, -0.33]], // saddle cloth + number patch
-    [sideBody(s => { s.moveTo(-0.32, 0); s.quadraticCurveTo(-0.34, 0.14, -0.22, 0.14); s.quadraticCurveTo(0, 0.06, 0.2, 0.15); s.quadraticCurveTo(0.32, 0.12, 0.28, 0); s.lineTo(-0.32, 0); }, 0.55, 0.05), 'leather', [0, 1.88, -0.05]], // saddle
-    [sbBox(0.82, 0.06, 0.1, 0.02), 'leather', [0, 1.4, 0.2]], // girth
-    ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.88, 0.0], [x * 0.36, 1.32, 0.1], 0.012, 4), 'trim'], [new T.TorusGeometry(0.06, 0.012, 4, 12), 'chrome', [x * 0.36, 1.27, 0.1], [0, PI / 2, 0]]]), // stirrups
+    [vLoft([[1.6, -1.16, 0.05, 0.07], [1.58, -1.1, 0.2, 0.24], [1.54, -0.92, 0.33, 0.38], [1.51, -0.62, 0.385, 0.425], [1.44, -0.2, 0.365, 0.385], [1.43, 0.15, 0.37, 0.405], [1.48, 0.5, 0.36, 0.44], [1.53, 0.78, 0.29, 0.4], [1.57, 0.95, 0.18, 0.28], [1.58, 1.03, 0.05, 0.08]]), 'coat'],
+    [new T.CylinderGeometry(0.405, 0.405, 0.86, 24, 1, true, 1.99, 2.3), 'paint', [0, 1.43, -0.06], [PI / 2, 0, 0], [0.97, 1, 1.04]], [sbBox(0.8, 0.2, 0.28, 0.02), 'white', [0, 1.52, -0.3]], // saddle cloth + number patch
+    [sideBody(s => { s.moveTo(-0.32, 0); s.quadraticCurveTo(-0.34, 0.14, -0.22, 0.14); s.quadraticCurveTo(0, 0.06, 0.2, 0.15); s.quadraticCurveTo(0.32, 0.12, 0.28, 0); s.lineTo(-0.32, 0); }, 0.55, 0.05), 'leather', [0, 1.84, -0.05]], // saddle
+    [new T.TorusGeometry(0.4, 0.03, 6, 28), 'leather', [0, 1.43, 0.24], [0, 0, 0], [0.95, 1.05, 2]], // girth
+    ...[-1, 1].flatMap(x => [[sbBar([x * 0.3, 1.84, 0.0], [x * 0.4, 1.32, 0.1], 0.012, 4), 'trim'], [new T.TorusGeometry(0.06, 0.012, 4, 12), 'chrome', [x * 0.4, 1.27, 0.1], [0, PI / 2, 0]]]), // stirrups
   ], hm);
   const neck = new T.Group(); neck.position.set(0, 1.58, 0.82); body.add(neck); rig.neck = neck;
   const NP = [
-    [sideBody(s => {
-      s.moveTo(-0.22, 0); s.lineTo(0.3, -0.05); s.quadraticCurveTo(0.5, 0.3, 0.62, 0.62); s.lineTo(0.92, 0.42); s.quadraticCurveTo(1.08, 0.4, 1.08, 0.55);
-      s.lineTo(1.0, 0.7); s.lineTo(0.56, 1.0); s.quadraticCurveTo(0.4, 1.07, 0.3, 0.96); s.quadraticCurveTo(0.06, 0.55, -0.22, 0);
-    }, 0.36, 0.11, 16), 'coat'],
-    [sbBox(0.3, 0.22, 0.24, 0.1), 'dark', [0, 0.53, 1.0], [0.55, 0, 0]], // muzzle
-    [sbBox(0.05, 0.42, 0.08, 0.02), 'white', [0, 0.78, 0.82], [-0.95, 0, 0], [1, 1, 1]], // blaze down the face
-    [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.6, 0.93], [0.6, 0, 0]], [sbBox(0.39, 0.04, 0.05, 0.02), 'paint', [0, 0.86, 0.6], [-0.9, 0, 0]], // bridle in the team colour
-    [sbBox(0.1, 0.18, 0.12, 0.04), 'mane', [0, 1.02, 0.5], [0.4, 0, 0]], // forelock
+    [vLoft([[-0.22, -0.26, 0.16, 0.3], [0.02, -0.08, 0.17, 0.33], [0.3, 0.13, 0.145, 0.27], [0.6, 0.32, 0.12, 0.215], [0.86, 0.46, 0.11, 0.175], [1.0, 0.54, 0.09, 0.12], [1.05, 0.57, 0.03, 0.04]]), 'coat'], // neck
+    [vLoft([[1.04, 0.4, 0.05, 0.06], [1.03, 0.46, 0.105, 0.13], [0.96, 0.58, 0.132, 0.178], [0.85, 0.74, 0.118, 0.16], [0.71, 0.91, 0.088, 0.115], [0.6, 1.04, 0.082, 0.098], [0.53, 1.12, 0.075, 0.08], [0.5, 1.155, 0.03, 0.03]]), 'coat'], // head
+    [vLoft([[0.635, 1.0, 0.087, 0.103], [0.57, 1.075, 0.086, 0.094], [0.52, 1.135, 0.07, 0.07], [0.495, 1.165, 0.02, 0.02]]), 'dark'], // muzzle
+    [vLoft([[1.035, 0.74, 0.02, 0.02], [0.95, 0.86, 0.035, 0.03], [0.82, 1.0, 0.03, 0.03], [0.74, 1.08, 0.01, 0.01]]), 'white'], // blaze down the face
+    [new T.TorusGeometry(0.105, 0.016, 6, 20), 'paint', [0, 0.69, 0.94], [0.9, 0, 0], [0.95, 1.2, 1.3]], [new T.TorusGeometry(0.14, 0.016, 6, 20), 'paint', [0, 0.97, 0.56], [0.75, 0, 0], [0.98, 1.3, 1.3]], // bridle in the team colour
+    [vLoft([[1.17, 0.46, 0.05, 0.03], [1.16, 0.6, 0.06, 0.035], [1.06, 0.74, 0.035, 0.03], [0.99, 0.8, 0.008, 0.008]]), 'mane'], // forelock
+    [vLoft([[0.18, -0.34, 0.03, 0.05], [0.42, -0.12, 0.045, 0.1], [0.7, 0.14, 0.05, 0.12], [0.95, 0.32, 0.05, 0.1], [1.14, 0.46, 0.035, 0.05]]), 'mane'], // crest of the mane
   ];
+  for (let i = 0; i < 9; i++) { const u = i / 8, y = 0.26 + u * 0.82, z = -0.24 + u * 0.66; NP.push([new T.ConeGeometry(0.075, 0.34, 8), 'mane', [0.13 + 0.03 * (i % 2), y - 0.12, z + 0.03], [0.25, 0, PI + 0.32], [0.55, 1, 1.15]]); } // locks falling to one side
   for (const x of [-1, 1]) {
-    NP.push([new T.ConeGeometry(0.06, 0.18, 10), 'coat', [x * 0.1, 1.1, 0.38], [-0.35, 0, x * 0.2]], [new T.ConeGeometry(0.03, 0.1, 6), 'dark', [x * 0.1, 1.1, 0.4], [-0.35, 0, x * 0.2]]);
-    NP.push([new T.SphereGeometry(0.055, 10, 8), 'eyeW', [x * 0.16, 0.92, 0.62]], [new T.SphereGeometry(0.04, 10, 8), 'eye', [x * 0.185, 0.92, 0.64]]);
-    NP.push([sbBox(0.03, 0.09, 0.1, 0.01), 'trim', [x * 0.19, 0.94, 0.55]]); // blinkers
-    NP.push([sbBar([x * 0.17, 0.58, 0.9], [x * 0.22, 0.78, -0.3], 0.014, 4), 'leather']); // reins, back to the jockey's hands
-    NP.push([new T.SphereGeometry(0.025, 6, 4), 'trim', [x * 0.12, 0.5, 1.08]]); // nostrils
+    NP.push([new T.ConeGeometry(0.055, 0.2, 10), 'coat', [x * 0.085, 1.2, 0.47], [-0.25, 0, x * -0.22], [1, 1, 0.7]], [new T.ConeGeometry(0.03, 0.12, 6), 'dark', [x * 0.085, 1.19, 0.495], [-0.25, 0, x * -0.22], [1, 1, 0.5]]);
+    NP.push([new T.SphereGeometry(0.046, 12, 10), 'eyeW', [x * 0.108, 0.95, 0.68]], [new T.SphereGeometry(0.036, 10, 8), 'eye', [x * 0.128, 0.95, 0.69]]);
+    NP.push([sbBar([x * 0.09, 0.66, 0.95], [x * 0.22, 0.72, -0.1], 0.012, 4), 'leather']); // reins, back to the jockey's hands
+    NP.push([new T.SphereGeometry(0.02, 6, 4), 'trim', [x * 0.05, 0.545, 1.145]]); // nostrils
   }
-  for (let i = 0; i < 7; i++) { const u = i / 6; NP.push([sbBox(0.1, 0.2, 0.16, 0.05), 'mane', [0, 0.09 + u * 0.92, -0.27 + u * 0.48], [0.5 - u * 0.4, 0, (i % 2 ? 0.15 : -0.15)]]); } // mane tufts along the crest
   vAdd(neck, NP, hm);
-  const tail = new T.Group(); tail.position.set(0, 1.74, -1.12); body.add(tail); rig.tail = tail;
-  vAdd(tail, [[new T.ConeGeometry(0.12, 0.3, 10), 'mane', [0, -0.05, -0.1], [-2.3, 0, 0]], [new T.ConeGeometry(0.17, 0.85, 12), 'mane', [0, -0.42, -0.28], [PI - 0.35, 0, 0]], [new T.ConeGeometry(0.12, 0.7, 10), 'mane', [0.06, -0.48, -0.2], [PI - 0.15, 0, 0.12]]], hm);
+  const tail = new T.Group(); tail.position.set(0, 1.7, -1.06); body.add(tail); rig.tail = tail;
+  vAdd(tail, [[vLoft([[0, 0.04, 0.05, 0.05], [0.0, -0.12, 0.07, 0.07], [-0.14, -0.28, 0.1, 0.09], [-0.45, -0.4, 0.125, 0.1], [-0.8, -0.44, 0.1, 0.08], [-1.02, -0.42, 0.05, 0.04], [-1.12, -0.4, 0.01, 0.01]]), 'mane']], hm);
   rig.legs = [];
   for (const [x, z, y, hind] of [[-0.2, 0.7, 1.22, 0], [0.2, 0.7, 1.22, 0], [-0.22, -0.78, 1.32, 1], [0.22, -0.78, 1.32, 1]]) {
     const up = new T.Group(); up.position.set(x, y, z); body.add(up);
-    vAdd(up, [[vCyl(0.09, 0.62, 12, hind ? 0.17 : 0.14), 'coat', [0, -0.27, hind ? -0.03 : 0]]], hm);
+    vAdd(up, [[vLoft(hind ? [[0.3, 0.02, 0.04, 0.08], [0.2, 0.02, 0.13, 0.24], [0.0, 0.0, 0.145, 0.25], [-0.2, -0.03, 0.115, 0.17], [-0.42, -0.05, 0.075, 0.095], [-0.56, -0.02, 0.066, 0.082], [-0.62, 0, 0.03, 0.04]] : [[0.24, 0, 0.04, 0.08], [0.12, 0, 0.115, 0.18], [-0.08, 0, 0.115, 0.165], [-0.3, 0, 0.082, 0.1], [-0.5, 0, 0.066, 0.076], [-0.6, 0, 0.03, 0.035]]), 'coat']], hm);
     const lo = new T.Group(); lo.position.set(0, -0.56, 0); up.add(lo);
-    vAdd(lo, [[vCyl(0.06, 0.5, 10, 0.08), 'coat', [0, -0.25, 0]], [new T.SphereGeometry(0.085, 10, 8), 'coat', [0, -0.5, 0.01]], [vCyl(0.1, 0.12, 12, 0.08), 'hoof', [0, -0.6, 0.02]], [vCyl(0.1, 0.08, 12, 0.09), 'white', [0, -0.5, 0.01]]], hm); // fetlock, sock, hoof
+    vAdd(lo, [[vLoft([[0.07, 0, 0.03, 0.03], [0.0, 0, 0.068, 0.078], [-0.12, -0.01, 0.05, 0.056], [-0.34, -0.01, 0.043, 0.05], [-0.4, 0, 0.05, 0.058]]), 'coat'], [vLoft([[-0.36, 0, 0.046, 0.053], [-0.46, 0, 0.06, 0.068], [-0.55, 0.03, 0.056, 0.064], [-0.6, 0.05, 0.05, 0.06]]), 'white'], [new T.CylinderGeometry(0.066, 0.095, 0.12, 14), 'hoof', [0, -0.605, 0.055], [-0.12, 0, 0], [1, 1, 1.15]]], hm); // fetlock, sock, hoof
     rig.legs.push({ up, lo, hind });
   }
   rig.hoof = hoof;
@@ -35673,6 +35728,239 @@ window.__vehicles = { sideways: (i, m) => { const c = cars[i], p = P[c.idx], n =
   pickupFor: (ci, i) => pickupFor(crates[ci], cars[i]), anim: vehAnim, make: (color, type) => makeCarMesh(color, type),
 };
 
+// ===== src/43a-car-detail.js =====
+// ---------- Car detail pass (Quentin 12-21 evening: "visual passes, polishing... vehicles, weapons" before the kids play) ----------
+//   - Windows, chrome and the spaceship's belly mirror a simple sky and ground (sbFakeSky). On tracks with no
+//     sky reflections, and at night, they used to be flat black.
+//   - A helmeted driver sits behind the wheel of every car: you see them through the windows, and in the open buggy.
+//   - Proper headlamps with bezels (they were buried in the noses), grilles, door lines, scoops, rear louvres.
+//   - Race numbers on the doors, UK yellow number plates, a sign-written van and "How's my driving?" on the back
+//     of the van and the lorry (the bit players look at most).
+//   - The monster truck gets real wheel arches, exhaust stacks and hot-rod flames instead of black planks.
+// Loads after 43-vehicles.js (it uses that file's materials and vDriver) and rebuilds the cars already made.
+
+// ----- a cheap mirrored sky for shiny parts -----
+const SB_SKY = { value: 1 }; // turned down when the track has a real reflection map
+function sbFakeSky(m, k, tint) {
+  if (!m || m.userData.fsky) return; m.userData.fsky = true;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey, U = { uFsK: { value: k }, uFsOn: SB_SKY, uFsTint: { value: tint ? 1 : 0 } };
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.fragmentShader = 'uniform float uFsK, uFsOn, uFsTint;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `{
+      vec3 fsV = normalize(vViewPosition), fsR = inverseTransformDirection(reflect(-fsV, normal), viewMatrix);
+      float fsUp = smoothstep(-0.05, 0.07, fsR.y), fsF = mix(uFsTint > 0.5 ? 0.75 : 0.32, 1.0, pow(1.0 - clamp(dot(fsV, normal), 0.0, 1.0), 3.0));
+      vec3 fsSky = mix(vec3(1.0, 0.98, 0.94), vec3(0.42, 0.62, 0.95), smoothstep(0.0, 0.75, fsR.y)), fsC = irradiance * 0.36 * mix(vec3(0.2, 0.18, 0.16) * (1.0 + uFsTint * 1.6), fsSky, fsUp);
+      outgoingLight += fsC * mix(vec3(1.0), diffuseColor.rgb, uFsTint) * (fsF * uFsK * uFsOn);
+      float fsPk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= min(1.0, 1.6 / max(fsPk, 1e-3)); // a glint, not a white blob, under Fancy's bloom
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '|fsky'; };
+  m.needsUpdate = true;
+}
+// see-through car windows: dark enough to look like glass, clear enough to see the driver
+SB_MAT.cabin = new T.MeshPhysicalMaterial({ color: 0x18242e, metalness: 0.1, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.52, depthWrite: false });
+SB_MAT.flameY = new T.MeshPhysicalMaterial({ color: 0xffb31a, roughness: 0.35, clearcoat: 1 });
+for (const [k, s, tint] of [['glass', 1.1, 0], ['cabin', 1.1, 0], ['tint', 0.8, 0], ['lens', 1, 0], ['eye', 0.9, 0], ['chrome', 0.9, 1], ['silver', 0.8, 1], ['gold', 0.8, 1]]) sbFakeSky(SB_MAT[k], s, tint);
+
+// ----- decals: one picture per car colour (number, plate, van sign, "how's my driving"), one draw per car -----
+const CD_RECT = { num: [0, 0, 256, 256], plate: [256, 0, 512, 112], drive: [256, 112, 512, 144], sign: [0, 256, 1024, 256] };
+const CD_NUM = [7, 22, 46, 88, 3, 64, 99, 5];
+const cdTex = new Map();
+function cdDraw(cv, color) {
+  const x = cv.getContext('2d'), ci = COLORS.findIndex(c => c.hex === color);
+  const F = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+  x.clearRect(0, 0, 1024, 512); x.textAlign = 'center'; x.textBaseline = 'middle';
+  // race number in a white roundel
+  x.fillStyle = '#f6f5f0'; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.fill();
+  x.lineWidth = 10; x.strokeStyle = '#1b1e23'; x.beginPath(); x.arc(128, 128, 108, 0, 7); x.stroke();
+  x.fillStyle = '#1b1e23'; x.font = `italic 800 168px ${F}`; x.fillText(String(CD_NUM[(ci < 0 ? 0 : ci) % CD_NUM.length]), 122, 138);
+  // UK rear number plate
+  x.fillStyle = '#ffd21f'; x.beginPath(); x.roundRect(258, 2, 508, 108, 16); x.fill(); x.lineWidth = 5; x.strokeStyle = '#1b1e23'; x.stroke();
+  x.fillStyle = '#14161a'; x.font = `700 104px ${F}`; x.fillText(['D00 ZIE', 'V3R1 FST', 'L4T3 AGN', 'B1G BNG'][(ci < 0 ? 0 : ci) % 4], 512, 62);
+  // how's my driving
+  x.fillStyle = '#f6f5f0'; x.beginPath(); x.roundRect(258, 114, 508, 138, 12); x.fill();
+  x.fillStyle = '#c4161c'; x.font = `italic 800 72px ${F}`; x.fillText("HOW'S MY DRIVING?", 512, 160);
+  x.fillStyle = '#1b1e23'; x.font = `700 42px ${F}`; x.fillText('CALL 0800 DOOZIE (NOBODY WILL ANSWER)', 512, 220, 480);
+  // the van's side
+  const c = new T.Color(color), dark = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
+  x.fillStyle = dark ? '#1b1e23' : '#f6f5f0';
+  x.font = `italic 800 168px ${F}`; x.fillText('DOOZIE! DELIVERIES', 512, 340, 1010);
+  x.font = `600 58px ${F}`; x.fillText('PROBABLY NOT BROKEN', 512, 462, 1000);
+}
+function cdMat(color) {
+  let m = cdTex.get(color); if (m) return m;
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; cdDraw(cv, color);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  // the menu font may still be loading: draw again once it's in
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { cdDraw(cv, color); t.needsUpdate = true; });
+  m = new T.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  cdTex.set(color, m); return m;
+}
+// flat pictures on the body: [which, width, height, [x, y, z], turn about y, tilt about x]
+function cdGeo(list) {
+  const pos = [], nor = [], uv = [], v = new T.Vector3(), n = new T.Vector3(), e = new T.Euler(0, 0, 0, 'YXZ');
+  for (const [key, w, h, at, ry = 0, rx = 0] of list) {
+    const [px, py, pw, ph] = CD_RECT[key]; e.set(rx, ry, 0); n.set(0, 0, 1).applyEuler(e);
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+      v.set((a - 0.5) * w, (b - 0.5) * h, 0).applyEuler(e); pos.push(v.x + at[0], v.y + at[1], v.z + at[2]); nor.push(n.x, n.y, n.z);
+      uv.push((px + a * pw) / 1024, 1 - (py + (1 - b) * ph) / 512);
+    }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  return g;
+}
+const cdSides = (key, w, h, x, y, z) => [-1, 1].map(s => [key, w, h, [s * x, y, z], s * PI / 2]);
+const CAR_DECALS = {
+  classic: [...cdSides('num', 0.5, 0.5, 0.988, 0.71, -0.05), ['plate', 0.56, 0.125, [0, 0.6, -2.325], PI]],
+  racer: [...cdSides('num', 0.4, 0.4, 1.03, 0.71, 0.32), ['plate', 0.5, 0.11, [0, 0.72, -2.385], PI]],
+  buggy: [...cdSides('num', 0.42, 0.42, 1.04, 0.9, -0.05), ['plate', 0.46, 0.1, [0, 0.66, -1.845], PI]],
+  monster: [...cdSides('num', 0.52, 0.52, 1.06, 1.86, 0), ['plate', 0.6, 0.13, [0, 1.8, -2.135], PI]],
+  van: [...cdSides('sign', 1.9, 0.46, 1.076, 1.33, -1.05), ['plate', 0.56, 0.125, [0, 0.72, -2.475], PI], ['drive', 0.8, 0.225, [-0.55, 0.92, -2.468], PI]],
+  tractor: [['plate', 0.56, 0.125, [0, 1.3, -1.5], PI]],
+};
+
+// ----- parts added to each car -----
+function cdLamp(P, x, y, z, w, h, r = 0) { // a rectangular lamp unit: dark bezel, two bright lenses
+  P.push([sbBox(w, h, 0.1, 0.03), 'trim', [x, y, z], [r, 0, 0]]);
+  for (const s of [-1, 1]) P.push([vCyl(h * 0.36, 0.05, 16), 'head', [x + s * w * 0.24, y, z + 0.045], XR]);
+}
+// a flat side outline seen from the side: seams and handles on a door between z0 and z1
+function cdDoor(P, x, z0, z1, y0, y1) {
+  for (const s of [-1, 1]) {
+    for (const z of [z0, z1]) P.push([new T.BoxGeometry(0.014, y1 - y0, 0.02), 'trim', [s * x, (y0 + y1) / 2, z]]);
+    P.push([sbBox(0.04, 0.045, 0.17, 0.015), 'chrome', [s * (x + 0.012), y1 - 0.09, Math.min(z0, z1) + 0.17]]);
+  }
+}
+const helmet = (P, x, y, z) => { // a full-face race helmet over vDriver's head
+  P.push([new T.SphereGeometry(0.2, 20, 14), 'paint', [x, y, z], [0, 0, 0], [0.95, 1.05, 1.08]], [sbBox(0.28, 0.12, 0.12, 0.05), 'eye', [x, y + 0.02, z + 0.15]], [sbBox(0.05, 0.03, 0.36, 0.01), 'white', [x, y + 0.2, z - 0.02]]);
+};
+const _cdParts = {};
+function cdExtend(type, fn) { const old = STYLED[type].parts; _cdParts[type] = old; STYLED[type].parts = function () { return fn(old.call(this)); }; delete SB_GEO[type]; }
+const isPart = (p, key, test) => p[1] === key && p[2] && test(p[2]);
+const seeThrough = P => { for (const p of P) if (p[1] === 'glass') p[1] = 'cabin'; return P; };
+
+cdExtend('classic', P => {
+  P = seeThrough(P.filter(p => !isPart(p, 'head', v => v[2] > 2) && !isPart(p, 'white', v => Math.abs(v[0]) > 0.95) && !isPart(p, 'trim', v => v[1] === 0.6)));
+  P.push([sbBox(1.44, 0.04, 2.0, 0.02), 'trim', [0, 0.985, -0.08]]); // the inside, below the windows
+  for (const x of [-0.36, 0.36]) P.push([sbBox(0.44, 0.44, 0.14, 0.06), 'trim', [x, 1.13, -0.36], [-0.12, 0, 0]]); // front seats
+  vDriver(P, -0.36, 0.5, -0.12, { top: 'white' }); helmet(P, -0.36, 1.32, -0.09);
+  for (const s of [-1, 1]) { cdLamp(P, s * 0.68, 0.68, 2.3, 0.46, 0.2); P.push([sbBox(0.16, 0.08, 0.05, 0.02), 'amber', [s * 0.68, 0.5, 2.31]], [sbBox(0.05, 0.1, 2.0, 0.03), 'trim', [s * 0.97, 0.32, 0.02]]); }
+  P.push([sbBox(0.8, 0.2, 0.08, 0.03), 'trim', [0, 0.67, 2.3]], [sbBox(0.86, 0.03, 0.09, 0.012), 'chrome', [0, 0.78, 2.3]]);
+  for (let i = 0; i < 3; i++) P.push([sbBox(0.76, 0.018, 0.05, 0.008), 'chrome', [0, 0.61 + i * 0.05, 2.33]]);
+  cdDoor(P, 0.982, 0.62, -0.62, 0.4, 0.94);
+  P.push([sbBox(0.52, 0.12, 0.62, 0.05), 'paint', [0, 1.0, 1.2], [0.06, 0, 0]], [sbBox(0.44, 0.07, 0.04, 0.02), 'trim', [0, 1.0, 1.51]]); // bonnet scoop
+  return P;
+});
+cdExtend('racer', P => {
+  P = seeThrough(P.filter(p => !isPart(p, 'head', v => v[2] > 2)));
+  P.push([sbBox(1.26, 0.04, 1.75, 0.02), 'trim', [0, 1.0, -0.06], [0.05, 0, 0]]);
+  vDriver(P, -0.3, 0.26, -0.2, { top: 'white' }); helmet(P, -0.3, 1.1, -0.17);
+  for (const s of [-1, 1]) {
+    P.push([sbBox(0.5, 0.06, 0.34, 0.025), 'trim', [s * 0.68, 0.73, 2.12], [0.606, 0, s * -0.02]], [sbBox(0.4, 0.05, 0.12, 0.02), 'head', [s * 0.68, 0.745, 2.16], [0.606, 0, 0]], [sbBox(0.4, 0.05, 0.05, 0.02), 'head', [s * 0.68, 0.83, 2.04], [0.606, 0, 0]]);
+    P.push([sbBox(0.3, 0.03, 0.22, 0.012), 'trim', [s * 0.92, 0.42, 2.26], [-0.2, 0, s * 0.15]], [sbBox(0.06, 0.12, 1.8, 0.03), 'trim', [s * 1.02, 0.26, 0.05]]); // canards, skirts
+    P.push([sbBox(0.3, 0.03, 0.42, 0.012), 'trim', [s * 0.5, 1.045, 1.25], [0.02, 0, 0]]); // bonnet vents
+  }
+  for (const s of [-1, 1]) P.push([sbBar([s * 0.64, 0.95, 0.9], [s * 0.64, 1.36, 0.14], 0.045, 8), 'paint'], [sbBar([s * 0.64, 1.04, -1.02], [s * 0.64, 1.36, -0.45], 0.045, 8), 'paint']); // roof pillars
+  for (let i = 0; i < 4; i++) P.push([sbBox(1.15, 0.035, 0.1, 0.015), 'trim', [0, 1.135, -1.15 - i * 0.17], [-0.35, 0, 0]]); // engine cover louvres
+  P.push([sbBox(1.1, 0.12, 0.05, 0.03), 'trim', [0, 0.34, 2.37]]); // front intake
+  cdDoor(P, 1.022, 0.62, -0.05, 0.36, 0.94);
+  return P;
+});
+cdExtend('buggy', P => {
+  vDriver(P, -0.32, 0.9, -0.35, { top: 'paint', legs: 'denim' }); helmet(P, -0.32, 1.72, -0.32);
+  // the co-driver is a teddy bear
+  P.push([new T.SphereGeometry(0.2, 14, 10), 'leather', [0.32, 1.32, -0.28], [0, 0, 0], [1, 1.2, 0.9]], [new T.SphereGeometry(0.17, 14, 10), 'leather', [0.32, 1.66, -0.26]], [new T.SphereGeometry(0.08, 10, 8), 'bread', [0.32, 1.62, -0.12]], [new T.SphereGeometry(0.03, 6, 4), 'eye', [0.32, 1.64, -0.045]]);
+  for (const s of [-1, 1]) {
+    P.push([new T.SphereGeometry(0.065, 8, 6), 'leather', [0.32 + s * 0.13, 1.8, -0.27]], [new T.SphereGeometry(0.022, 6, 4), 'eye', [0.32 + s * 0.065, 1.7, -0.1]], [sbBar([0.32 + s * 0.16, 1.4, -0.22], [0.32 + s * 0.22, 1.25, -0.02], 0.055, 8), 'leather']);
+    P.push([sbBar([s * 0.6, 0.62, 1.25], [s * 0.95, 0.46, 1.25], 0.055, 8), 'trim'], [sbBar([s * 0.55, 1.05, 1.1], [s * 0.88, 0.55, 1.25], 0.05, 8), 'yellowRim']); // front arms and shocks
+    for (let i = 0; i < 4; i++) { const u = 0.2 + i * 0.2; P.push([new T.TorusGeometry(0.08, 0.02, 6, 12), 'chrome', [s * (0.55 + 0.33 * u), 1.05 - 0.5 * u, 1.1 + 0.15 * u], [PI / 2, s * 0.55, 0]]); }
+    cdLamp(P, s * 0.42, 0.78, 1.76, 0.3, 0.2);
+  }
+  P.push([sbBar([0.62, 1.0, -1.6], [0.62, 3.3, -1.95], 0.018, 6), 'trim'], [sideBody(s => { s.moveTo(0, 0); s.lineTo(-0.55, 0.16); s.lineTo(0, 0.34); s.lineTo(0, 0); }, 0.03, 0.01), 'yellowRim', [0.62, 2.95, -1.93]]); // whip aerial and flag
+  return P;
+});
+// a wheel arch seen from the side: a curved strip of bodywork round the top of a tyre
+const cdArchGeo = (r, t, w) => sideBody(s => { const a = 0.32; s.moveTo(Math.cos(a) * r, Math.sin(a) * r); s.absarc(0, 0, r, a, PI - a, false); s.lineTo(-Math.cos(a) * (r + t), Math.sin(a) * (r + t)); s.absarc(0, 0, r + t, PI - a, a, true); s.lineTo(Math.cos(a) * r, Math.sin(a) * r); }, w, 0.03, 24);
+cdExtend('monster', P => {
+  const L = 1.15;
+  P = seeThrough(P.filter(p => !isPart(p, 'trim', v => v[1] === 2.08) && !isPart(p, 'white', v => Math.abs(v[0]) === 1.06) && !isPart(p, 'head', v => v[2] === 2.02)));
+  P.push([sbBox(1.76, 0.04, 1.15, 0.02), 'trim', [0, 1.03 + L, 0.1]]);
+  vDriver(P, -0.45, 1.72, -0.05, { top: 'white' }); helmet(P, -0.45, 2.54, -0.02);
+  for (const s of [-1, 1]) {
+    for (const z of [-1.3, 1.3]) {
+      P.push([cdArchGeo(1.1, 0.05, 0.78), 'paint', [s * 1.34, 1.0, z]]);
+      for (let i = 0; i < 5; i++) { const u = 0.1 + i * 0.2; P.push([new T.TorusGeometry(0.14, 0.03, 6, 14), 'yellowRim', [s * (0.55 + 0.5 * u), 1.7 - 0.55 * u, z * (0.85 + 0.15 * u)], [PI / 2, s * 0.7, 0]]); } // coil springs
+    }
+    cdLamp(P, s * 0.74, 0.8 + L, 2.05, 0.46, 0.28);
+    P.push([sbBar([s * 0.98, 0.95 + L, -0.72], [s * 0.98, 2.15 + L, -0.78], 0.075, 14), 'chrome'], [vCyl(0.085, 0.1, 14), 'trim', [s * 0.98, 2.18 + L, -0.78]]); // stacks
+  }
+  for (let i = 0; i < 4; i++) P.push([sbBox(1.0, 0.03, 0.05, 0.012), 'chrome', [0, 0.69 + L + i * 0.065, 2.1]]);
+  for (const s of [-1, 1]) for (const [a, b] of [[[0.72, 1.0], [0.36, 1.72]], [[-0.44, 1.0], [-0.38, 1.72]]]) P.push([sbBar([s * 0.88, a[1] + L, a[0]], [s * 0.88, b[1] + L, b[0]], 0.06, 8), 'paint']); // roof pillars
+  P.push([sbBox(1.0, 0.36, 0.7, 0.1), 'chrome', [0, 1.12 + L, 1.25]], [sbBox(0.8, 0.12, 0.05, 0.03), 'trim', [0, 1.18 + L, 1.61]]); // blower through the bonnet
+  return P;
+});
+cdExtend('van', P => {
+  P = P.filter(p => !isPart(p, 'white', v => Math.abs(v[0]) === 1.065) && !isPart(p, 'head', v => v[2] === 2.25));
+  for (const s of [-1, 1]) {
+    cdLamp(P, s * 0.74, 1.0, 2.33, 0.5, 0.26);
+    P.push([sbBox(0.14, 0.12, 0.06, 0.03), 'amber', [s * 0.9, 0.78, 2.33]], [sbBar([s * 0.15, 1.42, 1.76], [s * 0.7, 1.66, 1.63], 0.016, 4), 'trim']); // indicators, wipers
+  }
+  P.push([sbBox(0.05, 0.86, 0.05, 0.02), 'paint', [0, 1.79, 1.56], [-0.51, 0, 0]]); // split screen
+  return P;
+});
+cdExtend('tractor', P => {
+  P.push([sbBar([-0.75, 0.98, -0.85], [0.75, 0.98, -0.85], 0.13, 12), 'trim'], [sbBox(0.6, 0.5, 0.5, 0.08), 'trim', [0, 0.98, -1.2]], [sbBar([0, 0.8, -1.35], [0, 0.55, -1.75], 0.07, 8), 'trim'], [vCyl(0.09, 0.12, 12), 'chrome', [0, 0.66, -1.72]]); // axle, gearbox and tow hitch
+  return P;
+});
+
+// paint schemes: the van's sign replaces its stripe, the monster truck gets flames
+LIVERY.van.flash = null; LIVERY.van.stripe[4] = 2.2;
+LIVERY.monster.flash = null; LIVERY.monster.stripe[0] = 9; LIVERY.monster.flames = 1;
+const _cdLivery = liveryMat;
+liveryMat = function (m, type, color) {
+  const had = m.userData.livery; _cdLivery.apply(this, arguments);
+  if (had || !LIVERY[type] || !LIVERY[type].flames) return;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey, c = new T.Color(color), yellow = c.r > 0.6 && c.g > 0.35;
+  const U = { uFlA: { value: new T.Color(yellow ? 0xd8262e : 0xffc21a) }, uFlB: { value: new T.Color(yellow ? 0x7a0f14 : 0xff6a1a) } };
+  m.onBeforeCompile = function (sh, r) { // tongues of flame lick back from the nose along the bonnet and sides
+    prev.call(this, sh, r); Object.assign(sh.uniforms, U);
+    sh.fragmentShader = 'uniform vec3 uFlA, uFlB;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `
+      if (uLvOn > 0.5 && vLvP.y > 1.5) {
+        float across = abs(normalize(vLvN).y) > 0.5 ? abs(vLvP.x) * 1.15 + 0.12 : (vLvP.y - 1.5) * 1.15;
+        float w = across * 4.2 + 0.22 * sin(vLvP.z * 3.6), tip = pow(abs(fract(w) - 0.5) * 2.0, 0.7), len = 1.35 + 0.75 * sin(floor(w) * 2.4 + 1.0);
+        float edge = vLvP.z - (1.75 - len * (1.0 - tip)); float aa = max(fwidth(vLvP.z), 0.004) * 1.5;
+        float inA = smoothstep(-aa, aa, edge), inB = smoothstep(-aa, aa, edge - 0.1);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uFlB, inA); diffuseColor.rgb = mix(diffuseColor.rgb, mix(uFlA, uFlB, smoothstep(0.9, -0.3, vLvP.z)), inB);
+      }
+      #include <roughnessmap_fragment>`);
+  };
+  m.customProgramCacheKey = function () { return prevKey.call(this) + '|flames'; };
+  m.needsUpdate = true;
+};
+
+// ----- fitting: decals go on with the body -----
+const _cdFit = styledFit;
+styledFit = function (g) {
+  _cdFit.apply(this, arguments);
+  const info = g.userData.styled; if (!info || !info.model || info.cd) return;
+  info.cd = true;
+  if (CAR_DECALS[info.type]) { const d = new T.Mesh(cdGeo(CAR_DECALS[info.type]), cdMat(info.color)); d.renderOrder = 1; info.model.add(d); }
+  if (info.type === 'lorry' && info.rig) { // the back doors, and the roof the chase camera looks down on
+    const d = new T.Mesh(cdGeo([['drive', 1.9, 0.54, [0, 1.75, -6.83], PI], ['plate', 0.6, 0.13, [0, 0.62, -6.79], PI], ['num', 1.7, 1.7, [0, 3.665, -5.2], PI, -PI / 2], ['num', 1.3, 1.3, [0, 2.75, -6.83], PI]]), cdMat(info.color));
+    d.renderOrder = 1; info.rig.trailer.add(d);
+  }
+};
+for (const c of cars) { // the cars made before this file loaded: build them again
+  const g = c.mesh.group, info = g.userData.styled; if (!info || g.userData.mat) continue;
+  if (info.model) { info.model.removeFromParent(); info.model = null; info.lv = info.cd = false; info.rig = null; }
+  styledFit(g);
+}
+const _cdPose = carBodyPose;
+carBodyPose = function (c) { if (c === cars[0]) SB_SKY.value = scene.environment ? 0.3 : 1; _cdPose(c); };
+window.__carDetail = { CAR_DECALS, sky: SB_SKY };
+
 // ===== src/43b-roof-shots.js =====
 // ---------- Shots leave from the roof weapon (Quentin 12-21: "The missiles fire out the bumper in some cases
 // (machine gun, missile) but the weapon is on the roof which doesn't look right") ----------
@@ -35772,6 +36060,215 @@ let _srkLast = performance.now();
 const _srkDraw = draw;
 draw = function () { const now = performance.now(), dt = Math.min(0.1, (now - _srkLast) / 1000); _srkLast = now; try { skyRocketFx(dt); } catch (e) {} return _srkDraw.apply(this, arguments); };
 window.__skyRocket = Object.assign(SKY_ROCKET, { make: (c = 0xab47bc, g = 0xd500f9) => skyRocketDress(new T.Mesh(), c, g) });
+
+// ===== src/43d-weapon-polish.js =====
+// ---------- Weapon polish (Quentin 12-21 evening: "visual passes, polishing... vehicles, weapons" before the kids play) ----------
+//   - Big hits shout a comic word: POW! (boxing glove), WHACK! (ram), NEIGH! (buck kick), THUD! (hay bale),
+//     BRRRR! (air horn), DING DING! (bell), YOINK! (abducto-beam), BOING! (a car bouncing off a shield)
+//   - Boxing glove: a real glove with a thumb, laces and cuff on a scissor arm that folds out and snaps back
+//   - Shield: a blue glass bubble with a hexagon pattern that fits the vehicle, and flares when something hits it
+//   - Air horn: thin shock-wave ripples you can see through (they were solid white arches)
+//   - Abducto-beam: a mother ship hangs over the victim, with rings of light travelling up the beam
+//   - Hay bales burst into flying straw; the ram and the flamethrower sit right on every vehicle
+//   - Road pickups lie in a soft pool of light and hideouts have a beam that fades out (they were hard white
+//     plates and solid yellow cones)
+// Words and straw reach joined laptops as weapon moments (38d-weapon-moments.js). TUNING.fx.words = 0 turns the words off.
+TUNING.fx.words = 1;
+TUNING_RANGES.fx.words = [0, 1, 1, 'Comic words on big hits (0 = off)'];
+
+// ----- comic words -----
+const HIT_WORDS = ['POW!', 'WHACK!', 'THUD!', 'BOING!', 'BRRRR!', 'DING DING!', 'NEIGH!', 'YOINK!'];
+const HW_COL = ['#e5262e', '#ff7a1a', '#c98a12', '#1f8fe0', '#e5262e', '#e0a400', '#8a4b22', '#2fa83a'];
+const hwTex = [];
+function hitWordTex(i) {
+  if (hwTex[i]) return hwTex[i];
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 300; const x = cv.getContext('2d');
+  const star = (k, col) => { x.fillStyle = col; x.beginPath(); for (let j = 0; j < 28; j++) { const a = j / 28 * PI * 2, r = (j % 2 ? 0.72 : 0.92 + 0.08 * Math.sin(j * 5.3)) * k; x.lineTo(256 + Math.cos(a) * 250 * r, 150 + Math.sin(a) * 144 * r); } x.closePath(); x.fill(); };
+  star(1, '#1b1e23'); star(0.95, '#fffdf4'); star(0.86, HW_COL[i]);
+  x.translate(256, 156); x.rotate(-0.09); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const w = HIT_WORDS[i]; x.font = `italic 800 ${w.length > 7 ? 84 : w.length > 5 ? 108 : 130}px "Barlow Condensed", "Arial Black", sans-serif`;
+  x.lineWidth = 20; x.strokeStyle = '#1b1e23'; x.strokeText(w, 0, 0); x.fillStyle = '#fffdf4'; x.fillText(w, 0, 0);
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return (hwTex[i] = t);
+}
+WM_NAMES.push('word', 'straw', 'shieldHit');
+WM_DO.word = (x, y, z, a) => { // a = word + 10 x the car it belongs to: it rides along over that car
+  const i = Math.round(a) % 10, car = cars[Math.floor(Math.round(a) / 10)]; if (!TUNING.fx.words || !HIT_WORDS[i]) return;
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: hitWordTex(i), transparent: true, depthTest: false, depthWrite: false })); sp.renderOrder = 9; sp.position.set(x, y, z); scene.add(sp);
+  const tilt = (Math.random() - 0.5) * 0.35;
+  wmLive({ life: 0.95, tick(u) { // springs up, wobbles, then shrinks away
+    const s = u < 0.16 ? 1.25 * (u / 0.16) : u < 0.26 ? 1.25 - 0.25 * ((u - 0.16) / 0.1) : u < 0.8 ? 1 : 1 - (u - 0.8) / 0.2;
+    if (car && car.alive && car.mesh.group.visible) { const g = car.mesh.group.position; x = g.x; z = g.z; y = Math.max(g.y + 3.4, y - 0.2); }
+    sp.position.set(x, y + u * 1.2, z);
+    const d = camera.position.distanceTo(sp.position), w = Math.max(2.2, Math.min(8, d * 0.2)) * Math.max(0.01, s); // about the same size on screen near or far
+    sp.scale.set(w, w * 0.586, 1); sp.material.opacity = Math.min(1, Math.max(0, d - 2.5) / 2); sp.material.rotation = tilt + 0.05 * Math.sin(this.t * 40) * (1 - u);
+  }, end() { scene.remove(sp); sp.material.dispose(); } });
+};
+// host: shout a word over a car (at most one per car every 0.7 s)
+function hitWord(car, i) {
+  if (!car || !car.mesh || wmT - (car._hwT ?? -9) < 0.7) return; car._hwT = wmT;
+  wmSend('word', car.pos.x, carY(car) + 3.4, car.pos.z, i + 10 * car.i);
+}
+// flying straw
+WM_DO.straw = (x, y, z) => {
+  for (let i = 0; i < fxCount(46); i++) { const a = Math.random() * 6.28, s = wmR(2, 11); fxEmit({ kind: 'glow', x, y, z, vx: Math.cos(a) * s, vy: wmR(3, 12), vz: Math.sin(a) * s, grav: -13, drag: 0.35, life: wmR(0.7, 1.5), s0: wmR(0.25, 0.5), s1: 0.2, c0: i % 3 ? 0xe9c45c : 0xb98a2c, c1: 0xcaa040, a0: 1, a1: 0.7 }); }
+  for (let i = 0; i < fxCount(9); i++) fxEmit({ kind: 'puff', x, y, z, vx: wmR(-4, 4), vy: wmR(1, 4), vz: wmR(-4, 4), drag: 0.3, life: wmR(0.8, 1.4), s0: 1, s1: 3.6, c0: 0xe6c878, c1: 0xefe0b8, a0: 0.6 });
+};
+const _wpBale = vBaleBurst;
+vBaleBurst = function (s) { if (wmOn()) wmSend('straw', s.x, s.y, s.z); else _wpBale(s); };
+
+// ----- who gets a word: the moves already mark their hits by shoving cars -----
+const _wpUse = useItem;
+useItem = function (car) {
+  const id = car && car.item; if (!id || !settings.weapons) return _wpUse.apply(this, arguments);
+  const word = { punch: 0, kick: 6 }[id], hit = [];
+  const base = shove; if (word != null) shove = function (o) { hit.push(o); return base.apply(this, arguments); };
+  let r; try { r = _wpUse.apply(this, arguments); } finally { if (word != null) shove = base; }
+  if (id === 'jack') hitWord(car, 4); else if (id === 'bell') hitWord(car, 5);
+  else if (hit.length) hitWord(hit[0], word);
+  if (id === 'beam') { const b = vShots.find(s => s.kind === 'beam' && s.owner === car && s.t === 0); if (b) hitWord(b.tgt, 7); }
+  return r;
+};
+const _wpBaleStep = vStepBale;
+vStepBale = function (s) {
+  const base = shove; let o = null; shove = function (c) { o = c; return base.apply(this, arguments); };
+  try { return _wpBaleStep.apply(this, arguments); } finally { shove = base; if (o) hitWord(o, 2); }
+};
+// the ram: a word when the plough really hits someone (cars' speeds jump apart in collide)
+const _wpCollide = collide;
+collide = function () {
+  const rams = cars.filter(c => c.active && c.alive && c.ram > 0);
+  if (!rams.length) return _wpCollide.apply(this, arguments);
+  const was = cars.map(c => [c.vel.x, c.vel.y]); const r = _wpCollide.apply(this, arguments);
+  for (const o of cars) {
+    if (!o.active || !o.alive || o.ram > 0 || Math.hypot(o.vel.x - was[o.i][0], o.vel.y - was[o.i][1]) < 7) continue;
+    if (rams.some(c => Math.hypot(c.pos.x - o.pos.x, c.pos.z - o.pos.z) < 6)) hitWord(o, 1);
+  }
+  return r;
+};
+
+// ----- the shield: hexagon glass that fits the vehicle, flares when hit -----
+const SHIELD_SIZE = { lorry: 1.55, monster: 1.25, tractor: 1.35, buggy: 1.05, van: 1.1, bike: 0.85, horse: 1, ufo: 1.05 };
+const WP_FLARE = []; // { x, y, z, t }: recent hits, newest last
+WM_DO.shieldHit = (x, y, z) => {
+  WP_FLARE.push({ x, y, z, t: wmT }); if (WP_FLARE.length > 8) WP_FLARE.shift();
+  wsRing(x, y, z, 7, 0x6fd0ff, 0xd8f4ff, 0x3cc8ff, true);
+  for (let i = 0; i < fxCount(24); i++) { const a = Math.random() * 6.28, b = Math.random() * 1.5, s = wmR(6, 13); fxEmit({ add: true, kind: 'glow', x: x + Math.cos(a) * 2, y: y + 1, z: z + Math.sin(a) * 2, vx: Math.cos(a) * Math.cos(b) * s, vy: Math.sin(b) * s, vz: Math.sin(a) * Math.cos(b) * s, grav: -10, drag: 0.4, life: wmR(0.4, 0.8), s0: 0.45, s1: 0.1, c0: 0xd8f4ff, c1: 0x2a9cff }); }
+};
+const _wpShieldLook = wsShieldLook;
+wsShieldLook = function (m) {
+  if (!m || !m.isMesh || m.userData.ws || !TUNING.models.styled) return _wpShieldLook.apply(this, arguments);
+  m.userData.ws = true;
+  const U = m.userData.wpU = { uFlare: { value: 0 }, uShT: { value: 0 } };
+  const mat = new T.MeshBasicMaterial({ color: 0x46b6ff, transparent: true, opacity: m.material.opacity, depthWrite: false });
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRim; varying vec3 vShP;').replace('#include <project_vertex>', '#include <project_vertex>\n  vShP = normalize(position); vec3 wsN = normalize(normalMatrix * normal); vRim = 1.0 - abs(dot(wsN, normalize(-mvPosition.xyz)));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying float vRim; varying vec3 vShP; uniform float uFlare, uShT;
+      float shHex(vec2 p) { p.x *= 1.1547; p.y += mod(floor(p.x), 2.0) * 0.5; p = abs(mod(p, 1.0) - 0.5); return abs(max(p.x * 1.5 + p.y, p.y * 2.0) - 1.0); }`)
+      .replace('#include <opaque_fragment>', `
+      float hx = shHex(vec2(atan(vShP.x, vShP.z) * 3.82, asin(clamp(vShP.y, -1.0, 1.0)) * 4.2)); float ln = 1.0 - smoothstep(0.03, 0.11, hx);
+      ln *= 1.0 - smoothstep(0.75, 0.95, abs(vShP.y)); // the pattern pinches at the poles
+      float band = smoothstep(0.12, 0.0, abs(fract(vShP.y * 0.5 - uShT * 0.45) - 0.5)); // a light sweeping up it
+      float al = 0.12 + pow(vRim, 2.2) * 0.95 + ln * (0.22 + 0.5 * band + uFlare * 0.6) + uFlare * 0.45;
+      diffuseColor.a = clamp(al * (diffuseColor.a / 0.18), 0.0, 0.95);
+      outgoingLight = mix(outgoingLight, vec3(0.86, 0.97, 1.0), clamp(pow(vRim, 4.0) + ln * (0.35 + band * 0.5) + uFlare * 0.7, 0.0, 1.0));
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'wp-shield';
+  m.material = mat;
+};
+const _wpShielded = shielded;
+shielded = function (car) { // host: something hit the bubble
+  const was = car && car.shield > 0, r = _wpShielded.apply(this, arguments);
+  if (was && r) { wmSend('shieldHit', car.pos.x, carY(car) + 1.1, car.pos.z); hitWord(car, 3); }
+  return r;
+};
+
+// ----- the boxing glove -----
+const WP_GLOVE = (() => {
+  const g = sbMerge([[sbBox(0.95, 1.05, 1.25, 0.42, 5), 'red', [0.1, 0, 0]], [sbBox(0.62, 0.42, 0.55, 0.2, 4), 'red', [-0.05, 0.42, 0.52], [0.3, 0, 0.2]], [cyl(0.4, 0.42, 20, 0.46), 'white', [-0.55, 0, 0], [0, 0, PI / 2]], [cyl(0.47, 0.09, 20), 'red', [-0.72, 0, 0], [0, 0, PI / 2]],
+    [sbBox(0.05, 0.5, 0.04, 0.01), 'white', [0.05, 0.53, -0.1], [PI / 2, 0, PI / 2]], ...[-0.16, 0, 0.16].map(z => [sbBox(0.3, 0.03, 0.04, 0.01), 'white', [-0.12, 0.535, z - 0.1]])]);
+  // the scissor arm, one unit long: it stretches with the punch, so the lattice opens out
+  const P = [], n = 5;
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) for (const z of [-0.09, 0.09]) P.push([sbBar([i / n, s * 0.24, z * s], [(i + 1) / n, -s * 0.24, z * s], 0.045, 6), 'chrome']);
+  return { g, arm: sbMerge(P).chrome };
+})();
+const _wpAtt = makeAttObj;
+makeAttObj = function (kind) {
+  if ((kind !== 'gloveL' && kind !== 'gloveR') || !TUNING.models.styled) return _wpAtt.apply(this, arguments);
+  const g = new T.Group(), sx = kind === 'gloveL' ? 1 : -1;
+  const arm = new T.Group(), am = new T.Mesh(WP_GLOVE.arm, WS.chrome); am.scale.x = sx; arm.add(am); g.add(arm);
+  const glove = new T.Group(); for (const k in WP_GLOVE.g) { const m = new T.Mesh(WP_GLOVE.g[k], WS[k]); m.castShadow = true; m.scale.x = sx; glove.add(m); } g.add(glove);
+  glove.scale.setScalar(1.15); g.userData.arm = arm; g.userData.glove = glove; g.userData.sx = sx;
+  return g;
+};
+// everything bolted to a car sits right on each vehicle: [forward, up] for the ram, [up] for the glove
+const ATT_FIT = { ram: { lorry: [0.6, 0], tractor: [1.2, 0], monster: [0.1, 0.75], ufo: [-0.3, 0.75], buggy: [-0.3, 0], horse: [-0.3, 0.1], bike: [-0.6, 0.1] }, glove: { lorry: 0.5, tractor: 0.6, monster: 1.1, ufo: 0.7, horse: 0.4 } };
+const _wpAttach = attach;
+attach = function (car, kind, on) {
+  _wpAttach.apply(this, arguments);
+  const m = car['att_' + kind]; if (!m) return;
+  const f = fwd(car);
+  if (kind === 'ram') { const o = ATT_FIT.ram[car.type]; if (o) { m.position.x += f.x * o[0]; m.position.z += f.z * o[0]; m.position.y += o[1]; } }
+  else if (kind === 'flame') {
+    if (car.type === 'lorry' && car._va) { // out of the back of the trailer, not into it
+      const a = car.h + (car._va.rel || 0); m.position.x += -f.x * 0.6 - Math.sin(a) * 4.9; m.position.z += -f.z * 0.6 - Math.cos(a) * 4.9; m.rotation.y = a;
+    } else if (car.type === 'ufo') m.position.y += 0.75;
+  } else m.position.y += ATT_FIT.glove[car.type] || 0;
+};
+
+// ----- the air horn's ripples and the abducto-beam -----
+const WP_WAVE = { // thin bands of light, clear in between
+  geo: (() => { const g = new T.RingGeometry(0.42, 1.12, 56, 1, -0.05 * PI, 1.1 * PI), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 0.42) / 0.7, 0.5); return g; })(),
+  tex: (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 4; const x = c.getContext('2d'); for (let i = 0; i < 256; i++) { const u = i / 255, a = Math.pow(u, 1.6) * (0.12 + 0.88 * Math.pow(Math.max(0, Math.cos((1 - u) * 18.85)), 3)) * Math.min(1, (1 - u) * 14); x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(i, 0, 1, 4); } return new T.CanvasTexture(c); })(),
+};
+const WP_SHIP = (() => sbMerge([
+  [new T.LatheGeometry([[0.02, -0.5], [1.6, -0.35], [3.4, 0.2], [3.7, 0.42]].map(([r, y]) => new T.Vector2(r, y)), 40), 'silver'], [new T.LatheGeometry([[3.7, 0.42], [3.2, 0.62], [1.8, 0.95], [0.02, 1.05]].map(([r, y]) => new T.Vector2(r, y)), 40), 'graph'],
+  [new T.SphereGeometry(1.25, 24, 10, 0, PI * 2, 0, PI / 2), 'dome', [0, 0.95, 0]], [new T.SphereGeometry(0.5, 16, 12), 'alien', [0, 1.45, 0], [0, 0, 0], [1, 1.15, 1]], ...[-1, 1].map(x => [new T.SphereGeometry(0.17, 10, 8), 'eye', [x * 0.2, 1.5, 0.42], [0, 0, 0], [1, 1.5, 0.6]]),
+  ...Array.from({ length: 12 }, (_, i) => { const a = i / 12 * PI * 2; return [new T.SphereGeometry(0.17, 8, 6), i % 2 ? 'glowY' : 'glowG', [Math.sin(a) * 3.66, 0.42, Math.cos(a) * 3.66]]; }),
+]))();
+const WP_SHIPMAT = Object.assign({}, SB_MAT, WS);
+const wpBeamTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(255,255,255,0.35)'); x.fillStyle = g; x.fillRect(0, 0, 4, 128); return new T.CanvasTexture(c); })();
+const _wpNetMesh = vNetMesh;
+vNetMesh = function (r) {
+  if (r === 'wave') return new T.Mesh(WP_WAVE.geo, new T.MeshBasicMaterial({ map: WP_WAVE.tex, color: 0xb4ddff, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide }));
+  if (r === 'beam') {
+    const H = 11, m = new T.Mesh(new T.CylinderGeometry(1.5, 2.7, H, 28, 1, true).translate(0, H / 2, 0), new T.MeshBasicMaterial({ map: wpBeamTex, color: 0x5fe84a, transparent: true, opacity: 0.34, depthWrite: false, side: T.DoubleSide }));
+    const ship = new T.Group(); ship.position.y = H + 0.4; m.add(ship);
+    for (const k in WP_SHIP) ship.add(new T.Mesh(WP_SHIP[k], WP_SHIPMAT[k]));
+    const rings = [0, 1, 2].map(() => { const q = new T.Mesh(new T.TorusGeometry(1, 0.07, 6, 36).rotateX(PI / 2), new T.MeshBasicMaterial({ color: 0xc8ffb8, transparent: true, depthWrite: false })); m.add(q); return q; });
+    const born = performance.now(); // (moves by itself, so joined laptops see it too)
+    m.onBeforeRender = () => { const t = (performance.now() - born) / 1000; ship.rotation.y = t * 1.8; ship.position.y = H + 0.4 + 7 * Math.max(0, 1 - t * 4) + 0.15 * Math.sin(t * 5); rings.forEach((q, i) => { const u = (t * 1.1 + i / 3) % 1; q.position.y = u * H; q.scale.setScalar(2.7 - 1.2 * u); q.material.opacity = 0.9 * Math.sin(u * PI); }); };
+    return m;
+  }
+  return _wpNetMesh.apply(this, arguments);
+};
+
+// ----- pickups on the road: a soft pool of light; hideouts: a beam that fades out upwards and at its sides -----
+const wpSoft = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.65)'); g.addColorStop(0.72, 'rgba(255,255,255,0.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+haloGeo.scale(1.35, 1, 1.35); haloGeo.translate(0, -0.18, 0);
+for (const [m, o] of [[haloMat.plain, 0.5], [haloMat.good, 0.8], [superHalo, 0.95]]) { m.map = wpSoft; m.opacity = o; m.needsUpdate = true; }
+hideBeamMat.map = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = (i - 31.5) / 32, v = j / 127, k = (j * 64 + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = 255; im.data[k + 3] = 255 * Math.pow(Math.max(0, 1 - u * u), 2.5) * Math.pow(v, 1.3); } x.putImageData(im, 0, 0); return new T.CanvasTexture(c); })();
+hideBeamMat.side = T.DoubleSide; hideBeamMat.opacity = 0.3; hideBeamMat.needsUpdate = true;
+{ // three upright sheets crossed through the middle, in place of the cone
+  const sheets = [0, 1, 2].map(i => new T.PlaneGeometry(3, 11).translate(0, 5.5, 0).rotateY(i * PI / 3)), pos = [], nor = [], uv = [], idx = [];
+  for (const s of sheets) { const o = pos.length / 3; pos.push(...s.attributes.position.array); nor.push(...s.attributes.normal.array); uv.push(...s.attributes.uv.array); for (const q of s.index.array) idx.push(q + o); s.dispose(); }
+  hideBeamGeo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); hideBeamGeo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); hideBeamGeo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); hideBeamGeo.setIndex(idx); hideBeamGeo.computeBoundingSphere();
+}
+
+const _wpFx = updateWeaponFx;
+updateWeaponFx = function (dt) {
+  const r = _wpFx.apply(this, arguments);
+  for (const c of cars) { const m = c.shieldMesh; if (m && m.visible) { m.scale.setScalar(SHIELD_SIZE[c.type] || 1); if (c.type === 'lorry' || c.type === 'monster' || c.type === 'tractor') m.position.y += 0.6; } }
+  scene.children.forEach(m => { // every bubble on show, on laptops too: keep its clock going and flare the ones just hit
+    const U = m.userData.wpU; if (!U) return; U.uShT.value = wmT; let f = 0;
+    for (const q of WP_FLARE) if (Math.hypot(q.x - m.position.x, q.z - m.position.z) < 5) f = Math.max(f, 1 - (wmT - q.t) / 0.4);
+    U.uFlare.value = Math.max(0, f);
+  });
+  return r;
+};
+window.__weaponPolish = { HIT_WORDS, hitWord: (i, w) => hitWord(cars[i], w), flares: WP_FLARE };
 
 // ===== src/44-opening.js =====
 // ---------- The opening sequence (Quentin 12-21: "a lovely opening sequence for the game to introduce us") ----------
