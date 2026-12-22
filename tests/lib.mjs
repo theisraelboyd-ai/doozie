@@ -5,9 +5,9 @@ import { serveDocs } from '../tools/serve.mjs';
 
 const require = createRequire(import.meta.url);
 
-export async function launch() {
+export async function launch(extra = []) {
   const { chromium } = require('playwright');
-  const args = ['--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'];
+  const args = ['--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', ...extra];
   try { return await chromium.launch({ args }); }
   catch (e) {
     // a machine whose Playwright browser lives elsewhere (set PW_CHROMIUM to its path)

@@ -108,7 +108,7 @@ function openingTick() {
 // ----- hooks -----
 const opBaseDraw = draw;
 draw = function () { // the lobby isn't drawn under the film, except to get ready and for the fade
-  if (OPENING.on) { openingTick(); if (OPENING.on && (OPENING.stage === 'play' || OPENING.stage === 'gate' || OPENING.stage === 'starting') && !(OPENING.v.currentTime > OPENING.end - 0.6)) return; OPENING.draws++; }
+  if (OPENING.on) { openingTick(); if (OPENING.on && (OPENING.stage === 'play' || OPENING.stage === 'gate' || OPENING.stage === 'starting') && !(OPENING.v.currentTime > OPENING.end - 0.6)) return; if (!MENUW.busy) OPENING.draws++; } // (MENUW: the lobby's level is still being prepared, 39z-warmup.js)
   return opBaseDraw.apply(this, arguments);
 };
 const opBasePads = pollPads;
