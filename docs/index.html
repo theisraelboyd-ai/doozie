@@ -4378,7 +4378,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":245,"date":"2026-12-22","name":"Vehicles and weapons polish (drivers, windows, numbers, monster flames, smooth horse, comic hit words, hex shield, no white glare on Fancy); game page loads faster"};
+const BUILD = {"n":246,"date":"2026-12-22","name":"Comic hit words (BOING, POW) switched off"};
 // ===== src/00-b-touchpad.js =====
 // ---------- Touch pad: thumbs + tilt ----------
 // makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
@@ -36072,8 +36072,8 @@ window.__skyRocket = Object.assign(SKY_ROCKET, { make: (c = 0xab47bc, g = 0xd500
 //   - Hay bales burst into flying straw; the ram and the flamethrower sit right on every vehicle
 //   - Road pickups lie in a soft pool of light and hideouts have a beam that fades out (they were hard white
 //     plates and solid yellow cones)
-// Words and straw reach joined laptops as weapon moments (38d-weapon-moments.js). TUNING.fx.words = 0 turns the words off.
-TUNING.fx.words = 1;
+// Words and straw reach joined laptops as weapon moments (38d-weapon-moments.js). TUNING.fx.words = 1 turns the words on.
+TUNING.fx.words = 0; // off: Quentin 12-22, "not sure it works"
 TUNING_RANGES.fx.words = [0, 1, 1, 'Comic words on big hits (0 = off)'];
 
 // ----- comic words -----
@@ -36105,7 +36105,7 @@ WM_DO.word = (x, y, z, a) => { // a = word + 10 x the car it belongs to: it ride
 };
 // host: shout a word over a car (at most one per car every 0.7 s)
 function hitWord(car, i) {
-  if (!car || !car.mesh || wmT - (car._hwT ?? -9) < 0.7) return; car._hwT = wmT;
+  if (!TUNING.fx.words || !car || !car.mesh || wmT - (car._hwT ?? -9) < 0.7) return; car._hwT = wmT;
   wmSend('word', car.pos.x, carY(car) + 3.4, car.pos.z, i + 10 * car.i);
 }
 // flying straw
