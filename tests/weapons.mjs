@@ -218,9 +218,9 @@ try {
     const mound = W.mounds[0], top = mound ? W.moundAt(mound.x, mound.z) : 0;
     return { dbg: window.__dbg, forLead, forLast, shown, base: spot.base, mounds: W.mounds.length, top, h: mound && mound.h };
   });
-  if (!sm.forLead && (sm.forLast === 'nuke' || sm.forLast === 'swarm')) pass(`Road pickups give the leader nothing special, and a car far behind a ${sm.forLast}`);
+  if (!sm.forLead && (['nuke', 'swarm', 'ball'].includes(sm.forLast))) pass(`Road pickups give the leader nothing special, and a car far behind a ${sm.forLast}`);
   else fail('Catch-up weapons wrong: ' + JSON.stringify(sm));
-  if (sm.shown === 'nuke' || sm.shown === 'swarm') pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
+  if (['nuke', 'swarm', 'ball'].includes(sm.shown)) pass(`A ${sm.base} pickup on the road turns into a ${sm.shown} as the last car comes up to it`);
   else fail('Pickup did not change for the last car: ' + JSON.stringify(sm));
   if (sm.mounds === 0) pass('No raised mounds (good weapons hide inside props beside the road now; see scenery-weapons)'); else fail('Mounds still built: ' + JSON.stringify(sm));
   // 12a) with two cars swapping places in front of it, a road pickup chooses once and sticks (Quentin 12-22)

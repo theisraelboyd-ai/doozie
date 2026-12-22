@@ -95,7 +95,7 @@ function warmCompile() {
   const ids = typeof ITEMS !== 'undefined' ? Object.keys(ITEMS) : [];
   for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id), true); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
   if (typeof makeHazardMesh === 'function') for (const k of ['oil', 'mine']) S(() => makeHazardMesh(k));
-  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k), true);
+  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR', 'ball0', 'ball1', 'ball2', 'ball3']) S(() => makeAttObj(k), true);
   for (const f of [typeof makeArcDot === 'function' && makeArcDot, typeof makeArcRing === 'function' && makeArcRing, typeof makeBtLock === 'function' && makeBtLock]) if (f) S(f);
   // the boost-pad turbo: flames, wind streaks and the see-through ghost copies of the car
   // (copies, as turboFor makes them: the originals are never in the scene, so Starport's bend never marks them)

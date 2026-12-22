@@ -48,6 +48,10 @@ try {
     const gotInput = await host.evaluate(() => [...window.__net.netPlayers()].some(p => p.inp && p.inp.thr > 0));
     await a.keyboard.up('KeyW');
     if (gotInput) pass('Host receives laptop A\'s accelerator'); else fail('Host did not get laptop A\'s input');
+    // a turbo roll on the TV is a ball on the laptops too (src/49-turbo-roll.js)
+    await host.evaluate(() => { const c = window.__shunt.cars.find(q => q.active && q.alive && !q.falling); if (c) { window.__ball.tuning.time = 8; window.__ball.go(c.i); } });
+    try { await waitFor(a, () => window.__ball.balls.some(b => b.size > 1 && b.body < 0.1), null, 20000, 'laptop A never saw the turbo roll'); pass('A turbo roll shows as a ball on the laptop'); } catch (e) { fail(e.message); }
+    await host.evaluate(() => { window.__ball.tuning.time = 2.2; for (const c of window.__shunt.cars) window.__ball.end(c.i); });
     const roundOver = () => ['roundEnd', 'matchEnd'].includes(window.__shunt.state) || window.__shunt.cars.some(c => c.points > 0);
     try { await waitFor(host, roundOver, null, 150000, 'the round never finished'); }
     catch (e) {
