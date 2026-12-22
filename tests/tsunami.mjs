@@ -9,7 +9,7 @@ const errors = watchErrors(page, 'TV', [/peerjs|WebSocket|relay\.metered/]);
 try {
   await page.goto(site.url + '?wave=24');
   await waitFor(page, () => window.__shunt && window.__tsu, null, 30000, 'game never loaded');
-  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.settings.target = 99; s.startMatch(); }); // a long match, so it can't end before the wave on slow graphics
+  await page.evaluate(() => { const s = window.__shunt; s.settings.gfx = 'low'; s.settings.track = 'beach'; s.settings.slots = ['keys', 'ai', 'ai', 'ai']; s.settings.target = 99; s.tuning.ko.botsOnly = 0; s.startMatch(); }); // a long match, so it can't end before the wave on slow graphics
   await waitFor(page, () => window.__tsu.tsu.on && window.__shunt.state === 'race', null, 20000, 'race on the beach never started');
   pass('A race starts on Tsunami Beach with the wave armed');
 

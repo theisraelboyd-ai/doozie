@@ -4378,7 +4378,7 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 <script>(() => {
 'use strict';
 const T = THREE;
-const BUILD = {"n":243,"date":"2026-12-22","name":"Round ends in seconds once every real player is out; Magical Forest no longer pauses at nightfall; Back button can't freeze the live game; Dunes pyramid AI fix; Beach cliffs; more graphics clean-up between matches"};
+const BUILD = {"n":244,"date":"2026-12-22","name":"Race camera keeps the cars in view on every track (under gates, through the hollow log, round the lighthouse); warm-up prepares more surfaces; opening film when the game opens (any button skips)"};
 // ===== src/00-b-touchpad.js =====
 // ---------- Touch pad: thumbs + tilt ----------
 // makeTouchPad(root, onChange, opts) draws the driving pad and reports {st, thr, boost, fire}.
@@ -7255,9 +7255,9 @@ KITS.dunes = function (def) {
   // ---------- 1 Caravan camp ----------
   {
     const k = 0, p = P[k], ang = Math.atan2(TAN[k].x, TAN[k].z), h = D.road + 3;
-    for (const sd of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 9, 8), darkWood); m.position.set(p.x + NRM[k].x * h * sd, p.y + 4.5, p.z + NRM[k].z * h * sd); m.castShadow = true; addTo(m); }
+    for (const sd of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 18.6, 8), darkWood); m.position.set(p.x + NRM[k].x * h * sd, p.y + 9.3, p.z + NRM[k].z * h * sd); m.castShadow = true; addTo(m); }
     const ban = cvTex(512, 96, (g, w, hh) => { g.fillStyle = '#c0301c'; g.fillRect(0, 0, w, hh); g.fillStyle = '#ffc93c'; g.fillRect(0, 8, w, 6); g.fillRect(0, hh - 14, w, 6); g.fillStyle = '#fff4e0'; g.font = 'bold 54px Arial Black, Arial'; g.textAlign = 'center'; g.fillText('SUNFALL DUNES', w / 2, 68); });
-    const bm = new T.Mesh(new T.PlaneGeometry(h * 2, 3.4), new T.MeshStandardMaterial({ map: ban, side: T.DoubleSide, roughness: 0.8 })); bm.position.set(p.x, p.y + 7.6, p.z); bm.rotation.y = ang + Math.PI; addTo(bm); // across the road, facing the oncoming cars
+    const bm = new T.Mesh(new T.PlaneGeometry(h * 2, 3.4), new T.MeshStandardMaterial({ map: ban, side: T.DoubleSide, roughness: 0.8 })); bm.position.set(p.x, p.y + 17, p.z); /* (just under the gate's lintel, 12-21: at 7.6 m it hid the cars from the chase camera) */ bm.rotation.y = ang + Math.PI; addTo(bm); // across the road, facing the oncoming cars
     // tents both sides of the camp straights (the start and the run home)
     let ti = 0;
     for (const [name, a, b] of [['Caravan camp', 10, 125], ['Caravan camp ', 40, 290]]) for (let x = a; x < b; x += 26) for (const sd of [-1, 1]) {
@@ -7515,6 +7515,7 @@ function seededRand2(s) { let h = 2166136261; for (const ch of s) h = Math.imul(
 // Narnia was only a mood reference: nothing here is named after or styled on it.
 const FOREST = {
   road: 8,            // half width of the mossy road (the game's ROAD_W)
+  rootTall: 1.45,     // Great Oak Bend's root arches are this much taller than wide, so the chase camera passes under them
   verge: 18,          // the soft banks sit this far either side of the centre line
   logs: [40, 95], logH: 2.2, logLen: 9,         // Squirrel Woods: log hops (metres into the section, lip height, ramp length)
   hollowLog: 320, hollowLen: 40, hollowR: 12, hollowW: 9,   // ... and the giant hollow log the road runs through
@@ -7582,6 +7583,20 @@ let FOREST_LIM = [];
 function forestLanes(k) { return FOREST_LIM[k] || [-FOREST.verge, FOREST.verge]; }
 function forestLat(x, z, k) { return (x - P[k].x) * NRM[k].x + (z - P[k].z) * NRM[k].z; }
 
+// the chase camera's sight lines round the whole lap: returns blocked(x, z, top, r) = something r wide and as tall as
+// top stands between the camera and the cars somewhere on the lap
+TUNING.forestSight = { back: 90, high: 28, low: 14, lag: 45 }; // the camera: this far behind at most, this high, this high near the arches and the log, its turn this far behind the road's (m)
+function forestSightLines() {
+  const C = TUNING.forestSight, F = FOREST, L = [], at = m => Math.round(m / SPACING), covers = (F.rootArchK || []).concat(F.hollowLogK != null ? [F.hollowLogK] : []);
+  for (let k = 0; k < N; k += Math.max(1, at(6))) {
+    const under = covers.some(c => { const d = Math.abs(((k - c + N * 1.5) % N) - N / 2); return d * SPACING < 110; }), h = under ? C.low : C.high;
+    for (const lag of [0, C.lag / 2, C.lag]) { const t = TAN[(k - at(lag) + N) % N]; L.push([P[k].x, P[k].z, -t.x, -t.z, (P[k].y || 0), h]); }
+  }
+  return (x, z, top, r) => L.some(l => {
+    const dx = x - l[0], dz = z - l[1], a = dx * l[2] + dz * l[3]; if (a < 0 || a > C.back + r) return false; // a = this far behind the car
+    return Math.abs(dx * l[3] - dz * l[2]) < r && l[4] + l[5] * Math.min(1, a / C.back) < top;
+  });
+}
 // merge simple parts into one vertex-coloured geometry (critters, trees): [[geometry, colour, Matrix4], ...]
 function forestMerge(parts) {
   const pos = [], nor = [], col = [], c = new T.Color();
@@ -7801,7 +7816,7 @@ KITS.forest = function (def) {
     const fl = [0xff7ab8, 0xffe04a, 0xffffff, 0xc58cff, 0xff5a4a];
     for (let q = 0; q < 44; q++) { const a = q / 43 * Math.PI, f = new T.Mesh(new T.SphereGeometry(0.7, 8, 6), basic(fl[q % 5])); f.position.set(Math.cos(a) * w, 13 + Math.sin(a) * w, (rnd2() - 0.5) * 1.6); g.add(f); }
     const bt = cvTex(512, 96, (gx, ww, hh) => { gx.fillStyle = '#2f7a3a'; gx.fillRect(0, 0, ww, hh); gx.fillStyle = '#ffe58a'; gx.font = 'bold 54px Georgia, serif'; gx.textAlign = 'center'; gx.textBaseline = 'middle'; gx.fillText('MAGICAL FOREST', ww / 2, hh / 2 + 3); });
-    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.position.set(0, 11, e ? -0.05 : 0.05); ban.rotation.y = e * Math.PI; g.add(ban); }
+    for (const e of [0, 1]) { const ban = new T.Mesh(new T.PlaneGeometry(w * 2 - 2, 3.6), std(0xffffff, { map: bt })); ban.scale.set(0.84, 0.84, 1); ban.position.set(0, 18.6, e ? -0.05 : 0.05); /* (up inside the arch, 12-21: at 11 m it hung right between the chase camera and the cars) */ ban.rotation.y = e * Math.PI; g.add(ban); }
     g.position.set(p.x, p.y, p.z); g.rotation.y = ang; addTo(g);
     // bunting across the village road
     const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([-0.7, 0, 0, 0.7, 0, 0, 0, -1.4, 0], 3)); tri.computeVertexNormals();
@@ -7875,8 +7890,8 @@ KITS.forest = function (def) {
     g.position.set(oak.x, oy - 0.5, oak.z); g.rotation.y = Math.atan2(oak.tx, oak.tz) - Math.PI / 2; // local x along the road's tangent at the apex = along the secret route
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); addTo(g);
     // root arches over the main road, roots across it
-    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI);
-    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
+    const s = sec('Great Oak Bend'), len = s.to - s.from, rootG = new T.TorusGeometry(F.verge + 1, 1.9, 8, 24, Math.PI); F.rootArchK = [];
+    for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(rootG, barkM); m.position.set(p.x, p.y - 1, p.z); m.scale.y = F.rootTall; F.rootArchK.push(k); m.rotation.y = Math.atan2(TAN[k].x, TAN[k].z); m.castShadow = true; addTo(m); } // (the arch stands across the road)
     for (const u of [0.32, 0.68]) { const k = kAt(s.from + u * len), p = P[k], m = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, F.road * 2 + 6, 8), barkM); m.rotation.set(0, Math.atan2(TAN[k].x, TAN[k].z), Math.PI / 2, 'YXZ'); m.position.set(p.x, p.y - 0.4, p.z); addTo(m); }
   }
 
@@ -7931,6 +7946,12 @@ KITS.forest = function (def) {
       const mead = forestIn(nk.i, 'Deer Meadow') >= 0 || inVillage(nk.i); if (mead && nk.d < 110 && rnd2() < 0.9) continue;
       const nearH = Math.hypot(x - hollow.x, z - hollow.z) < 130, y = gH(x, z), s = 0.8 + rnd2() * 0.7 + (nearH ? 0.6 : 0), r = rnd2();
       if (nearH || r < 0.38) PL.push({ x, y, z, s: s * (nearH ? 1.3 : 1), d: nk.d }); else if (r < 0.85) BL.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d }); else BI.push({ x, y, z, s, ci: Math.floor(rnd2() * 5), d: nk.d });
+    }
+    // no tree in the chase camera's way: on a bend it swings wide of the road, and a tree there used to hide every car.
+    // (taken out after planting, so everything else in the forest stays where it was)
+    const sight = forestSightLines(); F.treesCut = 0;
+    for (const [list, wide] of [[PL, 4.6], [BL, 5], [BI, 3]]) {
+      const keep = list.filter(q => !sight(q.x, q.z, q.y + 17 * q.s * 1.4, wide * q.s * 1.4 + 2)); F.treesCut += list.length - keep.length; list.splice(0, list.length, ...keep);
     }
     const inst = (geo, mat, list, colorsOn) => { const m = new T.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new T.Object3D(); m.count = list.length;
       list.forEach((q, i) => { o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s * 1.4); o.rotation.set(0, q.s * 11, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (colorsOn) m.setColorAt(i, c.setHex(0x4f9a3a)); });
@@ -10071,7 +10092,7 @@ KITS.volcano = function (def) {
   for (let i = br0; i <= br1u; i += 2) {
     const k = i % N, p = P[k], w = (ROAD_W + SH[k]) * 2;
     const d = new T.Mesh(boxGeo, deckM); d.scale.set(w, 1.4, 1); d.position.set(p.x, p.y - 0.8, p.z); volAlong(d, k, SPACING * 2 + 0.2); d.castShadow = true; bridge.add(d);
-    if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4) { const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
+    if ((i - br0) % 24 === 12) { const gy = VOLC.ground(p.x, p.z), h = p.y - gy; if (h > 4 && !P.some((q, j) => p.y - q.y > 12 && Math.hypot(q.x - p.x, q.z - p.z) < ROAD_W + SH[j] + 14)) { /* (none right beside the rings below: it stood between the race camera and the cars) */ const m = new T.Mesh(boxGeo, pierM); m.scale.set(3, h, 3); m.position.set(p.x, gy + h / 2 - 1.5, p.z); m.castShadow = true; bridge.add(m); } }
   }
   VOLC.bridge = bridge;
   // glowing chevron boards round the outside of the summit turn, so the turn onto the bridge reads from the camera
@@ -10244,10 +10265,10 @@ KITS.volcano = function (def) {
   // a glowing arch where lap 2 starts, so you see the lap tick over on the spiral
   {
     const k = K(def.lapStarts[1]), yaw = Math.atan2(TAN[k].x, TAN[k].z), w = ROAD_W + SH[k] + 1;
-    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 }); VOLC.archM = archM; VOLC.archK = k;
-    for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, 7, 1.2); m.position.copy(trackPoint(k, sg * w, 3.5)); addTo(m); }
+    const archM = new T.MeshStandardMaterial({ color: 0x1b1717, roughness: 0.8 }); VOLC.archM = archM; VOLC.archK = k; VOLC.archH = 20; // (tall, so the chase camera goes under it: at 7 m the bar crossed the cars)
+    for (const sg of [1, -1]) { const m = new T.Mesh(boxGeo, archM); m.scale.set(1.2, VOLC.archH, 1.2); m.position.copy(trackPoint(k, sg * w, VOLC.archH / 2)); addTo(m); }
     const top = new T.Mesh(boxGeo, new T.MeshStandardMaterial({ color: 0xff6a1f, emissive: 0xff4d00, emissiveIntensity: 0.8 }));
-    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, 7.4)); top.rotation.y = yaw; addTo(top); VOLC.archTop = top; // across the road (it lay along it before: a floating bar)
+    top.scale.set(w * 2 + 1.2, 1.2, 1.2); top.position.copy(trackPoint(k, 0, VOLC.archH + 0.4)); top.rotation.y = yaw; addTo(top); VOLC.archTop = top; // across the road (it lay along it before: a floating bar)
   }
 
   // ---- cracks in the road (28-volcano.js): glowing cracks open up as the volcano wakes, three sets, each
@@ -12373,6 +12394,10 @@ TUNING.camera = {
   hillAhead: 25,         // metres ahead it checks the road height...
   hillBlend: 0.4,        // ...and how much it aims towards that height
   hillScan: 40,          // metres ahead it reads for climbs and drops
+  crestSee: 1,           // 1 = tilts up in time to look over the brow of a hill at the leader going down the far side
+  crestAhead: 1.2,       // ...looking this far ahead of the leader (s)
+  crestClear: 3,         // ...the line of sight clears the brow by this much (m)
+  crestPitch: 1.05,      // ...and it never tilts further than this for it (radians)
   clearance: 6,          // never closer than this many metres above the road under it
   liftSpring: 4,         // how quickly it lifts clear of a hill
   onlyChase: 1,          // 1 = a plain chase cam right behind the cars for the whole race (Quentin 12-18); 0 = Director shots, camera tracks and cues
@@ -12411,7 +12436,7 @@ TUNING.camera = {
   mountainPitch: 0.62,
   splitPitch: 1.0,       // Split shot (cars on a shortcut and on the road): tilt
   splitDist: 55,         // ...and how far back at least
-  splitOff: 4,           // a car this many metres past the verge counts as off the road
+  splitOff: 9,           // a car this many metres past the verge counts as off the road
   duelClose: 14,         // how close it gets when only two cars are left
   // High (the old cinematic)
   tiltStraight: 0.8,
@@ -12465,6 +12490,10 @@ TUNING_RANGES.camera = {
   hillAhead: [0, 80, 1, 'Hill look-ahead'],
   hillBlend: [0, 1, 0.05, 'Aim towards hill ahead'],
   hillScan: [10, 100, 1, 'Reads climbs this far ahead'],
+  crestSee: [0, 1, 1, 'Looks over the brow of a hill (1 = on)'],
+  crestAhead: [0, 3, 0.1, 'Looks over the brow: this early (s)'],
+  crestClear: [0, 15, 0.5, 'Looks over the brow: clears it by (m)'],
+  crestPitch: [0.5, 1.4, 0.01, 'Looks over the brow: steepest tilt'],
   clearance: [0, 30, 1, 'Height above the road'],
   liftSpring: [0.5, 10, 0.1, 'Lift speed over hills'],
   onlyChase: [0, 1, 1, 'Chase cam only (1 = whole race behind the cars)'],
@@ -12926,6 +12955,27 @@ function wantShot(style, rd, speedK, dt, info) {
   return s;
 }
 
+// The tilt it takes to see the leader (now, and where it will be in a moment) over the road behind it. Going over
+// the brow of a hill, a plain chase angle leaves the cars hidden below the edge with the camera down at road level
+// (12-21: Volcano Run's drop off the rim). Only the road under the line of sight counts, not a bend off to the side.
+function camCrestPitch(leadIdx, leadSpeed) {
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), flat = camDist * Math.cos(camPitch), wide = ROAD_W + SHOULDER;
+  let need = 0;
+  for (const ahead of [0, leadSpeed * CT.crestAhead]) {
+    const kq = Math.round(leadIdx + ahead / SPACING), q = P[((kq % N) + N) % N], qy = (q.y || 0) + 1;
+    const along = (q.x - camTarget.x) * fx + (q.z - camTarget.z) * fz, total = along + flat; // level distance from the camera to it
+    if (total < 15) continue;
+    for (let m = 8; m < total * 1.3; m += 8) {
+      const s = P[(((kq - Math.round(m / SPACING)) % N) + N) % N], dx = q.x - s.x, dz = q.z - s.z, d = dx * fx + dz * fz;
+      if (d < 8) continue;
+      if (d > total || Math.abs(dx * fz - dz * fx) > wide) break;
+      const y = qy + ((s.y || 0) + CT.crestClear * (1 + d / total) - qy) * total / d; // camera height that looks over this bit of road
+      need = Math.max(need, Math.atan2(y - camTarget.y, flat));
+    }
+  }
+  return Math.min(need, CT.crestPitch);
+}
+
 function steerCamera(dt, leadIdx, leadSpeed, info) {
   const style = settings.cam;
   camT += dt;
@@ -12943,9 +12993,14 @@ function steerCamera(dt, leadIdx, leadSpeed, info) {
   camRd.turnDir = raw.turnDir; camSideT += dt;
   const shot = wantShot(style, camRd, speedK, dt, info || { alive: 4, danger: 0 });
   const d = style === 'director';
+  let brow = 1; // over the brow of a hill: tilt up to keep the leader in sight, and quickly enough to matter
+  if (d && CT.crestSee && CT.onlyChase && camDir.shot === 'chase' && state === 'race') {
+    const need = camCrestPitch(leadIdx, leadSpeed);
+    if (need > shot.pitch) { shot.pitch = need; if (need > camPitch + 0.05) brow = 2.2; }
+  }
   const quick = d && camDir.shot === 'hurry' ? 2.5 : 1; // the hurry-up shot has to get there in time
   // eased glides: a spring with momentum, so every move starts gently and settles gently
-  let wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick;
+  let wy = (d ? CT.dirBlend : CT.angleSpring) * quick, wp = (d ? CT.dirTiltBlend : CT.tiltSpring) * quick * brow;
   // riding the camera track: follow it tightly (easing in over the first second and a half)
   if (shot.rail) { const k = Math.min(1, camDir.t / 1.5); wy += (CT.railFollow - wy) * k; wp += (CT.railFollow - wp) * k; }
   camRailNow.riding = !!shot.rail;
@@ -13081,7 +13136,7 @@ function updateCamera(dt) {
     camCutMid = cut && cut.mid && cut.cars && cut.cars.length ? cut.mid : null;
     if (camCutMid) off = cut.cars.length;
     else if (alive.length > 1) for (const c of alive) { const n = nearestOnTrack(c.pos.x, c.pos.z); if (n.d > ROAD_W + (SH[n.i] || SHOULDER) + CT.splitOff) off++; }
-    camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 0.7, dt);
+    camSplit += ((off > 0 && off < alive.length ? 1 : 0) - camSplit) * ease(off ? 3 : 1.4, dt);
     const leadSpeed = lead.vel.length();
     // the camera track's spot for the pack's place on the loop (slides smoothly, wraps round)
     const rk = settings.cam === 'director' && camRailKeys();
@@ -13159,6 +13214,8 @@ function updateCamera(dt) {
     gy = gy * (1 - CT.leaderPull) + camGroundY(lead.idx) * CT.leaderPull;
     wantY = gy + (camGroundY(lead.idx + CT.hillAhead / SPACING) - gy) * CT.hillBlend;
     wantY += (camGroundY(last.idx) - wantY) * camAimBias;
+    // cars up on something above the road (Starport's ship decks, the roof routes): aim that much higher, so the camera isn't left skimming it
+    let up = 0; for (const c of alive) up += Math.max(0, Math.min(12, Math.max(c.gy || 0, (c.gy || 0) + (c.air ? 0 : c.y || 0)) - camGroundY(c.idx))); wantY += up / alive.length;
     // anchored on the shortcut's middle while cars are on it
     if (camCutMid && camSplit > 0.01) { tx += (camCutMid.x - tx) * camSplit * 0.5; tz += (camCutMid.z - tz) * camSplit * 0.5; }
     // the eruption shot: the aim leans towards the crater going off, and the crater stays in the picture
@@ -16324,10 +16381,14 @@ function stemsStart(name, set, opts = {}) {
   out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + (opts.fadeIn || 1.5));
   const tone = aF('lowpass', 20000, 0.7, out); // used to darken a song (the storm made from the beach tune)
   const p = { name, out, tone, srcs: [], gains: {}, dark: !!opts.dark, def };
+  // the opening film (44-opening.js) plays this tune itself: carry on from the moment it had got to
+  const R = stems.resume; stems.resume = null;
+  const from = R && R.name === name && performance.now() < R.until ? Math.max(0, R.at() + 0.05) : 0;
+  if (from) { out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 0.4); }
   for (const [role, buf] of set.list) {
     const g = aG(tone, 0), s = actx.createBufferSource(); s.buffer = buf; s.loop = true;
     if (def.loopEnd > 0) { s.loopStart = def.loopStart || 0; s.loopEnd = def.loopEnd; }
-    s.connect(g); s.start(t, 0); p.srcs.push(s); p.gains[role] = g; // starts from the top (the intro), then goes round the loop
+    s.connect(g); s.start(t, from); p.srcs.push(s); p.gains[role] = g; // starts from the top (the intro) unless resuming, then goes round the loop
   }
   stems.playing = p;
 }
@@ -19363,13 +19424,14 @@ window.__tsuWater = { at: (x, z) => Object.assign({}, tsuWaterAt(x, z)) };
 TUNING.tsuAlarm = {
   on: 1,
   lead: 11,       // the sirens start and the banner comes up this long before the wave hits (s)
+  big: 2.5,       // ... full size for this long, then it shrinks to a strip at the top, clear of the road (s)
   after: 1.5,     // ... and the banner stays this long after it hits
   siren: 0.9,     // siren loudness
   music: 0.3,     // how far the music may sag under the sirens (0 = not at all, 1 = the old dip to near silence)
 };
 TUNING_RANGES.tsuAlarm = {
   on: [0, 1, 1, 'Wave warning: on'], lead: [3, 20, 0.5, 'Wave warning: before the hit (s)'],
-  siren: [0, 2, 0.05, 'Wave warning: siren loudness'], music: [0, 1, 0.05, 'Wave warning: music sag'],
+  big: [0.5, 12, 0.5, 'Wave warning: full size for (s)'], siren: [0, 2, 0.05, 'Wave warning: siren loudness'], music: [0, 1, 0.05, 'Wave warning: music sag'],
 };
 const tsuAlarm = { el: null, shown: false, wailed: false, nodes: null, phoned: false };
 
@@ -19379,6 +19441,8 @@ function tsuAlarmEl() {
   const st = document.createElement('style');
   st.textContent = `
 #tsuWarn{position:fixed;left:0;right:0;top:16%;z-index:60;pointer-events:none;display:none;text-align:center;font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif}
+#tsuWarn{transform-origin:50% 0;transition:transform .6s ease,top .6s ease}
+#tsuWarn.slim{top:1%;transform:translateX(-6vw) scale(.36)}
 #tsuWarn .bar{margin:0 auto;width:min(92vw,1100px);background:#c40d0d;color:#fff;border:0.45vmin solid #ffd23f;box-shadow:0 0 4vmin rgba(255,40,20,.75);animation:tsuPulse .5s steps(1,end) infinite}
 #tsuWarn .stripe{height:2.2vmin;background:repeating-linear-gradient(-45deg,#ffd23f 0 2.2vmin,#111 2.2vmin 4.4vmin);animation:tsuSlide .6s linear infinite}
 #tsuWarn .big{font-size:9vmin;font-weight:900;letter-spacing:.06em;line-height:1.05;padding:1.2vmin 2vmin .2vmin;text-shadow:0 .5vmin 0 #5a0000}
@@ -19433,6 +19497,7 @@ tsunamiLook = function (rel, dt) {
   if (!C.on || !curTrack || curTrack.theme !== 'beach') { tsuAlarmShow(false); return; }
   const live = rel >= -C.lead && rel < C.after && (state === 'race' || netClient);
   tsuAlarmShow(live);
+  if (live) tsuAlarmEl().classList.toggle('slim', rel > -C.lead + C.big);
   if (live && !tsuAlarm.wailed) {
     tsuAlarm.wailed = true; tsuSirenStart(C.lead + 4);
     if (!netClient && typeof chopperRiders === 'function' && typeof phoneSend === 'function') for (const p of chopperRiders()) phoneSend(p, { t: 'msg', text: '🚨 TSUNAMI WARNING! The wave is coming in!' });
@@ -20973,13 +21038,13 @@ function spSweepCam(dt) {
 // The corkscrew with the plain chase camera (Quentin, 12-18: chase cam all race; the tunnel cam glitched): while
 // cars are in it the chase camera is drawn in towards the tube's axis, so it looks down the tube at them and never
 // sits outside the twisting deck (above the tube, the deck rolled over the top hid the cars) or through it
-const TB = { w: 0, look: new T.Vector3(), dir: new T.Vector3() };
+const TB = { w: 0, off: new T.Vector3(), look: new T.Vector3(), dir: new T.Vector3() };
 function spTubeCam(dt) {
   const t = STARPORT.tube; if (!t || (TUNING.camera && TUNING.camera.tubeCam > 0)) { TB.w = 0; return; }
   const near = k => { let d = k - t.k0; if (d < -N / 2) d += N; if (d > N / 2) d -= N; return d >= -40 / SPACING && d <= t.len + 25 / SPACING; };
   const alive = activeCars().filter(c => c.alive && !c.falling), any = alive.some(c => near(c.idx));
   TB.w = Math.max(0, Math.min(1, TB.w + (any ? 1 : -1) * dt * 2.5));
-  if (TB.w <= 0 || !alive.length) return;
+  if (TB.w <= 0 || !alive.length) { TB.off.set(0, 0, 0); return; }
   const e = TB.w * TB.w * (3 - 2 * TB.w), cp = camera.position;
   // where the chase camera was looking, and the cars where they're drawn (rolled round the tube)
   camera.getWorldDirection(TB.dir);
@@ -20987,6 +21052,8 @@ function spTubeCam(dt) {
   let n = 0; TB.look.set(0, 0, 0);
   for (const c of alive) if (near(c.idx)) { TB.look.add(c.mesh.group.position); n++; }
   if (n) TB.look.multiplyScalar(1 / n); else TB.look.copy(look0);
+  // (eased against the chase camera's own aim: as each car came out of the tube the middle of the rest jumped, and the picture snapped round up to 25 degrees in one frame)
+  TB.off.lerp(TB.look.sub(camTarget), 1 - Math.exp(-4 * dt)); TB.look.copy(camTarget).add(TB.off);
   // the camera's own spot, pulled towards the axis: never more than 6 m off it, level with it
   const kc = nearestOnTrack(cp.x, cp.z).i, R = STARPORT.tubeR, ay = P[kc].y + R;
   const lat = (cp.x - P[kc].x) * NRM[kc].x + (cp.z - P[kc].z) * NRM[kc].z;
@@ -20994,13 +21061,15 @@ function spTubeCam(dt) {
   if (r > lim) { dy *= lim / r; dl *= lim / r; }
   const wx = cp.x - NRM[kc].x * (lat - dl), wz = cp.z - NRM[kc].z * (lat - dl), wy = ay + dy;
   cp.set(cp.x + (wx - cp.x) * e, cp.y + (wy - cp.y) * e, cp.z + (wz - cp.z) * e);
+  // never at something under or behind the camera (a last car still on its way in pulled the aim down between the wheels and the picture flipped)
+  const fw = (TB.look.x - cp.x) * TAN[kc].x + (TB.look.z - cp.z) * TAN[kc].z; if (fw < 22) { TB.look.x += TAN[kc].x * (22 - fw); TB.look.z += TAN[kc].z * (22 - fw); }
   camera.lookAt(look0.lerp(TB.look, e)); camera.updateMatrixWorld();
   // the view is pulled in tight down the tube: nobody near it is knocked out as off screen meanwhile
   if (e > 0.3 && !(typeof netClient !== 'undefined' && netClient)) for (const c of alive) if (near(c.idx) || c.prog < Math.max(...alive.map(o => o.prog))) c.off = Math.min(c.off || 0, -0.001);
 }
 const spBaseUpdateCamera = updateCamera;
 updateCamera = function (dt) { spBaseUpdateCamera(dt); if (spOn()) spTubeCam(dt); if (spOn()) spSweepCam(dt); else if (SW.w) { SW.w = 0; SW.q = null; } };
-window.__sp.sweep = SW;
+window.__sp.sweep = SW; window.__sp.bend = BEND; // (the bend: for tools/camera-audit.mjs)
 
 // On the tractor line cars don't bump (Quentin, 12-19: two cars that bumped just before the U-turn kept bumping
 // all the way round it, the line holding them together: the bump sound, sparks and rumble juddered through the
@@ -23746,13 +23815,13 @@ TUNING.berm = {
   // (Quentin 12-21 19:20: "the camera dips behind it like the old hairpin way, so you lose track of the cars...
   // shift the camera to a sort of higher up view so you can capture all routes on that particular section, like
   // a helicopter looking down") through the U-turn the chase cam rises to a high shot over the road and the berm
-  cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2,
+  cam: 1, camUp: 80, camBack: 45, camFov: 55, camIn: 1.2, camOut: 0.7, camLeave: 25,
 };
 TUNING_RANGES.berm = {
   on: [0, 1, 1, 'Berm: on'], boost: [1, 2, 0.05, 'Berm: turbo (x top speed)'], hold: [0, 8, 0.1, 'Berm: bank grip'],
   steer: [0, 4, 0.1, 'Berm: steer along the curve'], bank: [0, 0.5, 0.01, 'Berm: bank'],
   cam: [0, 1, 1, 'Berm: high camera through the U-turn'], camUp: [30, 160, 1, 'Berm: high camera height (m)'],
-  camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'],
+  camBack: [0, 120, 1, 'Berm: high camera behind the corner (m)'], camFov: [30, 80, 1, 'Berm: high camera lens'], camIn: [0.2, 4, 0.1, 'Berm: high camera swing speed'], camOut: [0.2, 4, 0.1, 'Berm: high camera swing back speed'], camLeave: [0, 120, 5, 'Berm: swings back once the leader is this far past the corner (m)'],
 };
 // the deck's centre line, about 1 m apart: position, unit tangent, unit outward, deck height, bank, road sample
 const BBERM = { n: 0, r: null };
@@ -24062,21 +24131,26 @@ modeAiTarget = function (car) {
 const bermCam = { w: 0, aim: new T.Vector3(), look: new T.Vector3(), want: new T.Vector3(), dir: new T.Vector3(), mid: null };
 function bermCamTick(dt) {
   const C = TUNING.berm, b = BBERM, H = bermCam;
-  let on = false, sx = 0, sz = 0, n = 0;
+  let on = false, sx = 0, sz = 0, n = 0, lead = null, leadD = -1e9;
   if (b.n && C.cam > 0 && state === 'race') {
     if (!H.mid) { let x = 0, z = 0; for (let i = 0; i < b.n; i++) { x += b.X[i]; z += b.Z[i]; } H.mid = { x: x / b.n, z: z / b.n, y: b.Y[b.n >> 1] }; }
     const k0 = b.K[0] - 22, k1 = b.K[b.n - 1];
     for (const c of activeCars()) {
       if (!c.alive || c.falling) continue;
       let d = c.idx - k0; if (d > N / 2) d -= N; if (d < -N / 2) d += N;
+      if (!lead || c.prog > lead.prog) { lead = c; leadD = d - (k1 - k0); }
       if (d < -10 || d > k1 - k0 + 8) continue;
       if (d >= 0 && d < k1 - k0 - 4) on = true;
       sx += c.pos.x; sz += c.pos.z; n++;
     }
+    // the leader is away down the next road: go with it (it used to drive out of the picture while the shot waited for the last car)
+    if (lead && leadD > C.camLeave / SPACING && leadD < N / 4) on = false;
   } else H.mid = b.n ? H.mid : null;
-  H.w = Math.max(0, Math.min(1, H.w + (on ? 1 : -1) * dt * C.camIn));
+  H.w = Math.max(0, Math.min(1, H.w + (on ? C.camIn : -C.camOut) * dt));
   if (H.w <= 0 || !H.mid) return;
-  const tx = n ? (H.mid.x + sx / n) / 2 : H.mid.x, tz = n ? (H.mid.z + sz / n) / 2 : H.mid.z;
+  let tx = n ? (H.mid.x + sx / n) / 2 : H.mid.x, tz = n ? (H.mid.z + sz / n) / 2 : H.mid.z;
+  // from 40 m before the end of the corner the aim slides from the pack to the leader
+  const fl = lead ? smooth01(Math.max(0, Math.min(1, (leadD * SPACING + 40) / 40))) * 0.75 : 0; tx += lead ? (lead.pos.x - tx) * fl : 0; tz += lead ? (lead.pos.z - tz) * fl : 0;
   if (H.w <= dt * C.camIn + 1e-6) H.aim.set(tx, H.mid.y, tz);
   H.aim.x += (tx - H.aim.x) * Math.min(1, dt * 1.5); H.aim.z += (tz - H.aim.z) * Math.min(1, dt * 1.5); H.aim.y = H.mid.y;
   const e = H.w * H.w * (3 - 2 * H.w), r = b.r;
@@ -29590,12 +29664,12 @@ function vlookDress(def) {
   }
   // ---- the lap arch: carved stone posts with a glowing lintel ----
   if (VOLC.archK != null) {
-    const k = VOLC.archK, w = W(k) + 1;
+    const k = VOLC.archK, w = W(k) + 1, H = VOLC.archH;
     const post = lookGeo([
       [hdRBox(2.4, 1.2, 2.4, 0.2), 0x1d1918, [0, 0.6, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      [hdRBox(1.7, 6.4, 1.7, 0.2), 0x29231f, [0, 4.0, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      [hdRBox(2.2, 0.8, 2.2, 0.2), 0x1d1918, [0, 7.4, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
-      ...[1.8, 3.4, 5.0].map(y => [new T.BoxGeometry(0.5, 0.7, 1.75), 0xff6a1f, [0, y, 0], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
+      [hdRBox(1.7, H - 0.6, 1.7, 0.2), 0x29231f, [0, H / 2 + 0.5, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
+      [hdRBox(2.2, 0.8, 2.2, 0.2), 0x1d1918, [0, H + 0.4, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
+      ...[0.14, 0.32, 0.5, 0.68, 0.86].map(f => f * H).map(y => [new T.BoxGeometry(0.5, 0.7, 1.75), 0xff6a1f, [0, y, 0], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
     ]);
     const list = [-1, 1].map(sg => { const p = trackPoint(k, sg * w, 0); return [p.x, p.y - 0.4, p.z, yaw(k), 1]; });
     const archHD = hd({ glowOn: 1 });
@@ -29607,7 +29681,7 @@ function vlookDress(def) {
         [hdRBox(span + 0.6, 0.35, 2.2, 0.1), 0x1d1918, [0, 0.9, 0], [1, 1, 1], [0, 0, 0], 0, LOOK_SURF.stone],
         ...[-1, 1].map(sd => [new T.BoxGeometry(span - 2.4, 0.22, 0.06), 0xff6a1f, [0, -0.1, sd * 0.97], [1, 1, 1], [0, 0, 0], 1, LOOK_SURF.paint]),
       ]);
-      const m = new T.Mesh(lintel, archHD), p = trackPoint(k, 0, 7.6); m.position.copy(p); m.rotation.y = yaw(k); m.castShadow = true; root.add(m);
+      const m = new T.Mesh(lintel, archHD), p = trackPoint(k, 0, H + 0.6); m.position.copy(p); m.rotation.y = yaw(k); m.castShadow = true; root.add(m);
       VOLC.archTop.visible = false;
     }
   }
@@ -30708,7 +30782,7 @@ function forestDetailBuild() {
   // --- Great Oak Bend: lanterns hanging from the three root arches ---
   { const s = sec('Great Oak Bend'), len = s.to - s.from, R = F.verge + 1;
     for (const u of [0.15, 0.5, 0.85]) { const k = kAt(s.from + u * len), p = P[k];
-      for (const a of [0.55, 0.95, 1.35, 1.79, 2.19, 2.59]) { const lat = Math.cos(a) * R, y = p.y - 1 + Math.sin(a) * R - 1.6; if (y - 2.4 - p.y < 8.5) continue; put('hangLamp', [p.x + NRM[k].x * lat, y, p.z + NRM[k].z * lat, r() * 6, 1]); } } }
+      for (const a of [0.55, 0.95, 1.35, 1.79, 2.19, 2.59]) { const lat = Math.cos(a) * R, y = p.y - 1 + Math.sin(a) * R * F.rootTall - 1.6 - (F.rootTall - 1) * 2; if (y - 2.4 - p.y < 8.5) continue; put('hangLamp', [p.x + NRM[k].x * lat, y, p.z + NRM[k].z * lat, r() * 6, 1]); } } }
 
   // --- Babbling Brook + the Wishing Lake: water mill, reeds, lily pads, jetty and boat, island blossom tree, stepping stones ---
   { const B = F.brook, a = B[0], b = B[1], mx = a[0] * 0.55 + b[0] * 0.45, mz = a[1] * 0.55 + b[1] * 0.45, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), sx = -dz / l, sz = dx / l;
@@ -33105,14 +33179,21 @@ function warmCompile() {
   try { if (typeof makePopSprite === 'function') { const sp = makePopSprite(Object.keys(ITEMS)[0]); scene.add(sp); samples.push(sp); } } catch (e) { }
   // ... and one of each weapon, pickup, mine and roof attachment, put far below the track while it compiles
   // (their materials are shared with the real ones, so they're only taken out again, not thrown away)
-  const S = fn => { try { const o = fn(); if (o && o.isObject3D) { o.position.set(0, -500, 0); scene.add(o); samples.push(o); } } catch (e) { } };
+  const onCar = [], S = (fn, roof) => { try { const o = fn(); if (o && o.isObject3D) { o.position.set(0, -500, 0); scene.add(o); samples.push(o); if (roof) onCar.push(o); } } catch (e) { } };
   const ids = typeof ITEMS !== 'undefined' ? Object.keys(ITEMS) : [];
-  for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id)); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
+  for (const id of ids) { if (typeof makeWeaponModel === 'function') S(() => makeWeaponModel(id), true); if (typeof makePickup === 'function') { S(() => makePickup(id, true)); S(() => makePickup(id, false)); } }
   if (typeof makeHazardMesh === 'function') for (const k of ['oil', 'mine']) S(() => makeHazardMesh(k));
-  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k));
+  if (typeof makeAttObj === 'function') for (const k of ['flame', 'ram', 'gloveL', 'gloveR']) S(() => makeAttObj(k), true);
   for (const f of [typeof makeArcDot === 'function' && makeArcDot, typeof makeArcRing === 'function' && makeArcRing, typeof makeBtLock === 'function' && makeBtLock]) if (f) S(f);
   // the boost-pad turbo: flames, wind streaks and the see-through ghost copies of the car
-  if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer), new T.Mesh(G.cone, G.inner), new T.Mesh(G.streak, G.wind), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // (copies, as turboFor makes them: the originals are never in the scene, so Starport's bend never marks them)
+  if (typeof turboGeo === 'function') S(() => { const G = turboGeo(), g = new T.Group(); g.add(new T.Mesh(G.cone, G.outer.clone()), new T.Mesh(G.cone, G.inner.clone()), new T.Mesh(G.streak, G.wind.clone()), new T.Mesh(G.cone, new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))); return g; });
+  // the nuke's target markings on the road (picture discs, plain and glowing)
+  if (typeof wmFlat === 'function' && typeof WM_TEX !== 'undefined') S(() => { const g = new T.Group(), d = new T.CircleGeometry(1, 8); g.add(new T.Mesh(d, wmFlat(WM_TEX.stripes, 0xffffff, 0.9)), new T.Mesh(d, wmFlat(WM_TEX.glowRing, 0xff2a1a, 0.5, true))); return g; });
+  // a machine gun's hot barrel (its own copy of the trim paint, glowing; cars' weapons get the headlight fix)
+  if (typeof WS !== 'undefined' && WS.trim) S(() => { const m = WS.trim.clone(); m.emissive = new T.Color(0xff5a10); return new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1), m); }, true);
+  // the broken-scenery chunks (one shared batch, made the first time something breaks)
+  if (typeof wkPool === 'function') S(() => { const w = wkPool(), o = new T.InstancedMesh(w.geometry, w.material, 1); o.setMatrixAt(0, new T.Matrix4()); o.setColorAt(0, new T.Color(1, 1, 1)); o.castShadow = true; o.frustumCulled = false; return o; });
   // the shield bubble (built the first time a car picks one up)
   S(() => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5 })); if (typeof wsShieldLook === 'function' && TUNING.models && TUNING.models.styled) wsShieldLook(m); return m; });
   // the explosion and spark pools: made now (far below, gone at once) so they're in the scene to compile
@@ -33120,12 +33201,18 @@ function warmCompile() {
     if (typeof boomFx === 'function' && typeof fxList !== 'undefined') { boomFx(0, -500, 0, 4); for (const f of fxList) { f.live = false; f.m.visible = false; } }
     if (typeof burst === 'function' && typeof parts !== 'undefined') { burst(0, -500, 0, 0xff6f00, 2, 1, 1, 0.01); burst(0, -500, 0, 0x777777, 2, 1, 1, 0.01); }
   } catch (e) { }
+  // a roof weapon gets the headlight fix (39-headlight-wash.js) once it's on a car: do that now, as it will be
+  if (typeof hlWashGroup === 'function') for (const o of onCar) hlWashGroup(o);
+  WARM.samples = samples;
   let mats; const prevRT = renderer.getRenderTarget();
   try {
     if (fancy) renderer.setRenderTarget(composer.readBuffer);
     mats = renderer.compile(scene, camera);
-  } catch (e) { console.warn('warm-up:', e); mats = new Set(); }
-  finally { renderer.setRenderTarget(prevRT); for (const o of samples) scene.remove(o); } // (kept, not disposed: a program with no users left is thrown away and built again)
+    // Starport bends everything new in the scene a few frames after it appears, so a new weapon or flash is
+    // drawn once straight and then bent: both versions are made now
+    if (curTrack && curTrack.id === 'starport' && typeof spBendTick === 'function') { spBendScan = 0; spBendTick(); for (const m of renderer.compile(scene, camera)) mats.add(m); }
+  } catch (e) { console.warn('warm-up:', e); mats = mats || new Set(); }
+  finally { renderer.setRenderTarget(prevRT); } // (the samples stay, far below, for the rehearsal frame's shadow versions)
   // pictures not on the graphics card yet (hidden things, night maps...): sent a few per frame
   const tex = new Set(), add = t => { if (t && t.isTexture && !t.isRenderTargetTexture) tex.add(t); };
   for (const m of mats) {
@@ -33143,6 +33230,8 @@ function warmPending() {
   if (BF.loading) return true; // Bigfoot's model (17-b-bigfoot.js)
   if (typeof DSKY !== 'undefined' && DSKY.loading) return true;  // the Blender skies change surfaces when they arrive
   if (typeof VSKY !== 'undefined' && VSKY.loading) return true;
+  // Thistlebridge's photo sky brings its own reflections: surfaces compiled before it arrives are built again
+  if (typeof TH_SKY !== 'undefined' && curTrack && curTrack.id === 'thistle' && settings.gfx === 'fancy' && TH_SKY.mesh && !TH_SKY.mesh.visible) return true;
   return false;
 }
 function warmStep() {
@@ -33169,9 +33258,13 @@ function warmRehearse() {
   scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } });
   try { warmBaseDraw(); } catch (e) { console.warn('warm-up rehearsal:', e); }
   for (const o of off) o.frustumCulled = true;
+  warmDropSamples();
   WARM.rehearseMs = Math.round(performance.now() - t0);
 }
+// (taken out, not disposed: a program with no users left is thrown away and built again)
+function warmDropSamples() { for (const o of WARM.samples || []) if (o.parent) o.parent.remove(o); WARM.samples = null; }
 function warmEnd() {
+  warmDropSamples();
   WARM.busy = false; window.__warm.last = { ms: Math.round(performance.now() - WARM.t0), compileMs: WARM.compileMs, rehearseMs: WARM.rehearseMs, items: WARM.total, programs: renderer.info.programs.length };
   if (WARM.el) WARM.el.style.display = 'none';
 }
@@ -34223,6 +34316,111 @@ KITS.beach = function (def) {
 window.__beachPolish = BPOL;
 // the first beach was built before the later beach files had loaded: build it again with all of them
 if (curTrack && curTrack.theme === 'beach') buildTrack(curTrack.id);
+
+// ===== src/41-cam-clear.js =====
+// ---------- The race camera goes under things that cross the road (12-21) ----------
+// The chase camera rides 12 to 40 m up behind the cars. Where a town gate, a temple gate or the hollow log stands
+// over the road, it used to sail over the top while the cars were underneath, so nobody could see their car. Each
+// of these is a "cover": from the moment the leader gets near until the camera itself is out the other side, the
+// camera is held below it (still behind the cars, still looking at them), then drifts back up. In a tunnel it also
+// keeps to the middle. Volcano Run's own bridge has the same idea in 28-volcano.js (volcanoDuckCam).
+TUNING.camClear = {
+  on: 1,         // 1 = the camera goes under gates and through the log
+  gap: 2,        // how far below the underside it stays (m)
+  ahead: 55,     // starts coming down when the leader is this far short of it (m)
+  inSpeed: 1.1,  // how fast it comes down (1 = a second)...
+  line: 45,      // lines up with the opening from this far away (m)...
+  sideSpeed: 3,  // ...this briskly
+  outSpeed: 0.7, // ...and drifts back up
+};
+TUNING_RANGES.camClear = {
+  on: [0, 1, 1, 'Camera goes under gates (1 = on)'], gap: [0.5, 8, 0.5, 'Gates: camera stays this far under (m)'],
+  ahead: [10, 120, 5, 'Gates: starts coming down this far before (m)'], inSpeed: [0.3, 4, 0.1, 'Gates: comes down speed'], line: [10, 100, 5, 'Gates: lines up from this far (m)'], sideSpeed: [0.5, 8, 0.1, 'Gates: lines up speed'], outSpeed: [0.2, 4, 0.1, 'Gates: goes back up speed'],
+};
+// each track's covers: k = where on the lap, half = half its length along the road (m), under = height of its underside
+// above the road there, side = how far off the middle of the road the camera may be inside it (m);
+// axis = lines up with the opening itself instead of the road (a deep gate on a bend, with open ground in front of it)
+const CAM_COVERS = {
+  thistle: () => (THISTLE.gates || []).map(g => ({ k: g.k, half: 6, under: 20, side: 2, axis: true })), // (the raised portcullis's teeth)
+  dunes: () => [{ k: 0, half: 4, under: 14.8, side: 9 }], // the start banner, under the temple gate's lintel
+  forest: () => [{ k: 0, half: 3, under: 16.6, side: 7 }].concat(FOREST.hollowLogK != null ? [{ k: FOREST.hollowLogK, half: FOREST.hollowLen / 2 + 1, under: 2 * FOREST.hollowR - 2.6 - 5, side: 5 }] : [], (FOREST.rootArchK || []).map(k => ({ k, half: 2, under: 18, side: 5 }))), // (roots hang from the log's roof, lanterns from the root arches)
+  volcano: () => (VOLC.archK != null ? [{ k: VOLC.archK, half: 2, under: VOLC.archH - 0.4, side: 10 }] : []),
+};
+// tracks with trees close to the road: when the camera strays this wide of the road (a pack split between a short
+// cut and the road, a tight bend), it rises over the tree tops instead of flying through them
+const CAM_TREES = { forest: { from: 21, top: 30 }, dunes: { from: 22, top: 18 } }; // from = metres off the middle, top = metres above the road
+function camTreesTick(dt) {
+  const t = curTrack && CAM_TREES[curTrack.id], cp = camera.position, H = camClear;
+  let want = 0;
+  if (t && TUNING.camClear.on && state === 'race' && !camFocus) {
+    const n = nearestOnTrack(cp.x, cp.z);
+    want = Math.max(0, (P[n.i].y || 0) + t.top - cp.y) * smooth01((n.d - t.from) / 10);
+  }
+  H.up += (want - H.up) * ease(want > H.up ? 3.5 : 1.2, dt);
+  if (H.up < 0.05) return;
+  camera.getWorldDirection(H.dir);
+  H.look.copy(cp).addScaledVector(H.dir, Math.max(10, cp.distanceTo(camTarget)));
+  cp.y += H.up; camera.lookAt(H.look); camera.updateMatrixWorld();
+}
+// tall things on the inside of a bend (Tsunami Beach's lighthouse): while one stands between the camera and the cars,
+// the camera swings out towards the road, round it
+const CAM_POLES = {
+  beach: () => (BEACH.lighthouse && !(window.__smash && window.__smash.smash.lh.st >= 2) ? [{ x: BEACH.lighthouse.x, z: BEACH.lighthouse.z, k: BEACH.lighthouse.k, r: 13 }] : []),
+};
+function camPolesTick(dt) {
+  const f = curTrack && CAM_POLES[curTrack.id], H = camClear, cp = camera.position;
+  let want = 0;
+  if (f && TUNING.camClear.on && state === 'race' && !camFocus) for (const o of f()) {
+    const dx = camTarget.x - cp.x, dz = camTarget.z - cp.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+    const a = (o.x - cp.x) * ux + (o.z - cp.z) * uz, l = -(o.x - cp.x) * uz + (o.z - cp.z) * ux; // the pole: this far in front of the camera, this far to the side
+    const road = P[o.k], rs = Math.sign(-(road.x - o.x) * uz + (road.z - o.z) * ux) || 1; // which side of it the road is
+    const push = Math.max(0, Math.min(26, o.r + l * rs)) * smooth01((a + 14) / 12) * smooth01((L - a) / 12);
+    if (push > Math.abs(want)) want = push * rs;
+    H.px = -uz; H.pz = ux;
+  }
+  H.pole += (want - H.pole) * ease(3.5, dt);
+  if (Math.abs(H.pole) < 0.05) return;
+  camera.getWorldDirection(H.dir);
+  H.look.copy(cp).addScaledVector(H.dir, Math.max(10, cp.distanceTo(camTarget)));
+  cp.x += H.px * H.pole; cp.z += H.pz * H.pole; camera.lookAt(H.look); camera.updateMatrixWorld();
+}
+const camClear = { up: 0, pole: 0, px: 0, pz: 0, key: null, list: [], w: 0, dl: 0, top: 0, side: 1e9, k: 0, look: new T.Vector3(), dir: new T.Vector3() };
+function camCovers() {
+  if (camClear.key !== P) {
+    camClear.key = P; camClear.w = 0; camClear.list = [];
+    const f = curTrack && CAM_COVERS[curTrack.id]; if (f) try { camClear.list = f(); } catch (e) { console.warn('camera covers:', e); }
+  }
+  return camClear.list;
+}
+function camClearTick(dt) {
+  const C = TUNING.camClear, H = camClear, list = camCovers();
+  if (!C.on || !list.length || camFocus || (state !== 'race' && state !== 'countdown')) { H.w = 0; return; }
+  const gap = (from, to) => { let d = to - from; if (d > N / 2) d -= N; if (d < -N / 2) d += N; return d * SPACING; }; // metres along the lap
+  const alive = activeCars().filter(c => c.alive && !c.falling); if (!alive.length) { H.w = 0; return; }
+  const lead = alive.reduce((a, b) => (b.prog > a.prog ? b : a)), cp = camera.position, kc = nearestOnTrack(cp.x, cp.z).i;
+  let on = null;
+  for (const c of list) {
+    const l = gap(c.k, lead.idx), e = gap(c.k, kc); // the leader and the camera, metres past the middle of it
+    if (l > -c.half - C.ahead && e < c.half + 4 && e > -200 && l < 200) { on = c; break; }
+  }
+  if (on) { H.top = (P[on.k].y || 0) + on.under - C.gap; H.side = on.side; H.k = on.k; H.half = on.half; H.axis = !!on.axis; }
+  H.w = Math.max(0, Math.min(1, H.w + (on ? C.inSpeed : -C.outSpeed) * dt));
+  if (H.w <= 0) { H.dl = 0; return; }
+  const w = smooth01(H.w), dy = Math.min(0, H.top - cp.y) * w;
+  // inside it (or close), keep to the middle of the road so the camera doesn't go through the wall
+  // (over the road itself, not the straight line through the opening: on a bend that line runs through the trees)
+  const p = P[H.axis ? H.k : kc], n = NRM[H.axis ? H.k : kc], along = gap(H.k, kc), near = w * smooth01(1 - (Math.abs(along) - H.half) / C.line);
+  const lat = (cp.x - p.x) * n.x + (cp.z - p.z) * n.z, dlWant = Math.max(-30, Math.min(30, (Math.max(-H.side, Math.min(H.side, lat)) - lat) * near));
+  H.dl += (dlWant - H.dl) * ease(C.sideSpeed, dt); const dl = H.dl; // (eased, so lining up with the gate is a glide)
+  if (dy > -0.01 && Math.abs(dl) < 0.01) return;
+  camera.getWorldDirection(H.dir);
+  H.look.copy(cp).addScaledVector(H.dir, Math.max(10, cp.distanceTo(camTarget))); // keep the aim on the cars
+  cp.x += n.x * dl; cp.z += n.z * dl; cp.y += dy;
+  camera.lookAt(H.look); camera.updateMatrixWorld();
+}
+const camClearBase = updateCamera;
+updateCamera = function (dt) { camClearBase(dt); camTreesTick(dt); camPolesTick(dt); camClearTick(dt); };
+window.__camClear = { cam: camClear, covers: camCovers, dbg: () => ({ aim: [camTarget.x, camTarget.y, camTarget.z].map(Math.round), dist: Math.round(camDist), split: +camSplit.toFixed(2), panic: +camPanic.toFixed(2), yaw: +camYaw.toFixed(2), road: +camRoadYaw.toFixed(2) }) }; // (dbg: for tools/camera-audit.mjs)
 
 // ===== src/42-showroom.js =====
 // ---------- Showroom: every car and every weapon, one at a time (Quentin 12-21: "Can I see each after being upgraded?") ----------
@@ -35574,6 +35772,150 @@ let _srkLast = performance.now();
 const _srkDraw = draw;
 draw = function () { const now = performance.now(), dt = Math.min(0.1, (now - _srkLast) / 1000); _srkLast = now; try { skyRocketFx(dt); } catch (e) {} return _srkDraw.apply(this, arguments); };
 window.__skyRocket = Object.assign(SKY_ROCKET, { make: (c = 0xab47bc, g = 0xd500f9) => skyRocketDress(new T.Mesh(), c, g) });
+
+// ===== src/44-opening.js =====
+// ---------- The opening sequence (Quentin 12-21: "a lovely opening sequence for the game to introduce us") ----------
+// A 35 second film shot in the real game (docs/video/opening.mp4, made by tools/opening/), cut to the lobby tune:
+// the six worlds, the grid, a new world every two beats, the silly weapons, the tsunami, then the badge firing up.
+//   - Plays once when the game is opened (not again on a refresh in the same tab). Settings > Watch the opening
+//     plays it again; ?intro forces it, ?nointro never plays it. Links that go straight somewhere (joining a game,
+//     ?track=, the showroom) and the automatic tests skip it.
+//   - Any button, key or tap skips it. The film's sound is the lobby tune itself, so the lobby's own music picks
+//     up at the same moment of the tune, whether it ran to the end or was skipped.
+//   - Browsers keep a page silent until someone presses something. If this one does, "Press any button" shows first.
+//   - The film downloads whole first (so it never stutters, and works offline afterwards). If that is slow or
+//     fails, the game goes to the lobby as if there were no opening.
+TUNING.opening = {
+  on: 1,        // play it when the game opens (0 = never)
+  loadMax: 20,  // seconds to wait for the film to download before giving up
+  gateMax: 25,  // seconds "Press any button" waits before the film plays without sound
+  fade: 0.9,    // seconds to fade into the lobby at the end
+  skipFade: 0.35, // ... and when skipped
+};
+TUNING_RANGES.opening = {
+  on: [0, 1, 1, 'Opening: play when the game opens'], loadMax: [3, 60, 1, 'Opening: give up loading after (s)'], gateMax: [5, 120, 5, 'Opening: play silent if nobody presses (s)'],
+  fade: [0, 3, 0.1, 'Opening: fade into the lobby (s)'], skipFade: [0, 2, 0.05, 'Opening: fade when skipped (s)'],
+};
+const OPENING = { on: false, stage: 'off', el: null, v: null, t0: 0, draws: 0, pads: {}, url: null, end: 35.04 }; // end: where the lobby takes over (the film's sound runs on a little to fade under it)
+const OPENING_SEEN = 'doozie-opening-seen';
+
+function openingWanted() {
+  if (URLQ.has('nointro')) return false;
+  if (URLQ.has('intro')) return true;
+  if (!TUNING.opening.on || navigator.webdriver || netClient || state !== 'menu') return false;
+  if (['join', 'room', 'track', 'showroom', 'lab', 'autotest', 'chopper'].some(k => URLQ.has(k))) return false;
+  try { if (sessionStorage.getItem(OPENING_SEEN)) return false; } catch (e) { }
+  return true;
+}
+function openingBuild() {
+  const st = document.createElement('style');
+  st.textContent = `#opening{position:fixed;inset:0;z-index:9000;background:#000;color:var(--text);cursor:pointer;opacity:1;touch-action:manipulation}
+#opening video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}#opening.play video{opacity:1}
+#opening .op-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;background:radial-gradient(ellipse at 50% 42%,#1c2027,#0b0d10 62%)}#opening.play .op-card{display:none}
+#opening .op-card svg{width:min(42vh,60vw);height:auto;overflow:visible;filter:drop-shadow(0 14px 30px rgba(0,0,0,.55))}
+#opening .op-line{font:700 clamp(18px,3.2vh,40px)/1 var(--disp);letter-spacing:.18em;text-transform:uppercase;min-height:1em}
+#opening .op-bar{width:min(26vw,320px);height:3px;background:rgba(255,255,255,.12)}#opening .op-bar i{display:block;height:100%;width:0;background:var(--acc)}#opening.gate .op-bar{visibility:hidden}
+#opening .op-skip{position:absolute;right:2.4vw;bottom:2.6vh;font:600 clamp(12px,1.9vh,22px)/1 var(--disp);letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.62);opacity:0;transition:opacity .6s}#opening .op-skip.show{opacity:1}`;
+  document.head.appendChild(st);
+  const el = OPENING.el = document.createElement('div'); el.id = 'opening';
+  el.innerHTML = '<video playsinline preload="auto" disablepictureinpicture></video><div class="op-card"><div class="op-bar"><i></i></div><div class="op-line"></div></div><div class="op-skip">Any button to skip</div>';
+  if (badgeEl) { const b = badgeEl.cloneNode(true); b.classList.remove('revving'); el.querySelector('.op-card').prepend(b); }
+  document.body.appendChild(el); OPENING.v = el.querySelector('video');
+  OPENING.v.addEventListener('error', () => { if (OPENING.on && OPENING.url) openingEnd(true); });
+}
+async function openingFetch() { // the whole film, with a progress bar
+  const r = await fetch('video/opening.mp4'); if (!r.ok || !r.body) throw new Error('no film');
+  const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (total) OPENING.el.querySelector('.op-bar i').style.width = Math.min(100, got / total * 100) + '%'; }
+  return URL.createObjectURL(new Blob(parts, { type: 'video/mp4' }));
+}
+function openingStart() {
+  const O = OPENING; if (O.on) return;
+  if (!O.el) openingBuild();
+  Object.assign(O, { on: true, stage: 'load', t0: performance.now(), draws: 0, pads: {}, lastT: -1, stallT: 0 });
+  O.el.className = ''; O.el.style.transition = 'none'; O.el.style.opacity = 1; O.el.style.display = 'block'; O.el.querySelector('.op-line').textContent = '';
+  O.el.querySelector('.op-skip').classList.remove('show');
+  if (actx && stems.playing) stemsStop(0.4);
+  try { sessionStorage.setItem(OPENING_SEEN, '1'); } catch (e) { }
+  (O.url ? Promise.resolve(O.url) : openingFetch()).then(u => {
+    if (!O.on || O.stage !== 'load') return;
+    O.url = u; if (O.v.src !== u) O.v.src = u; O.v.currentTime = 0; O.stage = 'ready';
+  }).catch(() => openingEnd(true));
+}
+// with sound if the browser lets us, otherwise ask for a press
+function openingPlay(silent) {
+  const O = OPENING, v = O.v; O.stage = 'starting';
+  v.muted = !!silent || settings.sound !== 'all'; v.volume = 1;
+  v.play().then(() => { if (!O.on) return; O.stage = 'play'; O.t0 = performance.now(); O.el.classList.add('play'); if (!v.muted) audio(); /* (sound is allowed: get the lobby's tune ready meanwhile) */ setTimeout(() => { if (O.stage === 'play') O.el.querySelector('.op-skip').classList.add('show'); }, 1500); setTimeout(() => O.el.querySelector('.op-skip').classList.remove('show'), 7000); })
+    .catch(() => { if (!O.on) return; if (v.muted || O.asked) { if (v.muted) openingEnd(true); else openingPlay(true); return; } O.stage = 'gate'; O.t0 = performance.now(); O.el.classList.add('gate'); O.el.querySelector('.op-line').textContent = 'Press any button'; });
+}
+function openingPress() {
+  const O = OPENING; if (!O.on) return;
+  audio(); // (a press is what lets the browser make sound)
+  if (O.stage === 'gate') { O.asked = true; openingPlay(false); }
+  else if (O.stage === 'play') openingEnd(true);
+  else if (O.stage === 'load' || O.stage === 'ready') openingEnd(true);
+}
+// into the lobby: the picture fades, and the tune carries on from where the film had got to
+function openingEnd(skipped) {
+  const O = OPENING, v = O.v; if (!O.on || O.stage === 'fade') return;
+  const s = skipped ? TUNING.opening.skipFade : TUNING.opening.fade, heard = O.stage === 'play' && !v.muted, at = v.currentTime, when = performance.now();
+  O.stage = 'fade';
+  if (heard) stems.resume = { name: 'lobby', until: when + 8000, at: () => at + (performance.now() - when) / 1000 };
+  if (heard) audio();
+  startBadgeEngine();
+  O.el.style.transition = `opacity ${s}s ease`; O.el.style.opacity = 0;
+  const vol = v.volume, step = () => { const u = Math.min(1, (performance.now() - when) / 1000 / Math.max(0.01, s)); v.volume = vol * (1 - u); if (u < 1 && O.stage === 'fade') setTimeout(step, 30); else { v.pause(); O.on = false; O.stage = 'off'; O.el.style.display = 'none'; } };
+  step();
+}
+function openingTick() {
+  const O = OPENING, now = performance.now(), el = (now - O.t0) / 1000, C = TUNING.opening;
+  if (O.stage === 'fade') return;
+  if (state !== 'menu') return openingEnd(true); // somebody started a race from a phone
+  if (O.stage === 'load' && el > C.loadMax) return openingEnd(true);
+  if (O.stage === 'ready' && O.draws >= 3) openingPlay(false); // (the lobby behind has been drawn once: nothing left to load while the film runs)
+  if (O.stage === 'gate' && el > C.gateMax) openingPlay(true);
+  if (O.stage === 'play') {
+    const t = O.v.currentTime;
+    if (t >= O.end || O.v.ended) return openingEnd(false);
+    if (t !== O.lastT) { O.lastT = t; O.stallT = now; } else if (now - O.stallT > 5000) openingEnd(true); // stuck
+  }
+}
+// ----- hooks -----
+const opBaseDraw = draw;
+draw = function () { // the lobby isn't drawn under the film, except to get ready and for the fade
+  if (OPENING.on) { openingTick(); if (OPENING.on && (OPENING.stage === 'play' || OPENING.stage === 'gate' || OPENING.stage === 'starting') && !(OPENING.v.currentTime > OPENING.end - 0.6)) return; OPENING.draws++; }
+  return opBaseDraw.apply(this, arguments);
+};
+const opBasePads = pollPads;
+pollPads = function () {
+  if (!OPENING.on) return opBasePads.apply(this, arguments);
+  const ps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < (ps ? ps.length : 0); i++) {
+    const p = ps[i]; if (!p || !p.connected) continue;
+    const now = p.buttons.map((b, k) => pressed(p, k)), was = OPENING.pads[i];
+    OPENING.pads[i] = now; padPrev[i] = now; // (the press that skips the film doesn't also press something in the lobby)
+    if (was && now.some((on, k) => on && !was[k])) openingPress();
+  }
+};
+const opBaseMusic = musicTick;
+musicTick = function () { if (OPENING.on && OPENING.stage !== 'fade') { if (stems.manifest) stemsFor('lobby'); return; } return opBaseMusic.apply(this, arguments); }; // the film brings the tune; get the lobby's copy ready
+for (const type of ['keydown', 'pointerdown', 'click']) window.addEventListener(type, e => {
+  if (!OPENING.on) return;
+  e.stopImmediatePropagation(); if (type === 'keydown' && /^(F\d+|Alt|Control|Shift|Meta)/.test(e.key)) return;
+  e.preventDefault(); if (type !== 'click' && !e.repeat) openingPress();
+}, true);
+// Settings: watch it again
+{
+  const near = document.getElementById('btnLiveQr');
+  if (near) {
+    const b = document.createElement('button'); b.className = 'opt'; b.id = 'btnOpening'; b.innerHTML = 'Opening film<b>Watch</b>';
+    b.onclick = () => { audio(); document.getElementById('drawer').classList.remove('open'); openingStart(); };
+    near.after(b);
+  }
+}
+if (openingWanted()) openingStart();
+window.__opening = { get on() { return OPENING.on; }, get stage() { return OPENING.stage; }, get time() { return OPENING.v ? OPENING.v.currentTime : 0; }, start: openingStart, press: openingPress };
 
 // ===== src/44-tidy.js =====
 // ---------- Tidy up between matches (12-21) ----------
