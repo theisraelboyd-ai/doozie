@@ -592,6 +592,13 @@ function thArmyTick(dt, t, live) {
   for (const k of ['legs', 'body', 'head', 'shield', 'spear']) A[k].instanceMatrix.needsUpdate = true;
 }
 const thMouth = new T.Vector3(), thTgt = new T.Vector3();
+// eases the dragon from one pose to the next, so it never snaps (the pose itself is in 34e-dragon.js)
+function thDragonPose(dt, t, o) {
+  const D = THISTLE.dragon, e = r => Math.min(1, dt * r);
+  D.beat += dt * TUNING.dragon.flap * (o.speed || 1) * (0.55 + 0.45 * D.power);
+  D.fly = o.fly; D.power += (o.power - D.power) * e(2); D.fold += (o.fold - D.fold) * e(3); D.rear = (D.rear || 0) + ((o.rear || 0) - (D.rear || 0)) * e(6); D.open = (D.open || 0) + ((o.open || 0) - (D.open || 0)) * e(9); D.look = (D.look || 0) + ((o.look || 0) - (D.look || 0)) * e(5);
+  D.pose(t, { fly: D.fly, beat: D.beat, power: D.power, fold: D.fold, yaw: o.yaw || 0, rear: D.rear, open: D.open, look: D.look });
+}
 function thDragonTick(dt, t, live) {
   const TB = THISTLE, S = TH.story, D = TB.dragon, P2 = TUNING.thistle;
   D.g.rotation.y = D.face;
@@ -600,8 +607,10 @@ function thDragonTick(dt, t, live) {
     S.flyU = (S.flyU == null ? f : S.flyU + (f - S.flyU) * Math.min(1, dt * 0.8)); // (eased, so a jump in the leader's place doesn't jerk it)
     const u = Math.min(1, S.flyU), p = D.path.getPointAt(u), q = D.path.getTangentAt(u);
     D.g.position.copy(p); D.g.position.y += Math.sin(t * 1.1) * 2.5; D.g.rotation.y = Math.atan2(q.x, q.z);
-    for (const w of D.wings) w.hinge.rotation.z = w.sx * Math.sin(t * 3.2) * 0.75;
-    D.tails.forEach((s2, i) => { s2.rotation.y = Math.sin(t * 2 - i * 0.6) * 0.12; });
+    // it beats its wings hard on the climb and in bursts between glides, and leans into its turns
+    const q2 = D.path.getTangentAt(Math.min(1, u + 0.03)), bank = wrapAng(Math.atan2(q2.x, q2.z) - D.g.rotation.y);
+    D.g.rotation.z += (Math.max(-0.45, Math.min(0.45, -bank * 1.6)) - D.g.rotation.z) * Math.min(1, dt * 2);
+    thDragonPose(dt, t, { fly: 1, fold: 0, power: 0.35 + 0.65 * smooth01(0.5 + 0.9 * Math.sin(t * 0.7)), open: S.roarT > 8.2 ? 1 : 0 });
     S.roarT = (S.roarT || 6) - dt; if (S.roarT <= 0) { S.roarT = 9 + Math.random() * 6; sfx('volcano.rumble', { x: p.x, z: p.z }, 0.6); }
     D.breath.visible = false; return;
   }
@@ -609,13 +618,12 @@ function thDragonTick(dt, t, live) {
     S.dragonT += dt; const u = Math.min(1, S.dragonT / 6), e = 1 - (1 - u) * (1 - u), a = S.gl0;
     D.g.position.set(a.x + (D.x - a.x) * e, a.y + (D.y - a.y) * e + Math.sin(u * Math.PI) * 10, a.z + (D.z - a.z) * e);
     const hd = Math.atan2(D.x - a.x, D.z - a.z); D.g.rotation.y = hd + wrapAng(D.face - hd) * smooth01((u - 0.6) / 0.4);
-    for (const w of D.wings) w.hinge.rotation.z = w.sx * Math.sin(t * 5) * 0.7;
+    D.g.rotation.z *= 1 - Math.min(1, dt * 2);
+    thDragonPose(dt, t, { fly: 1 - smooth01((u - 0.55) / 0.4), fold: smooth01((u - 0.88) / 0.12) * 0.3, power: 1, speed: 1.35, rear: Math.sin(Math.min(1, u) * Math.PI) * 0.6 });
     if (u >= 1) { S.dragon = 2; sfx('explode.big', { x: D.x, z: D.z }, 0.6); burst(D.x, D.y + 1, D.z, 0x8d7d63, 24, 9, 6, 1); if (typeof camShake !== 'undefined') camShake = Math.max(camShake, 0.4); }
     D.breath.visible = false; return;
   }
-  D.g.position.set(D.x, D.y, D.z);
-  for (const w of D.wings) w.hinge.rotation.z = w.sx * (0.35 + Math.sin(t * 1.3) * 0.08); // half folded, breathing
-  D.tails.forEach((s, i) => { s.rotation.y = Math.sin(t * 1.2 - i * 0.5) * 0.18; });
+  D.g.position.set(D.x, D.y, D.z); D.g.rotation.z = 0;
   // the breath cycle: rest → glow and rear back (fair warning) → sweep fire across the road
   const kA = D.kA, kC = D.kC, mid = P[Math.round(kA + ((kC - kA + N) % N) / 2) % N];
   const near = live.some(c => Math.hypot(c.pos.x - mid.x, c.pos.z - mid.z) < 260);
@@ -624,16 +632,17 @@ function thDragonTick(dt, t, live) {
   if (S.cycle === 'inhale' && S.cycT > 1.4) { S.cycle = 'breath'; S.cycT = 0; sfx('fire.flame', { x: mid.x, z: mid.z }, 1); }
   if (S.cycle === 'breath' && S.cycT > P2.breathTime) { S.cycle = 'idle'; S.cycT = 0; }
   const inh = S.cycle === 'inhale' ? S.cycT / 1.4 : 0, br = S.cycle === 'breath' ? S.cycT / P2.breathTime : -1;
-  D.neck.rotation.x = -0.35 * inh + (br >= 0 ? 0.25 : 0);
-  D.glow.scale.setScalar(0.01 + inh * 1.4 + (br >= 0 ? 0.8 : 0));
+  D.glow.scale.setScalar(0.01 + inh * 0.75 + (br >= 0 ? 0.6 : 0));
   // aim: along the approach (sample kA → kC) and across it (far side → near side) as the breath goes on
   const u = br >= 0 ? br : 0, kk = Math.round(kA + ((kC - kA + N) % N) * u) % N;
   const side = Math.sign((D.x - P[kk].x) * NRM[kk].x + (D.z - P[kk].z) * NRM[kk].z) || 1, lim = THISTLE.HALF + THISTLE.FIELD;
   const lat = -side * lim * (0.85 - 1.5 * u); // starts out on the far fields, ends on the near verge
   thTgt.set(P[kk].x + NRM[kk].x * lat, P[kk].y, P[kk].z + NRM[kk].z * lat);
-  D.head.getWorldPosition(thMouth); thMouth.y -= 0.5;
   // the head looks at where it's breathing
-  const yaw = Math.atan2(thTgt.x - D.x, thTgt.z - D.z) - D.face; D.neck.rotation.y = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
+  const yaw = Math.max(-0.9, Math.min(0.9, wrapAng(Math.atan2(thTgt.x - D.x, thTgt.z - D.z) - D.face)));
+  D.yaw = (D.yaw || 0) + ((br >= 0 || inh > 0 ? yaw : Math.sin(t * 0.35) * 0.35) - (D.yaw || 0)) * Math.min(1, dt * 5); // (between breaths it looks about)
+  thDragonPose(dt, t, { fly: 0, fold: br >= 0 || inh > 0 ? 0.45 : 0.85, power: 0, yaw: D.yaw, rear: inh, open: br >= 0 ? 1 : inh * 0.45, look: br >= 0 ? 0.42 : 0.15 });
+  D.mouth.getWorldPosition(thMouth);
   if (br < 0) { D.breath.visible = false; return; }
   D.breath.visible = true; D.breath.position.copy(thMouth); D.breath.lookAt(thTgt); S.tgt = { x: thTgt.x, z: thTgt.z, mx: thMouth.x, mz: thMouth.z };
   const L = thMouth.distanceTo(thTgt) + 6, fl = 1 + Math.sin(t * 40) * 0.08;

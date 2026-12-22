@@ -854,38 +854,9 @@ KITS.thistle = function (def) {
     // the march loop's length
     const A = TB.ARMY; let L = 0; for (let i = 0; i < A.length; i++) { const a = A[i], b = A[(i + 1) % A.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); } TB.army.loopLen = L;
   }
-  // the dragon: a big red one, built from simple shapes so it reads from the chase camera
+  // the dragon: a big red one that reads from the chase camera
   {
-    const D = new T.Group(); D.visible = false; D.userData.dynamic = true; D.scale.setScalar(1.5); addTo(D);
-    const red = mat(0x9a1c1c), dark = mat(0x5c0f0f), belly = mat(0xd9a441), horn = mat(0xeee6cf), wingM = new T.MeshStandardMaterial({ color: 0x6e1414, roughness: 0.8, side: T.DoubleSide });
-    const m = (geo, mt, x, y, z, sx, sy, sz, parent = D) => { const o = new T.Mesh(geo, mt); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; parent.add(o); return o; };
-    const sph = new T.SphereGeometry(1, 12, 9);
-    m(sph, red, 0, 7, 0, 4.2, 3.6, 8); m(sph, belly, 0, 6, 1, 3.2, 2.8, 6.6);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m(boxGeo, dark, sx * 2.8, 2.6, sz * 4, 1.4, 5.2, 1.6); // legs
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m(cone, horn, sx * 2.8, 0.3, sz * 4 + 0.9, 0.35, 0.8, 0.35).rotation.x = Math.PI / 2; // claws
-    // neck and head (the head group aims the fire)
-    const neck = new T.Group(); neck.position.set(0, 9, 6); D.add(neck);
-    for (let i = 0; i < 4; i++) m(sph, red, 0, 1.4 * i, 1.2 * i, 1.9 - i * 0.15, 1.9 - i * 0.15, 2.0, neck);
-    const head = new T.Group(); head.position.set(0, 6, 5); neck.add(head);
-    m(boxGeo, red, 0, 0, 1.5, 2.8, 2.2, 4.4, head); m(boxGeo, dark, 0, -1.1, 2.4, 2.4, 0.8, 3.6, head); // head and jaw
-    for (const sx of [-1, 1]) { m(cone, horn, sx * 1, 1.7, -0.6, 0.35, 2.4, 0.35, head).rotation.x = -0.7; const e = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xffd54a })); e.position.set(sx * 1.2, 0.6, 2.7); e.scale.setScalar(0.35); head.add(e); }
-    const glow = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false })); glow.position.set(0, -0.3, 3.9); glow.scale.setScalar(0.01); head.add(glow);
-    // tail
-    const tail = new T.Group(); tail.position.set(0, 6.5, -7); D.add(tail);
-    let tp = tail; const tails = [];
-    for (let i = 0; i < 6; i++) { const seg = new T.Group(); seg.position.set(0, 0, i ? -2.6 : 0); tp.add(seg); m(sph, red, 0, 0, -1.3, 1.6 - i * 0.22, 1.4 - i * 0.2, 1.8, seg); tails.push(seg); tp = seg; }
-    m(cone, dark, 0, 0, -2.4, 1, 2, 0.4, tp).rotation.x = -Math.PI / 2;
-    // spines along the back
-    for (let i = 0; i < 6; i++) m(cone, dark, 0, 10.4 - Math.abs(i - 2) * 0.3, 4 - i * 2, 0.6, 1.6, 0.6);
-    // wings: two big membranes on hinges
-    const wings = [];
-    for (const sx of [-1, 1]) {
-      const hinge = new T.Group(); hinge.position.set(sx * 3, 9.5, 1.5); D.add(hinge);
-      const shape = new T.Shape(); shape.moveTo(0, 0); shape.lineTo(sx * 20, 6); shape.lineTo(sx * 22, -2); shape.lineTo(sx * 16, -6); shape.lineTo(sx * 9, -4); shape.lineTo(sx * 4, -7); shape.lineTo(0, -3);
-      const w = new T.Mesh(new T.ShapeGeometry(shape), wingM); w.rotation.x = -Math.PI / 2; w.castShadow = true; hinge.add(w);
-      m(cyl6, dark, sx * 10, 0, -3, 0.35, 21, 0.35, hinge).rotation.set(0, 0, Math.PI / 2 - sx * 0.3);
-      wings.push({ hinge, sx });
-    }
+    const dr = dragonBuild(), D = dr.g; D.visible = false; D.userData.dynamic = true; D.scale.setScalar(1.5); addTo(D); // (34e-dragon.js)
     // the fire breath: two cones (outer orange, inner yellow) pointing out of the mouth, scaled to the target
     const breath = new T.Group(); breath.visible = false; breath.userData.dynamic = true; addTo(breath);
     const bo = new T.Mesh(new T.ConeGeometry(1, 1, 14, 1, true), new T.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
@@ -894,7 +865,7 @@ KITS.thistle = function (def) {
     // it sits on the inside half of the road (drive round it on the outside), facing the oncoming cars
     const kB = nearestOnTrack(TB.DRAGON_SQ[0], TB.DRAGON_SQ[1]).i, ins = -Math.sign((P[kB].x - TW.x) * NRM[kB].x + (P[kB].z - TW.z) * NRM[kB].z) || 1;
     const dx = P[kB].x + NRM[kB].x * ins * 5, dz = P[kB].z + NRM[kB].z * ins * 5, kF = (kB - Math.round(50 / SPACING) + N) % N;
-    TB.dragon = { g: D, neck, head, glow, tails, wings, breath, bo, bi, x: dx, z: dz, y: 0.1, face: Math.atan2(P[kF].x - dx, P[kF].z - dz), k: kB, ins };
+    TB.dragon = { g: D, pose: dr.pose, mouth: dr.mouth, glow: dr.glow, beat: 0, power: 1, fold: 0, fly: 1, breath, bo, bi, x: dx, z: dz, y: 0.1, face: Math.atan2(P[kF].x - dx, P[kF].z - dz), k: kB, ins };
     // where the breath sweeps: the road in front of it, towards the cars coming at it (lane samples kA..kC)
     TB.dragon.kA = (kB - Math.round(110 / SPACING) + N) % N; TB.dragon.kC = (kB - Math.round(25 / SPACING) + N) % N;
     TB.dragon.path = new T.CatmullRomCurve3(TB.DRAGON_FLY.map(([x, y, z]) => new T.Vector3(x, y, z)), false, 'centripetal');
