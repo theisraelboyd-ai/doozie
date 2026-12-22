@@ -66,8 +66,9 @@ function camPolesTick(dt) {
 }
 const camClear = { up: 0, pole: 0, px: 0, pz: 0, key: null, list: [], w: 0, dl: 0, top: 0, side: 1e9, k: 0, look: new T.Vector3(), dir: new T.Vector3() };
 function camCovers() {
-  if (camClear.key !== P) {
-    camClear.key = P; camClear.w = 0; camClear.list = [];
+  const key = curTrack ? curTrack.id + ' ' + N : ''; // (P is the same array on every track, so it can't tell them apart)
+  if (camClear.key !== key) {
+    camClear.key = key; camClear.w = 0; camClear.list = [];
     const f = curTrack && CAM_COVERS[curTrack.id]; if (f) try { camClear.list = f(); } catch (e) { console.warn('camera covers:', e); }
   }
   return camClear.list;

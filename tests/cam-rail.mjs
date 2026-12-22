@@ -54,6 +54,16 @@ try {
   if (after.st === 'race' && after.t > before.t + 1 && !after.ed && after.shot === 'chase' && after.cam === 'director' && !after.btns) pass('Stick clicks and camera keys do nothing: the race keeps going on the chase cam');
   else fail('Camera controls still active: ' + JSON.stringify({ before, after }));
 
+  // the gates the camera ducks under belong to the track being raced, not the first one of the evening
+  // (12-22: Thistlebridge's gates stayed for every later track, and Tsunami Beach stopped drawing)
+  const gates = [];
+  for (const t of ['thistle', 'beach', 'volcano']) {
+    await start(t);
+    await waitFor(page, t => window.__shunt.trackId === t && window.__shunt.state === 'race', t, 90000, 'race never started on ' + t);
+    gates.push(await page.evaluate(() => window.__camClear.covers().length));
+  }
+  if (gates.join() === '2,0,1') pass('Each track has its own gates for the camera to duck under'); else fail('Camera gates on Thistlebridge, Tsunami Beach, Volcano Run: ' + gates.join(', ') + ' (should be 2, 0, 1)');
+
   if (errors.length) fail('Console errors: ' + errors.join(' | ')); else pass('No console errors');
 } catch (e) { fail(e.message); }
 await browser.close(); site.close();
